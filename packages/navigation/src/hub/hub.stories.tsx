@@ -1,0 +1,264 @@
+import { Link, Text } from "@nmnmcc/metro-controls";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { CSSProperties, ReactNode } from "react";
+import { useState } from "react";
+import { expect, fireEvent, fn, waitFor } from "storybook/test";
+import { Page } from "../page/page.js";
+import { Hub, HubSection } from "./hub.js";
+
+const tile: CSSProperties = {
+  display: "grid",
+  alignContent: "end",
+  padding: 10,
+  color: "var(--metro-on-accent)",
+  background: "var(--metro-accent)",
+  textDecoration: "none",
+};
+
+const recent = ["Coast", "Park", "Hills", "Lake", "Dunes", "Harbor"];
+const albums = ["Summer", "Winter", "Spring", "Autumn"];
+const places = ["Riverside", "Mountains", "Coast", "Imports"];
+
+/** Reference layout (METRO.md §11.1): Recent 540 px, Albums 330 px, Places 380 px, 80 px apart. */
+function Library({ onAlbums }: { onAlbums?: () => void }) {
+  return (
+    <Hub label="Browse photos">
+      <HubSection header="Recent" value="recent" style={{ inlineSize: "min(33.75rem, 100%)" }} data-section="recent">
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "20px 40px" }}>
+          {recent.map((name) => (
+            <a
+              key={name}
+              href={`#recent-${name}`}
+              style={{ ...tile, minBlockSize: 80 }}
+              data-metro-anchor={`recent-${name}`}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
+      </HubSection>
+      <HubSection
+        header="Albums"
+        value="albums"
+        {...(onAlbums ? { onHeaderClick: onAlbums } : {})}
+        viewAll={<Link href="#albums">View all</Link>}
+        style={{ inlineSize: "min(20.625rem, 100%)" }}
+        data-section="albums"
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 160px))", gap: 10 }}>
+          {albums.map((name) => (
+            <a
+              key={name}
+              href={`#album-${name}`}
+              style={{ ...tile, aspectRatio: "1" }}
+              data-metro-anchor={`album-${name}`}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
+      </HubSection>
+      <HubSection
+        header="Places"
+        value="places"
+        headerLink={<a href="#places">Places</a>}
+        style={{ inlineSize: "min(23.75rem, 100%)" }}
+        data-section="places"
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+          {places.map((name) => (
+            <a
+              key={name}
+              href={`#place-${name}`}
+              style={{ ...tile, blockSize: 185 }}
+              data-metro-anchor={`place-${name}`}
+              aria-label={`${name} 1 photo`}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
+      </HubSection>
+    </Hub>
+  );
+}
+
+function Window({ width, children }: { width: number; children: ReactNode }) {
+  return (
+    <div data-window="" style={{ container: "metro / inline-size", inlineSize: width }}>
+      {children}
+    </div>
+  );
+}
+
+function left(canvasElement: HTMLElement, selector: string): number {
+  const frame = canvasElement.querySelector("[data-window]")?.getBoundingClientRect();
+  const element = canvasElement.querySelector(selector)?.getBoundingClientRect();
+  return Math.round((element?.left ?? Number.NaN) - (frame?.left ?? 0));
+}
+
+const meta = {
+  title: "Navigation/Hub",
+  component: Hub,
+  args: { label: "Browse photos" },
+  parameters: { layout: "fullscreen" },
+} satisfies Meta<typeof Hub>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Wide hub at 1366 px: sections start at x = 120, 740 and 1150; the region pans sideways. */
+export const Wide: Story = {
+  render: () => (
+    <Window width={1366}>
+      <Page title="Library" axis="responsive">
+        <Library />
+      </Page>
+    </Window>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    expect(left(canvasElement, "[data-section=recent]")).toBe(120);
+    expect(left(canvasElement, "[data-section=albums]")).toBe(740);
+    expect(left(canvasElement, "[data-section=places]")).toBe(1150);
+    const region = canvas.getByRole("region", { name: "Browse photos" });
+    await expect(region).toHaveAttribute("tabindex", "0");
+  },
+};
+
+/** Keyboard and wheel panning: End and Home on the focused region; the vertical wheel pans sideways. */
+export const Panning: Story = {
+  render: () => (
+    <Window width={1366}>
+      <Page title="Library" axis="responsive">
+        <Library />
+      </Page>
+    </Window>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "Browse photos" });
+    region.focus();
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(region.scrollLeft).toBeGreaterThan(200));
+    await userEvent.keyboard("{Home}");
+    await waitFor(() => expect(region.scrollLeft).toBe(0));
+    fireEvent.wheel(region, { deltaY: 120 });
+    await waitFor(() => expect(region.scrollLeft).toBe(120));
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(region.scrollLeft).toBe(180));
+  },
+};
+
+/** Interactive headers end with a chevron; Left/Right move between them. */
+export const InteractiveHeaders: Story = {
+  render: () => {
+    const open = fn();
+    return (
+      <Window width={1366}>
+        <Page title="Library" axis="responsive">
+          <Library onAlbums={open} />
+        </Page>
+      </Window>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const albums = canvas.getByRole("button", { name: "Albums" });
+    const places = canvas.getByRole("link", { name: "Places" });
+    await expect(canvas.getByRole("heading", { name: "Recent", level: 2 })).toBeVisible();
+    await expect(albums.querySelector(".metro-hub-section-chevron")).not.toBeNull();
+    albums.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(places).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(albums).toHaveFocus();
+    await expect(canvas.getByRole("link", { name: "View all" })).toBeVisible();
+  },
+};
+
+/** Narrow hub (320 px): sections stack in one column with 20 px margins and scroll down. */
+export const Narrow: Story = {
+  render: () => (
+    <Window width={320}>
+      <Page title="Library" axis="responsive">
+        <Library />
+      </Page>
+    </Window>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    expect(left(canvasElement, "[data-section=recent]")).toBe(20);
+    expect(left(canvasElement, "[data-section=albums]")).toBe(20);
+    const region = canvas.getByRole("region", { name: "Browse photos" });
+    await expect(region).not.toHaveAttribute("tabindex");
+    const frame = canvasElement.querySelector<HTMLElement>("[data-window]");
+    expect(frame?.scrollWidth).toBe(320);
+  },
+};
+
+function Resizable() {
+  const [width, setWidth] = useState(1366);
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10 }}>
+        <button type="button" onClick={() => setWidth(320)}>
+          Narrow window
+        </button>
+        <button type="button" onClick={() => setWidth(1366)}>
+          Wide window
+        </button>
+      </div>
+      <Window width={width}>
+        <Page title="Library" axis="responsive">
+          <Library />
+        </Page>
+      </Window>
+    </>
+  );
+}
+
+/** When the axis changes with the window, the focused item stays in view and keeps focus (METRO.md §9.1). */
+export const AxisChange: Story = {
+  render: () => <Resizable />,
+  play: async ({ canvas, userEvent }) => {
+    const tile = canvas.getByRole("link", { name: "Riverside 1 photo" });
+    tile.focus();
+    await userEvent.click(canvas.getByRole("button", { name: "Narrow window" }));
+    tile.focus();
+    await userEvent.click(canvas.getByRole("button", { name: "Wide window" }));
+    const region = canvas.getByRole("region", { name: "Browse photos" });
+    await waitFor(() => expect(region).toHaveAttribute("tabindex", "0"));
+    await waitFor(() => {
+      const box = tile.getBoundingClientRect();
+      const view = region.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(view.left - 1);
+      expect(box.right).toBeLessThanOrEqual(view.right + 1);
+    });
+  },
+};
+
+/** Phone: sections stack on the 24 px guide with 42.667 px section titles. */
+export const Phone: Story = {
+  parameters: { platform: "phone" },
+  render: () => (
+    <Page appTitle="Contoso photos" title="library" axis="responsive">
+      <Library />
+    </Page>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Recent", level: 2 })).toBeVisible();
+    await expect(canvas.getByRole("region", { name: "Browse photos" })).not.toHaveAttribute("tabindex");
+  },
+};
+
+/** A section without a link or click handler has a plain-text header. */
+export const StaticSection: Story = {
+  render: () => (
+    <Hub label="News">
+      <HubSection header="Top stories">
+        <Text as="p">A static header is plain text without a chevron.</Text>
+      </HubSection>
+    </Hub>
+  ),
+  play: async ({ canvas }) => {
+    const heading = canvas.getByRole("heading", { name: "Top stories" });
+    await expect(heading.querySelector("button, a")).toBeNull();
+  },
+};

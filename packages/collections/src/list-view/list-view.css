@@ -1,0 +1,130 @@
+@layer metro.collections {
+  /*
+   * ListView (and GroupedList, which shares its structure). Rows of text or blocks keep a 20 px clear gap
+   * between content boxes (METRO.md §2.1); each item insets its content 4 px inside the selection border.
+   */
+  .metro-list-view,
+  .metro-grouped-list {
+    --metro-list-view-gap: calc(var(--metro-row-gap) - 2 * 4px);
+    --metro-list-view-grid-gap: var(--metro-block-gap);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  :is(.metro-list-view, .metro-grouped-list)[data-platform="phone"] {
+    --metro-list-view-gap: calc(20 * var(--metro-wp));
+    --metro-list-view-grid-gap: calc(12 * var(--metro-wp));
+  }
+  .metro-list-view-viewport,
+  .metro-grouped-list-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .metro-list-view-canvas,
+  .metro-grouped-list-canvas {
+    position: relative;
+    inline-size: 100%;
+  }
+  .metro-list-view-listbox,
+  .metro-grouped-list-listbox {
+    position: absolute;
+    inset: 0;
+  }
+  /* Groups wrap their rendered rows for assistive technology without taking part in layout. */
+  .metro-list-view-group,
+  .metro-grouped-list-group {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 0;
+  }
+  .metro-list-view-item,
+  .metro-grouped-list-row {
+    position: absolute;
+    inset-inline: 0;
+  }
+  .metro-list-view-item {
+    min-block-size: var(--metro-target);
+  }
+
+  /* Desktop: a selected row fills with the accent; text switches to the on-accent color. */
+  .metro-list-view[data-platform="desktop"] .metro-list-view-item[aria-selected="true"] > .metro-collection-item-body {
+    --metro-muted: var(--metro-on-accent);
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+  }
+  /* Phone: a selected item shows its text in the accent color. */
+  [data-platform="phone"]:not([data-selection-mode="multiple"], [data-selection-mode="extended"])
+    .metro-collection-item[aria-selected="true"]
+    > .metro-collection-item-body {
+    color: var(--metro-accent-text);
+  }
+  [data-platform="phone"] .metro-collection-item {
+    --metro-item-inset: 0px;
+  }
+  /* Phone multiselect: the content moves aside for the check box (150 ms, exponential ease-in). */
+  :is(.metro-list-view, .metro-grouped-list)[data-edge-entry] .metro-collection-item-body {
+    padding-inline-start: calc(24 * var(--metro-wp));
+  }
+  :is(.metro-list-view, .metro-grouped-list)[data-platform="phone"][data-selecting] .metro-collection-item-body {
+    padding-inline-start: calc(86 * var(--metro-wp));
+  }
+
+  /* Group headers: section title; groups after the first are set apart by the list gap. */
+  .metro-list-view-header {
+    position: absolute;
+    inset-inline: 0;
+    padding-block: var(--metro-block-gap);
+    padding-inline: 2px var(--metro-block-gap);
+    font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+    color: var(--metro-text);
+  }
+  .metro-list-view-header:not([data-first], [data-sticky]) {
+    padding-block-start: var(--metro-list-gap);
+  }
+  /* Sticky header: pinned over the rows of the current group. */
+  .metro-list-view-sticky,
+  .metro-grouped-list-sticky {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 6;
+    block-size: 0;
+    overflow: visible;
+  }
+  .metro-list-view-sticky > .metro-list-view-header {
+    position: relative;
+    background: var(--metro-canvas);
+  }
+
+  @media (forced-colors: active) {
+    .metro-list-view[data-platform="desktop"]
+      .metro-list-view-item[aria-selected="true"]
+      > .metro-collection-item-body {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}
+
+@layer metro.collections {
+  /* Grid layout (phone GridView, GroupedList grid): rows of fixed cells along the inline axis. */
+  .metro-list-view-row,
+  .metro-grouped-list-row {
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    gap: var(--metro-list-view-grid-gap);
+  }
+  :is(.metro-list-view-row, .metro-grouped-list-row) > .metro-collection-item {
+    position: relative;
+    flex: none;
+    --metro-item-inset: 0px;
+  }
+}

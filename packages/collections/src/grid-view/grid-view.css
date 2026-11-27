@@ -1,0 +1,110 @@
+@layer metro.collections {
+  /*
+   * GridView (desktop): a horizontally panning grid. Blocks keep 10 px between them; groups are 80 px apart
+   * (METRO.md §2.1). Group headers sit above their columns.
+   */
+  .metro-grid-view {
+    --metro-grid-view-gap: var(--metro-block-gap);
+    --metro-grid-view-group-gap: var(--metro-group-gap);
+    --metro-grid-view-header: calc(var(--metro-title-leading) + var(--metro-row-gap));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .metro-grid-view-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+  .metro-grid-view-canvas {
+    position: relative;
+    block-size: 100%;
+  }
+  .metro-grid-view-listbox {
+    position: absolute;
+    inset: 0;
+  }
+  .metro-grid-view-group {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 0;
+    block-size: 0;
+  }
+  .metro-grid-view-item {
+    position: absolute;
+    --metro-item-inset: 0px;
+    /* Pans with the grid; vertical slides are cross-slides. */
+    touch-action: pan-x;
+  }
+  .metro-grid-view-item > .metro-collection-item-body > :first-child {
+    block-size: 100%;
+  }
+
+  /* Group header: section title (light), optionally a button with a chevron that opens the section. */
+  .metro-grid-view-header {
+    position: absolute;
+    inset-block-start: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--metro-block-gap);
+    margin: 0;
+    padding: 0;
+    padding-inline-start: 2px;
+    border: 0;
+    color: var(--metro-text);
+    background: transparent;
+    font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+    text-align: start;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .metro-grid-view-header-text {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button.metro-grid-view-header {
+    cursor: pointer;
+    --metro-icon-size: calc(var(--metro-title-size) * 0.75);
+  }
+  button.metro-grid-view-header > .metro-icon {
+    margin-block-start: calc((var(--metro-title-leading) - var(--metro-icon-size)) / 2);
+  }
+  button.metro-grid-view-header:active {
+    color: var(--metro-muted);
+  }
+
+  /* Phone GridView: vertical scrolling rows of cells, 9.5 px apart. */
+  .metro-grid-view--phone {
+    --metro-list-view-grid-gap: calc(9.5 * var(--metro-wp));
+  }
+  .metro-grid-view--phone .metro-list-view-header > .metro-grid-view-header,
+  .metro-list-view-sticky .metro-grid-view-header {
+    position: relative;
+  }
+
+  /* Off-screen measurement of the first item when no cell size is given. */
+  .metro-collection-probe {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .metro-grid-view .metro-collection-probe > .metro-collection-item-body {
+    --metro-item-inset: 0px;
+  }
+
+  @media (hover: hover) {
+    button.metro-grid-view-header:hover:not(:active) {
+      color: var(--metro-muted);
+    }
+  }
+}

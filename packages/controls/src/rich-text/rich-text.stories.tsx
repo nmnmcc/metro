@@ -1,0 +1,238 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import type { ReactElement } from "react";
+import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
+import { RichTextInlineUI } from "./inline-ui.js";
+import { RichText } from "./rich-text.js";
+
+/* Story fixtures, shared with the RichTextOverflow stories. */
+
+export const articleParagraphs: readonly string[] = [
+  "When the transit authority redrew its maps, it stopped thinking in pages. Every route became a single continuous strip that you pan with a finger, the stations laid out like headlines along a newspaper fold.",
+  "Riders noticed first that nothing was hidden behind a menu. The next train, the platform and the walking time sat in the open, set in large light type, with the accent color reserved for whatever needed attention right now.",
+  "Designers called it content before chrome. Commands waited in a bar at the bottom edge until somebody asked for them, and the screen gave its space back to the information people came for.",
+  "Long reading worked the same way. An article flowed from one column into the next, each column sized to the space it had, so a story could wrap around a photograph and still read in one unbroken line of thought.",
+  "Nobody had to learn a new gesture. Swipe toward the end of the line and the story continues; stop anywhere and the text holds still, ready to be selected, copied or shared with a friend.",
+  "Years later the strips are still on the walls of the stations, printed on enamel. They read left to right, top to bottom, and they never once ask the traveller to scroll back up.",
+];
+
+/** The whole article as text: every paragraph, in order, without separators. */
+export const articleText: string = articleParagraphs.join("");
+
+/** The article as RichText children: paragraphs with bold, italic, underline and a link. */
+export function Article({ onLinkClick }: { onLinkClick?: () => void }): ReactElement {
+  const [first = "", second = "", third = "", ...rest] = articleParagraphs;
+  const [bold, italic] = [around(second, "nothing was hidden behind a menu"), around(second, "large light type")];
+  const [underline, link] = [around(third, "content before chrome"), around(third, "until somebody asked")];
+  return (
+    <>
+      <p>{first}</p>
+      <p>
+        {second.slice(0, bold.start)}
+        <strong>{second.slice(bold.start, bold.end)}</strong>
+        {second.slice(bold.end, italic.start)}
+        <em>{second.slice(italic.start, italic.end)}</em>
+        {second.slice(italic.end)}
+      </p>
+      <p>
+        {third.slice(0, underline.start)}
+        <u>{third.slice(underline.start, underline.end)}</u>
+        {third.slice(underline.end, link.start)}
+        <a
+          href="#commands"
+          onClick={(event) => {
+            event.preventDefault();
+            onLinkClick?.();
+          }}
+        >
+          {third.slice(link.start, link.end)}
+        </a>
+        {third.slice(link.end)}
+      </p>
+      {rest.map((text) => (
+        <p key={text.slice(0, 16)}>{text}</p>
+      ))}
+    </>
+  );
+}
+
+/** Offsets of `phrase` in `text` (the whole text when it is missing, so a typo shows up in the tests). */
+function around(text: string, phrase: string): { start: number; end: number } {
+  const start = text.indexOf(phrase);
+  return start < 0 ? { start: 0, end: text.length } : { start, end: start + phrase.length };
+}
+
+/** Text as assistive technology reads it: everything except aria-hidden decoration (the drawn ellipsis). */
+export function spokenText(element: Element): string {
+  let text = "";
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) text += (node as Text).data;
+    else if (node.nodeType === Node.ELEMENT_NODE && (node as Element).getAttribute("aria-hidden") !== "true") {
+      for (const child of node.childNodes) walk(child);
+    }
+  };
+  walk(element);
+  return text;
+}
+
+const meta = {
+  title: "Controls/Rich text/RichText",
+  component: RichText,
+  excludeStories: ["Article", "articleParagraphs", "articleText", "spokenText"],
+  args: {
+    children: <Article />,
+    textStyle: "body",
+    selectable: true,
+    textAlign: "start",
+    maxLines: 0,
+    trimming: "none",
+  },
+  argTypes: {
+    textStyle: { control: "select", options: ["header", "subheader", "title", "subtitle", "body", "caption"] },
+    textAlign: { control: "inline-radio", options: ["start", "center", "end", "justify"] },
+    trimming: { control: "inline-radio", options: ["none", "clip", "ellipsis", "word-ellipsis"] },
+  },
+  parameters: { layout: "padded" },
+  decorators: [(Story) => <div style={{ maxInlineSize: "34rem" }}>{Story()}</div>],
+} satisfies Meta<typeof RichText>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
+  args: { "aria-label": "Article" },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("link", { name: "until somebody asked" })).toHaveAttribute("href", "#commands");
+    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    await expect(spokenText(root)).toBe(articleText);
+    await expect(getComputedStyle(root.querySelector(".metro-rich-text-content") as Element).userSelect).not.toBe(
+      "none",
+    );
+    await expect(root.querySelector("strong")).toHaveTextContent("nothing was hidden behind a");
+  },
+};
+
+export const NotSelectable: Story = {
+  args: { selectable: false },
+  play: async ({ canvasElement }) => {
+    const content = canvasElement.querySelector(".metro-rich-text-content") as HTMLElement;
+    await expect(getComputedStyle(content).userSelect).toBe("none");
+  },
+};
+
+export const IndentedAndJustified: Story = {
+  args: { textIndent: 24, textAlign: "justify" },
+  play: async ({ canvasElement }) => {
+    const paragraph = canvasElement.querySelector(".metro-rich-text-content p") as HTMLElement;
+    await expect(getComputedStyle(paragraph).textIndent).toBe("24px");
+    await expect(getComputedStyle(paragraph).textAlign).toBe("justify");
+  },
+};
+
+export const TitleStyle: Story = {
+  args: { textStyle: "subheader", children: <p>Reading view</p> },
+};
+
+export const MaxLinesWithWordEllipsis: Story = {
+  args: { maxLines: 3, trimming: "word-ellipsis", onTrimmedChange: fn(), onOverflowChange: fn() },
+  play: async ({ args, canvasElement }) => {
+    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
+    await expect(args.onTrimmedChange).toHaveBeenLastCalledWith(true);
+    await expect(args.onOverflowChange).toHaveBeenLastCalledWith(true);
+    const ellipsis = root.querySelector(".metro-rich-text-ellipsis") as HTMLElement;
+    await expect(ellipsis).toHaveTextContent("…");
+    await expect(ellipsis).toHaveAttribute("aria-hidden", "true");
+    // At most three lines are drawn, and the word before the ellipsis is whole.
+    const visible = root.querySelector(".metro-rich-text-content > p") as HTMLElement;
+    const lineHeight = Number.parseFloat(getComputedStyle(visible).lineHeight);
+    await expect(visible.getBoundingClientRect().height).toBeLessThanOrEqual(3 * lineHeight + 1);
+    const shown = (visible.textContent ?? "").replace("…", "");
+    await expect(articleText.startsWith(shown)).toBe(true);
+    // The cut falls on a word boundary: before a space or punctuation, or at the end of a paragraph.
+    const paragraphEnds = articleParagraphs.map((_, index) => articleParagraphs.slice(0, index + 1).join("").length);
+    await expect(paragraphEnds.includes(shown.length) || /[\s,.;]/u.test(articleText[shown.length] ?? "")).toBe(true);
+    // The cut text stays available to assistive technology, exactly once.
+    await expect(spokenText(root)).toBe(articleText);
+  },
+};
+
+export const MaxLinesWholeLines: Story = {
+  args: { maxLines: 2, trimming: "none" },
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    await waitFor(() => expect(root).toHaveAttribute("data-overflowing"));
+    await expect(root).not.toHaveAttribute("data-trimmed");
+    await expect(root.querySelector(".metro-rich-text-ellipsis")).toBeNull();
+    const visible = root.querySelector(".metro-rich-text-content > p") as HTMLElement;
+    const lineHeight = Number.parseFloat(getComputedStyle(visible).lineHeight);
+    await expect(Math.round(visible.getBoundingClientRect().height / lineHeight)).toBe(2);
+    await expect(spokenText(root)).toBe(articleText);
+  },
+};
+
+export const CharacterEllipsisInFixedBox: Story = {
+  args: { trimming: "ellipsis", style: { blockSize: "7.5rem" } },
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
+    const content = root.querySelector(".metro-rich-text-content") as HTMLElement;
+    const visible = [...content.children].filter((child) => !child.hasAttribute("data-metro-remainder"));
+    const bottom = Math.max(...visible.map((child) => child.getBoundingClientRect().bottom));
+    await expect(bottom).toBeLessThanOrEqual(root.getBoundingClientRect().bottom + 0.5);
+    await expect(spokenText(root)).toBe(articleText);
+  },
+};
+
+export const Clip: Story = {
+  args: { trimming: "clip", style: { blockSize: "7rem" } },
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    await waitFor(() => expect(root).toHaveAttribute("data-clipped"));
+    await expect(getComputedStyle(root).overflow).toBe("clip");
+    await expect(spokenText(root)).toBe(articleText);
+  },
+};
+
+function InlineUIDemo({ flowing }: { flowing: boolean }): ReactElement {
+  const [count, setCount] = useState(0);
+  return (
+    <RichText {...(flowing ? { onOverflowChange: () => undefined } : {})}>
+      <p>
+        Tap{" "}
+        <RichTextInlineUI>
+          <Button onClick={() => setCount((value) => value + 1)}>Add stop</Button>
+        </RichTextInlineUI>{" "}
+        to plan the route. Stops planned: <span data-testid="count">{count}</span>.
+      </p>
+    </RichText>
+  );
+}
+
+export const InlineUI: Story = {
+  render: () => <InlineUIDemo flowing={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add stop" }));
+    await expect(canvas.getByTestId("count")).toHaveTextContent("1");
+  },
+};
+
+export const InlineUIWhileFlowing: Story = {
+  render: () => <InlineUIDemo flowing />,
+  play: async ({ canvasElement, canvas, userEvent }) => {
+    // The control stays live React content inside the laid-out copy of the text.
+    const button = await canvas.findByRole("button", { name: "Add stop" });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".metro-rich-text-content")).toHaveTextContent("Stops planned: 2."),
+    );
+    await expect(canvas.getAllByRole("button", { name: "Add stop" })).toHaveLength(1);
+  },
+};
+
+export const Phone: Story = {
+  parameters: { platform: "phone" },
+  args: { maxLines: 4, trimming: "word-ellipsis" },
+};

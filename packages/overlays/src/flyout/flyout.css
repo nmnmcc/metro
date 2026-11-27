@@ -1,0 +1,25 @@
+@layer metro.overlays {
+  /* Flyout: 2px border, 20px content padding (17px above), 70 × 54 to 450 × 718 px. */
+  .metro-flyout {
+    padding: 17px 20px 20px;
+    min-inline-size: 70px;
+    min-block-size: 54px;
+    max-inline-size: min(450px, 100vw - 2 * var(--metro-popup-gap));
+    max-block-size: min(718px, 100dvh - 2 * var(--metro-popup-gap));
+  }
+  .metro-flyout:focus-visible {
+    outline-offset: -4px;
+  }
+  /* Full: centered in the window, as large as the limits allow. */
+  .metro-flyout[data-placement="full"] {
+    --metro-popup-from: 0 0.75rem;
+    inset: 0;
+    margin: auto;
+    position-anchor: none;
+  }
+  .metro-flyout-title {
+    margin: 0 0 var(--metro-block-gap);
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+}

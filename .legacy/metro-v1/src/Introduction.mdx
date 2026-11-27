@@ -1,0 +1,40 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Introduction" />
+
+# Metro
+
+`@nmnmcc/metro` 是依据 Metro 设计规范构建的 React 19 组件库。[Zag.js](https://zagjs.com) 负责复杂控件的状态机、键盘交互与 ARIA，浏览器原生元素负责链接、按钮、输入和文件选择。
+
+```tsx
+import { Button, MetroProvider, Page } from "@nmnmcc/metro";
+import "@nmnmcc/metro/styles.css";
+
+export function App() {
+  return (
+    <MetroProvider>
+      <Page title="Photo library">
+        <Button variant="primary">Import</Button>
+      </Page>
+    </MetroProvider>
+  );
+}
+```
+
+## 使用 Storybook
+
+- **Language 工具栏**：切换 English / 繁體中文 / العربية，同时设置 `lang` 与 `MetroProvider dir`，用于检查 RTL 布局与方向图标。
+- **Controls**：每个故事都由 `args` 驱动，可直接调整属性。
+- **Interactions**：带 `play` 函数的故事会回放键盘与指针交互，并在 Vitest（`pnpm test`）中作为浏览器测试运行。
+- **Accessibility**：每个故事都运行 axe 检查；违规会让测试失败。
+
+## 分类
+
+| 分类 | 组件 |
+| --- | --- |
+| Foundation | `MetroProvider` `Page` `Text` `Button` `IconButton` `Link` `ContentTile` `Icon` |
+| Forms | `Checkbox` `RadioGroup` `Switch` `Slider` `Select` `TextField` |
+| Overlays | `Tooltip` `MessageDialog` `Flyout` `CommandMenu` `ContextMenu` |
+| Patterns | `AppBar` `Tabs` `Notice` `Progress` · `useTask` |
+| Navigation | `PanRegion` `HubSection` `SemanticZoom` · `useMetroHistory` |
+| Collection | `SortableList` · `useCrossSlide` `animateCollectionChange` `moveItem` |

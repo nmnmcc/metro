@@ -1,0 +1,193 @@
+@layer metro.collections {
+  /* Lengths that layout code reads back as CSS px (registered so they compute to absolute lengths). */
+  @property --metro-list-view-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  @property --metro-list-view-grid-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  @property --metro-grid-view-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  @property --metro-grid-view-group-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  @property --metro-tile-grid-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  @property --metro-grid-view-header {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+
+  /* Item shell shared by ListView, GridView and GroupedList. */
+  .metro-collection-item {
+    /* Content inset inside the 4 px selection border. */
+    --metro-item-inset: 4px;
+    translate: var(--metro-collection-shift, none);
+    position: relative;
+    cursor: default;
+    user-select: none;
+    -webkit-touch-callout: none;
+    outline-offset: -2px;
+  }
+  .metro-collection-item-body {
+    position: relative;
+    block-size: 100%;
+    padding: var(--metro-item-inset);
+    transform-style: preserve-3d;
+    translate: var(--metro-collection-slide, none);
+  }
+
+  /* Desktop selection: 4 px accent border plus a 40 × 40 accent corner triangle carrying the check mark. */
+  .metro-selection-border {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 4px solid var(--metro-accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .metro-selection-earmark {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 3;
+    inline-size: 40px;
+    block-size: 40px;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .metro-selection-earmark:dir(rtl) {
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  .metro-selection-glyph {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+    --metro-icon-size: 0.9375rem;
+  }
+  .metro-collection-item[aria-selected="true"] .metro-selection-border,
+  .metro-collection-item[aria-selected="true"] .metro-selection-earmark {
+    opacity: 1;
+  }
+  /* Cross-slide feedback: the check appears half-strength in the selection zone and solid past the speed bump. */
+  .metro-collection-item:is([data-cross-slide="selecting"], [data-hint="reveal"]) .metro-selection-border,
+  .metro-collection-item:is([data-cross-slide="selecting"], [data-hint="reveal"]) .metro-selection-earmark {
+    opacity: 0.5;
+  }
+  .metro-collection-item[data-cross-slide="speed-bump"] .metro-selection-border,
+  .metro-collection-item[data-cross-slide="speed-bump"] .metro-selection-earmark {
+    opacity: 1;
+  }
+  .metro-collection-item[aria-selected="true"]:is([data-cross-slide="selecting"], [data-cross-slide="speed-bump"])
+    :is(.metro-selection-border, .metro-selection-earmark) {
+    opacity: 0.5;
+  }
+
+  /* Phone check box (multiselect): slides in from the start edge while selection mode is on. */
+  .metro-selection-check {
+    position: absolute;
+    inset-inline-start: calc(12 * var(--metro-wp));
+    inset-block-start: calc(6 * var(--metro-wp));
+    display: grid;
+    place-items: center;
+    inline-size: calc(32 * var(--metro-wp));
+    block-size: calc(32 * var(--metro-wp));
+    border: var(--metro-border-width) solid var(--metro-text);
+    color: var(--metro-on-accent);
+    background: transparent;
+    --metro-icon-size: calc(24 * var(--metro-wp));
+    translate: calc(-58 * var(--metro-wp)) 0;
+    opacity: 0;
+  }
+  .metro-selection-check:dir(rtl) {
+    translate: calc(58 * var(--metro-wp)) 0;
+  }
+  .metro-selection-check > .metro-icon {
+    visibility: hidden;
+  }
+  [data-selecting] .metro-selection-check {
+    translate: 0 0;
+    opacity: 1;
+  }
+  .metro-collection-item[aria-selected="true"] .metro-selection-check {
+    background: var(--metro-accent);
+    border-color: var(--metro-accent);
+  }
+  .metro-collection-item[aria-selected="true"] .metro-selection-check > .metro-icon {
+    visibility: visible;
+  }
+
+  /*
+   * Edge entry (phone multiselect): a 24 px accent hint bar at the start edge appears on press (300 ms fade);
+   * its actual touch area is the full 48 px target (METRO.md §7.1).
+   */
+  .metro-selection-edge {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 4;
+    inline-size: max(var(--metro-target), calc(24 * var(--metro-wp)));
+    touch-action: pan-y;
+  }
+  .metro-selection-edge-visual {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(24 * var(--metro-wp));
+    background: var(--metro-accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .metro-selection-edge-visual[data-hover] {
+    opacity: 0.6;
+  }
+  .metro-collection-item[data-exposed] .metro-selection-edge-visual {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    [data-platform="desktop"] .metro-collection-item:hover > .metro-collection-item-body {
+      outline: 3px solid color-mix(in srgb, var(--metro-text) 30%, transparent);
+      outline-offset: -3px;
+    }
+    [data-platform="desktop"] .metro-collection-item[aria-selected="true"]:hover .metro-selection-border {
+      border-color: color-mix(in srgb, var(--metro-accent) 80%, var(--metro-text));
+    }
+  }
+
+  /* Drag and drop: neighbors slide aside to preview the drop slot; the lifted item follows the pointer. */
+  .metro-collection-item[data-dragging] {
+    z-index: 5;
+    opacity: 0.8;
+    cursor: grabbing;
+  }
+
+  @media (forced-colors: active) {
+    .metro-selection-border {
+      border-color: Highlight;
+    }
+    .metro-selection-earmark,
+    .metro-collection-item[aria-selected="true"] .metro-selection-check,
+    .metro-selection-edge-visual {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

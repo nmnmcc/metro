@@ -1,0 +1,101 @@
+@layer metro.overlays {
+  /*
+   * Dialog: a band in the chrome color, placed in the app window measured on open (`--metro-screen-*`, viewport
+   * coordinates); the page behind is dimmed by the scrim and inert.
+   */
+  .metro-dialog {
+    --metro-dialog-top: var(--metro-screen-top, 0px);
+    --metro-dialog-height: var(--metro-screen-height, 100dvh);
+    position: fixed;
+    left: var(--metro-screen-left, 0px);
+    top: var(--metro-dialog-top);
+    inline-size: var(--metro-screen-width, 100vw);
+    max-inline-size: none;
+    max-block-size: var(--metro-dialog-height);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .metro-dialog::backdrop {
+    background: var(--metro-scrim);
+    opacity: 0;
+  }
+  .metro-dialog[open]::backdrop {
+    opacity: 1;
+  }
+  .metro-dialog[data-metro-closing]::backdrop {
+    opacity: 0;
+  }
+
+  /* Desktop: a full-width band centered vertically; the content sits in a centered column. */
+  .metro-dialog[data-platform="desktop"] {
+    bottom: calc(100dvh - var(--metro-dialog-top) - var(--metro-dialog-height));
+    margin-block: auto;
+    block-size: fit-content;
+  }
+  .metro-dialog[data-platform="desktop"] .metro-dialog-column {
+    inline-size: min(100% - 2 * var(--metro-grid), 42.5rem);
+    margin-inline: auto;
+    padding-block: 1.25rem;
+  }
+  .metro-dialog[data-platform="desktop"] .metro-dialog-title {
+    margin: 0 0 var(--metro-block-gap);
+    font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+  }
+  .metro-dialog[data-platform="desktop"] .metro-dialog-message {
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+  .metro-dialog[data-platform="desktop"] .metro-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--metro-target-gap);
+    margin-block-start: var(--metro-grid);
+  }
+  .metro-dialog[data-platform="desktop"] .metro-dialog-action {
+    min-inline-size: 7.5rem;
+  }
+
+  /*
+   * Phone: a band across the top of the screen in the chrome color. Title semibold 32, message semilight 22.667, two
+   * half-width buttons with 3px borders, all inset 24 phone pixels. It swivels in and out; only the scrim fades.
+   */
+  .metro-dialog[data-platform="phone"] {
+    bottom: auto;
+    block-size: auto;
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-column {
+    padding-block-end: calc(24 * var(--metro-wp));
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-title {
+    margin: calc(8 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
+    font: 600 calc(32 * var(--metro-wp)) / calc(40 * var(--metro-wp)) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-message {
+    margin: calc(11 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
+    font: 350 calc(22.667 * var(--metro-wp)) / calc(30 * var(--metro-wp)) var(--metro-font-semilight);
+    overflow-wrap: anywhere;
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: calc(24 * var(--metro-wp));
+    margin-block-start: calc(18 * var(--metro-wp));
+    padding-inline: calc(24 * var(--metro-wp));
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-action {
+    padding: calc(3 * var(--metro-wp)) calc(10 * var(--metro-wp)) calc(5 * var(--metro-wp));
+    border-width: calc(3 * var(--metro-wp));
+    border-color: currentColor;
+    font: 600 calc(25.333 * var(--metro-wp)) / calc(32 * var(--metro-wp)) var(--metro-font);
+  }
+  .metro-dialog[data-platform="phone"] .metro-dialog-action:disabled {
+    border-color: var(--metro-disabled);
+  }
+}

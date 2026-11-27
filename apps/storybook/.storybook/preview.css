@@ -1,0 +1,12 @@
+/* Storybook canvas only: padding for desktop stories, a device frame for phone stories. */
+.sb-metro[data-sb-platform="desktop"] {
+  padding: 1.25rem;
+}
+.sb-metro[data-sb-platform="phone"] {
+  inline-size: min(100%, 25rem);
+  min-block-size: min(100dvh, 44rem);
+  margin-inline: auto;
+  outline: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  overflow: clip;
+  position: relative;
+}

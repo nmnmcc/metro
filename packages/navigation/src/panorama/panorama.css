@@ -1,0 +1,131 @@
+@layer metro.navigation {
+  /*
+   * Panorama (phone metrics in logical px of a 480 px screen): title 186.667 px Light spanning the canvas;
+   * sections 432 px wide so 48 px of the next one peeks in; section headers 72 px SemiLight with 26 px below.
+   * On wider screens sections keep 432 px and more of them show.
+   */
+  .metro-panorama {
+    --metro-panorama-title-size: calc(186.667 * var(--metro-wp));
+    --metro-panorama-title-block: calc(196 * var(--metro-wp));
+    --metro-panorama-section: min(calc(100cqi - 48 * var(--metro-wp)), calc(432 * var(--metro-wp)));
+    position: relative;
+    display: grid;
+    block-size: 100dvh;
+    overflow: clip;
+    container: metro-panorama / inline-size;
+    isolation: isolate;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+  }
+
+  /* Background: one image repeated three times so the wrap continues into its copy. */
+  .metro-panorama-background {
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(3 * max(var(--metro-panorama-background-width) * var(--metro-wp), 100cqi));
+    background-image: var(--metro-panorama-background, none);
+    background-size: max(var(--metro-panorama-background-width) * var(--metro-wp), 100cqi) 100%;
+    background-repeat: repeat-x;
+    translate: calc(-1 * max(var(--metro-panorama-background-width) * var(--metro-wp), 100cqi)) 0;
+    pointer-events: none;
+  }
+  :dir(rtl) > .metro-panorama-background,
+  .metro-panorama:dir(rtl) > .metro-panorama-background {
+    translate: max(var(--metro-panorama-background-width) * var(--metro-wp), 100cqi) 0;
+  }
+
+  /* Title: original between two copies; it leaves through the start edge as its copy enters from the end. */
+  .metro-panorama-title {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -100cqi 0;
+  }
+  .metro-panorama:dir(rtl) > .metro-panorama-title {
+    translate: 100cqi 0;
+  }
+  .metro-panorama-title-copy {
+    flex: none;
+    min-inline-size: 100cqi;
+    padding-inline-start: calc(10 * var(--metro-wp));
+  }
+  .metro-panorama-title-text {
+    display: inline-block;
+    margin: 0;
+    font: 300 var(--metro-panorama-title-size) / 1 var(--metro-font-light);
+    font-feature-settings: "ss20" 1;
+    letter-spacing: -0.02em;
+  }
+
+  /* Sections layer: a native snapping scroller over the whole panorama, so a pan on any layer moves all three. */
+  .metro-panorama-scroller {
+    display: flex;
+    min-block-size: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    outline-offset: -2px;
+  }
+  .metro-panorama-scroller[data-metro-settling],
+  .metro-panorama-scroller[data-metro-panning] {
+    scroll-snap-type: none;
+  }
+  .metro-panorama-scroller[data-metro-panning] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .metro-panorama-slot {
+    flex: none;
+    display: flex;
+    inline-size: var(--metro-panorama-section);
+    padding-block-start: var(--metro-panorama-title-block);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  /* A wide section is a snap area larger than the screen: it pans freely inside and snaps to either edge. */
+  .metro-panorama-slot--wide {
+    inline-size: max-content;
+    min-inline-size: var(--metro-panorama-section);
+  }
+
+  .metro-panorama-section {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-inline-size: 0;
+    padding-inline: calc(24 * var(--metro-wp)) calc(12 * var(--metro-wp));
+  }
+  .metro-panorama-section-header {
+    margin: calc(-2 * var(--metro-wp)) 0 calc(26 * var(--metro-wp));
+    font: 350 calc(72 * var(--metro-wp)) / calc(84 * var(--metro-wp)) var(--metro-font-semilight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  .metro-panorama-section--wide .metro-panorama-section-header {
+    overflow: visible;
+  }
+  .metro-panorama-section-content {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-block-end: calc(24 * var(--metro-wp));
+  }
+  .metro-panorama-section--wide .metro-panorama-section-content {
+    overflow-y: hidden;
+  }
+
+  @media (forced-colors: active) {
+    .metro-panorama-background {
+      display: none;
+    }
+  }
+}

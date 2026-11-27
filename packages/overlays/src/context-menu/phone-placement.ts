@@ -1,0 +1,62 @@
+export interface PhoneMenuInput {
+  /** The visible app window (viewport coordinates). */
+  readonly screen: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+  /** Height of the menu, including its edges. */
+  readonly menuHeight: number;
+  /** The element the menu belongs to; the menu avoids covering it. */
+  readonly owner?: { readonly top: number; readonly height: number } | undefined;
+  /** Where the finger pressed, if the menu was opened by press-and-hold. */
+  readonly point?: { readonly x: number; readonly y: number } | undefined;
+  /** Menu width in landscape: 480 phone pixels. */
+  readonly landscapeWidth: number;
+}
+
+export interface PhoneMenuFrame {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  /** In landscape the menu fills the window height. */
+  readonly minHeight: number;
+  /** `true` when the menu sits above the owner (portrait) or on the start half (landscape); it unfolds toward it. */
+  readonly reversed: boolean;
+}
+
+/**
+ * Places the phone context menu. Portrait: full window width, directly below the owner when it fits, else directly
+ * above it, else at the finger, else pinned to the bottom (or the top when taller than the window, so the last items
+ * are the ones cut off). Landscape: a full-height column 480 phone pixels wide on the half away from the finger.
+ */
+export function placePhoneMenu({ screen, menuHeight, owner, point, landscapeWidth }: PhoneMenuInput): PhoneMenuFrame {
+  if (screen.width > screen.height) {
+    const width = Math.min(landscapeWidth, screen.width);
+    const fingerOnRight = (point?.x ?? screen.left) > screen.left + screen.width / 2;
+    return {
+      left: fingerOnRight ? screen.left : screen.left + screen.width - width,
+      top: screen.top,
+      width,
+      minHeight: screen.height,
+      reversed: fingerOnRight,
+    };
+  }
+  const bottom = screen.top + screen.height;
+  const lowestTop = bottom - menuHeight;
+  const highestBottom = screen.top + menuHeight;
+  const region = owner ?? (point ? { top: point.y, height: 0 } : undefined);
+  const frame = (top: number, reversed: boolean): PhoneMenuFrame => ({
+    left: screen.left,
+    top,
+    width: screen.width,
+    minHeight: 0,
+    reversed,
+  });
+
+  if (screen.height > menuHeight && region) {
+    if (region.top + region.height <= lowestTop) return frame(region.top + region.height, false);
+    if (region.top >= highestBottom) return frame(region.top - menuHeight, true);
+    if (point) {
+      if (point.y <= lowestTop) return frame(point.y, false);
+      if (point.y >= highestBottom) return frame(point.y - menuHeight, true);
+    }
+  }
+  return lowestTop <= screen.top ? frame(screen.top, false) : frame(lowestTop, true);
+}

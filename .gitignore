@@ -1,0 +1,28 @@
+# Devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+
+# direnv
+.direnv
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+storybook-static/
+*.tgz
+
+# Test output
+playwright-report/
+test-results/
+coverage/
+__screenshots__/
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

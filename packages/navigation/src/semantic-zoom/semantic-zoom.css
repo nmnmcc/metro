@@ -1,0 +1,106 @@
+@layer metro.navigation {
+  .metro-semantic-zoom {
+    display: grid;
+    gap: var(--metro-grid);
+    justify-items: stretch;
+    /* Native panning stays; the browser's own pinch zoom gives way to the semantic pinch. */
+    touch-action: pan-x pan-y;
+  }
+  .metro-semantic-zoom-toggle {
+    justify-self: start;
+  }
+  .metro-semantic-zoom-stage {
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+    align-items: start;
+  }
+  .metro-semantic-zoom-view {
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+  }
+  .metro-semantic-zoom-view[hidden] {
+    display: none;
+  }
+  /* The view that is leaving stays on top of the arriving one until its exit ends, and ignores input. */
+  .metro-semantic-zoom-view[inert]:not([hidden]) {
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* A vertical Semantic Zoom keeps both views on the page's vertical scroll. */
+  .metro-semantic-zoom--vertical .metro-pan {
+    overflow: visible;
+  }
+  .metro-semantic-zoom--vertical .metro-pan-content {
+    display: block;
+    padding-inline: 0;
+  }
+
+  /* Standard overview: one tile per group. */
+  .metro-semantic-zoom-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12.5rem, 100%), 1fr));
+    gap: var(--metro-target-gap);
+  }
+  .metro-semantic-zoom-group {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    min-block-size: 5rem;
+    text-align: start;
+    background: var(--metro-surface);
+  }
+  @container metro (width >= 80em) {
+    .metro-semantic-zoom--responsive .metro-semantic-zoom-groups {
+      grid-template-rows: repeat(2, auto);
+      grid-auto-flow: column;
+      grid-auto-columns: 13.75rem;
+    }
+  }
+
+  /*
+   * Desktop zoom-out button: a 25 px square at the bottom end corner (21 px up, 4 px in), inside a 48 px input
+   * area. It fades in when the mouse moves and out after it rests.
+   */
+  .metro-semantic-zoom-button {
+    position: absolute;
+    z-index: 2;
+    inset-block-end: calc(21px - 0.25rem);
+    inset-inline-end: calc(4px - 0.25rem);
+    display: grid;
+    place-items: end;
+    inline-size: var(--metro-target);
+    block-size: var(--metro-target);
+    padding: 0.25rem;
+    border: 0;
+    color: var(--metro-text);
+    background: none;
+    cursor: pointer;
+  }
+  .metro-semantic-zoom-button[hidden] {
+    display: none;
+  }
+  .metro-semantic-zoom-button-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 25px;
+    block-size: 25px;
+    border: 1px solid var(--metro-rule);
+    background: var(--metro-chrome);
+    color: var(--metro-chrome-text);
+    --metro-icon-size: 0.875rem;
+  }
+  .metro-semantic-zoom-button:hover .metro-semantic-zoom-button-glyph {
+    background: var(--metro-surface);
+  }
+  .metro-semantic-zoom-button:active .metro-semantic-zoom-button-glyph {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+  }
+  @media (forced-colors: active) {
+    .metro-semantic-zoom-button-glyph {
+      border-color: ButtonText;
+    }
+  }
+}

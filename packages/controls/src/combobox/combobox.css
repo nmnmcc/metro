@@ -1,0 +1,114 @@
+@layer metro.controls {
+  /* Combobox and SearchField suggestion list: a flat surface directly below the field, as wide as it. */
+  .metro-suggest-root {
+    position: relative;
+  }
+  .metro-suggest-positioner {
+    z-index: var(--metro-z-overlay);
+  }
+  .metro-suggest-list {
+    max-block-size: min(22.5rem, 60dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: var(--metro-border-width) solid var(--metro-surface-border);
+    border-block-start-width: 0;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+  }
+  .metro-suggest-list[hidden] {
+    display: none;
+  }
+  /* Suggestion rows: padding 9px 18px 11px, 20px lines, at least the 48px input area. */
+  .metro-suggest-item {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--metro-target);
+    padding: 0.5625rem 1.125rem 0.6875rem;
+    font: 400 var(--metro-body-size) / 1.25rem var(--metro-font);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .metro-suggest-item[data-highlighted] {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+  }
+  .metro-suggest-item[data-disabled] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+  .metro-suggest-hit {
+    font-weight: 700;
+  }
+  /* Separator: a 40px row with its label and a rule to the end edge. */
+  .metro-suggest-separator {
+    display: flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-block-size: 2.5rem;
+    padding-inline: 1.125rem;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    color: var(--metro-muted);
+  }
+  .metro-suggest-separator::after {
+    content: "";
+    flex: 1;
+    border-block-start: 1px solid var(--metro-rule);
+  }
+  /* Result suggestion: 60px row, 40 × 40 image, text and detail lines. */
+  .metro-suggest-item:has(.metro-suggest-result) {
+    min-block-size: 3.75rem;
+    padding-block: 0.3125rem;
+  }
+  .metro-suggest-result {
+    display: flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-inline-size: 0;
+  }
+  .metro-suggest-result-image {
+    flex: none;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    object-fit: cover;
+  }
+  .metro-suggest-result-text {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+  .metro-suggest-detail {
+    font: 400 var(--metro-caption-size) / 1.25rem var(--metro-font);
+    color: var(--metro-muted);
+  }
+  .metro-suggest-item[data-highlighted] .metro-suggest-detail {
+    color: inherit;
+  }
+
+  /* Search button: the magnifier fills with the accent color on hover. */
+  @media (hover: hover) {
+    .metro-search-field-button:hover:not(:active, :disabled) {
+      color: var(--metro-on-accent);
+      background: var(--metro-accent);
+    }
+  }
+
+  /* Phone: the list is part of the page below the field, without a frame. */
+  :where([data-metro-platform="phone"]) .metro-suggest-list {
+    border: 0;
+    background: var(--metro-canvas);
+    color: var(--metro-text);
+  }
+  :where([data-metro-platform="phone"]) .metro-suggest-item {
+    padding-inline: calc(12 * var(--metro-wp));
+    font-size: var(--metro-subtitle-size);
+    line-height: var(--metro-subtitle-leading);
+  }
+
+  @media (forced-colors: active) {
+    .metro-suggest-item[data-highlighted] {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

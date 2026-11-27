@@ -1,0 +1,99 @@
+import { classes, mergeRefs, useSize } from "@nmnmcc/metro-core";
+import type { MetroStyle } from "@nmnmcc/metro-core";
+import { createContext, use, useRef } from "react";
+import type { ComponentPropsWithRef, ReactElement } from "react";
+import { fitLanes } from "../grid-view/layout.js";
+import { useCssLengths } from "../shared/hooks.js";
+
+export interface TileGridProps extends ComponentPropsWithRef<"div"> {
+  /**
+   * `vertical` (default): tiles fill each column top to bottom, then wrap to the next column (a panel that pans
+   * sideways, like Start). `horizontal`: tiles fill each row along the inline axis, then wrap downwards.
+   */
+  orientation?: "vertical" | "horizontal" | undefined;
+  /** Width of one cell in platform px (scaled on phone). A tile spanning n columns is n cells plus the gaps. */
+  cellWidth?: number | undefined;
+  /** Height of one cell in platform px (scaled on phone). */
+  cellHeight?: number | undefined;
+  /**
+   * Rows (vertical) or columns (horizontal) before wrapping. Defaults to as many as fit the panel's height
+   * (vertical) or width (horizontal).
+   */
+  lanes?: number | undefined;
+}
+
+export interface TileGridItemProps extends ComponentPropsWithRef<"div"> {
+  /** Rows this tile spans (clamped to the panel's rows in vertical orientation). */
+  rowSpan?: number | undefined;
+  /** Columns this tile spans (clamped to the panel's columns in horizontal orientation). */
+  colSpan?: number | undefined;
+}
+
+const cssLengths = ["--metro-tile-grid-gap", "--metro-wp"] as const;
+
+const LanesContext = createContext<{ lanes: number; orientation: "vertical" | "horizontal" }>({
+  lanes: Number.POSITIVE_INFINITY,
+  orientation: "vertical",
+});
+
+/**
+ * Metro TileGrid: a panel of mixed-size tiles on a uniform cell grid, like the tiles on Start. Tiles declare how
+ * many rows and columns they span; each goes into the first free slot where it fits, so smaller tiles fill the
+ * holes larger ones leave (CSS grid with dense auto-flow). Tiles are 10 px apart (METRO.md §2.1).
+ */
+export function TileGrid({
+  orientation = "vertical",
+  cellWidth = 150,
+  cellHeight = 150,
+  lanes: lanesProp,
+  className,
+  style,
+  ref,
+  children,
+  ...props
+}: TileGridProps): ReactElement {
+  const element = useRef<HTMLDivElement | null>(null);
+  const size = useSize(element);
+  const lengths = useCssLengths(element, cssLengths);
+  const wp = lengths.get("--metro-wp") || 1;
+  const gap = lengths.get("--metro-tile-grid-gap") ?? 0;
+  const vertical = orientation === "vertical";
+  const available = vertical ? size.height : size.width;
+  const lanes =
+    lanesProp !== undefined && lanesProp > 0
+      ? Math.floor(lanesProp)
+      : fitLanes(available, (vertical ? cellHeight : cellWidth) * wp, gap);
+  const cell = (value: number): string => `calc(${value} * var(--metro-wp))`;
+  const tracks = `repeat(${lanes}, ${cell(vertical ? cellHeight : cellWidth)})`;
+  const merged: MetroStyle = vertical
+    ? { gridTemplateRows: tracks, gridAutoColumns: cell(cellWidth), ...style }
+    : { gridTemplateColumns: tracks, gridAutoRows: cell(cellHeight), ...style };
+  return (
+    <LanesContext value={{ lanes, orientation }}>
+      <div
+        ref={mergeRefs(element, ref)}
+        {...props}
+        className={classes("metro-tile-grid", className)}
+        data-orientation={orientation}
+        style={merged}
+      >
+        {children}
+      </div>
+    </LanesContext>
+  );
+}
+
+/** A tile in a TileGrid, spanning `rowSpan` × `colSpan` cells. */
+export function TileGridItem({ rowSpan = 1, colSpan = 1, className, style, ...props }: TileGridItemProps): ReactElement {
+  const { lanes, orientation } = use(LanesContext);
+  const whole = (value: number): number => Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1);
+  const rows = orientation === "vertical" ? Math.min(lanes, whole(rowSpan)) : whole(rowSpan);
+  const columns = orientation === "horizontal" ? Math.min(lanes, whole(colSpan)) : whole(colSpan);
+  return (
+    <div
+      {...props}
+      className={classes("metro-tile-grid-item", className)}
+      style={{ gridRow: `span ${rows}`, gridColumn: `span ${columns}`, ...style }}
+    />
+  );
+}

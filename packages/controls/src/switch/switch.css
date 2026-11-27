@@ -1,0 +1,154 @@
+@layer metro.controls {
+  @property --metro-switch-offset {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  /*
+   * Switch, desktop: label above; the state text (min-width 65px, semibold) 20px before a 50 × 19 track
+   * with a 2px border. A 12 × 19 thumb covers the border and slides 38px; the accent curtain fills up to it.
+   */
+  .metro-switch {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    --metro-switch-track-inline: 3.125rem;
+    --metro-switch-track-block: 1.1875rem;
+    --metro-switch-thumb-inline: 0.75rem;
+    --metro-switch-border: var(--metro-border-width);
+    --metro-switch-gap: 1px;
+    --metro-switch-travel: calc(var(--metro-switch-track-inline) - var(--metro-switch-thumb-inline));
+    --metro-switch-duration: 100ms;
+  }
+  .metro-switch-control {
+    display: inline-grid;
+    grid-template-areas: "label label" "content track";
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: center;
+    gap: var(--metro-subgrid) var(--metro-grid);
+    margin: 0;
+    padding: 0.3125rem 0;
+    color: var(--metro-text);
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  /* The native checkbox stays in the page for forms and assistive technology; the drawn switch shows its state. */
+  .metro-switch-input {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+  .metro-switch:has(.metro-switch-input:focus-visible) .metro-switch-control {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 2px;
+  }
+  .metro-switch-label {
+    grid-area: label;
+  }
+  .metro-switch-content {
+    grid-area: content;
+    min-inline-size: 4.0625rem;
+    font: 600 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+  .metro-switch-track {
+    grid-area: track;
+    position: relative;
+    inline-size: var(--metro-switch-track-inline);
+    block-size: var(--metro-switch-track-block);
+    border: var(--metro-switch-border) solid var(--metro-muted);
+    background: color-mix(in srgb, var(--metro-text) 35%, transparent);
+    background-clip: content-box;
+    padding: var(--metro-switch-gap);
+    --metro-switch-offset: var(--metro-switch-drag, 0px);
+  }
+  .metro-switch[data-state="checked"] .metro-switch-track {
+    --metro-switch-offset: var(--metro-switch-drag, var(--metro-switch-travel));
+  }
+  .metro-switch-fill {
+    position: absolute;
+    inset-block: var(--metro-switch-gap);
+    inset-inline-start: var(--metro-switch-gap);
+    inline-size: max(0px, var(--metro-switch-offset) - var(--metro-switch-border) - var(--metro-switch-gap));
+    background: var(--metro-accent);
+  }
+  .metro-switch-thumb {
+    position: absolute;
+    inset-block: calc(-1 * var(--metro-switch-border));
+    inset-inline-start: calc(var(--metro-switch-offset) - var(--metro-switch-border));
+    inline-size: var(--metro-switch-thumb-inline);
+    background: var(--metro-text);
+  }
+  .metro-switch[data-disabled] .metro-switch-control {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+  .metro-switch[data-disabled] .metro-switch-track {
+    border-color: var(--metro-disabled);
+    background: transparent;
+  }
+  .metro-switch[data-disabled] :is(.metro-switch-thumb, .metro-switch-fill) {
+    background: var(--metro-disabled);
+  }
+  @media (hover: hover) {
+    .metro-switch:not([data-disabled]):hover .metro-switch-track {
+      border-color: var(--metro-text);
+    }
+  }
+
+  /*
+   * Phone: label (20 px, subtle) and state text (32 px, Light) on the start side, the switch at the end edge: an 89 × 34 track with a 3px border and a 4px gap around the accent fill, and a 20 × 38 thumb
+   * edged by 4px of the page color that slides 69px.
+   */
+  :where([data-metro-platform="phone"]) .metro-switch {
+    display: flex;
+    inline-size: 100%;
+    --metro-switch-track-inline: calc(89 * var(--metro-wp));
+    --metro-switch-track-block: calc(34 * var(--metro-wp));
+    --metro-switch-thumb-inline: calc(20 * var(--metro-wp));
+    --metro-switch-border: calc(3 * var(--metro-wp));
+    --metro-switch-gap: calc(4 * var(--metro-wp));
+    --metro-switch-duration: 50ms;
+  }
+  :where([data-metro-platform="phone"]) .metro-switch-control {
+    display: grid;
+    grid-template-areas: "label track" "content track";
+    grid-template-columns: 1fr auto;
+    justify-content: stretch;
+    gap: 0 calc(12 * var(--metro-wp));
+  }
+  :where([data-metro-platform="phone"]) .metro-switch-content {
+    font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+  }
+  :where([data-metro-platform="phone"]) .metro-switch-track {
+    border-color: var(--metro-text);
+    background: transparent;
+  }
+  :where([data-metro-platform="phone"]) .metro-switch-thumb {
+    inset-block: calc(-1 * var(--metro-switch-border) - 2 * var(--metro-wp));
+    inset-inline-start: calc(var(--metro-switch-offset) - var(--metro-switch-border));
+    inline-size: calc(var(--metro-switch-thumb-inline) + 2 * var(--metro-switch-gap));
+    margin-inline-start: calc(-1 * var(--metro-switch-gap));
+    border-inline: var(--metro-switch-gap) solid var(--metro-canvas);
+    background-clip: padding-box;
+  }
+
+  @media (forced-colors: active) {
+    .metro-switch-track {
+      border-color: ButtonText;
+    }
+    .metro-switch-thumb {
+      background: ButtonText;
+    }
+    .metro-switch-fill {
+      background: Highlight;
+    }
+  }
+}

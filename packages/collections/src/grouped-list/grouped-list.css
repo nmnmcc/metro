@@ -1,0 +1,122 @@
+@layer metro.collections {
+  /* GroupedList: list rows 20 px apart; grid cells 12 px apart (phone metrics, scaled by --metro-wp). */
+  .metro-grouped-list {
+    --metro-list-view-gap: calc(20 * var(--metro-wp));
+    --metro-list-view-grid-gap: calc(12 * var(--metro-wp));
+  }
+  .metro-grouped-list-item {
+    position: absolute;
+    inset-inline: 0;
+    min-block-size: var(--metro-target);
+  }
+  .metro-grouped-list .metro-collection-item {
+    --metro-item-inset: 0px;
+  }
+  .metro-grouped-list-header {
+    position: absolute;
+    inset-inline: 0;
+    padding-block: calc(5 * var(--metro-wp)) calc(10 * var(--metro-wp));
+  }
+  .metro-grouped-list-header:not([data-first], [data-sticky]) {
+    padding-block-start: calc(24 * var(--metro-wp));
+  }
+  .metro-grouped-list-sticky > .metro-grouped-list-header {
+    position: relative;
+    background: var(--metro-canvas);
+  }
+
+  /* Group header: the key in a 62 × 62 accent square (48 px semilight, 6 px padding); longer names stretch it. */
+  .metro-grouped-list-tile {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    min-inline-size: calc(62 * var(--metro-wp));
+    max-inline-size: 100%;
+    inline-size: max-content;
+    block-size: calc(62 * var(--metro-wp));
+    margin: 0;
+    padding: calc(6 * var(--metro-wp));
+    border: 0;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    font: 350 calc(48 * var(--metro-wp)) / 1 var(--metro-font-semilight);
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  div.metro-grouped-list-tile {
+    cursor: default;
+  }
+
+  /*
+   * Jump list: a full-screen overlay over a semitransparent backdrop. Letter tiles are 113 × 113 with 6 px
+   * margins (12 px between tiles); 48 px semibold text at the bottom start. Empty groups are dimmed and disabled.
+   */
+  .metro-jump-list {
+    position: fixed;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    padding: calc(24 * var(--metro-wp)) calc(18 * var(--metro-wp));
+    border: 0;
+    overflow-y: auto;
+    color: var(--metro-text);
+    background: var(--metro-scrim);
+    overscroll-behavior: contain;
+  }
+  .metro-jump-list::backdrop {
+    background: transparent;
+  }
+  .metro-jump-list-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, calc(113 * var(--metro-wp)));
+    gap: calc(12 * var(--metro-wp));
+    max-inline-size: calc(480 * var(--metro-wp));
+    perspective: 1000px;
+  }
+  .metro-jump-list[data-layout="list"] .metro-jump-list-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metro-jump-list-item {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    block-size: calc(113 * var(--metro-wp));
+    min-inline-size: 0;
+    margin: 0;
+    padding: calc(6 * var(--metro-wp));
+    border: 0;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    font: 600 calc(48 * var(--metro-wp)) / 1 var(--metro-font);
+    text-align: start;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .metro-jump-list[data-layout="list"] .metro-jump-list-item {
+    block-size: calc(62 * var(--metro-wp));
+    font-size: calc(32 * var(--metro-wp));
+  }
+  .metro-jump-list-item:disabled {
+    color: var(--metro-disabled);
+    background: var(--metro-chrome);
+    cursor: default;
+  }
+
+  @media (forced-colors: active) {
+    .metro-grouped-list-tile,
+    .metro-jump-list-item:not(:disabled) {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+    .metro-jump-list-item:disabled {
+      color: GrayText;
+      background: Canvas;
+      outline: 1px solid GrayText;
+    }
+  }
+}

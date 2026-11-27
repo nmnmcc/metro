@@ -1,0 +1,62 @@
+{
+  "name": "@nmnmcc/metro-controls",
+  "version": "0.1.0",
+  "description": "Metro input, form, text and progress controls",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./styles.css": "./src/styles.css"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./styles.css": "./dist/styles.css"
+    }
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@lexical/history": "0.53.0",
+    "@lexical/react": "0.53.0",
+    "@lexical/rich-text": "0.53.0",
+    "@lexical/selection": "0.53.0",
+    "@lexical/utils": "0.53.0",
+    "@nmnmcc/metro-core": "workspace:^",
+    "@nmnmcc/metro-motion": "workspace:^",
+    "@zag-js/checkbox": "1.49.0",
+    "@zag-js/combobox": "1.49.0",
+    "@zag-js/popover": "1.49.0",
+    "@zag-js/radio-group": "1.49.0",
+    "@zag-js/rating-group": "1.49.0",
+    "@zag-js/react": "1.49.0",
+    "@zag-js/select": "1.49.0",
+    "@zag-js/slider": "1.49.0",
+    "@zag-js/switch": "1.49.0",
+    "lexical": "0.53.0",
+    "temporal-polyfill": "1.0.8"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

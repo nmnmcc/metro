@@ -1,0 +1,121 @@
+@property --metro-start-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@layer metro.tiles {
+  /*
+   * Start. Desktop: the "Start" header on the 120 px margin; groups pan sideways, 80 px apart, each a grid of
+   * 70 px cells 10 px apart (medium 150, wide 310 × 150, large 310 × 310). Phone: one vertical grid with a 24 phone px
+   * margin, 12 phone px between tiles, cells sized so two columns give 99 / 210 / 432 phone px tiles.
+   */
+  .metro-start {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    block-size: 100%;
+  }
+  .metro-start-title {
+    margin: 0;
+    padding-block: 2.5rem 1.25rem;
+    padding-inline-start: 7.5rem;
+  }
+  .metro-start-groups {
+    display: flex;
+    align-items: start;
+    gap: var(--metro-group-gap);
+    padding-inline: 7.5rem;
+    padding-block-end: 3.75rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+  .metro-start-group {
+    display: grid;
+    flex: none;
+    gap: 0.625rem;
+    align-content: start;
+  }
+  .metro-start-group-name {
+    margin: 0;
+    min-block-size: var(--metro-subtitle-leading);
+  }
+  .metro-start-group-input {
+    inline-size: 100%;
+    border: var(--metro-border-width) solid var(--metro-input-border);
+    border-radius: 0;
+    color: var(--metro-input-text);
+    background: var(--metro-input);
+  }
+  .metro-start-grid {
+    --metro-start-cell: 4.375rem;
+    --metro-start-gap: 0.625rem;
+    display: grid;
+    grid-template-columns: repeat(var(--metro-start-grid-columns), var(--metro-start-cell));
+    grid-template-rows: repeat(var(--metro-start-grid-rows), var(--metro-start-cell));
+    gap: var(--metro-start-gap);
+  }
+  .metro-start[data-form-factor="phone"] .metro-start-groups {
+    container-type: inline-size;
+    display: block;
+    padding: calc(24 * var(--metro-wp));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .metro-start[data-form-factor="phone"] .metro-start-grid {
+    --metro-start-gap: calc(12 * var(--metro-wp));
+    --metro-start-cell: calc(
+      (100cqi - (var(--metro-start-grid-columns) - 1) * var(--metro-start-gap)) / var(--metro-start-grid-columns)
+    );
+    grid-template-columns: repeat(var(--metro-start-grid-columns), minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: var(--metro-start-cell);
+  }
+  .metro-start-cell {
+    position: relative;
+    min-inline-size: 0;
+    min-block-size: 0;
+    touch-action: pan-x pan-y;
+  }
+  .metro-start-cell > :first-child {
+    inline-size: 100%;
+    block-size: 100%;
+    scale: calc(var(--metro-start-scale) * var(--metro-press-scale, 1));
+  }
+  .metro-start[data-rearranging] .metro-start-cell {
+    touch-action: none;
+  }
+  .metro-start[data-rearranging] .metro-start-cell:not([data-selected]) {
+    --metro-start-scale: 0.9;
+  }
+  .metro-start-cell[data-picked] > :first-child {
+    outline: var(--metro-border-width) solid var(--metro-text);
+    outline-offset: 2px;
+  }
+  .metro-start-cell[data-dragging] {
+    z-index: 1;
+    opacity: 0.85;
+  }
+  .metro-start-cell[data-dragging] {
+    --metro-start-scale: 1.05;
+  }
+  .metro-start-unpin,
+  .metro-start-resize {
+    position: absolute;
+    z-index: 2;
+    color: var(--metro-text);
+  }
+  .metro-start-unpin {
+    inset-block-start: -1.5rem;
+    inset-inline-end: -1.5rem;
+  }
+  .metro-start-resize {
+    inset-block-end: -1.5rem;
+    inset-inline-end: -1.5rem;
+  }
+  .metro-start-unpin .metro-icon-button-glyph,
+  .metro-start-resize .metro-icon-button-glyph {
+    background: var(--metro-canvas);
+  }
+}

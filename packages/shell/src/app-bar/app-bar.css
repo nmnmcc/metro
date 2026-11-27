@@ -1,0 +1,416 @@
+@layer metro.shell {
+  /* ── Desktop bar: a manual popover attached to the top or bottom edge ───────────────────────────── */
+  .metro-app-bar {
+    container: metro-app-bar / inline-size;
+    position: fixed;
+    inset: auto 0;
+    inline-size: auto;
+    max-inline-size: none;
+    block-size: auto;
+    min-block-size: 5.5rem;
+    margin: 0;
+    padding: 0 max(0.625rem, env(safe-area-inset-right)) 0 max(0.625rem, env(safe-area-inset-left));
+    border: 0;
+    overflow: visible;
+    display: none;
+    align-items: start;
+    justify-content: space-between;
+    gap: 0;
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    z-index: var(--metro-z-bar);
+  }
+  .metro-app-bar:dir(rtl) {
+    padding-inline: max(0.625rem, env(safe-area-inset-right)) max(0.625rem, env(safe-area-inset-left));
+  }
+  .metro-app-bar[data-edge="bottom"] {
+    inset-block-end: var(--metro-keyboard-offset, 0px);
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+  .metro-app-bar[data-edge="top"] {
+    inset-block-start: 0;
+    padding-block-start: env(safe-area-inset-top);
+  }
+  /* Enters through its edge with the decelerate curve and leaves the same way (METRO.md §8). */
+  .metro-app-bar:popover-open {
+    display: flex;
+  }
+  .metro-app-bar::backdrop {
+    display: none;
+  }
+  .metro-app-bar-start,
+  .metro-app-bar-end {
+    display: flex;
+    align-items: start;
+    min-inline-size: 0;
+  }
+  .metro-app-bar-end {
+    margin-inline-start: auto;
+    justify-content: end;
+  }
+  .metro-app-bar[data-edge="top"] .metro-app-bar-end {
+    margin-inline-start: 0;
+  }
+  .metro-app-bar-status {
+    align-self: center;
+    padding-inline: 0.625rem;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+    white-space: nowrap;
+  }
+
+  /* Bar button: 100 px wide, a 40 px circle with a 2 px outline, a 20 px glyph and a 12 px label. */
+  .metro-app-bar-button {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    inline-size: 6.25rem;
+    min-block-size: 5.5rem;
+    padding: 0.875rem 0 0.8125rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .metro-app-bar-button-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    margin-block-end: 0.3125rem;
+    border: var(--metro-border-width) solid currentColor;
+    border-radius: 50%;
+    --metro-icon-size: 1.25rem;
+  }
+  .metro-app-bar-button-label {
+    inline-size: 5.5rem;
+    font: 400 0.75rem / 1rem var(--metro-font);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  /* Compact: 60 px wide; the label is hidden but appears as a hint on hover and keyboard focus. */
+  .metro-app-bar-button[data-compact] {
+    inline-size: 3.75rem;
+    min-block-size: 4.25rem;
+  }
+  .metro-app-bar-button[data-compact] .metro-app-bar-button-label {
+    position: absolute;
+    inset-block-end: calc(100% + 0.3125rem);
+    inline-size: max-content;
+    max-inline-size: 12rem;
+    padding: 0.25rem 0.5rem;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    outline: 1px solid var(--metro-surface-border);
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+  .metro-app-bar-button[data-compact]:is(:hover, :focus-visible) .metro-app-bar-button-label {
+    clip-path: none;
+  }
+  .metro-app-bar[data-edge="top"] .metro-app-bar-button[data-compact] .metro-app-bar-button-label {
+    inset-block: calc(100% + 0.3125rem) auto;
+  }
+  /* Bars narrower than five labeled buttons (500 px) are compact. */
+  @container metro-app-bar (max-width: 31.24rem) {
+    .metro-app-bar-button {
+      inline-size: 3.75rem;
+      min-block-size: 4.25rem;
+    }
+    .metro-app-bar-button .metro-app-bar-button-label {
+      position: absolute;
+      inset-block-end: calc(100% + 0.3125rem);
+      inline-size: max-content;
+      max-inline-size: 12rem;
+      padding: 0.25rem 0.5rem;
+      color: var(--metro-surface-text);
+      background: var(--metro-surface);
+      outline: 1px solid var(--metro-surface-border);
+      clip-path: inset(50%);
+      pointer-events: none;
+    }
+    .metro-app-bar-button:is(:hover, :focus-visible) .metro-app-bar-button-label {
+      clip-path: none;
+    }
+    .metro-app-bar-separator {
+      margin-inline: 1.1875rem 1.25rem;
+    }
+  }
+  .metro-app-bar-button:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-app-bar-button:active:not(:disabled) .metro-app-bar-button-glyph,
+  .metro-app-bar-button[aria-pressed="true"] .metro-app-bar-button-glyph,
+  .metro-app-bar-more:popover-open .metro-app-bar-button-glyph {
+    color: var(--metro-chrome);
+    background: var(--metro-chrome-text);
+    border-color: var(--metro-chrome-text);
+  }
+  .metro-app-bar-button:disabled,
+  .metro-app-bar-button[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .metro-app-bar-button:hover:not(:active, :disabled, [aria-pressed="true"]) .metro-app-bar-button-glyph {
+      background: var(--metro-hover);
+    }
+  }
+
+  /* Separator: a 1 × 40 px rule level with the glyphs, 29/30 px margins (19/20 px when compact). */
+  .metro-app-bar-separator {
+    flex: none;
+    align-self: start;
+    inline-size: 1px;
+    block-size: 2.5rem;
+    margin: 0.875rem 1.875rem 0 1.8125rem;
+    background: var(--metro-muted);
+  }
+  .metro-app-bar[data-compact] .metro-app-bar-separator {
+    margin-inline: 1.1875rem 1.25rem;
+  }
+
+  /* Inert copy of the commands at natural size, measured for overflow. */
+  .metro-app-bar-measure {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    visibility: hidden;
+    pointer-events: none;
+    inline-size: max-content;
+    contain: layout paint;
+  }
+  .metro-app-bar-measure > [data-measure] {
+    display: contents;
+  }
+  .metro-app-bar-measure-item {
+    display: flex;
+  }
+
+  /* "…" menu: an auto popover anchored to its button. */
+  .metro-app-bar-more {
+    anchor-name: var(--metro-anchor);
+  }
+  .metro-app-bar-menu {
+    position: fixed;
+    position-anchor: var(--metro-anchor);
+    position-area: block-start span-inline-start;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 0;
+    padding: 0.625rem 0;
+    min-inline-size: 12rem;
+    max-inline-size: min(25rem, 100vw);
+    max-block-size: 80dvh;
+    overflow: auto;
+    border: var(--metro-border-width) solid var(--metro-surface-border);
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    opacity: 0;
+    transition:
+      display 167ms allow-discrete,
+      overlay 167ms allow-discrete;
+  }
+  .metro-app-bar-menu[data-edge="top"] {
+    position-area: block-end span-inline-start;
+  }
+  .metro-app-bar-menu:popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+  .metro-app-bar-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    padding: 0.5rem 1.25rem 0.5rem 0.625rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .metro-app-bar-menu-check {
+    inline-size: 1rem;
+    --metro-icon-size: 1rem;
+  }
+  .metro-app-bar-menu-item:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-app-bar-menu-item:hover:not(:disabled) {
+    background: var(--metro-hover);
+  }
+  .metro-app-bar-menu-item:active:not(:disabled) {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+  }
+  .metro-app-bar-menu-item:disabled {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+  .metro-app-bar-menu .metro-app-bar-separator {
+    inline-size: auto;
+    block-size: 1px;
+    margin: 0.3125rem 0.625rem;
+  }
+
+  /* ── Phone bar: persistent strip at the bottom; metrics in phone logical pixels ──────────────────── */
+  .metro-app-bar-phone {
+    --metro-app-bar-surface: var(--metro-app-bar-background, var(--metro-chrome));
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--metro-z-bar);
+    color: var(--metro-app-bar-foreground, var(--metro-chrome-text));
+    background: color-mix(in srgb, var(--metro-app-bar-surface) var(--metro-app-bar-opacity, 100%), transparent);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+  .metro-app-bar-phone[hidden] {
+    display: none;
+  }
+  .metro-app-bar-phone[data-edge="top"] {
+    inset-block: 0 auto;
+  }
+  .metro-app-bar-phone .metro-app-bar-status {
+    display: block;
+    padding: calc(8 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  /* 72 px tall; the minimized strip is 30 px and shows only the ellipsis. */
+  .metro-app-bar-phone-row {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    min-block-size: calc(72 * var(--metro-wp));
+  }
+  .metro-app-bar-phone[data-minimized]:not([data-expanded]) .metro-app-bar-phone-row {
+    min-block-size: calc(30 * var(--metro-wp));
+  }
+  .metro-app-bar-phone-buttons {
+    display: flex;
+    justify-content: center;
+    column-gap: 0;
+  }
+  .metro-app-bar-phone-buttons[hidden] {
+    display: none;
+  }
+  /* Phone button: the 48 px icon cell with the circle drawn by the bar; label below while expanded. */
+  .metro-app-bar-phone .metro-app-bar-button,
+  .metro-app-bar-measure .metro-app-bar-button:where(.metro-app-bar-phone *) {
+    inline-size: calc(96 * var(--metro-wp));
+    min-inline-size: var(--metro-target);
+    min-block-size: max(var(--metro-target), calc(72 * var(--metro-wp)));
+    padding: calc(12 * var(--metro-wp)) 0 0;
+  }
+  .metro-app-bar-phone .metro-app-bar-button-glyph {
+    inline-size: calc(48 * var(--metro-wp));
+    block-size: calc(48 * var(--metro-wp));
+    margin: 0;
+    border-width: calc(3 * var(--metro-wp));
+    --metro-icon-size: calc(26 * var(--metro-wp));
+  }
+  .metro-app-bar-phone .metro-app-bar-button-label {
+    inline-size: 100%;
+    padding-block: calc(4 * var(--metro-wp)) calc(8 * var(--metro-wp));
+    font: 400 calc(18.667 * var(--metro-wp)) / 1.2 var(--metro-font);
+    text-transform: lowercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .metro-app-bar-phone:not([data-expanded]) .metro-app-bar-phone-row .metro-app-bar-button-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .metro-app-bar-ellipsis {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    display: flex;
+    justify-content: end;
+    inline-size: max(var(--metro-target), calc(64 * var(--metro-wp)));
+    block-size: max(var(--metro-target), calc(30 * var(--metro-wp)));
+    padding: calc(10 * var(--metro-wp)) calc(20 * var(--metro-wp)) 0 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  .metro-app-bar-ellipsis:dir(rtl) {
+    padding: calc(10 * var(--metro-wp)) 0 0 calc(20 * var(--metro-wp));
+  }
+  .metro-app-bar-measure .metro-app-bar-ellipsis {
+    position: static;
+    display: block;
+  }
+  .metro-app-bar-dots {
+    display: flex;
+    gap: calc(5 * var(--metro-wp));
+  }
+  .metro-app-bar-dots > span {
+    inline-size: calc(4 * var(--metro-wp));
+    block-size: calc(4 * var(--metro-wp));
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .metro-app-bar-ellipsis:focus-visible {
+    outline-offset: -2px;
+  }
+  /* Expanded menu: lowercase text items, slid up with the bar. */
+  .metro-app-bar-phone-menu {
+    display: grid;
+    padding-block: calc(4 * var(--metro-wp)) calc(24 * var(--metro-wp));
+  }
+  .metro-app-bar-phone-menu[hidden] {
+    display: none;
+  }
+  .metro-app-bar-phone-item {
+    display: flex;
+    align-items: center;
+    min-block-size: max(var(--metro-target), calc(56 * var(--metro-wp)));
+    padding-inline: calc(24 * var(--metro-wp));
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: 400 calc(25.333 * var(--metro-wp)) / 1.2 var(--metro-font);
+    text-align: start;
+    text-transform: lowercase;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .metro-app-bar-phone-item:active:not(:disabled) {
+    color: var(--metro-accent-text);
+  }
+  .metro-app-bar-phone-item:disabled {
+    color: var(--metro-disabled);
+  }
+  .metro-app-bar-phone-item:focus-visible {
+    outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    .metro-app-bar,
+    .metro-app-bar-phone {
+      border-block: 1px solid CanvasText;
+    }
+    .metro-app-bar-button:active .metro-app-bar-button-glyph,
+    .metro-app-bar-button[aria-pressed="true"] .metro-app-bar-button-glyph {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+      border-color: Highlight;
+    }
+    .metro-app-bar-separator {
+      background: CanvasText;
+    }
+  }
+}

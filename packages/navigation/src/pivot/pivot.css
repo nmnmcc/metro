@@ -1,0 +1,120 @@
+@layer metro.navigation {
+  /*
+   * Pivot. Phone (logical px of a 480 px screen): title 20 px in capitals at x = 24, 17 px from the top; headers
+   * 72 px SemiLight on the same 24 px guide, 22 px apart; panels start 28 px below the headers with a 24 px
+   * text guide. Desktop uses the page grid: the pivot sits on the page's start guide.
+   */
+  .metro-pivot {
+    --metro-pivot-inset: calc(24 * var(--metro-wp));
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-inline-size: 0;
+    overflow: clip;
+  }
+  .metro-provider[data-metro-platform="phone"] .metro-pivot {
+    block-size: 100dvh;
+  }
+  .metro-pivot-title {
+    padding: calc(17 * var(--metro-wp)) var(--metro-pivot-inset) 0;
+    font: 400 calc(20 * var(--metro-wp)) / calc(27 * var(--metro-wp)) var(--metro-font);
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .metro-pivot-headers {
+    overflow: clip;
+    margin-block-start: calc(-7 * var(--metro-wp));
+  }
+  .metro-pivot-strip {
+    position: relative;
+    display: flex;
+    inline-size: max-content;
+    min-inline-size: 100%;
+    padding-inline-start: calc(3 * var(--metro-wp));
+  }
+  .metro-pivot-header {
+    flex: none;
+    margin: 0;
+    padding: 0 calc(1 * var(--metro-wp)) 0 calc(21 * var(--metro-wp));
+    border: 0;
+    color: var(--metro-muted);
+    background: none;
+    font: 350 var(--metro-header-size) / var(--metro-header-leading) var(--metro-font-semilight);
+    white-space: nowrap;
+    cursor: pointer;
+    outline-offset: -2px;
+  }
+  .metro-pivot-header[aria-selected="true"] {
+    color: var(--metro-text);
+  }
+  .metro-pivot-header:active:not([aria-selected="true"]) {
+    color: var(--metro-text);
+  }
+  /* The previous header waits just before the start edge, so a backward swipe pulls it in. */
+  .metro-pivot-header--ghost {
+    position: absolute;
+    inset-inline-end: 100%;
+    inset-block-start: 0;
+    pointer-events: none;
+  }
+
+  .metro-pivot-scroller {
+    display: flex;
+    min-block-size: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .metro-pivot-scroller[data-metro-settling],
+  .metro-pivot-scroller[data-metro-panning] {
+    scroll-snap-type: none;
+  }
+  .metro-pivot-scroller[data-metro-panning] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .metro-pivot-slot {
+    flex: none;
+    display: flex;
+    inline-size: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .metro-pivot-panel {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: calc(28 * var(--metro-wp)) var(--metro-pivot-inset) var(--metro-pivot-inset);
+    outline-offset: -2px;
+  }
+
+  /* Desktop: the pivot follows the page grid and the desktop type ramp. */
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot {
+    --metro-pivot-inset: 0px;
+  }
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot-title {
+    padding: 0;
+    font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot-headers {
+    margin-block-start: 0;
+  }
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot-strip {
+    padding-inline-start: 0;
+  }
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot-header {
+    padding: 0 var(--metro-grid) 0 0;
+    font: 300 var(--metro-subheader-size) / var(--metro-subheader-leading) var(--metro-font-light);
+  }
+  .metro-provider[data-metro-platform="desktop"] .metro-pivot-panel {
+    padding: var(--metro-grid) 0 0;
+  }
+
+  @media (forced-colors: active) {
+    .metro-pivot-header[aria-selected="true"] {
+      color: Highlight;
+    }
+  }
+}

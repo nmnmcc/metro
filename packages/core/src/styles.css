@@ -1,0 +1,283 @@
+/*
+ * Cascade layers for the whole framework, lowest priority first.
+ * Every package wraps its rules in its own layer, so unlayered application styles always win.
+ */
+@layer metro.core, metro.motion, metro.controls, metro.overlays, metro.collections, metro.navigation, metro.tiles, metro.shell, metro.media, metro.router;
+
+/*
+ * Open Sans (variable, 300–800, upright and italic) is the equivalent substitute when Segoe UI is not installed.
+ * It shares Segoe UI's humanist design lineage (both by Steve Matteson) and covers Light and Semilight weights.
+ */
+@import "@fontsource-variable/open-sans/wght.css" layer(metro.core);
+@import "@fontsource-variable/open-sans/wght-italic.css" layer(metro.core);
+
+/* Phone metrics are authored in phone layout units (480 per screen width); see .metro-provider. */
+@property --metro-wp {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1px;
+}
+
+@layer metro.core {
+  .metro-provider {
+    /* Type: Segoe UI with Chinese and system fallbacks (METRO.md §3.1). */
+    /* Segoe UI when installed; otherwise Open Sans. CJK and other scripts fall through to system fonts. */
+    --metro-font:
+      "Segoe UI", "Segoe WP", "Open Sans Variable", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
+      "Noto Sans Arabic", system-ui, sans-serif;
+    /* Segoe ships Light and Semilight as separate families; Open Sans reaches them via font-weight. */
+    --metro-font-light: "Segoe UI Light", "Segoe WP Light", var(--metro-font);
+    --metro-font-semilight: "Segoe UI Semilight", "Segoe WP SemiLight", var(--metro-font);
+    --metro-font-symbol: "Segoe UI Symbol", var(--metro-font);
+
+    /* Grid (METRO.md §2.1). */
+    --metro-grid: 1.25rem;
+    --metro-subgrid: 0.3125rem;
+    --metro-block-gap: 0.625rem;
+    --metro-row-gap: 1.25rem;
+    --metro-list-gap: 2.5rem;
+    --metro-group-gap: 5rem;
+    --metro-target: 3rem;
+    --metro-target-gap: 0.625rem;
+    --metro-border-width: 2px;
+    --metro-icon-size: 1.375rem;
+
+    /* Desktop type ramp (size / line height; METRO.md §3.1). */
+    --metro-header-size: 3.5rem;
+    --metro-header-leading: 4.25rem;
+    --metro-subheader-size: 2.125rem;
+    --metro-subheader-leading: 2.5rem;
+    --metro-title-size: 1.625rem;
+    --metro-title-leading: 2.125rem;
+    --metro-subtitle-size: 1.125rem;
+    --metro-subtitle-leading: 1.625rem;
+    --metro-body-size: 1rem;
+    --metro-body-leading: 1.5rem;
+    --metro-caption-size: 0.875rem;
+    --metro-caption-leading: 1.25rem;
+
+    /* Motion (values used by @nmnmcc/metro-motion and CSS transitions). */
+    --metro-ease: cubic-bezier(0.1, 0.9, 0.2, 1);
+    --metro-ease-in: cubic-bezier(0.7, 0, 1, 0.5);
+    --metro-quick: 167ms;
+    --metro-motion: 333ms;
+    --metro-page-enter: 2.5rem;
+
+    /* Stacking. */
+    --metro-z-bar: 20;
+    --metro-z-overlay: 30;
+    --metro-z-tooltip: 40;
+    --metro-z-dialog: 50;
+    --metro-z-system: 60;
+
+    /* State colors (light). */
+    --metro-error: #b0141d;
+    --metro-error-surface: #fae5e4;
+    --metro-warning: #6b4800;
+    --metro-warning-surface: #fff1d2;
+    --metro-success: #195c38;
+    --metro-success-surface: #e2f0e7;
+
+    container: metro / inline-size;
+    box-sizing: border-box;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+    color-scheme: light;
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    min-block-size: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Light theme: white canvas, black chrome, high-contrast two-state controls. */
+  .metro-provider[data-metro-theme="light"] {
+    --metro-canvas: #fff;
+    --metro-text: #000;
+    --metro-muted: #595959;
+    --metro-disabled: #767676;
+    --metro-rule: #c8c8c8;
+    --metro-hover: rgb(0 0 0 / 0.08);
+    --metro-pressed: #000;
+    --metro-on-pressed: #fff;
+    --metro-input: #fff;
+    --metro-input-text: #000;
+    --metro-input-border: rgb(0 0 0 / 0.55);
+    --metro-input-hover-border: rgb(0 0 0 / 0.75);
+    --metro-input-placeholder: #6b6b6b;
+    --metro-surface: #fff;
+    --metro-surface-text: #000;
+    --metro-surface-border: #000;
+    --metro-chrome: #e6e6e6;
+    --metro-chrome-text: #000;
+    --metro-scrim: rgb(255 255 255 / 0.65);
+    --metro-selected: color-mix(in srgb, var(--metro-accent) 18%, #fff);
+    --metro-focus: #000;
+  }
+
+  /* Dark theme: desktop pages are #1d1d1d, phone pages are black. Text fields stay light. */
+  .metro-provider[data-metro-theme="dark"] {
+    --metro-canvas: #1d1d1d;
+    --metro-text: #fff;
+    --metro-muted: #b3b3b3;
+    --metro-disabled: #8c8c8c;
+    --metro-rule: #4d4d4d;
+    --metro-hover: rgb(255 255 255 / 0.1);
+    --metro-pressed: #fff;
+    --metro-on-pressed: #000;
+    --metro-input: rgb(255 255 255 / 0.8);
+    --metro-input-text: #000;
+    --metro-input-border: rgb(255 255 255 / 0.8);
+    --metro-input-hover-border: #fff;
+    --metro-input-placeholder: #595959;
+    --metro-surface: #000;
+    --metro-surface-text: #fff;
+    --metro-surface-border: #fff;
+    --metro-chrome: #222;
+    --metro-chrome-text: #fff;
+    --metro-scrim: rgb(0 0 0 / 0.6);
+    --metro-selected: color-mix(in srgb, var(--metro-accent) 35%, #1d1d1d);
+    --metro-focus: #fff;
+    --metro-error: #ff99a4;
+    --metro-error-surface: #42141a;
+    --metro-warning: #ffd479;
+    --metro-warning-surface: #3a2b06;
+    --metro-success: #8fd6a9;
+    --metro-success-surface: #0f2d1b;
+    color-scheme: dark;
+  }
+  .metro-provider[data-metro-theme="dark"][data-metro-platform="phone"] {
+    --metro-canvas: #000;
+    --metro-chrome: #1f1f1f;
+    --metro-selected: color-mix(in srgb, var(--metro-accent) 35%, #000);
+  }
+
+  /*
+   * Phone form factor: metrics in phone layout units (480 per screen width), so a 72 px Pivot title keeps
+   * its proportion on any phone. `--metro-wp` is one phone layout unit; it resolves against the provider's width.
+   */
+  .metro-provider[data-metro-platform="phone"] > * {
+    --metro-wp: calc(min(100cqi, 30rem) / 480);
+    /* Phone type ramp in layout units: 72, 42.667, 32, 25.333, 20, 18.667. */
+    --metro-header-size: calc(72 * var(--metro-wp));
+    --metro-header-leading: calc(84 * var(--metro-wp));
+    --metro-subheader-size: calc(42.667 * var(--metro-wp));
+    --metro-subheader-leading: calc(52 * var(--metro-wp));
+    --metro-title-size: calc(32 * var(--metro-wp));
+    --metro-title-leading: calc(40 * var(--metro-wp));
+    --metro-subtitle-size: calc(25.333 * var(--metro-wp));
+    --metro-subtitle-leading: calc(32 * var(--metro-wp));
+    --metro-body-size: calc(20 * var(--metro-wp));
+    --metro-body-leading: calc(26 * var(--metro-wp));
+    --metro-caption-size: calc(18.667 * var(--metro-wp));
+    --metro-caption-leading: calc(24 * var(--metro-wp));
+  }
+  .metro-provider[data-metro-platform="phone"] {
+    --metro-font-light: "Segoe WP Light", "Segoe UI Light", var(--metro-font);
+    --metro-font-semilight: "Segoe WP SemiLight", "Segoe UI Semilight", var(--metro-font);
+  }
+
+  .metro-portal-host {
+    display: contents;
+  }
+  .metro-provider *,
+  .metro-provider *::before,
+  .metro-provider *::after {
+    box-sizing: inherit;
+  }
+  .metro-provider :where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+  }
+  .metro-provider[dir="rtl"],
+  .metro-provider [dir="rtl"] {
+    --metro-page-enter: -2.5rem;
+  }
+  /* Win8 draws a dotted focus rectangle; 2px keeps it visible at every scale. */
+  .metro-provider :where(:focus-visible) {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 2px;
+  }
+
+  .metro-icon {
+    flex: none;
+    display: block;
+    inline-size: var(--metro-icon-size);
+    block-size: var(--metro-icon-size);
+  }
+  :dir(rtl) .metro-icon--directional {
+    scale: -1 1;
+  }
+
+  /* Type ramp roles (METRO.md §3.1). */
+  .metro-type--header {
+    font: 300 var(--metro-header-size) / var(--metro-header-leading) var(--metro-font-light);
+    font-feature-settings: "ss20" 1;
+  }
+  .metro-type--subheader {
+    font: 300 var(--metro-subheader-size) / var(--metro-subheader-leading) var(--metro-font-light);
+    font-feature-settings: "ss20" 1;
+  }
+  .metro-type--title {
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
+  }
+  .metro-type--subtitle {
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+  .metro-type--body {
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+  .metro-type--caption {
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+
+  .metro-visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .metro-muted {
+    color: var(--metro-muted);
+  }
+  /* Actual input area of at least 48 × 48 CSS px (METRO.md §7.1). */
+  .metro-target {
+    min-inline-size: min(var(--metro-target), 100%);
+    min-block-size: var(--metro-target);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .metro-provider *,
+    .metro-provider *::before,
+    .metro-provider *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .metro-provider {
+      --metro-accent: Highlight;
+      --metro-on-accent: HighlightText;
+      --metro-accent-text: LinkText;
+      --metro-focus: Highlight;
+      --metro-canvas: Canvas;
+      --metro-text: CanvasText;
+      --metro-muted: CanvasText;
+      --metro-disabled: GrayText;
+      --metro-pressed: Highlight;
+      --metro-on-pressed: HighlightText;
+      --metro-input: Field;
+      --metro-input-text: FieldText;
+      --metro-input-border: ButtonText;
+      --metro-surface: Canvas;
+      --metro-surface-text: CanvasText;
+      --metro-surface-border: CanvasText;
+      --metro-chrome: Canvas;
+      --metro-chrome-text: CanvasText;
+      --metro-error: CanvasText;
+    }
+  }
+}

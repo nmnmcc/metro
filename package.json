@@ -1,0 +1,41 @@
+{
+  "name": "metro-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.27.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @nmnmcc/metro-demo dev",
+    "storybook": "pnpm --filter @nmnmcc/metro-storybook dev",
+    "build": "tsdown",
+    "build:apps": "pnpm -r --filter ./apps/** build",
+    "check": "pnpm -r check",
+    "lint": "oxlint --type-aware --report-unused-disable-directives",
+    "format": "oxfmt",
+    "test": "pnpm --filter @nmnmcc/metro-storybook test",
+    "test:e2e": "pnpm --filter @nmnmcc/metro-demo test:e2e",
+    "verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm build && pnpm build:apps && pnpm test:e2e",
+    "build:watch": "tsdown --watch",
+    "lint:fix": "oxlint --type-aware --fix",
+    "format:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/core": "0.18.5",
+    "@storybook/react-vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "publint": "0.3.25",
+    "react": "catalog:",
+    "storybook": "catalog:",
+    "tsdown": "0.23.7",
+    "typescript": "catalog:",
+    "unplugin-unused": "0.6.0",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

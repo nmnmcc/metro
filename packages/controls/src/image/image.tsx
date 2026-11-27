@@ -1,0 +1,90 @@
+import { classes } from "@nmnmcc/metro-core";
+import { curves, durations, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
+import { useRef, useState } from "react";
+import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { useForwardedRef } from "../field/use-ref-callback.js";
+
+export interface ImageProps extends Omit<ComponentPropsWithRef<"img">, "alt" | "children"> {
+  /**
+   * Description of an image that carries information (METRO.md §10). Pass `""` for a decorative image, which is
+   * then left out of the reading order.
+   */
+  alt: string;
+  /**
+   * How the picture fills its box (CSS `object-fit`): `contain` (default) shows all of it, `cover` fills the box
+   * and crops, `fill` stretches, `none` keeps its natural size.
+   */
+  fit?: "contain" | "cover" | "fill" | "none";
+  /** Shown on the placeholder surface when the image fails to load (for example a glyph). */
+  fallback?: ReactNode;
+  /** Class name for the outer box. `className` applies to the `<img>`. */
+  frameClassName?: string;
+}
+
+/**
+ * Metro image: a picture on a flat placeholder surface that fades in once it has loaded, and keeps the surface
+ * with an optional fallback when it fails. `onLoad` and `onError` are the native events.
+ */
+export function Image({
+  alt,
+  fit = "contain",
+  onLoad,
+  onError,
+  fallback,
+  className,
+  frameClassName,
+  src,
+  srcSet,
+  style,
+  ref,
+  ...props
+}: ImageProps): ReactElement {
+  const hasSource = Boolean(src || srcSet);
+  const [state, setState] = useState<"loading" | "loaded" | "failed">(hasSource ? "loading" : "failed");
+  const [shownSource, setShownSource] = useState({ src, srcSet });
+  // A new source starts over (state adjusted during render, so the old picture never shows as the new one).
+  if (shownSource.src !== src || shownSource.srcSet !== srcSet) {
+    setShownSource({ src, srcSet });
+    setState(hasSource ? "loading" : "failed");
+  }
+  const image = useRef<HTMLImageElement>(null);
+  const attach = useForwardedRef(ref, image);
+  useMotionChange(image, state, (element, next) => {
+    if (next !== "loaded") return;
+    return startMotion(element, [{ opacity: 0 }, { opacity: 1 }], {
+      duration: durations.standard,
+      easing: curves.decelerate,
+    });
+  });
+
+  const showFallback = state === "failed" && fallback !== undefined;
+  return (
+    <span className={classes("metro-image", frameClassName)} data-fit={fit} data-state={state} style={style}>
+      {showFallback && (
+        <span
+          className="metro-image-fallback"
+          {...(alt === "" ? { "aria-hidden": true } : { role: "img", "aria-label": alt })}
+        >
+          {fallback}
+        </span>
+      )}
+      <img
+        {...props}
+        ref={attach}
+        src={src}
+        srcSet={srcSet}
+        alt={alt}
+        hidden={showFallback ? true : undefined}
+        className={classes("metro-image-element", className)}
+        onLoad={(event) => {
+          setState("loaded");
+          onLoad?.(event);
+        }}
+        onError={(event) => {
+          setState("failed");
+          onError?.(event);
+        }}
+      />
+    </span>
+  );
+}

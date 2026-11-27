@@ -1,0 +1,178 @@
+@layer metro.navigation {
+  /* Flip view: one item at a time, 400 px tall unless the app sizes it. */
+  .metro-flip-view {
+    position: relative;
+    display: grid;
+    block-size: 25rem;
+    min-inline-size: 0;
+    overflow: clip;
+  }
+  .metro-flip-view-scroller {
+    display: flex;
+    min-block-size: 0;
+    scrollbar-width: none;
+    outline-offset: -2px;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+  }
+  .metro-flip-view--vertical .metro-flip-view-scroller {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-snap-type: y mandatory;
+  }
+  .metro-flip-view-scroller[data-metro-settling],
+  .metro-flip-view-scroller[data-metro-panning] {
+    scroll-snap-type: none;
+  }
+  .metro-flip-view-scroller[data-metro-panning] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .metro-flip-view-item {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: hidden;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  /*
+   * Previous/next buttons: 20 × 36 px squares centered on the side edges (70 × 16 px on the top and bottom
+   * edges when vertical), each inside a 48 px input area. They appear while the mouse moves.
+   */
+  .metro-flip-view-button {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    inline-size: var(--metro-target);
+    block-size: var(--metro-target);
+    padding: 0;
+    border: 0;
+    color: var(--metro-chrome-text);
+    background: none;
+    cursor: pointer;
+    --metro-icon-size: 1rem;
+  }
+  .metro-flip-view-button[hidden] {
+    display: none;
+  }
+  .metro-flip-view-button::before {
+    content: "";
+    grid-area: 1 / 1;
+    background: var(--metro-chrome);
+    opacity: 0.8;
+  }
+  .metro-flip-view-button > .metro-icon {
+    grid-area: 1 / 1;
+    place-self: center;
+    position: relative;
+  }
+  .metro-flip-view-button:hover::before {
+    opacity: 1;
+  }
+  .metro-flip-view-button:active {
+    color: var(--metro-on-pressed);
+  }
+  .metro-flip-view-button:active::before {
+    background: var(--metro-pressed);
+    opacity: 1;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button {
+    inset-block-start: calc(50% - var(--metro-target) / 2);
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button::before {
+    place-self: center start;
+    inline-size: 20px;
+    block-size: 36px;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button > .metro-icon {
+    place-self: center start;
+    margin-inline-start: 2px;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button--previous {
+    inset-inline-start: 0;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button--next {
+    inset-inline-end: 0;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button--next::before {
+    place-self: center end;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-button--next > .metro-icon {
+    place-self: center end;
+    margin-inline: 0 2px;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button {
+    inset-inline-start: calc(50% - 35px);
+    inline-size: 70px;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button::before {
+    place-self: start stretch;
+    block-size: 16px;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button > .metro-icon {
+    place-self: start center;
+    --metro-icon-size: 0.875rem;
+    margin-block-start: 1px;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button--previous {
+    inset-block-start: 0;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button--next {
+    inset-block-end: 0;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button--next::before {
+    place-self: end stretch;
+  }
+  .metro-flip-view--vertical .metro-flip-view-button--next > .metro-icon {
+    place-self: end center;
+    margin-block: 0 1px;
+  }
+
+  /* Context indicator: one square per item, the current one in the text color. */
+  .metro-flip-view-indicator {
+    position: absolute;
+    inset-block-end: var(--metro-block-gap);
+    inset-inline: 0;
+    display: flex;
+    justify-content: center;
+    gap: var(--metro-subgrid);
+    pointer-events: none;
+  }
+  .metro-flip-view--vertical .metro-flip-view-indicator {
+    inset-block: 0;
+    inset-inline: auto var(--metro-block-gap);
+    flex-direction: column;
+    align-content: center;
+  }
+  .metro-flip-view-mark {
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    padding: 0;
+    border: 1px solid var(--metro-text);
+    background: transparent;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .metro-flip-view-mark[data-state="current"] {
+    background: var(--metro-text);
+  }
+
+  @media (forced-colors: active) {
+    .metro-flip-view-button::before {
+      background: ButtonFace;
+      border: 2px solid ButtonText;
+      opacity: 1;
+    }
+  }
+}

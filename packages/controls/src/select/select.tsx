@@ -1,0 +1,787 @@
+import type { MetroStyle, Platform } from "@nmnmcc/metro-core";
+import { classes, Icon, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
+import { durations, groupMotion, startMotion, useEnterTransition, useMotionChange } from "@nmnmcc/metro-motion";
+import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFormParticipation } from "./form-field.js";
+import { exponentialEasing, pageMotion } from "./picker-motion.js";
+import { PickerPage } from "./picker-page.js";
+import { pickerStrings } from "./picker-strings.js";
+import type { TypeaheadState } from "./select-logic.js";
+import {
+  inlineLimit as defaultInlineLimit,
+  dropdownLayout,
+  edgeEnabled,
+  isPrintableKey,
+  nextEnabled,
+  pageEnabled,
+  resolveLocale,
+  typeahead,
+} from "./select-logic.js";
+
+export interface SelectOption {
+  readonly value: string;
+  readonly label: string;
+  readonly disabled?: boolean | undefined;
+}
+
+/**
+ * How the options are presented.
+ * - `dropdown`: desktop; the list opens over the field, expanding in place around the selected option.
+ * - `inline`: phone; the field itself expands in place to show every option.
+ * - `page`: phone; a full-screen picker page lists the options.
+ */
+export type SelectPresentation = "dropdown" | "inline" | "page";
+
+export interface SelectOptionState {
+  readonly selected: boolean;
+  /** Keyboard focus is on the option. */
+  readonly active: boolean;
+  readonly disabled: boolean;
+  /** Where the option is drawn (the closed phone field renders the selected option too). */
+  readonly presentation: SelectPresentation | "field";
+}
+
+interface SelectCommonProps<O extends SelectOption> extends Omit<
+  ComponentPropsWithRef<"div">,
+  "children" | "defaultValue" | "onChange" | "dir"
+> {
+  options: readonly O[];
+  /** Visible label above the field. Without it, pass `aria-label`. */
+  label?: ReactNode;
+  /** Text shown while nothing is selected. */
+  placeholder?: string | undefined;
+  /** Title of the phone picker page. Defaults to the label text. */
+  pageTitle?: string | undefined;
+  /** Force a presentation; by default desktop uses `dropdown` and phone picks `inline` or `page`. */
+  presentation?: SelectPresentation | undefined;
+  /** Force the platform behavior instead of following the Metro provider. */
+  platform?: Platform | undefined;
+  /** On phone, a single selection with this many options or fewer expands in place; more open the page. */
+  inlineLimit?: number | undefined;
+  /** Custom option content (icons, two-line items). Defaults to the label. */
+  renderOption?: ((option: O, state: SelectOptionState) => ReactNode) | undefined;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+  disabled?: boolean | undefined;
+  required?: boolean | undefined;
+  /** Form field name; the value is submitted as the option value (one entry per value when multiple). */
+  name?: string | undefined;
+  form?: string | undefined;
+  /** Language for type-to-find, list formatting and page strings. Defaults to the document language. */
+  locale?: string | undefined;
+  /** Mark the field invalid (also set automatically when form validation fails). */
+  invalid?: boolean | undefined;
+}
+
+export interface SelectSingleProps<O extends SelectOption> extends SelectCommonProps<O> {
+  multiple?: false | undefined;
+  value?: string | null | undefined;
+  defaultValue?: string | null | undefined;
+  onValueChange?: ((value: string | null) => void) | undefined;
+  summarize?: undefined;
+}
+
+export interface SelectMultipleProps<O extends SelectOption> extends SelectCommonProps<O> {
+  multiple: true;
+  value?: readonly string[] | undefined;
+  defaultValue?: readonly string[] | undefined;
+  onValueChange?: ((value: readonly string[]) => void) | undefined;
+  /** Text for the closed field. Defaults to the selected labels joined as a localized list. */
+  summarize?: ((selected: readonly O[]) => string) | undefined;
+}
+
+export type SelectProps<O extends SelectOption = SelectOption> = SelectSingleProps<O> | SelectMultipleProps<O>;
+
+const empty: readonly string[] = [];
+
+function safeId(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+/** Resolves the presentation for the platform, option count and selection mode. */
+export function resolvePresentation(
+  platform: Platform,
+  count: number,
+  multiple: boolean,
+  limit: number = defaultInlineLimit,
+  forced?: SelectPresentation,
+): SelectPresentation {
+  if (forced) return forced;
+  if (platform === "desktop") return "dropdown";
+  return !multiple && count <= limit ? "inline" : "page";
+}
+
+/**
+ * Metro selection field.
+ *
+ * - Desktop: a square field with a chevron; the dropdown opens over the field and grows up and down in place
+ *   so the selected option stays exactly where the value was (up to nine options, then it scrolls).
+ * - Phone: the field expands in place for five options or fewer; longer lists, and multiple selection, open a
+ *   full-screen picker page whose title and rows swivel in. Multiple selection commits with the done command.
+ *
+ * Keyboard: Up/Down/Home/End change the value of the closed field; Alt+Down, F4, Enter or Space open; in the
+ * open list the arrows, Page Up/Down and Home/End move, Enter or Space choose, Escape closes. Typing jumps to a
+ * matching option. Works with forms through a hidden native `<select>` (name, required, reset, form actions).
+ */
+export function Select<O extends SelectOption = SelectOption>(props: SelectProps<O>): ReactElement {
+  const {
+    options,
+    label,
+    placeholder,
+    pageTitle,
+    presentation: forcedPresentation,
+    platform: forcedPlatform,
+    inlineLimit = defaultInlineLimit,
+    renderOption,
+    open: openProp,
+    defaultOpen = false,
+    onOpenChange,
+    disabled = false,
+    required = false,
+    name,
+    form,
+    locale: localeProp,
+    invalid: invalidProp,
+    multiple = false,
+    value: _value,
+    defaultValue: _defaultValue,
+    onValueChange: _onValueChange,
+    summarize: _summarize,
+    id,
+    ref,
+    className,
+    style,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
+    ...rest
+  } = props;
+  const contextPlatform = useMetroPlatform();
+  const platform = forcedPlatform ?? contextPlatform;
+  const presentation = resolvePresentation(platform, options.length, multiple, inlineLimit, forcedPresentation);
+  const locale = resolveLocale(localeProp);
+  const strings = pickerStrings(locale);
+
+  const toList = (input: string | null | readonly string[] | undefined): readonly string[] | undefined => {
+    if (input === undefined) return undefined;
+    if (input === null) return empty;
+    return typeof input === "string" ? [input] : input;
+  };
+  const initialValues = useRef(toList(props.defaultValue) ?? empty);
+  const [values, setValues] = useControllableState<readonly string[]>({
+    value: toList(props.value),
+    defaultValue: initialValues.current,
+    onChange: (next) => {
+      if (props.multiple) props.onValueChange?.(next);
+      else props.onValueChange?.(next[0] ?? null);
+    },
+  });
+  const commit = (next: readonly string[]): void => {
+    if (next.length === values.length && next.every((entry, index) => entry === values[index])) return;
+    setValues(next);
+  };
+
+  const [open, setOpenState] = useControllableState({
+    value: openProp,
+    defaultValue: defaultOpen,
+    onChange: onOpenChange,
+  });
+  const animateEnter = useEnterTransition(open);
+  const selectedIndex = options.findIndex((option) => option.value === values[0]);
+  const [active, setActive] = useState(Math.max(selectedIndex, 0));
+  const [draft, setDraft] = useState<readonly string[]>(values);
+  const [invalidState, setInvalidState] = useState(false);
+  const invalid = invalidProp ?? invalidState;
+  const search = useRef<TypeaheadState | null>(null);
+
+  const fallbackId = useId();
+  const baseId = id ?? `metro-select-${safeId(fallbackId)}`;
+  const labelId = `${baseId}-label`;
+  const listId = `${baseId}-list`;
+  const optionId = (index: number): string => `${baseId}-option-${index}`;
+  const rootStyle: MetroStyle = {
+    ...style,
+    "--metro-select-anchor": `--${baseId}`,
+  };
+
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const pageListRef = useRef<HTMLDivElement>(null);
+  const nativeRef = useRef<HTMLSelectElement>(null);
+  const inlineRef = useRef<HTMLDivElement>(null);
+  const dropdownPlayback = useRef<MotionPlayback | null>(null);
+
+  const isDisabled = (index: number): boolean => options[index]?.disabled === true;
+  const selectedOptions = options.filter((option) => values.includes(option.value));
+  const labelText = typeof label === "string" ? label : (ariaLabel ?? "");
+
+  const listFormat = useMemo(() => new Intl.ListFormat(locale, { type: "unit", style: "short" }), [locale]);
+  const fieldText =
+    props.multiple && props.summarize
+      ? props.summarize(selectedOptions)
+      : selectedOptions.length > 0
+        ? listFormat.format(selectedOptions.map((option) => option.label))
+        : "";
+
+  useFormParticipation(nativeRef, {
+    onReset: () => {
+      setInvalidState(false);
+      commit(initialValues.current);
+    },
+    onInvalid: () => {
+      setInvalidState(true);
+      fieldRef.current?.focus();
+    },
+  });
+  useEffect(() => {
+    if (invalidState && values.length > 0) setInvalidState(false);
+  }, [invalidState, values]);
+
+  const setOpen = useEvent((next: boolean) => {
+    if (next && disabled) return;
+    if (next) {
+      setActive(Math.max(selectedIndex, edgeEnabled(options.length, 1, isDisabled), 0));
+      setDraft(values);
+    }
+    setOpenState(next);
+  });
+
+  const choose = (index: number): void => {
+    const option = options[index];
+    if (!option || option.disabled) return;
+    if (multiple) {
+      const source = presentation === "page" ? draft : values;
+      const next = source.includes(option.value)
+        ? source.filter((entry) => entry !== option.value)
+        : [...source, option.value];
+      const ordered = options.map((entry) => entry.value).filter((entry) => next.includes(entry));
+      if (presentation === "page") setDraft(ordered);
+      else commit(ordered);
+      return;
+    }
+    commit([option.value]);
+    setOpen(false);
+  };
+
+  useLayoutEffect(() => {
+    const element = dropdownRef.current;
+    if (presentation !== "dropdown" || !element) return;
+    const hide = (event: Event): void => {
+      if (!(event instanceof ToggleEvent) || event.target !== element || event.newState !== "closed") return;
+      const clipPath = getComputedStyle(element).clipPath;
+      const leaving = startMotion(
+        element,
+        [
+          { clipPath, opacity: 1 },
+          { clipPath, opacity: 0 },
+        ],
+        {
+          duration: durations.quick,
+          fill: "forwards",
+        },
+      );
+      dropdownPlayback.current?.cancel();
+      dropdownPlayback.current = leaving;
+    };
+    element.addEventListener("beforetoggle", hide);
+    return () => {
+      dropdownPlayback.current?.cancel();
+      dropdownPlayback.current = null;
+      element.removeEventListener("beforetoggle", hide);
+    };
+  }, [presentation]);
+
+  // Desktop dropdown: show it in the top layer, place the selected option over the field, then split it open.
+  useLayoutEffect(() => {
+    const dropdown = dropdownRef.current;
+    const field = fieldRef.current;
+    const list = listRef.current;
+    if (presentation !== "dropdown" || !dropdown || !field || !list) return;
+    if (!open) {
+      if (dropdown.matches(":popover-open")) dropdown.hidePopover();
+      return;
+    }
+    if (!dropdown.matches(":popover-open")) dropdown.showPopover({ source: field });
+    const fieldBox = field.getBoundingClientRect();
+    const rows = Array.from(list.children, (child) => (child as HTMLElement).offsetHeight);
+    const inset = Number.parseFloat(getComputedStyle(dropdown).borderTopWidth) || 0;
+    const layout = dropdownLayout({
+      fieldTop: fieldBox.top,
+      fieldHeight: fieldBox.height,
+      itemHeights: rows,
+      anchorIndex: selectedIndex,
+      viewportHeight: window.innerHeight,
+      inset,
+    });
+    dropdown.style.setProperty("--metro-select-offset", `${layout.offset}px`);
+    dropdown.style.setProperty("--metro-select-height", `${layout.height}px`);
+    list.scrollTop = layout.scrollTop;
+    // Split open: the list grows out of the field's band.
+    const from = Math.max(-layout.offset, 0);
+    const to = Math.max(layout.height - from - fieldBox.height, 0);
+    if (!animateEnter) return;
+    const opening = startMotion(
+      dropdown,
+      [
+        { clipPath: `inset(${from}px 0 ${to}px 0)`, opacity: 1 },
+        { clipPath: "inset(0 0 0 0)", opacity: 1 },
+      ],
+      {
+        duration: 333,
+        easing: exponentialEasing(6, "out"),
+      },
+    );
+    dropdownPlayback.current?.cancel();
+    dropdownPlayback.current = opening;
+    // Opening is driven by `open`; positions are measured once per opening.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: measured once per opening.
+  }, [animateEnter, open, presentation]);
+
+  // Keep the active option in view while moving through a scrolled list.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const container =
+      presentation === "page" ? pageListRef.current : presentation === "dropdown" ? listRef.current : null;
+    const element = container?.querySelector<HTMLElement>(`#${CSS.escape(optionId(active))}`);
+    element?.scrollIntoView({ block: "nearest" });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: optionId is derived from baseId.
+  }, [active, open, presentation]);
+
+  // Phone inline: the field clips the list to the selected row when closed and grows to show every row when open.
+  useLayoutEffect(() => {
+    const host = inlineRef.current;
+    if (presentation !== "inline" || !host) return;
+    const list = host.querySelector<HTMLElement>("[role='listbox']");
+    if (!list) return;
+    const row = list.children[Math.max(selectedIndex, 0)] as HTMLElement | undefined;
+    // The closed field trims 4 px above and below the row, as on the phone.
+    const trim = 4 * (Number.parseFloat(getComputedStyle(host).getPropertyValue("--metro-select-wp")) || 1);
+    const rowHeight = row?.offsetHeight ?? 0;
+    host.style.setProperty("--metro-select-closed-height", `${Math.max(rowHeight - trim * 2, 0)}px`);
+    host.style.setProperty("--metro-select-open-height", `${list.offsetHeight}px`);
+    host.style.setProperty("--metro-select-shift", `${-(row?.offsetTop ?? 0) - trim}px`);
+  });
+  const inlineState = useMemo(() => ({ presentation, open, selectedIndex }), [presentation, open, selectedIndex]);
+  useMotionChange(inlineRef, inlineState, (host, next, previous) => {
+    if (next.presentation !== "inline" || previous.presentation !== "inline") return;
+    const list = host.querySelector<HTMLElement>("[role='listbox']");
+    if (!list || (next.open && previous.open)) return;
+    const trim = 4 * (Number.parseFloat(getComputedStyle(host).getPropertyValue("--metro-select-wp")) || 1);
+    const dimensions = ({ open: expanded, selectedIndex: index }: typeof inlineState) => {
+      const row = list.children[Math.max(index, 0)];
+      return {
+        size: expanded
+          ? list.offsetHeight
+          : Math.max((row instanceof HTMLElement ? row.offsetHeight : 0) - trim * 2, 0),
+        shift: expanded ? 0 : -((row instanceof HTMLElement ? row.offsetTop : 0) + trim),
+      };
+    };
+    const from = dimensions(previous);
+    const to = dimensions(next);
+    const timing = { duration: pageMotion.expand, easing: exponentialEasing(4, "in-out") };
+    return groupMotion([
+      startMotion(host, [{ blockSize: `${from.size}px` }, { blockSize: `${to.size}px` }], timing),
+      startMotion(list, [{ translate: `0 ${from.shift}px` }, { translate: `0 ${to.shift}px` }], timing),
+    ]);
+  });
+
+  // Close the inline list when the user interacts anywhere else.
+  useEffect(() => {
+    if (presentation !== "inline" || !open) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!inlineRef.current?.contains(event.target as Node) && !fieldRef.current?.contains(event.target as Node))
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [presentation, open, setOpen]);
+
+  const move = (index: number): void => {
+    if (index >= 0) setActive(index);
+  };
+
+  const keyTarget = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const count = options.length;
+    const listOpen = open && presentation !== "page";
+    const pageSize = Math.max(1, Math.min(9, count) - 1);
+    if (event.key === "Tab") {
+      if (open && presentation !== "page") setOpen(false);
+      return false;
+    }
+    if (!listOpen) {
+      if (
+        (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) ||
+        event.key === "F4" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        setOpen(true);
+        return true;
+      }
+      if (multiple) return false;
+      const from = selectedIndex;
+      let next = -1;
+      if (event.key === "ArrowDown")
+        next = from < 0 ? edgeEnabled(count, 1, isDisabled) : nextEnabled(count, from, 1, isDisabled);
+      else if (event.key === "ArrowUp")
+        next = from < 0 ? edgeEnabled(count, 1, isDisabled) : nextEnabled(count, from, -1, isDisabled);
+      else if (event.key === "Home") next = edgeEnabled(count, 1, isDisabled);
+      else if (event.key === "End") next = edgeEnabled(count, -1, isDisabled);
+      else if (isPrintableKey(event)) {
+        const result = typeahead(
+          options.map((option) => option.label),
+          event.key,
+          from,
+          search.current,
+          event.timeStamp,
+          {
+            locale,
+            disabled: isDisabled,
+          },
+        );
+        search.current = result.state;
+        next = result.index;
+        if (next < 0) return true;
+      } else return false;
+      const option = options[next];
+      if (option) commit([option.value]);
+      return true;
+    }
+    switch (event.key) {
+      case "ArrowDown":
+        if (event.altKey) setOpen(false);
+        else move(nextEnabled(count, active, 1, isDisabled));
+        return true;
+      case "ArrowUp":
+        if (event.altKey) setOpen(false);
+        else move(nextEnabled(count, active, -1, isDisabled));
+        return true;
+      case "PageDown":
+        move(pageEnabled(count, active, pageSize, isDisabled));
+        return true;
+      case "PageUp":
+        move(pageEnabled(count, active, -pageSize, isDisabled));
+        return true;
+      case "Home":
+        move(edgeEnabled(count, 1, isDisabled));
+        return true;
+      case "End":
+        move(edgeEnabled(count, -1, isDisabled));
+        return true;
+      case "Enter":
+      case " ":
+        choose(active);
+        return true;
+      case "F4":
+        setOpen(false);
+        return true;
+      case "Escape":
+        setOpen(false);
+        return true;
+      default:
+        if (isPrintableKey(event)) {
+          const result = typeahead(
+            options.map((option) => option.label),
+            event.key,
+            active,
+            search.current,
+            event.timeStamp,
+            {
+              locale,
+              disabled: isDisabled,
+            },
+          );
+          search.current = result.state;
+          move(result.index);
+          return true;
+        }
+        return false;
+    }
+  };
+
+  const onFieldKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (disabled) return;
+    if (keyTarget(event)) event.preventDefault();
+  };
+
+  const onPageKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const count = options.length;
+    let handled = true;
+    switch (event.key) {
+      case "ArrowDown":
+        move(nextEnabled(count, active, 1, isDisabled));
+        break;
+      case "ArrowUp":
+        move(nextEnabled(count, active, -1, isDisabled));
+        break;
+      case "Home":
+        move(edgeEnabled(count, 1, isDisabled));
+        break;
+      case "End":
+        move(edgeEnabled(count, -1, isDisabled));
+        break;
+      case "PageDown":
+        move(pageEnabled(count, active, 8, isDisabled));
+        break;
+      case "PageUp":
+        move(pageEnabled(count, active, -8, isDisabled));
+        break;
+      case "Enter":
+      case " ":
+        choose(active);
+        break;
+      default:
+        if (isPrintableKey(event)) {
+          const result = typeahead(
+            options.map((option) => option.label),
+            event.key,
+            active,
+            search.current,
+            event.timeStamp,
+            {
+              locale,
+              disabled: isDisabled,
+            },
+          );
+          search.current = result.state;
+          move(result.index);
+        } else handled = false;
+    }
+    if (handled) event.preventDefault();
+  };
+
+  const onFieldClick = (): void => {
+    // The dropdown names the field as its invoker, so a click on the field toggles rather than light-dismisses.
+    if (!disabled) setOpen(!open);
+  };
+
+  const renderContent = (option: O, index: number, where: SelectOptionState["presentation"]): ReactNode => {
+    const selected = (where === "page" && multiple ? draft : values).includes(option.value);
+    const state: SelectOptionState = {
+      selected,
+      active: open && index === active,
+      disabled: option.disabled === true,
+      presentation: where,
+    };
+    return renderOption ? renderOption(option, state) : option.label;
+  };
+
+  const renderOptions = (where: SelectPresentation): ReactNode =>
+    options.map((option, index) => {
+      const selected = (where === "page" && multiple ? draft : values).includes(option.value);
+      return (
+        <div
+          key={option.value}
+          id={optionId(index)}
+          role="option"
+          aria-selected={selected}
+          aria-disabled={option.disabled || undefined}
+          data-active={open && index === active ? "" : undefined}
+          data-picker-swivel={where === "page" ? "" : undefined}
+          className={classes("metro-select-option", where !== "dropdown" && "metro-target")}
+          onPointerMove={() => {
+            if (!option.disabled && where === "dropdown") setActive(index);
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            if (option.disabled) return;
+            setActive(index);
+            if (where === "inline" && !open) {
+              setOpen(true);
+              return;
+            }
+            choose(index);
+          }}
+        >
+          {where === "page" && multiple && (
+            <span className="metro-checkbox-control" data-state={selected ? "checked" : "unchecked"} aria-hidden>
+              {selected && <Icon name="check" />}
+            </span>
+          )}
+          <span className="metro-select-option-content">{renderContent(option, index, where)}</span>
+        </div>
+      );
+    });
+
+  const labelledBy = ariaLabelledBy ?? (label ? labelId : undefined);
+  const nativeValue = multiple ? [...values] : (values[0] ?? "");
+
+  const native = (
+    <select
+      ref={nativeRef}
+      className="metro-select-native"
+      aria-hidden
+      tabIndex={-1}
+      name={name}
+      form={form}
+      required={required}
+      disabled={disabled}
+      multiple={multiple}
+      value={nativeValue}
+      onChange={() => {}}
+    >
+      {!multiple && <option value="" />}
+      {options.map((option) => (
+        <option key={option.value} value={option.value} disabled={option.disabled}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+
+  const header = label ? (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the field itself is keyboard focusable; this only forwards clicks.
+    <span id={labelId} className="metro-select-label" onClick={() => fieldRef.current?.focus()}>
+      {label}
+    </span>
+  ) : null;
+
+  const comboboxProps = {
+    ref: fieldRef,
+    role: "combobox",
+    tabIndex: disabled ? -1 : 0,
+    "aria-labelledby": labelledBy,
+    "aria-label": labelledBy ? undefined : ariaLabel,
+    "aria-describedby": ariaDescribedBy,
+    "aria-haspopup": presentation === "page" ? ("dialog" as const) : ("listbox" as const),
+    "aria-expanded": open,
+    "aria-controls": presentation === "page" ? undefined : listId,
+    "aria-disabled": disabled || undefined,
+    "aria-required": required || undefined,
+    "aria-invalid": invalid || undefined,
+    onKeyDown: onFieldKeyDown,
+  };
+
+  if (presentation === "inline") {
+    return (
+      <div
+        {...rest}
+        ref={ref}
+        style={rootStyle}
+        className={classes("metro-select", "metro-select--inline", className)}
+        data-disabled={disabled ? "" : undefined}
+      >
+        {header}
+        <div
+          {...comboboxProps}
+          aria-activedescendant={open ? optionId(active) : undefined}
+          className="metro-select-field"
+          data-open={open ? "" : undefined}
+          data-invalid={invalid ? "" : undefined}
+          onClick={() => {
+            if (!disabled && !open) setOpen(true);
+          }}
+        >
+          {!open && <span className="metro-visually-hidden">{fieldText || placeholder}</span>}
+          <div ref={inlineRef} className="metro-select-inline" inert={!open} aria-hidden={!open || undefined}>
+            <div
+              id={listId}
+              role="listbox"
+              aria-labelledby={labelledBy}
+              aria-label={labelledBy ? undefined : ariaLabel}
+              className="metro-select-inline-list"
+            >
+              {renderOptions("inline")}
+            </div>
+          </div>
+          {selectedIndex < 0 && !open && <span className="metro-select-placeholder">{placeholder}</span>}
+        </div>
+        {native}
+      </div>
+    );
+  }
+
+  const field = (
+    <div
+      {...comboboxProps}
+      aria-activedescendant={open && presentation === "dropdown" ? optionId(active) : undefined}
+      className="metro-select-field"
+      data-open={open ? "" : undefined}
+      data-invalid={invalid ? "" : undefined}
+      onClick={onFieldClick}
+    >
+      <span className={classes("metro-select-value", !fieldText && "metro-select-placeholder")}>
+        {fieldText || placeholder}
+      </span>
+      {presentation === "dropdown" && <Icon name="down" className="metro-select-arrow" />}
+    </div>
+  );
+
+  return (
+    <div
+      {...rest}
+      ref={ref}
+      style={rootStyle}
+      className={classes(
+        "metro-select",
+        presentation === "page" ? "metro-select--page" : "metro-select--dropdown",
+        className,
+      )}
+      data-disabled={disabled ? "" : undefined}
+    >
+      {header}
+      {field}
+      {presentation === "dropdown" && (
+        <div
+          ref={dropdownRef}
+          popover="auto"
+          inert={!open}
+          className="metro-select-dropdown"
+          onToggle={(event) => {
+            if (event.newState === "closed" && open && !event.currentTarget.matches(":popover-open")) setOpen(false);
+          }}
+        >
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-labelledby={labelledBy}
+            aria-label={labelledBy ? undefined : ariaLabel}
+            aria-multiselectable={multiple || undefined}
+            className="metro-select-options"
+          >
+            {renderOptions("dropdown")}
+          </div>
+        </div>
+      )}
+      {presentation === "page" && (
+        <PickerPage
+          open={open}
+          title={(pageTitle ?? labelText ?? strings.chooseItem) || strings.chooseItem}
+          strings={strings}
+          motion="swivel"
+          initialFocus={pageListRef}
+          onCancel={() => setOpen(false)}
+          onDone={
+            multiple
+              ? () => {
+                  commit(draft);
+                  setOpen(false);
+                }
+              : undefined
+          }
+        >
+          <div
+            ref={pageListRef}
+            id={listId}
+            role="listbox"
+            tabIndex={0}
+            aria-labelledby={labelledBy}
+            aria-label={labelledBy ? undefined : ariaLabel}
+            aria-multiselectable={multiple || undefined}
+            aria-activedescendant={open ? optionId(active) : undefined}
+            className="metro-select-page-list"
+            onKeyDown={onPageKeyDown}
+          >
+            {renderOptions("page")}
+          </div>
+        </PickerPage>
+      )}
+      {native}
+    </div>
+  );
+}

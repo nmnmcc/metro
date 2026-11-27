@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "types": ["node", "vite/client"],
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [".storybook", "*.config.ts", "../../packages/*/src/**/*.stories.tsx", "../../packages/*/src/**/*.mdx"]
+}

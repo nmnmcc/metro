@@ -1,0 +1,136 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "promise", "vitest", "jsdoc"],
+  "jsPlugins": ["./tools/oxlint-plugin-functional.js"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error",
+    "pedantic": "error"
+  },
+  "settings": {
+    "react": { "version": "19.3" }
+  },
+  "env": { "browser": true, "es2024": true },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/storybook-static/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    ".legacy/**",
+    ".devenv/**"
+  ],
+  "rules": {
+    // ── Pragmatic functional style ────────────────────────────────────────────────────────────
+    // Module state is immutable; `let` is fine for local, contained mutation inside functions.
+    "functional/no-let": "error",
+    "functional/no-classes": "error",
+    "functional/no-this": "error",
+    "no-param-reassign": "error",
+    "prefer-const": "error",
+    "no-var": "error",
+    "prefer-spread": "error",
+    "prefer-rest-params": "error",
+    "prefer-object-spread": "error",
+    "prefer-arrow-callback": "error",
+    "func-style": ["error", "declaration", { "allowArrowFunctions": true }],
+    "no-else-return": ["error", { "allowElseIf": false }],
+    "no-useless-return": "error",
+    "object-shorthand": "error",
+    "prefer-template": "error",
+    "unicorn/prefer-array-flat-map": "error",
+    "unicorn/no-useless-spread": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "unicorn/no-lonely-if": "error",
+    "unicorn/prefer-ternary": "off",
+    // Functional pipelines (reduce/forEach) are welcome; DOM loops may use for…of.
+    "unicorn/no-array-reduce": "off",
+    "unicorn/no-array-for-each": "off",
+    "unicorn/no-array-callback-reference": "off",
+
+    // ── TypeScript ───────────────────────────────────────────────────────────────────────────
+    "typescript/consistent-type-imports": "error",
+    "typescript/consistent-type-definitions": ["error", "interface"],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/prefer-nullish-coalescing": "error",
+    "typescript/prefer-optional-chain": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/restrict-template-expressions": ["error", { "allowNumber": true }],
+    // React effects return a cleanup only on the paths that set something up.
+    "typescript/consistent-return": "off",
+    // Allow `onClick={() => setOpen(false)}`; block-bodied void returns are still reported.
+    "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
+    // DOM nodes, events and React props are not deeply readonly, so this cannot be satisfied in UI code.
+    "typescript/prefer-readonly-parameter-types": "off",
+    // Overloaded/handler-heavy React code: return types are enforced by `isolatedDeclarations` on exports.
+    "typescript/explicit-function-return-type": "off",
+    // Strict-boolean-expressions forbids `cond && <jsx/>`, the idiomatic React conditional.
+    "typescript/strict-boolean-expressions": "off",
+
+    // ── React ────────────────────────────────────────────────────────────────────────────────
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/jsx-key": "error",
+    "react/no-array-index-key": "error",
+    "react/self-closing-comp": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/jsx-boolean-value": "error",
+    "react/no-danger": "error",
+    "react/react-in-jsx-scope": "off",
+    // Components spread Zag machine props (roles, ARIA, handlers) that static analysis cannot see; these
+    // rules then report false positives. Accessibility is verified at runtime by axe on every story and
+    // in the Playwright suite, which sees the rendered DOM.
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/label-has-associated-control": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "jsx-a11y/role-has-required-aria-props": "off",
+
+    // ── Imports ──────────────────────────────────────────────────────────────────────────────
+    "import/no-cycle": "error",
+    "import/no-self-import": "error",
+    "import/no-duplicates": "error",
+    "import/no-default-export": "off",
+    // Stylesheets are imported for their side effects.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/**"] }],
+
+    // ── Pedantic adjustments (each with a reason) ────────────────────────────────────────────
+    // Components and machines are naturally long; size is reviewed, not counted.
+    "max-lines-per-function": "off",
+    "max-lines": "off",
+    "max-depth": ["error", 4],
+    // `null` is React's "render nothing" and the DOM's "no element".
+    "unicorn/no-null": "off",
+    // Event handlers may return void promises in tests and stories; explicit `void` is used in app code.
+    "promise/prefer-await-to-then": "off",
+    "jsdoc/require-returns": "off",
+    "jsdoc/require-param": "off",
+    "eslint/no-negated-condition": "off",
+    "unicorn/prefer-query-selector": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.stories.tsx", "**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
+      "rules": {
+        "max-nested-callbacks": "off",
+        "typescript/no-floating-promises": "off",
+        "react/no-array-index-key": "off",
+        "functional/no-let": "off",
+        // Storybook `fn()` spies return a value where handlers are typed as void.
+        "typescript/strict-void-return": "off"
+      }
+    },
+    {
+      "files": ["**/*.config.ts", "apps/storybook/.storybook/**"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    }
+  ]
+}

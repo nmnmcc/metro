@@ -1,0 +1,8 @@
+@layer metro.controls {
+  /* A held repeat button stays inverted for the whole press (pointer or keyboard). */
+  .metro-repeat-button[data-pressed]:not(:disabled) {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
+  }
+}

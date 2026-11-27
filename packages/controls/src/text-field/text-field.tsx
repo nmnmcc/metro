@@ -1,0 +1,248 @@
+import { Icon, classes, useMetroPlatform } from "@nmnmcc/metro-core";
+import type { IconName } from "@nmnmcc/metro-core";
+import { useLayoutEffect, useRef, useState } from "react";
+import type {
+  ChangeEvent,
+  ChangeEventHandler,
+  ComponentPropsWithoutRef,
+  ComponentPropsWithRef,
+  FocusEvent,
+  ReactElement,
+  ReactNode,
+  Ref,
+} from "react";
+import { FieldFrame, present, useFieldIds } from "../field/field.js";
+import type { FieldProps } from "../field/field.js";
+import { useConstraintError, useFormReset } from "../field/form.js";
+import { setNativeValue } from "../field/native-value.js";
+import { useForwardedRef } from "../field/use-ref-callback.js";
+
+/** A length counter ("12/140") below the field at the inline end. */
+export interface TextFieldCounter {
+  /**
+   * The limit the counter shows. Unlike `maxLength` it does not stop typing; text past it is marked as over the
+   * limit and the field reports itself invalid. Defaults to `maxLength`.
+   */
+  limit?: number;
+  /** The counter appears once the text is at least this long. Defaults to 0 (always). */
+  threshold?: number;
+  /** Spoken form of the counter. Defaults to "12 of 140 characters". */
+  label?: (length: number, limit: number) => string;
+}
+
+/** A glyph button inside the field at its inline end (for example "send" or "search"). */
+export interface TextFieldAction {
+  icon: IconName;
+  /** Accessible name. */
+  label: string;
+  onClick: () => void;
+  /** Hide the button while the field is empty. */
+  hideWhenEmpty?: boolean;
+}
+
+export interface TextFieldProps
+  extends FieldProps, Omit<ComponentPropsWithRef<"input">, "type" | "size" | "onChange" | "ref" | "children"> {
+  ref?: Ref<HTMLInputElement | HTMLTextAreaElement>;
+  /** Kind of text: picks the on-screen keyboard layout and native validation. Ignored when `multiline` is set. */
+  type?: "text" | "email" | "url" | "tel" | "search" | "number";
+  /** A multi-line field (Enter adds a line) that grows with its text. */
+  multiline?: boolean;
+  /** Minimum number of lines shown by a multi-line field. */
+  rows?: number;
+  /**
+   * Desktop: shows the clear button (×) at the inline end while a single-line field is focused and has text.
+   * Defaults to `true`.
+   */
+  clearButton?: boolean;
+  /** Accessible name of the clear button. */
+  clearButtonLabel?: string;
+  /** Shows a length counter ("12/140") below the field. `true` counts against `maxLength`. */
+  counter?: boolean | TextFieldCounter;
+  /** A glyph button inside the field at its inline end. */
+  action?: TextFieldAction;
+  onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
+  /** Called with the new text whenever it changes (typing, paste, clear button). */
+  onValueChange?: (value: string) => void;
+  /** Extra content inside the field at its inline end, after the built-in buttons. */
+  endContent?: ReactNode;
+  /** Class name for the outer field. `className` applies to the input element. */
+  fieldClassName?: string;
+}
+
+/**
+ * Metro text field: a light input surface with a 2px border (3 px on phone), a label above it, a placeholder and
+ * inline error text (METRO.md §6.2) — including the browser's own validation messages for `required`, `type`,
+ * `pattern` and so on. On desktop a clear button (×) appears at the inline end while a single-line field is
+ * focused and has text; it clears the text and keeps focus. On phone the placeholder is a hint that hides while
+ * the field is focused. Optional: a multi-line field that grows with its text, a length counter ("12/140") and an
+ * action glyph button inside the field. A native input, so names, constraint validation, form reset and form
+ * actions work as usual.
+ */
+export function TextField({
+  id,
+  label,
+  description,
+  error,
+  multiline = false,
+  rows = 3,
+  type = "text",
+  clearButton = true,
+  clearButtonLabel = "Clear text",
+  counter,
+  action,
+  value,
+  defaultValue,
+  onChange,
+  onValueChange,
+  onFocus,
+  onBlur,
+  disabled,
+  readOnly,
+  maxLength,
+  endContent,
+  className,
+  fieldClassName,
+  ref,
+  "aria-describedby": describedBy,
+  "aria-invalid": ariaInvalid,
+  ...props
+}: TextFieldProps): ReactElement {
+  const platform = useMetroPlatform();
+  const element = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const attach = useForwardedRef(ref, element);
+  const [focused, setFocused] = useState(false);
+  const [innerLength, setInnerLength] = useState(String(defaultValue ?? "").length);
+  const length = value === undefined ? innerLength : String(value).length;
+
+  const counterOptions = counter === true ? {} : counter === false ? undefined : counter;
+  const limit = counterOptions?.limit ?? maxLength;
+  const showCounter = counterOptions !== undefined && limit !== undefined && length >= (counterOptions.threshold ?? 0);
+  const over = counterOptions !== undefined && limit !== undefined && length > limit;
+  const counterLabel = counterOptions?.label ?? ((count, max) => `${count} of ${max} characters`);
+
+  const constraintError = useConstraintError(element);
+  const shownError = present(error) ?? present(constraintError);
+  const hasDescription = description !== undefined || showCounter;
+  const ids = useFieldIds(id, { label, description: hasDescription, error: shownError }, describedBy);
+
+  // Without `field-sizing`, a multi-line field is fitted to its text after every render.
+  useLayoutEffect(() => {
+    const textarea = element.current;
+    if (multiline && !fieldSizing && textarea instanceof HTMLTextAreaElement) fitToContent(textarea);
+  });
+  useFormReset(element, (field) => setInnerLength(field.value.length));
+  // A soft limit is a constraint too: forms will not submit while the text is over it.
+  useLayoutEffect(() => {
+    element.current?.setCustomValidity(over && limit !== undefined ? counterLabel(length, limit) : "");
+  });
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+    setInnerLength(event.target.value.length);
+    onChange?.(event);
+    onValueChange?.(event.target.value);
+  };
+
+  const showClear =
+    clearButton && platform === "desktop" && !multiline && focused && length > 0 && !readOnly && !disabled;
+  const showAction = action !== undefined && !(action.hideWhenEmpty && length === 0);
+
+  const shared = {
+    ...props,
+    id: ids.control,
+    value,
+    defaultValue,
+    disabled,
+    readOnly,
+    maxLength,
+    "aria-invalid": shownError !== undefined || over ? true : ariaInvalid,
+    "aria-describedby": ids.describedBy,
+    onChange: handleChange,
+    onFocus: (event: FocusEvent<HTMLInputElement & HTMLTextAreaElement>) => {
+      setFocused(true);
+      onFocus?.(event);
+    },
+    onBlur: (event: FocusEvent<HTMLInputElement & HTMLTextAreaElement>) => {
+      setFocused(false);
+      onBlur?.(event);
+    },
+    className: classes("metro-text-field-input", className),
+    ref: attach,
+  };
+
+  return (
+    <FieldFrame
+      ids={ids}
+      label={label}
+      description={
+        hasDescription ? (
+          <>
+            {description}
+            {showCounter && (
+              <span className="metro-text-field-counter" data-over={over ? true : undefined}>
+                <span aria-hidden="true">
+                  {length}/{limit}
+                </span>
+                <span className="metro-visually-hidden">{counterLabel(length, limit)}</span>
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+      error={shownError}
+      disabled={disabled}
+      className={classes("metro-text-field", multiline && "metro-text-field--multiline", fieldClassName)}
+    >
+      <div
+        className="metro-text-field-frame"
+        data-invalid={shownError !== undefined || over || ariaInvalid ? true : undefined}
+      >
+        {multiline ? (
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same text-entry attributes, typed for <input>
+          <textarea {...(shared as ComponentPropsWithoutRef<"textarea">)} ref={attach} rows={rows} />
+        ) : (
+          <input {...shared} type={type} />
+        )}
+        {showClear && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={clearButtonLabel}
+            aria-controls={ids.control}
+            className="metro-text-field-button metro-text-field-clear"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const input = element.current;
+              if (!input) return;
+              setNativeValue(input, "");
+              input.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+        {showAction && (
+          <button
+            type="button"
+            aria-label={action.label}
+            disabled={disabled}
+            className="metro-text-field-button metro-text-field-action"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={action.onClick}
+          >
+            <Icon name={action.icon} />
+          </button>
+        )}
+        {endContent}
+      </div>
+    </FieldFrame>
+  );
+}
+
+/** Whether the browser sizes text areas to their content itself (CSS `field-sizing: content`). */
+const fieldSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+
+/** Fallback for browsers without `field-sizing`: sets a text area's height to its content. */
+function fitToContent(textarea: HTMLTextAreaElement): void {
+  textarea.style.blockSize = "auto";
+  textarea.style.blockSize = `${textarea.scrollHeight}px`;
+}

@@ -1,0 +1,66 @@
+@layer metro.navigation {
+  /* Pan region (METRO.md §2.2): content starts on the page's start guide and pans to the window edge. */
+  .metro-pan {
+    min-inline-size: 0;
+  }
+  .metro-pan-content {
+    display: grid;
+    align-items: start;
+    gap: var(--metro-list-gap);
+    padding-inline: var(--metro-page-start, 1.25rem);
+  }
+
+  .metro-pan--horizontal {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--metro-page-start, 1.25rem);
+    padding-block: 0.25rem 0.625rem;
+    scrollbar-color: var(--metro-muted) transparent;
+  }
+  .metro-pan--horizontal:focus-visible {
+    outline-offset: -3px;
+  }
+  /*
+   * End space: overflowing flex items do not carry the row's end padding into the scroll range, so a spacer leaves
+   * one start margin after the last group (the 80 px group gap plus the rest of the margin).
+   */
+  .metro-pan--horizontal > .metro-pan-content::after {
+    content: "";
+    flex: none;
+    inline-size: max(1px, var(--metro-page-start, 1.25rem) - var(--metro-group-gap));
+    block-size: 1px;
+  }
+  .metro-pan--horizontal > .metro-pan-content {
+    display: flex;
+    gap: var(--metro-group-gap);
+    inline-size: max-content;
+    min-inline-size: 100%;
+  }
+
+  @container metro (width >= 80em) {
+    .metro-pan--responsive {
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior-inline: contain;
+      scroll-padding-inline: var(--metro-page-start, 1.25rem);
+      padding-block: 0.25rem 0.625rem;
+      scrollbar-color: var(--metro-muted) transparent;
+    }
+    .metro-pan--responsive:focus-visible {
+      outline-offset: -3px;
+    }
+    .metro-pan--responsive > .metro-pan-content::after {
+      content: "";
+      flex: none;
+      inline-size: max(1px, var(--metro-page-start, 1.25rem) - var(--metro-group-gap));
+      block-size: 1px;
+    }
+    .metro-pan--responsive > .metro-pan-content {
+      display: flex;
+      gap: var(--metro-group-gap);
+      inline-size: max-content;
+      min-inline-size: 100%;
+    }
+  }
+}

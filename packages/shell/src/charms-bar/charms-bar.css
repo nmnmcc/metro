@@ -1,0 +1,341 @@
+@layer metro.shell {
+  /* The charms surfaces are always dark; their nested provider only supplies tokens. */
+  .metro-provider.metro-shell-dark {
+    display: contents;
+  }
+
+  /* ── Charms bar: 86 px wide at the end edge, full height, black ───────────────────────────────── */
+  .metro-charms {
+    position: fixed;
+    inset: 0 0 0 auto;
+    inline-size: 5.375rem;
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    color: var(--metro-surface-text);
+    background: transparent;
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    transition:
+      display 167ms allow-discrete,
+      overlay 167ms allow-discrete;
+  }
+  .metro-charms:dir(rtl) {
+    inset: 0 auto 0 0;
+  }
+  .metro-charms:popover-open {
+    display: flex;
+  }
+  /* Hint: the glyphs alone over the page; the open bar slides in from the end edge. */
+  .metro-charms[data-mode="open"] {
+    background: var(--metro-surface);
+  }
+  .metro-charm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-block-size: 5.5rem;
+    padding: 0.5rem 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  .metro-charm-glyph {
+    --metro-icon-size: 2rem;
+  }
+  .metro-charm-label {
+    font: 400 0.875rem / 1.25rem var(--metro-font);
+  }
+  .metro-charms[data-mode="hint"] .metro-charm-label {
+    visibility: hidden;
+  }
+  .metro-charms[data-mode="hint"] .metro-charm-glyph {
+    filter: drop-shadow(0 0 2px var(--metro-canvas));
+  }
+  .metro-charm:hover:not(:disabled),
+  .metro-charm:focus-visible {
+    background: var(--metro-hover);
+  }
+  .metro-charm:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-charm:active:not(:disabled) {
+    background: var(--metro-accent);
+    color: var(--metro-on-accent);
+  }
+  .metro-charm:disabled {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+
+  /* ── Date and time panel at the bottom of the start edge ──────────────────────────────────────── */
+  .metro-charms-clock {
+    position: fixed;
+    inset: auto auto 3.125rem 3.125rem;
+    margin: 0;
+    padding: 1.25rem 2.5rem 1.25rem 1.25rem;
+    border: 0;
+    display: none;
+    color: var(--metro-surface-text);
+    background: color-mix(in srgb, var(--metro-surface) 88%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      display 167ms allow-discrete,
+      overlay 167ms allow-discrete;
+  }
+  .metro-charms-clock:dir(rtl) {
+    inset: auto 3.125rem 3.125rem auto;
+  }
+  .metro-charms-clock:popover-open {
+    display: block;
+    opacity: 1;
+  }
+  .metro-charms-clock-content {
+    display: flex;
+    align-items: end;
+    gap: 1.25rem;
+  }
+  .metro-charms-clock-status {
+    display: grid;
+    gap: 0.625rem;
+    padding-block-end: 1rem;
+    --metro-icon-size: 1.5rem;
+  }
+  .metro-charms-clock-status .metro-status-bar-glyph {
+    inline-size: 1.75rem;
+    block-size: auto;
+  }
+  .metro-charms-clock-time {
+    font: 300 5.5rem / 1 var(--metro-font-light);
+    font-feature-settings: "ss20" 1;
+    font-variant-numeric: lining-nums;
+  }
+  .metro-charms-clock-date {
+    display: grid;
+    padding-block-end: 0.5rem;
+    font: 300 1.75rem / 2.125rem var(--metro-font-light);
+  }
+
+  /* ── Panes: 346 px wide, full height, from the end edge ───────────────────────────────────────── */
+  .metro-charms-pane {
+    position: fixed;
+    inset: 0 0 0 auto;
+    inline-size: min(21.625rem, 100vw);
+    max-inline-size: none;
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    padding: 2.5rem 1.5rem 1.5rem 2.5rem;
+    border: 0;
+    overflow: auto;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+  .metro-charms-pane:dir(rtl) {
+    inset: 0 auto 0 0;
+    padding: 2.5rem 2.5rem 1.5rem 1.5rem;
+  }
+  .metro-charms-pane[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  .metro-charms-pane::backdrop {
+    background: transparent;
+  }
+  .metro-charms-pane-header {
+    display: flex;
+    align-items: start;
+    gap: 0.625rem;
+  }
+  .metro-charms-pane-back {
+    display: grid;
+    place-items: center;
+    margin-inline-start: -0.5rem;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  .metro-charms-pane-back-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border: var(--metro-border-width) solid currentColor;
+    border-radius: 50%;
+    --metro-icon-size: 1rem;
+  }
+  .metro-charms-pane-title {
+    margin: 0;
+    font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+  }
+  .metro-charms-pane-app {
+    margin: 0;
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  .metro-charms-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .metro-charms-entry {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    padding: 0.5rem 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font-semilight);
+    text-align: start;
+    cursor: pointer;
+  }
+  .metro-charms-entry:hover {
+    color: var(--metro-accent-text);
+  }
+  .metro-charms-entry:active {
+    color: var(--metro-muted);
+  }
+  .metro-charms-entry-detail {
+    display: block;
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  .metro-charms-message,
+  .metro-charms-status {
+    margin: 0;
+    color: var(--metro-muted);
+  }
+  .metro-charms-share-preview {
+    display: grid;
+    gap: 0.3125rem;
+    padding: 0.625rem;
+    border-inline-start: 0.25rem solid var(--metro-accent);
+    background: var(--metro-surface);
+    color: var(--metro-surface-text);
+    overflow-wrap: anywhere;
+  }
+  .metro-charms-share-preview p {
+    margin: 0;
+  }
+  .metro-charms-share-title {
+    font-weight: 600;
+  }
+  .metro-charms-share-url {
+    color: var(--metro-muted);
+    font-size: var(--metro-caption-size);
+  }
+  .metro-charms-search {
+    display: flex;
+  }
+  .metro-charms-search-box {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: var(--metro-target);
+    padding: 0.5rem 0.625rem;
+    border: var(--metro-border-width) solid var(--metro-input-border);
+    border-inline-end: 0;
+    border-radius: 0;
+    color: var(--metro-input-text);
+    background: var(--metro-input);
+  }
+  .metro-charms-search-box::placeholder {
+    color: var(--metro-input-placeholder);
+  }
+  .metro-charms-search-button {
+    display: grid;
+    place-items: center;
+    inline-size: var(--metro-target);
+    border: 0;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    cursor: pointer;
+  }
+  .metro-charms-suggestions {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .metro-charms-suggestion {
+    display: grid;
+    align-content: center;
+    padding: 0.25rem 0.625rem;
+    cursor: pointer;
+  }
+  .metro-charms-suggestion:hover,
+  .metro-charms-suggestion[aria-selected="true"] {
+    background: var(--metro-selected);
+  }
+  .metro-charms-suggestion[aria-selected="true"] {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: -2px;
+  }
+  .metro-charms-suggestion-detail {
+    color: var(--metro-muted);
+    font-size: var(--metro-caption-size);
+  }
+  .metro-charms-system {
+    display: grid;
+    gap: 0.625rem;
+    margin-block-start: auto;
+    padding-block-start: 1.25rem;
+    border-block-start: 1px solid var(--metro-rule);
+  }
+  .metro-charms-system-item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin: 0;
+  }
+  .metro-charms-system-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+  .metro-charms-chip {
+    padding: 0.25rem 0.75rem;
+    border: var(--metro-border-width) solid currentColor;
+    color: inherit;
+    background: transparent;
+    font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    cursor: pointer;
+  }
+  .metro-charms-chip:active {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
+  }
+  .metro-charms-permission {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+    min-block-size: var(--metro-target);
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font-semilight);
+  }
+
+  @media (forced-colors: active) {
+    .metro-charms[data-mode="open"],
+    .metro-charms-pane,
+    .metro-charms-clock {
+      outline: 1px solid CanvasText;
+    }
+  }
+}

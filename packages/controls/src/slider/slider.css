@@ -1,0 +1,185 @@
+@layer metro.controls {
+  /*
+   * Slider, desktop: rows of 17 / 11 / 32 px around an 11px track in the rule color, the part below the value
+   * filled with the accent color, and an 11 × 11 thumb in the foreground color.
+   */
+  .metro-slider {
+    --metro-slider-track: 0.6875rem;
+    --metro-slider-thumb: 0.6875rem;
+    --metro-slider-before: 1.0625rem;
+    --metro-slider-after: 2rem;
+    min-inline-size: 0;
+  }
+  .metro-slider-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-block: var(--metro-slider-before) var(--metro-slider-after);
+    touch-action: pan-y;
+    cursor: pointer;
+  }
+  .metro-slider-track {
+    position: relative;
+    flex: 1;
+    block-size: var(--metro-slider-track);
+    background: var(--metro-rule);
+  }
+  .metro-slider-range {
+    block-size: 100%;
+    background: var(--metro-accent);
+  }
+  .metro-slider-thumb {
+    inline-size: var(--metro-slider-thumb);
+    block-size: var(--metro-slider-thumb);
+    border: 1px solid var(--metro-text);
+    background: var(--metro-text);
+    z-index: 1;
+  }
+  /* A 48px input area around the small thumb (METRO.md §7.1). */
+  .metro-slider-thumb::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--metro-slider-thumb) - var(--metro-target)) / 2);
+  }
+  .metro-slider-thumb:focus-visible {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 3px;
+  }
+  .metro-slider-thumb[data-dragging] {
+    border-color: var(--metro-accent);
+  }
+
+  /*
+   * Value bubble: a flat surface above the thumb while it moves. It follows the same offset variable that places
+   * the thumb, so it stays exactly centred over it (anchor positioning would ignore the thumb's centring
+   * transform and is bounded by the control's box, which has no room above the thumb).
+   */
+  .metro-slider-tooltip {
+    position: absolute;
+    inset-inline-start: var(--slider-thumb-offset-0);
+    /* The thumb is centred on the track, whose top sits at the control's block-start padding. */
+    inset-block-end: calc(
+      100% - var(--metro-slider-before) + (var(--metro-slider-track) - var(--metro-slider-thumb)) / 2 + 0.75rem
+    );
+    translate: -50% 0;
+    padding: 0.3125rem 0.5rem 0.4375rem;
+    border: var(--metro-border-width) solid var(--metro-rule);
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: var(--metro-z-tooltip);
+  }
+
+  /* Tick marks: 1px marks, 6px tall outside the track with a 2px gap, or across it when inline. */
+  .metro-slider-ticks {
+    position: absolute;
+    inset-inline: 0;
+    block-size: 0.375rem;
+    pointer-events: none;
+  }
+  .metro-slider-tick {
+    inline-size: 1px;
+    block-size: 100%;
+    background: var(--metro-muted);
+  }
+  .metro-slider-ticks[data-side="inline"] {
+    inset-block: var(--metro-slider-before) var(--metro-slider-after);
+    block-size: auto;
+  }
+  .metro-slider-ticks[data-side="inline"] .metro-slider-tick {
+    background: var(--metro-canvas);
+  }
+  .metro-slider-ticks[data-side="before"] {
+    inset-block-start: calc(var(--metro-slider-before) - 0.5rem);
+  }
+  .metro-slider-ticks[data-side="after"] {
+    inset-block-start: calc(var(--metro-slider-before) + var(--metro-slider-track) + 0.125rem);
+  }
+
+  /* Vertical: the minimum at the bottom; tool tip at the inline start of the thumb. */
+  .metro-slider[data-orientation="vertical"] {
+    display: inline-flex;
+    block-size: 12.5rem;
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-control {
+    flex: 1;
+    flex-direction: column;
+    padding-block: 0;
+    padding-inline: var(--metro-slider-before) var(--metro-slider-after);
+    touch-action: pan-x;
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-track {
+    inline-size: var(--metro-slider-track);
+    block-size: auto;
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-range {
+    inline-size: 100%;
+    block-size: auto;
+  }
+  :dir(rtl) .metro-slider-tooltip {
+    translate: 50% 0;
+  }
+  /* Vertical: beside the thumb, toward the start edge. */
+  .metro-slider[data-orientation="vertical"] .metro-slider-tooltip {
+    inset-inline-start: auto;
+    inset-inline-end: calc(50% + var(--metro-slider-thumb) / 2 + 0.75rem);
+    inset-block-end: var(--slider-thumb-offset-0);
+    translate: 0 50%;
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-ticks {
+    inset-block: 0;
+    inline-size: 0.375rem;
+    block-size: auto;
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-ticks[data-side="inline"] {
+    inset-inline: var(--metro-slider-before) auto;
+    inline-size: var(--metro-slider-track);
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-ticks[data-side="before"] {
+    inset-inline-start: calc(var(--metro-slider-before) - 0.5rem);
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-ticks[data-side="after"] {
+    inset-inline-start: calc(var(--metro-slider-before) + var(--metro-slider-track) + 0.125rem);
+  }
+  .metro-slider[data-orientation="vertical"] .metro-slider-tick {
+    inline-size: 100%;
+    block-size: 1px;
+  }
+
+  .metro-slider[data-disabled] .metro-slider-control {
+    cursor: default;
+  }
+  .metro-slider[data-disabled] :is(.metro-slider-range, .metro-slider-thumb) {
+    border-color: var(--metro-disabled);
+    background: var(--metro-disabled);
+  }
+
+  /* Phone: a 12 px track at 20% foreground with the accent fill and no visible thumb (22 px above, 50 px below). */
+  :where([data-metro-platform="phone"]) .metro-slider {
+    --metro-slider-track: calc(12 * var(--metro-wp));
+    --metro-slider-thumb: calc(12 * var(--metro-wp));
+    --metro-slider-before: calc(22 * var(--metro-wp));
+    --metro-slider-after: calc(50 * var(--metro-wp));
+  }
+  :where([data-metro-platform="phone"]) .metro-slider-track {
+    background: color-mix(in srgb, var(--metro-text) 20%, transparent);
+  }
+  :where([data-metro-platform="phone"]) .metro-slider-thumb {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  @media (forced-colors: active) {
+    .metro-slider-track {
+      background: GrayText;
+    }
+    .metro-slider-range {
+      background: Highlight;
+    }
+    .metro-slider-thumb {
+      background: ButtonText;
+    }
+  }
+}

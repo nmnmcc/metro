@@ -1,0 +1,69 @@
+@layer metro.navigation {
+  /* Hub sections (METRO.md §2.1, §11): 80 px between groups when panning sideways, one column when narrow. */
+  .metro-hub-section {
+    min-inline-size: 0;
+  }
+  .metro-pan--horizontal > .metro-hub-sections > .metro-hub-section {
+    flex: none;
+  }
+  @container metro (width >= 80em) {
+    .metro-pan--responsive > .metro-hub-sections > .metro-hub-section {
+      flex: none;
+    }
+  }
+
+  .metro-hub-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: var(--metro-target-gap);
+    min-block-size: var(--metro-target);
+    margin-block-end: var(--metro-block-gap);
+  }
+  .metro-hub-section-title {
+    min-inline-size: 0;
+    margin: 0;
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+  /* Interactive header: the whole title opens the section; the chevron marks it (METRO.md §4). */
+  .metro-hub-section-header-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-block-size: var(--metro-target);
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: none;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .metro-hub-section-chevron {
+    --metro-icon-size: 1.125rem;
+    color: var(--metro-accent-text);
+  }
+  .metro-hub-section-header-link:hover .metro-hub-section-header-text {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .metro-hub-section-header-link:active {
+    color: var(--metro-muted);
+  }
+  .metro-hub-section-view-all :where(a, button):not(:hover) {
+    text-decoration: none;
+  }
+
+  .metro-provider[data-metro-platform="phone"] .metro-hub-section-title {
+    font: 350 var(--metro-subheader-size) / var(--metro-subheader-leading) var(--metro-font-semilight);
+  }
+
+  @media (forced-colors: active) {
+    .metro-hub-section-chevron {
+      color: LinkText;
+    }
+  }
+}

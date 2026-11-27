@@ -1,0 +1,39 @@
+@layer metro.controls {
+  /* Field: label, control, supporting text and inline error stacked on the 5px subgrid. */
+  .metro-field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--metro-subgrid);
+    min-inline-size: 0;
+  }
+  /* Desktop: the label above a control is Semilight at the body size. */
+  .metro-field-label {
+    font: 350 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font-semilight);
+    color: var(--metro-text);
+    overflow-wrap: anywhere;
+  }
+  /* Phone: the label is the subtle (secondary) text color at the 20 px body size. */
+  :where([data-metro-platform="phone"]) .metro-field-label {
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    color: var(--metro-muted);
+  }
+  .metro-field[data-disabled] .metro-field-label {
+    color: var(--metro-disabled);
+  }
+  .metro-field-description {
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    color: var(--metro-muted);
+  }
+  .metro-field-error:empty {
+    display: none;
+  }
+  .metro-field-error-text {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--metro-subgrid);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    color: var(--metro-error);
+    --metro-icon-size: var(--metro-caption-leading);
+  }
+}

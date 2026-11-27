@@ -1,0 +1,11 @@
+/* Aggregated Metro stylesheet. Each package declares its own cascade layer (see @nmnmcc/metro-core). */
+@import "@nmnmcc/metro-core/styles.css";
+@import "@nmnmcc/metro-motion/styles.css";
+@import "@nmnmcc/metro-controls/styles.css";
+@import "@nmnmcc/metro-overlays/styles.css";
+@import "@nmnmcc/metro-collections/styles.css";
+@import "@nmnmcc/metro-navigation/styles.css";
+@import "@nmnmcc/metro-tiles/styles.css";
+@import "@nmnmcc/metro-shell/styles.css";
+@import "@nmnmcc/metro-media/styles.css";
+@import "@nmnmcc/metro-router/styles.css";

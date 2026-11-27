@@ -1,0 +1,46 @@
+@layer metro.tiles {
+  /* Content tile: one target with a thumbnail, item title and supporting text; flat and square. */
+  .metro-content-tile {
+    display: grid;
+    gap: var(--metro-block-gap);
+    align-content: start;
+    min-inline-size: 0;
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .metro-content-tile-media {
+    position: relative;
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    background: var(--metro-chrome);
+  }
+  .metro-content-tile-media :is(img, video) {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .metro-content-tile-caption {
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .metro-content-tile:active .metro-content-tile-caption {
+    text-decoration: underline;
+  }
+  .metro-content-tile[data-selected="true"] {
+    outline: var(--metro-border-width) solid var(--metro-accent);
+    outline-offset: 2px;
+  }
+  .metro-content-tile[data-selected="true"] .metro-content-tile-caption {
+    background: var(--metro-selected);
+  }
+  @media (hover: hover) {
+    .metro-content-tile:hover .metro-content-tile-caption {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+}

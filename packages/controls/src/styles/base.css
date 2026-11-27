@@ -1,0 +1,195 @@
+@layer metro.controls {
+  /* Text */
+  .metro-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .metro-text--truncate {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-text--truncate:is(:hover, :focus-visible) {
+    white-space: normal;
+  }
+
+  /* Button: square corners, 2px border, inverted when pressed (high-contrast two-state). */
+  .metro-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--metro-block-gap);
+    padding: 0.25rem 0.75rem;
+    border: var(--metro-border-width) solid var(--metro-text);
+    border-radius: 0;
+    color: var(--metro-text);
+    background: transparent;
+    font: 600 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    user-select: none;
+  }
+  .metro-button--accent {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    border-color: var(--metro-accent);
+  }
+  .metro-button:active:not(:disabled, [aria-disabled="true"]),
+  .metro-button[data-state="open"] {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
+  }
+  .metro-button:disabled,
+  .metro-button[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    background: transparent;
+    border-color: var(--metro-disabled);
+    cursor: default;
+  }
+  /* ToggleButton: checked state is the inverted fill in the accent. */
+  .metro-toggle-button[aria-pressed="true"] {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    border-color: var(--metro-accent);
+  }
+
+  /* IconButton: glyph inside a round outline; the outline fills when pressed. */
+  .metro-icon-button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    flex: none;
+    padding: 0.1875rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  .metro-icon-button-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border: var(--metro-border-width) solid currentColor;
+    border-radius: 50%;
+    --metro-icon-size: 1.25rem;
+  }
+  .metro-icon-button-label {
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    max-inline-size: 6.25rem;
+    text-align: center;
+  }
+  .metro-icon-button:active:not(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph,
+  .metro-icon-button[aria-pressed="true"] .metro-icon-button-glyph,
+  .metro-icon-button[data-state="open"] .metro-icon-button-glyph {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
+  }
+  .metro-icon-button:disabled,
+  .metro-icon-button[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+
+  /* Link: borderless accent text. */
+  .metro-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--metro-subgrid);
+    color: var(--metro-accent-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .metro-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .metro-link:active {
+    color: var(--metro-muted);
+  }
+  .metro-link[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    pointer-events: none;
+  }
+
+  /* Choice controls (checkbox, radio and switch rows). */
+  .metro-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-inline-size: 0;
+    padding-block: 0.25rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .metro-choice:has(input:focus-visible) {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 2px;
+  }
+  .metro-choice[data-disabled] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+  .metro-checkbox-control {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border: var(--metro-border-width) solid var(--metro-text);
+    color: var(--metro-text);
+    background: transparent;
+    --metro-icon-size: 1rem;
+  }
+  .metro-choice:active:not([data-disabled]) .metro-checkbox-control {
+    background: var(--metro-hover);
+  }
+  .metro-checkbox-control:is([data-state="checked"], [data-state="indeterminate"]) {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    border-color: var(--metro-accent);
+  }
+  .metro-choice[data-disabled] .metro-checkbox-control {
+    border-color: var(--metro-disabled);
+    color: var(--metro-disabled);
+    background: transparent;
+  }
+  .metro-choice[data-invalid] .metro-checkbox-control {
+    outline: 2px solid var(--metro-error);
+  }
+
+  @media (hover: hover) {
+    .metro-button:hover:not(:active, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+      background: var(--metro-hover);
+    }
+    .metro-button--accent:hover:not(:active, :disabled, [aria-disabled="true"]) {
+      background: var(--metro-accent-hover);
+    }
+    .metro-icon-button:hover:not(:active, :disabled, [aria-disabled="true"]) .metro-icon-button-glyph {
+      background: var(--metro-hover);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .metro-button,
+    .metro-checkbox-control,
+    .metro-icon-button-glyph {
+      border-color: ButtonText;
+    }
+    .metro-button:active,
+    .metro-toggle-button[aria-pressed="true"],
+    .metro-checkbox-control:is([data-state="checked"], [data-state="indeterminate"]) {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+      border-color: Highlight;
+    }
+  }
+}

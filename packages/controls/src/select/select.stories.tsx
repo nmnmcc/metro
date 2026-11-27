@@ -1,0 +1,312 @@
+import { Icon } from "@nmnmcc/metro-core";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useActionState, useState } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import type { SelectOption } from "./select.js";
+import { Select } from "./select.js";
+
+const colors: SelectOption[] = [
+  { value: "lime", label: "Lime" },
+  { value: "green", label: "Green" },
+  { value: "emerald", label: "Emerald" },
+  { value: "teal", label: "Teal" },
+  { value: "cyan", label: "Cyan" },
+  { value: "cobalt", label: "Cobalt" },
+  { value: "indigo", label: "Indigo" },
+  { value: "violet", label: "Violet" },
+  { value: "pink", label: "Pink" },
+  { value: "magenta", label: "Magenta" },
+  { value: "crimson", label: "Crimson" },
+  { value: "red", label: "Red" },
+  { value: "orange", label: "Orange" },
+  { value: "amber", label: "Amber" },
+  { value: "yellow", label: "Yellow" },
+  { value: "brown", label: "Brown" },
+];
+
+const sizes: SelectOption[] = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large", disabled: true },
+  { value: "extra-large", label: "Extra large" },
+];
+
+const meta = {
+  title: "Controls/Pickers/Select",
+  component: Select,
+  args: {
+    label: "Accent color",
+    options: colors,
+    defaultValue: "cobalt",
+    onValueChange: fn(),
+  },
+  parameters: { layout: "padded" },
+} satisfies Meta<typeof Select>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const field = (canvas: ReturnType<typeof within>, name: string): HTMLElement => canvas.getByRole("combobox", { name });
+
+/** Desktop: the dropdown opens over the field with the selected option exactly over the value. */
+export const Dropdown: Story = {
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    await expect(combobox).toHaveTextContent("Cobalt");
+    await userEvent.click(combobox);
+    const listbox = await canvas.findByRole("listbox", {
+      name: "Accent color",
+    });
+    await waitFor(() => expect(listbox.closest("[popover]")).toHaveProperty("matches", expect.any(Function)));
+    await waitFor(() => expect(listbox.closest("[popover]")?.matches(":popover-open")).toBe(true));
+    const selected = within(listbox).getByRole("option", { name: "Cobalt" });
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    // In-place: the selected row is centred over the closed field.
+    await waitFor(() => {
+      const fieldBox = combobox.getBoundingClientRect();
+      const rowBox = selected.getBoundingClientRect();
+      expect(Math.abs(rowBox.top + rowBox.height / 2 - (fieldBox.top + fieldBox.height / 2))).toBeLessThan(2);
+    });
+    await userEvent.click(within(listbox).getByRole("option", { name: "Teal" }));
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("teal");
+    await waitFor(() => expect(combobox).toHaveAttribute("aria-expanded", "false"));
+    await expect(combobox).toHaveTextContent("Teal");
+  },
+};
+
+/** Keyboard: arrows change the closed field; Alt+Down opens; Enter chooses; Escape closes; typing jumps. */
+export const Keyboard: Story = {
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    combobox.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("indigo");
+    await userEvent.keyboard("{Home}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("lime");
+    await userEvent.keyboard("{End}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("brown");
+    await userEvent.keyboard("t");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("teal");
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    const active = combobox.getAttribute("aria-activedescendant");
+    await expect(document.getElementById(active ?? "")).toHaveTextContent("Cobalt");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(combobox).toHaveAttribute("aria-expanded", "false"));
+    await expect(combobox).toHaveTextContent("Teal");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("emerald");
+    await expect(combobox).toHaveFocus();
+  },
+};
+
+/** Placeholder while empty; disabled options are skipped by the keyboard and cannot be chosen. */
+export const PlaceholderAndDisabledOptions: Story = {
+  args: {
+    label: "Size",
+    options: sizes,
+    defaultValue: null,
+    placeholder: "Pick a size",
+  },
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Size");
+    await expect(combobox).toHaveTextContent("Pick a size");
+    combobox.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("extra-large");
+    await userEvent.click(combobox);
+    const large = await canvas.findByRole("option", { name: "Large" });
+    await expect(large).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(large);
+    await expect(args.onValueChange).not.toHaveBeenCalledWith("large");
+    await userEvent.keyboard("{Escape}");
+  },
+};
+
+export const Disabled: Story = {
+  args: { disabled: true },
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    await expect(combobox).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(combobox);
+    await expect(combobox).toHaveAttribute("aria-expanded", "false");
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+/** Multiple selection in the dropdown: rows toggle and the list stays open. */
+export const MultipleDropdown: Story = {
+  render: (args) => {
+    const [value, setValue] = useState<readonly string[]>(["teal"]);
+    return (
+      <Select
+        label={args.label}
+        options={args.options}
+        multiple
+        value={value}
+        onValueChange={(next) => setValue(next)}
+        locale="en"
+      />
+    );
+  },
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    await userEvent.click(combobox);
+    const listbox = await canvas.findByRole("listbox", {
+      name: "Accent color",
+    });
+    await expect(listbox).toHaveAttribute("aria-multiselectable", "true");
+    await userEvent.click(within(listbox).getByRole("option", { name: "Lime" }));
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    await expect(combobox).toHaveTextContent("Lime, Teal");
+    await userEvent.keyboard("{Escape}");
+  },
+};
+
+/** Phone: five options or fewer expand in place. */
+export const PhoneInline: Story = {
+  args: {
+    label: "Ringtone volume",
+    options: sizes.slice(0, 3).map((option) => ({ ...option, disabled: false })),
+    defaultValue: "medium",
+  },
+  parameters: { platform: "phone" },
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Ringtone volume");
+    await expect(combobox.closest(".metro-select")).toHaveClass("metro-select--inline");
+    await userEvent.click(combobox);
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    const listbox = canvas.getByRole("listbox", { name: "Ringtone volume" });
+    await userEvent.click(within(listbox).getByRole("option", { name: "Large" }));
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("large");
+    await expect(combobox).toHaveAttribute("aria-expanded", "false");
+    combobox.focus();
+    await userEvent.keyboard("{Enter}{ArrowUp}{ArrowUp}{Enter}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("small");
+  },
+};
+
+/** Phone: longer lists open the full-screen picker page; tapping a row chooses it and closes the page. */
+export const PhonePage: Story = {
+  parameters: { platform: "phone" },
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    await userEvent.click(combobox);
+    const page = await within(document.body).findByRole("dialog", {
+      name: "Accent color",
+    });
+    await expect(page).toHaveAttribute("open");
+    const listbox = within(page).getByRole("listbox");
+    await waitFor(() => expect(listbox).toHaveFocus());
+    await userEvent.click(within(listbox).getByRole("option", { name: "Violet" }));
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("violet");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(combobox).toHaveTextContent("Violet");
+    await expect(combobox).toHaveFocus();
+    // Escape cancels.
+    await userEvent.keyboard("{Enter}");
+    await within(document.body).findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Phone multiple selection: check rows, then commit with done (✓) or discard with cancel (✕). */
+export const PhoneMultiple: Story = {
+  render: () => {
+    const [value, setValue] = useState<readonly string[]>([]);
+    return (
+      <Select
+        label="Repeat on"
+        pageTitle="Repeat on"
+        multiple
+        locale="en"
+        options={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => ({
+          value: day.toLowerCase(),
+          label: day,
+        }))}
+        value={value}
+        onValueChange={setValue}
+      />
+    );
+  },
+  parameters: { platform: "phone" },
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Repeat on");
+    await userEvent.click(combobox);
+    const page = await within(document.body).findByRole("dialog", {
+      name: "Repeat on",
+    });
+    const listbox = within(page).getByRole("listbox");
+    await expect(listbox).toHaveAttribute("aria-multiselectable", "true");
+    await userEvent.click(within(listbox).getByRole("option", { name: "Monday" }));
+    await userEvent.click(within(listbox).getByRole("option", { name: "Friday" }));
+    await userEvent.click(within(page).getByRole("button", { name: "done" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(combobox).toHaveTextContent("Monday, Friday");
+    await userEvent.click(combobox);
+    const again = await within(document.body).findByRole("dialog");
+    await userEvent.click(within(again).getByRole("option", { name: "Sunday" }));
+    await userEvent.click(within(again).getByRole("button", { name: "cancel" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(combobox).toHaveTextContent("Monday, Friday");
+  },
+};
+
+/** Option templates: custom content per row. */
+export const CustomOptions: Story = {
+  args: {
+    label: "Share with",
+    options: [
+      { value: "mail", label: "Mail" },
+      { value: "people", label: "People" },
+      { value: "phone", label: "Messaging" },
+    ],
+    defaultValue: "mail",
+    renderOption: (option) => (
+      <span style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
+        <Icon name={option.value as "mail" | "people" | "phone"} />
+        {option.label}
+      </span>
+    ),
+  },
+};
+
+/** Forms: name, required, reset and React form actions through a hidden native select. */
+export const InAForm: Story = {
+  render: () => {
+    const [submitted, submit] = useActionState((_: string, data: FormData) => String(data.get("color") ?? ""), "");
+    return (
+      <form action={submit} style={{ display: "grid", gap: "1rem", justifyItems: "start" }}>
+        <Select
+          label="Favorite color"
+          name="color"
+          required
+          options={colors}
+          defaultValue={null}
+          placeholder="None"
+          locale="en"
+        />
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <button type="submit">Save</button>
+          <button type="reset">Reset</button>
+        </div>
+        <output>{submitted && `Saved ${submitted}`}</output>
+      </form>
+    );
+  },
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Favorite color");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(combobox).toHaveAttribute("aria-invalid", "true"));
+    await expect(combobox).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(combobox).not.toHaveAttribute("aria-invalid"));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Saved lime")).toBeInTheDocument();
+    // React resets the form after the action; the field returns to its default.
+    await waitFor(() => expect(combobox).toHaveTextContent("None"));
+  },
+};

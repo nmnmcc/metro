@@ -1,0 +1,52 @@
+@layer metro.collections {
+  /*
+   * Expander: the header spans the full width; the description and the items sit in a column 41 px from the
+   * start, 11 px beyond a 3 px tree line in the subtle color.
+   */
+  .metro-expander {
+    --metro-expander-indent: calc(41 * var(--metro-wp));
+    --metro-expander-line: calc(3 * var(--metro-wp));
+    --metro-expander-gutter: calc(11 * var(--metro-wp));
+    display: block;
+  }
+  .metro-expander-summary {
+    display: grid;
+    min-block-size: var(--metro-target);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    transform-style: preserve-3d;
+  }
+  .metro-expander-summary::-webkit-details-marker {
+    display: none;
+  }
+  .metro-expander-header {
+    display: block;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+  .metro-expander-description,
+  .metro-expander-items {
+    display: block;
+    margin-inline-start: var(--metro-expander-indent);
+    padding-inline-start: var(--metro-expander-gutter);
+    border-inline-start: var(--metro-expander-line) solid var(--metro-muted);
+  }
+  .metro-expander-description {
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  .metro-expander--static .metro-expander-description {
+    border-inline-start-color: transparent;
+  }
+
+  .metro-expander-content {
+    overflow: clip;
+  }
+
+  @media (forced-colors: active) {
+    .metro-expander-description,
+    .metro-expander-items {
+      border-inline-start-color: CanvasText;
+    }
+  }
+}

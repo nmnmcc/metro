@@ -1,0 +1,611 @@
+/* One tile unit as an absolute length, resolved against the tile (the size container) and inherited as-is. */
+@property --metro-tile-u {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1px;
+}
+
+@layer metro.tiles {
+  /*
+   * Live tile. Desktop sizes in CSS px at 100 %: small 70, medium 150, wide 310 × 150, large 310 × 310.
+   * Phone sizes in phone px: small 99, medium 210, wide 432 × 210.
+   * The tile is a size container; its contents are drawn in tile units (`--u`): 1/150 of a medium or wide tile's
+   * height, 1/310 of a large tile's, so every layout scales exactly with the tile (Start may stretch tiles to its grid).
+   */
+  .metro-live-tile {
+    --metro-tile-inline: 9.375rem;
+    --metro-tile-block: 9.375rem;
+    --metro-tile-base: 150;
+    container: metro-tile / size;
+    position: relative;
+    display: inline-block;
+    flex: none;
+    inline-size: var(--metro-tile-inline);
+    block-size: var(--metro-tile-block);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: clip;
+    color: var(--metro-tile-foreground, var(--metro-on-accent));
+    background: var(--metro-tile-background, var(--metro-accent));
+    font: 400 1rem / 1.25 var(--metro-font);
+    text-align: start;
+    text-decoration: none;
+    vertical-align: top;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .metro-live-tile[data-size="small"] {
+    --metro-tile-inline: 4.375rem;
+    --metro-tile-block: 4.375rem;
+    --metro-tile-base: 70;
+  }
+  .metro-live-tile[data-size="wide"] {
+    --metro-tile-inline: 19.375rem;
+  }
+  .metro-live-tile[data-size="large"] {
+    --metro-tile-inline: 19.375rem;
+    --metro-tile-block: 19.375rem;
+    --metro-tile-base: 310;
+  }
+  .metro-live-tile[data-form-factor="phone"] {
+    --metro-tile-inline: calc(210 * var(--metro-wp));
+    --metro-tile-block: calc(210 * var(--metro-wp));
+  }
+  .metro-live-tile[data-form-factor="phone"][data-size="small"] {
+    --metro-tile-inline: calc(99 * var(--metro-wp));
+    --metro-tile-block: calc(99 * var(--metro-wp));
+    --metro-tile-base: 71;
+  }
+  .metro-live-tile[data-form-factor="phone"][data-size="wide"] {
+    --metro-tile-inline: calc(432 * var(--metro-wp));
+  }
+  .metro-live-tile > * {
+    --metro-tile-u: calc(100cqb / var(--metro-tile-base));
+  }
+  .metro-live-tile:focus-visible {
+    outline-offset: 2px;
+  }
+
+  .metro-live-tile-stage {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    perspective: calc(600 * var(--metro-tile-u));
+  }
+  .metro-live-tile-layer {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+  }
+
+  /* Faces and text. Branding takes the bottom band, hiding the last line of text that would run into it. */
+  .metro-live-tile:is([data-branding="logo"], [data-branding="name"]) > * {
+    --metro-tile-brand: calc(40 * var(--metro-tile-u));
+  }
+  .metro-tile-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding-block: calc(6 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
+    padding-inline: calc(10 * var(--metro-tile-u));
+    overflow: clip;
+    backface-visibility: hidden;
+  }
+  .metro-tile-text {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: clip;
+  }
+  /*
+   * A text group that fills its face hides lines that do not fit whole (they wrap into a clipped second column),
+   * so text never runs half-cut into the branding band.
+   */
+  .metro-tile-face > .metro-tile-text {
+    flex: 1 1 0;
+    flex-flow: column wrap;
+    align-content: flex-start;
+    container: metro-tile-text / size;
+  }
+  .metro-tile-face > .metro-tile-text > * {
+    inline-size: 100%;
+  }
+  .metro-tile-heading,
+  .metro-tile-line {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-tile-heading {
+    font: 400 calc(26.667 * var(--metro-tile-u)) / calc(32 * var(--metro-tile-u)) var(--metro-font-semilight);
+  }
+  .metro-tile-line,
+  .metro-tile-body {
+    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+  }
+  .metro-tile-body {
+    --metro-tile-leading: calc(20 * var(--metro-tile-u));
+    display: block;
+    max-block-size: round(
+      down,
+      min(var(--metro-tile-lines, 3) * var(--metro-tile-leading), 100cqb - var(--metro-tile-before, 0px)),
+      var(--metro-tile-leading)
+    );
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-clamp: var(--metro-tile-lines, 3);
+  }
+  .metro-tile-heading + .metro-tile-body {
+    --metro-tile-before: calc(32 * var(--metro-tile-u));
+  }
+  .metro-tile-body--large {
+    --metro-tile-leading: calc(32 * var(--metro-tile-u));
+    font: 400 calc(26.667 * var(--metro-tile-u)) / calc(32 * var(--metro-tile-u)) var(--metro-font-semilight);
+  }
+  .metro-tile-block {
+    display: block;
+    font: 300 calc(56 * var(--metro-tile-u)) / 1 var(--metro-font-light);
+    white-space: nowrap;
+  }
+  .metro-tile-image {
+    display: block;
+    object-fit: cover;
+  }
+  .metro-tile-image--fill {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .metro-tile-face:has(> .metro-tile-image--fill:only-child) {
+    padding: 0;
+  }
+  .metro-tile-face--default {
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  .metro-tile-logo {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+
+  /* Columns: equal, or label/value pairs. */
+  .metro-tile-columns {
+    display: grid;
+    column-gap: calc(10 * var(--metro-tile-u));
+    min-block-size: 0;
+  }
+
+  /* Block: a large number over a short label (phone: number at the bottom end beside its label). */
+  .metro-tile-face[data-layout="block"] {
+    justify-content: start;
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-face[data-layout="block"] {
+    flex-direction: row;
+    align-items: end;
+    justify-content: end;
+    gap: calc(6 * var(--metro-tile-u));
+  }
+  .metro-tile-face:is([data-layout="block-lines"], [data-layout="block-body"]) {
+    flex-direction: row;
+    gap: calc(10 * var(--metro-tile-u));
+  }
+  .metro-tile-face:is([data-layout="block-lines"], [data-layout="block-body"]) > .metro-tile-text {
+    flex: 1;
+  }
+  .metro-tile-block-group {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: end;
+    max-inline-size: 45%;
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-face[data-layout="block-lines"] .metro-tile-line:nth-child(4) {
+    display: none;
+  }
+
+  /* Image collections: one large and four small images (desktop), a mosaic of flipping blocks (phone). */
+  .metro-tile-face:is([data-layout="image-collection"], [data-layout="peek-collection"]) {
+    padding: 0;
+  }
+  .metro-tile-collection {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: calc(160 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
+    grid-template-rows: calc(75 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
+  }
+  .metro-tile-collection-item {
+    position: relative;
+    overflow: clip;
+  }
+  .metro-tile-collection-item[data-slot="0"] {
+    grid-row: 1 / span 2;
+  }
+  .metro-tile-collection--large {
+    grid-template-columns: calc(80 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(80 * var(--metro-tile-u));
+    grid-template-rows: calc(235 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
+  }
+  .metro-tile-collection--large .metro-tile-collection-item[data-slot="0"] {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .metro-tile-collection-item > .metro-tile-image,
+  .metro-tile-mosaic-cell > .metro-tile-image {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .metro-live-tile[data-size="large"] .metro-tile-face[data-layout="image-collection"]:has(.metro-tile-caption) .metro-tile-collection--large {
+    grid-template-rows: calc(185 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
+    inset-block-end: auto;
+  }
+  .metro-tile-mosaic {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    perspective: calc(600 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-size="medium"] .metro-tile-mosaic {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .metro-tile-mosaic-cell {
+    position: relative;
+    overflow: clip;
+    transform-style: preserve-3d;
+  }
+
+  /* Banners: an image across the top with a caption band (desktop: beside the logo). */
+  .metro-tile-banner {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: calc(100 * var(--metro-tile-u));
+    overflow: clip;
+  }
+  .metro-live-tile[data-size="large"] .metro-tile-banner {
+    block-size: calc(250 * var(--metro-tile-u));
+  }
+  .metro-tile-face:is([data-layout="banner"], [data-layout="image-collection"]) {
+    padding: 0;
+  }
+  .metro-tile-caption {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    min-block-size: calc(50 * var(--metro-tile-u));
+    padding-block: calc(4 * var(--metro-tile-u));
+    padding-inline: calc(10 * var(--metro-tile-u));
+    background: var(--metro-tile-background, var(--metro-accent));
+  }
+  .metro-live-tile[data-branding="logo"] .metro-tile-caption {
+    padding-inline-start: calc(48 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-size="large"] .metro-tile-caption {
+    min-block-size: calc(60 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-caption .metro-tile-line:nth-child(n + 2) {
+    display: none;
+  }
+
+  /* Thumbnails beside text (square at the start, portrait at the end). Not shown on the phone. */
+  .metro-tile-face:is([data-layout="thumbnail"], [data-layout="thumbnail-portrait"]),
+  .metro-tile-face--back[data-thumbnail] {
+    flex-direction: row;
+    gap: calc(10 * var(--metro-tile-u));
+  }
+  .metro-tile-face:is([data-layout="thumbnail"], [data-layout="thumbnail-portrait"]) > .metro-tile-text,
+  .metro-tile-face--back[data-thumbnail] > .metro-tile-text {
+    flex: 1;
+  }
+  .metro-tile-thumbnail {
+    flex: none;
+    inline-size: calc(80 * var(--metro-tile-u));
+    block-size: calc(80 * var(--metro-tile-u));
+    margin-block-start: calc(4 * var(--metro-tile-u));
+  }
+  .metro-tile-thumbnail--portrait {
+    inline-size: calc(45 * var(--metro-tile-u));
+    block-size: calc(65 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-form-factor="phone"] :is(.metro-tile-face[data-layout^="thumbnail"], .metro-tile-face--back) > .metro-tile-thumbnail {
+    display: none;
+  }
+
+  /* Peek: the front slides up to reveal the back (desktop) or flips over to it (phone). */
+  .metro-tile-peek {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    display: grid;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    block-size: 200%;
+  }
+  .metro-tile-peek > .metro-tile-face {
+    position: relative;
+    inset: auto;
+  }
+  .metro-tile-face--front {
+    padding: 0;
+  }
+  .metro-live-tile[data-side="back"] .metro-tile-peek {
+    translate: 0 -50%;
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-peek,
+  .metro-tile-flip {
+    position: absolute;
+    inset: 0;
+    display: block;
+    block-size: 100%;
+    transform-style: preserve-3d;
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-peek > .metro-tile-face,
+  .metro-tile-flip > .metro-tile-face {
+    position: absolute;
+    inset: 0;
+    background: var(--metro-tile-background, var(--metro-accent));
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-tile-face--back,
+  .metro-tile-flip > .metro-tile-face--back {
+    transform: rotateX(180deg);
+  }
+  .metro-live-tile[data-form-factor="phone"][data-side="back"] .metro-tile-peek,
+  .metro-live-tile[data-side="back"] .metro-tile-flip {
+    translate: none;
+    transform: rotateX(180deg);
+  }
+
+  /* Large layouts. */
+  .metro-tile-subheadings {
+    display: flex;
+    flex-direction: column;
+    margin-block: calc(6 * var(--metro-tile-u));
+  }
+  .metro-tile-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(10 * var(--metro-tile-u));
+    min-block-size: 0;
+  }
+  .metro-tile-list-item {
+    display: flex;
+    gap: calc(10 * var(--metro-tile-u));
+    min-inline-size: 0;
+  }
+  .metro-tile-list-item > .metro-tile-text {
+    flex: 1;
+  }
+  .metro-tile-list-item > .metro-tile-thumbnail {
+    inline-size: calc(60 * var(--metro-tile-u));
+    block-size: calc(60 * var(--metro-tile-u));
+    margin: 0;
+  }
+  .metro-tile-list[data-placement="end"] .metro-tile-list-item {
+    flex-direction: row-reverse;
+  }
+  .metro-tile-list[data-placement="end"] .metro-tile-list-item > .metro-tile-thumbnail {
+    inline-size: calc(45 * var(--metro-tile-u));
+    block-size: calc(65 * var(--metro-tile-u));
+  }
+  .metro-tile-face[data-layout="block-summary"] {
+    justify-content: space-between;
+  }
+  .metro-tile-summary {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: calc(10 * var(--metro-tile-u));
+  }
+  .metro-tile-details {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+  .metro-tile-details > .metro-tile-line:nth-child(3) {
+    margin-block-start: calc(10 * var(--metro-tile-u));
+  }
+  .metro-tile-face[data-layout="thumbnail-summary"] .metro-tile-thumbnail {
+    margin-block-end: calc(10 * var(--metro-tile-u));
+  }
+
+  /*
+   * Text over images sits on a scrim of the opposite of the text color at 60 % — at least 5.7:1 over any image
+   * (METRO.md §3.2).
+   */
+  .metro-tile-face:is([data-layout="overlay"], [data-layout="block-image"]) {
+    padding: 0;
+  }
+  .metro-tile-scrim {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding-block: calc(6 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
+    padding-inline: calc(10 * var(--metro-tile-u));
+    background: rgb(from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6);
+  }
+  .metro-tile-scrim--top {
+    inset-block-end: auto;
+    padding-block-end: calc(6 * var(--metro-tile-u));
+  }
+  .metro-tile-scrim--bottom {
+    inset-block-start: auto;
+    padding-block-start: calc(6 * var(--metro-tile-u));
+  }
+
+  /* Phone icon layouts: the icon with the badge count beside it. */
+  .metro-tile-face:is([data-layout="icon"], [data-style="iconic"]) {
+    align-items: center;
+    justify-content: center;
+  }
+  .metro-tile-icon-group {
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--metro-tile-u));
+  }
+  .metro-tile-icon {
+    block-size: calc(90 * var(--metro-tile-u));
+    inline-size: auto;
+    max-inline-size: calc(90 * var(--metro-tile-u));
+    object-fit: contain;
+  }
+  .metro-live-tile[data-size="small"] .metro-tile-icon {
+    block-size: calc(48 * var(--metro-tile-u));
+  }
+  .metro-tile-icon-group--corner,
+  .metro-tile-face[data-lines] > .metro-tile-icon-group {
+    position: absolute;
+    inset-block-end: calc(8 * var(--metro-tile-u));
+    inset-inline-end: calc(10 * var(--metro-tile-u));
+  }
+  .metro-tile-icon-group--corner .metro-tile-icon,
+  .metro-tile-face[data-lines] .metro-tile-icon {
+    block-size: calc(48 * var(--metro-tile-u));
+  }
+  .metro-tile-face[data-layout="icon-text"],
+  .metro-tile-face[data-lines] {
+    align-items: stretch;
+    justify-content: start;
+  }
+  .metro-tile-icon-badge,
+  .metro-tile-icon-count {
+    font: 300 calc(38 * var(--metro-tile-u)) / 1 var(--metro-font-light);
+  }
+  .metro-tile-icon-badge {
+    --metro-icon-size: calc(32 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-size="small"] :is(.metro-tile-icon-badge, .metro-tile-icon-count),
+  .metro-tile-icon-group--corner .metro-tile-icon-badge,
+  .metro-tile-face[data-lines] .metro-tile-icon-count {
+    font-size: calc(24 * var(--metro-tile-u));
+  }
+
+  /* Phone styles: title along the bottom, count in the top corner, back text wraps. */
+  .metro-phone-tile-title {
+    position: absolute;
+    inset-block-end: calc(6 * var(--metro-tile-u));
+    inset-inline: calc(8 * var(--metro-tile-u));
+    overflow: hidden;
+    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-phone-tile-count {
+    position: absolute;
+    inset-block-start: calc(6 * var(--metro-tile-u));
+    inset-inline-end: calc(8 * var(--metro-tile-u));
+    font: 400 calc(18 * var(--metro-tile-u)) / 1 var(--metro-font);
+  }
+  .metro-phone-tile-back {
+    position: relative;
+    display: block;
+    max-block-size: calc(100% - 28 * var(--metro-tile-u));
+    overflow: hidden;
+    font: 400 calc(18 * var(--metro-tile-u)) / calc(24 * var(--metro-tile-u)) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+  .metro-tile-face:is([data-style="flip"], [data-style="cycle"]) > .metro-tile-image--fill ~ :is(.metro-phone-tile-title, .metro-phone-tile-count),
+  .metro-tile-flip .metro-tile-image--fill ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
+    z-index: 1;
+  }
+  .metro-tile-face[data-style="cycle"] {
+    padding: 0;
+  }
+  .metro-tile-cycle {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .metro-tile-cycle-item {
+    position: relative;
+    flex: none;
+    block-size: 100%;
+  }
+
+  /* Branding over a photo sits on a scrim, like text over images. */
+  .metro-live-tile[data-over-image] :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
+    padding-inline: calc(4 * var(--metro-tile-u));
+    background: rgb(from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6);
+  }
+  .metro-live-tile[data-over-image] .metro-phone-tile-title {
+    inset-inline-end: auto;
+    max-inline-size: calc(100% - 16 * var(--metro-tile-u));
+  }
+
+  /* Branding and badge. */
+  .metro-live-tile-brand-logo {
+    position: absolute;
+    inset-block-end: calc(8 * var(--metro-tile-u));
+    inset-inline-start: calc(8 * var(--metro-tile-u));
+    inline-size: calc(30 * var(--metro-tile-u));
+    block-size: calc(30 * var(--metro-tile-u));
+    object-fit: contain;
+  }
+  .metro-live-tile-name {
+    position: absolute;
+    inset-block-end: calc(8 * var(--metro-tile-u));
+    inset-inline-start: calc(10 * var(--metro-tile-u));
+    max-inline-size: calc(100% - 70 * var(--metro-tile-u));
+    overflow: hidden;
+    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-live-tile-name {
+    inset-block-end: calc(6 * var(--metro-tile-u));
+    inset-inline-start: calc(8 * var(--metro-tile-u));
+    max-inline-size: calc(100% - 16 * var(--metro-tile-u));
+  }
+  .metro-live-tile-badge {
+    position: absolute;
+    inset-block-end: calc(8 * var(--metro-tile-u));
+    inset-inline-end: calc(8 * var(--metro-tile-u));
+    block-size: calc(30 * var(--metro-tile-u));
+    min-inline-size: calc(20 * var(--metro-tile-u));
+    font: 600 calc(20 * var(--metro-tile-u)) / 1 var(--metro-font);
+    --metro-icon-size: calc(20 * var(--metro-tile-u));
+  }
+  .metro-live-tile[data-form-factor="phone"] .metro-live-tile-badge {
+    inset-block: calc(6 * var(--metro-tile-u)) auto;
+  }
+  .metro-live-tile[data-size="small"] .metro-live-tile-badge {
+    inset-block-end: calc(4 * var(--metro-tile-u));
+    inset-inline-end: calc(4 * var(--metro-tile-u));
+    block-size: calc(24 * var(--metro-tile-u));
+    font-size: calc(16 * var(--metro-tile-u));
+    --metro-icon-size: calc(16 * var(--metro-tile-u));
+  }
+
+  @media (forced-colors: active) {
+    .metro-live-tile {
+      border: 1px solid CanvasText;
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+    .metro-tile-caption,
+    .metro-live-tile[data-form-factor="phone"] .metro-tile-peek > .metro-tile-face,
+    .metro-tile-flip > .metro-tile-face {
+      background: Highlight;
+    }
+    .metro-tile-scrim {
+      background: Canvas;
+      color: CanvasText;
+    }
+  }
+}

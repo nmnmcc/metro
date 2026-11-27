@@ -1,0 +1,47 @@
+@layer metro.controls {
+  /* Image: a flat placeholder surface until the picture has loaded, then a fade in. */
+  .metro-image {
+    position: relative;
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: top;
+    background: var(--metro-chrome);
+  }
+  .metro-image[data-state="loaded"] {
+    background: transparent;
+  }
+  .metro-image-element {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    opacity: 0;
+  }
+  .metro-image[data-state="loaded"] .metro-image-element {
+    opacity: 1;
+  }
+  .metro-image[data-fit="cover"] .metro-image-element {
+    object-fit: cover;
+  }
+  .metro-image[data-fit="fill"] .metro-image-element {
+    object-fit: fill;
+  }
+  .metro-image[data-fit="none"] .metro-image-element {
+    object-fit: none;
+  }
+  .metro-image-fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--metro-subgrid);
+    color: var(--metro-chrome-text);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    text-align: center;
+    --metro-icon-size: 2rem;
+  }
+  .metro-image[data-state="failed"]:has(.metro-image-fallback) {
+    min-inline-size: 3rem;
+    min-block-size: 3rem;
+  }
+}

@@ -1,0 +1,377 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import type { StyleSpecification } from "maplibre-gl";
+import { useRef } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { Button } from "@nmnmcc/metro-controls";
+import { Map } from "./map.js";
+import type { MapHandle, MapProps } from "./map.js";
+import { MapPin } from "./map-pin.js";
+import { MapArea, MapLine } from "./map-shapes.js";
+import { MapUserLocation } from "./map-user-location.js";
+
+/*
+ * A small fictional harbor drawn from inline GeoJSON, with no tiles, fonts or network requests, so the stories
+ * are deterministic. Real apps pass any provider's style URL.
+ */
+const land: GeoJSON = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      properties: { kind: "land" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-122.36, 47.59],
+            [-122.3, 47.59],
+            [-122.3, 47.63],
+            [-122.345, 47.63],
+            [-122.352, 47.612],
+            [-122.36, 47.6],
+            [-122.36, 47.59],
+          ],
+        ],
+      },
+    },
+    {
+      type: "Feature",
+      properties: { kind: "park" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-122.325, 47.615],
+            [-122.315, 47.615],
+            [-122.315, 47.622],
+            [-122.325, 47.622],
+            [-122.325, 47.615],
+          ],
+        ],
+      },
+    },
+  ],
+};
+const roads: GeoJSON = {
+  type: "FeatureCollection",
+  features: [
+    [
+      [-122.35, 47.595],
+      [-122.305, 47.625],
+    ],
+    [
+      [-122.345, 47.605],
+      [-122.305, 47.605],
+    ],
+    [
+      [-122.33, 47.592],
+      [-122.33, 47.628],
+    ],
+  ].map((coordinates) => ({
+    type: "Feature" as const,
+    properties: {},
+    geometry: { type: "LineString" as const, coordinates },
+  })),
+};
+
+type GeoJSON = {
+  type: "FeatureCollection";
+  features: { type: "Feature"; properties: Record<string, string>; geometry: { type: string; coordinates: unknown } }[];
+};
+
+function harborStyle(colors: { water: string; land: string; park: string; road: string }): StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      land: { type: "geojson", data: land as never, attribution: "Fictional harbor" },
+      roads: { type: "geojson", data: roads as never },
+    },
+    layers: [
+      { id: "water", type: "background", paint: { "background-color": colors.water } },
+      {
+        id: "land",
+        type: "fill",
+        source: "land",
+        filter: ["==", ["get", "kind"], "land"],
+        paint: { "fill-color": colors.land },
+      },
+      {
+        id: "park",
+        type: "fill",
+        source: "land",
+        filter: ["==", ["get", "kind"], "park"],
+        paint: { "fill-color": colors.park },
+      },
+      { id: "roads", type: "line", source: "roads", paint: { "line-color": colors.road, "line-width": 3 } },
+    ],
+  };
+}
+
+const harbor = {
+  light: harborStyle({ water: "#a9c9e6", land: "#f1eee8", park: "#cfe3c3", road: "#ffffff" }),
+  dark: harborStyle({ water: "#16212c", land: "#2a2a2a", park: "#24372a", road: "#4b4b4b" }),
+};
+
+const market = { latitude: 47.6097, longitude: -122.3422 };
+const station = { latitude: 47.5985, longitude: -122.3295 };
+const ferry = { latitude: 47.602, longitude: -122.338 };
+const route = [
+  market,
+  { latitude: 47.605, longitude: -122.335 },
+  ferry,
+  { latitude: 47.6, longitude: -122.331 },
+  station,
+];
+const district = [
+  { latitude: 47.6, longitude: -122.345 },
+  { latitude: 47.6, longitude: -122.335 },
+  { latitude: 47.607, longitude: -122.335 },
+  { latitude: 47.607, longitude: -122.345 },
+];
+
+const meta = {
+  title: "Media/Map",
+  component: Map,
+  args: {
+    label: "Harbor map",
+    mapStyle: harbor,
+    workerUrl,
+    defaultCenter: { latitude: 47.6045, longitude: -122.336 },
+    defaultZoom: 13.5,
+    onCenterChange: fn(),
+    onZoomChange: fn(),
+    onBearingChange: fn(),
+    onMapClick: fn(),
+    onLoad: fn(),
+  },
+  parameters: { layout: "padded" },
+  render: (args) => (
+    <Map {...args}>
+      <MapArea path={district} label="Waterfront district" />
+      <MapLine path={route} route label="Walking route from the market to the station" />
+      <MapPin location={market} title="Market" onClick={fn()} />
+      <MapPin location={ferry} title="Ferry terminal" />
+      <MapPin location={station} title="Station" />
+    </Map>
+  ),
+} satisfies Meta<typeof Map>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const ready = async (canvasElement: HTMLElement): Promise<HTMLElement> => {
+  const map = within(canvasElement).getByRole("group", { name: "Harbor map" });
+  await waitFor(() => expect(map).toHaveAttribute("data-status", "ready"), { timeout: 15000 });
+  return map;
+};
+
+/** Pins are focusable callouts; lines and areas are drawn by the engine and described for assistive technology. */
+export const Default: Story = {
+  play: async ({ args, canvas, canvasElement }) => {
+    const map = await ready(canvasElement);
+    await expect(args.onLoad).toHaveBeenCalledOnce();
+    const pin = canvas.getByRole("button", { name: "Market" });
+    await expect(pin).toHaveTextContent("Market");
+    await expect(map).toHaveTextContent("Walking route from the market to the station");
+    // Attribution stays visible.
+    // The engine fills it in from the map data once the source has loaded.
+    await waitFor(() => expect(canvasElement.querySelector(".maplibregl-ctrl-attrib")).toBeVisible());
+    await expect(canvasElement.querySelector(".maplibregl-ctrl-attrib")).toHaveTextContent("Fictional harbor");
+    // The engine draws the route and the area.
+    await waitFor(() => expect(canvasElement.querySelectorAll("canvas").length).toBeGreaterThan(0));
+    pin.focus();
+    await expect(pin).toHaveFocus();
+  },
+};
+
+/** Zoom buttons and the keyboard: +/− zoom and the arrow keys pan once the map has focus. */
+export const ZoomAndPan: Story = {
+  play: async ({ args, canvas, canvasElement }) => {
+    await ready(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(14.5), { timeout: 5000 });
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(13.5), { timeout: 5000 });
+
+    const surface = canvas.getByRole("region", { name: "Harbor map" });
+    surface.focus();
+    await expect(surface).toHaveAccessibleDescription(/Arrow keys pan the map/);
+    // The map engine reads `keyCode`, which script-created events leave at 0; real keyboards send 39.
+    const arrow = new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true });
+    Object.defineProperty(arrow, "keyCode", { value: 39 });
+    surface.dispatchEvent(arrow);
+    await waitFor(() => expect(args.onCenterChange).toHaveBeenCalled(), { timeout: 5000 });
+    const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [{ longitude: number }];
+    await expect(center.longitude).toBeGreaterThan(-122.336);
+  },
+};
+
+/** A rotated map shows the north arrow; pressing it turns the map back to north. */
+export const Rotated: Story = {
+  args: { defaultBearing: 45 },
+  play: async ({ args, canvas, canvasElement }) => {
+    await ready(canvasElement);
+    const north = canvas.getByRole("button", { name: "Reset rotation to north" });
+    await userEvent.click(north);
+    await waitFor(() => expect(args.onBearingChange).toHaveBeenLastCalledWith(0), { timeout: 5000 });
+    await waitFor(() =>
+      expect(canvas.queryByRole("button", { name: "Reset rotation to north" })).not.toBeInTheDocument(),
+    );
+  },
+};
+
+function ControlledDemo(props: MapProps) {
+  const map = useRef<MapHandle>(null);
+  return (
+    <div style={{ display: "grid", gap: "0.625rem" }}>
+      <Map {...props} ref={map}>
+        <MapPin location={station} title="Station" />
+      </Map>
+      <div>
+        <Button onClick={() => map.current?.flyTo({ center: station, zoom: 15 })}>Go to the station</Button>
+      </div>
+    </div>
+  );
+}
+
+/** The ref moves the camera; changes are reported through the change callbacks. */
+export const Camera: Story = {
+  render: (args) => <ControlledDemo {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    await ready(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Go to the station" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(15), { timeout: 5000 });
+    const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [
+      { latitude: number; longitude: number },
+    ];
+    await expect(center.latitude).toBeCloseTo(station.latitude, 4);
+    await expect(center.longitude).toBeCloseTo(station.longitude, 4);
+  },
+};
+
+/** The dark style follows the dark theme (or `colorScheme`). */
+export const Dark: Story = {
+  args: { colorScheme: "dark" },
+  play: async ({ canvasElement }) => {
+    const map = await ready(canvasElement);
+    await expect(map).toHaveAttribute("data-color-scheme", "dark");
+  },
+};
+
+/** Without WebGL, the map says why and lists its places, which stay usable. */
+export const Unsupported: Story = {
+  beforeEach: () => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
+      if (type === "webgl" || type === "webgl2") return null;
+      return original.call(this, type as "2d", options as CanvasRenderingContext2DSettings);
+    } as typeof original;
+    return () => {
+      HTMLCanvasElement.prototype.getContext = original;
+    };
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const map = within(canvasElement).getByRole("group", { name: "Harbor map" });
+    await waitFor(() => expect(map).toHaveAttribute("data-status", "unsupported"));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("The map can't be shown");
+    const places = canvas.getByRole("list", { name: "Places on this map" });
+    await expect(within(places).getByRole("button", { name: /Market/ })).toBeInTheDocument();
+    await expect(places).toHaveTextContent("Walking route from the market to the station");
+    await expect(canvas.queryByRole("button", { name: "Zoom in" })).not.toBeInTheDocument();
+  },
+};
+
+const brokenStyle = URL.createObjectURL(new Blob(["{ not a style"], { type: "application/json" }));
+
+/** A style that cannot load: the map reports the failure and offers Try again. */
+export const StyleError: Story = {
+  args: { mapStyle: brokenStyle, onError: fn() },
+  play: async ({ args, canvas, canvasElement }) => {
+    const map = within(canvasElement).getByRole("group", { name: "Harbor map" });
+    await waitFor(() => expect(map).toHaveAttribute("data-status", "error"), { timeout: 15000 });
+    await expect(args.onError).toHaveBeenCalled();
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("The map couldn't load");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(map).toHaveAttribute("data-status", "error"), { timeout: 15000 });
+  },
+};
+
+function installGeolocation(state: PermissionState): () => void {
+  const geolocation = {
+    watchPosition: (success: PositionCallback, failure?: PositionErrorCallback | null): number => {
+      setTimeout(() => {
+        if (state === "denied")
+          failure?.({
+            code: 1,
+            message: "Denied",
+            PERMISSION_DENIED: 1,
+            POSITION_UNAVAILABLE: 2,
+            TIMEOUT: 3,
+          } as GeolocationPositionError);
+        else
+          success({
+            coords: {
+              latitude: ferry.latitude,
+              longitude: ferry.longitude,
+              accuracy: 120,
+              heading: null,
+            } as GeolocationCoordinates,
+            timestamp: 0,
+          } as GeolocationPosition);
+      }, 10);
+      return 1;
+    },
+    clearWatch: () => undefined,
+    getCurrentPosition: () => undefined,
+  };
+  Object.defineProperty(navigator, "geolocation", { value: geolocation, configurable: true });
+  Object.defineProperty(navigator, "permissions", {
+    value: { query: async () => ({ state, addEventListener: () => undefined, removeEventListener: () => undefined }) },
+    configurable: true,
+  });
+  return () => {
+    Reflect.deleteProperty(navigator, "geolocation");
+    Reflect.deleteProperty(navigator, "permissions");
+  };
+}
+
+/** With location permission given, the user's position shows inside its accuracy circle. */
+export const UserLocation: Story = {
+  beforeEach: () => installGeolocation("granted"),
+  render: (args) => (
+    <Map {...args}>
+      <MapUserLocation />
+    </Map>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await ready(canvasElement);
+    await expect(await canvas.findByRole("img", { name: "Your location" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Show my location" }));
+  },
+};
+
+/** Location access is off: nothing is guessed, and the map says how to turn it on. */
+export const UserLocationDenied: Story = {
+  beforeEach: () => installGeolocation("denied"),
+  render: (args) => (
+    <Map {...args}>
+      <MapUserLocation />
+    </Map>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await ready(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Location access is off"));
+    await expect(canvas.queryByRole("img", { name: "Your location" })).not.toBeInTheDocument();
+  },
+};
+
+/** Phone metrics: pins use phone proportions. */
+export const Phone: Story = {
+  parameters: { platform: "phone" },
+  play: async ({ canvas, canvasElement }) => {
+    await ready(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Station" })).toBeInTheDocument();
+  },
+};

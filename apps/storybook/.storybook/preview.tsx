@@ -1,0 +1,140 @@
+import { MetroProvider, accentNames } from "@nmnmcc/metro-core";
+import type { Accent, Direction, Platform, Theme } from "@nmnmcc/metro-core";
+import type { Decorator, Preview } from "@storybook/react-vite";
+import "@nmnmcc/metro/styles.css";
+import "./preview.css";
+
+// Storybook uses embed mode to render the Canvas without running its play function.
+if (typeof window !== "undefined") {
+  const url = new URL(window.location.href);
+  if (
+    url.pathname.endsWith("/iframe.html") &&
+    url.searchParams.get("viewMode") !== "docs" &&
+    (url.searchParams.has("id") || url.searchParams.has("path")) &&
+    url.searchParams.get("autoplay") !== "true"
+  ) {
+    url.searchParams.set("embed", "true");
+    window.history.replaceState(window.history.state, "", url);
+  }
+}
+
+const languages: Readonly<Record<string, { dir: Direction; title: string }>> = {
+  en: { dir: "ltr", title: "English" },
+  "zh-Hant": { dir: "ltr", title: "繁體中文" },
+  ar: { dir: "rtl", title: "العربية (RTL)" },
+};
+
+const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
+  allowed.find((item) => item === value) ?? fallback;
+
+/**
+ * Wraps every story in `MetroProvider` driven by the toolbar. Phone stories render in a 400 px frame so
+ * phone layout units (`--metro-wp`) resolve like on a device.
+ */
+const withMetro: Decorator = (Story, { globals, parameters }) => {
+  const locale = pick(globals["locale"], Object.keys(languages), "en");
+  const theme = pick<Theme>(globals["theme"], ["light", "dark"], "light");
+  const accent = pick<Accent>(globals["accent"], accentNames, "cobalt");
+  const platform = pick<Platform>(parameters["platform"] ?? globals["platform"], ["desktop", "phone"], "desktop");
+  const { dir } = languages[locale] ?? { dir: "ltr" };
+  document.documentElement.lang = locale;
+  document.documentElement.dir = dir;
+  return (
+    <MetroProvider
+      dir={dir}
+      theme={theme}
+      accent={accent}
+      platform={platform}
+      className="sb-metro"
+      data-sb-platform={platform}
+    >
+      <Story />
+    </MetroProvider>
+  );
+};
+
+/**
+ * Before the accessibility check (which runs after this hook), settle finite animations at their end state, so
+ * contrast is measured on what the user ends up seeing rather than on a frame of a fade.
+ */
+const settleAnimations = (): void => {
+  for (const animation of document.getAnimations()) {
+    const { iterations } = animation.effect?.getComputedTiming() ?? {};
+    if (iterations !== Number.POSITIVE_INFINITY && animation.playState !== "finished") animation.finish();
+  }
+};
+
+const preview: Preview = {
+  decorators: [withMetro],
+  afterEach: settleAnimations,
+  globalTypes: {
+    locale: {
+      description: "Document language and writing direction",
+      toolbar: {
+        title: "Language",
+        icon: "globe",
+        items: Object.entries(languages).map(([value, { title }]) => ({ value, title })),
+        dynamicTitle: true,
+      },
+    },
+    theme: {
+      description: "Metro theme",
+      toolbar: {
+        title: "Theme",
+        icon: "mirror",
+        items: [
+          { value: "light", title: "Light" },
+          { value: "dark", title: "Dark" },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    accent: {
+      description: "Accent color",
+      toolbar: {
+        title: "Accent",
+        icon: "paintbrush",
+        items: accentNames.map((value) => ({ value, title: value })),
+        dynamicTitle: true,
+      },
+    },
+    platform: {
+      description: "Desktop or phone form factor",
+      toolbar: {
+        title: "Platform",
+        icon: "mobile",
+        items: [
+          { value: "desktop", title: "Desktop" },
+          { value: "phone", title: "Phone" },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { locale: "en", theme: "light", accent: "cobalt", platform: "desktop" },
+  parameters: {
+    layout: "fullscreen",
+    controls: { expanded: true, sort: "requiredFirst" },
+    a11y: { test: "error" },
+    options: {
+      storySort: {
+        order: [
+          "Introduction",
+          "Core",
+          "Motion",
+          "Controls",
+          "Overlays",
+          "Collections",
+          "Navigation",
+          "Tiles",
+          "Shell",
+          "Media",
+          "Router",
+        ],
+      },
+    },
+  },
+  tags: ["autodocs"],
+};
+
+export default preview;

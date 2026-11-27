@@ -1,0 +1,163 @@
+@layer metro.shell {
+  /* ── Region: a manual popover pinned to the top-end corner (desktop) or the top edge (phone) ──── */
+  .metro-toast-region {
+    position: fixed;
+    inset: 2.5rem 0 auto auto;
+    inline-size: auto;
+    max-inline-size: 100vw;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    display: none;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  .metro-toast-region:dir(rtl) {
+    inset: 2.5rem auto auto 0;
+  }
+  .metro-toast-region:popover-open {
+    display: flex;
+  }
+  .metro-toast-region[data-platform="phone"] {
+    inset: 0 0 auto;
+    inline-size: 100%;
+  }
+
+  /* ── Desktop toast: 364 px, accent fill, image, up to three lines, app logo, close on hover ───── */
+  .metro-toast {
+    translate: var(--metro-toast-offset, none);
+    position: relative;
+    display: flex;
+    inline-size: min(22.75rem, 100vw - 1.25rem);
+    margin-inline-end: 1.25rem;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    border: var(--metro-border-width) solid var(--metro-accent);
+    touch-action: pan-y;
+    user-select: none;
+    translate: 0 0;
+    opacity: 1;
+  }
+  .metro-toast[data-phase="leaving"] {
+    pointer-events: none;
+  }
+  .metro-toast-body {
+    flex: 1;
+    display: flex;
+    align-items: start;
+    gap: 0.625rem;
+    min-block-size: 5.5rem;
+    min-inline-size: 0;
+    padding: 0.625rem 2.5rem 0.625rem 0.625rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: 400 var(--metro-body-size) / 1.375rem var(--metro-font);
+    text-align: start;
+    cursor: pointer;
+  }
+  .metro-toast-body:dir(rtl) {
+    padding: 0.625rem 0.625rem 0.625rem 2.5rem;
+  }
+  .metro-toast-body:focus-visible {
+    outline: 2px dotted var(--metro-on-accent);
+    outline-offset: -4px;
+  }
+  .metro-toast-image {
+    flex: none;
+    inline-size: 4.375rem;
+    block-size: 4.375rem;
+    object-fit: cover;
+  }
+  .metro-toast-lines {
+    flex: 1;
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .metro-toast-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .metro-toast-title {
+    font-weight: 600;
+  }
+  .metro-toast-logo {
+    position: absolute;
+    inset-block-end: 0.625rem;
+    inset-inline-end: 0.625rem;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+  }
+  .metro-toast-close {
+    position: absolute;
+    inset-block-start: 0.3125rem;
+    inset-inline-end: 0.3125rem;
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    opacity: 0;
+    cursor: pointer;
+    --metro-icon-size: 1rem;
+  }
+  .metro-toast:is(:hover, :focus-within) .metro-toast-close,
+  .metro-toast-close:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .metro-toast-close {
+      opacity: 1;
+    }
+  }
+  .metro-toast-close:hover {
+    background: color-mix(in srgb, var(--metro-on-accent) 20%, transparent);
+  }
+  .metro-toast-close:focus-visible {
+    outline: 2px dotted var(--metro-on-accent);
+    outline-offset: -2px;
+  }
+
+  /* ── Phone toast: across the top, slides down; icon, bold title and text on one line ──────────── */
+  .metro-toast-region[data-platform="phone"] .metro-toast {
+    inline-size: 100%;
+    margin: 0;
+    border: 0;
+    translate: 0 0;
+  }
+  .metro-toast-region[data-platform="phone"] .metro-toast-body {
+    align-items: center;
+    gap: calc(12 * var(--metro-wp));
+    min-block-size: max(var(--metro-target), calc(64 * var(--metro-wp)));
+    padding: calc(32 * var(--metro-wp)) calc(24 * var(--metro-wp)) calc(8 * var(--metro-wp));
+    font: 400 calc(20 * var(--metro-wp)) / 1.3 var(--metro-font);
+  }
+  .metro-toast-icon {
+    flex: none;
+    inline-size: calc(20 * var(--metro-wp));
+    block-size: calc(20 * var(--metro-wp));
+  }
+  .metro-toast-line {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .metro-toast-line .metro-toast-text {
+    display: inline;
+  }
+
+  @media (forced-colors: active) {
+    .metro-toast {
+      border-color: CanvasText;
+    }
+  }
+}

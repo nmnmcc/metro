@@ -1,0 +1,301 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRef, useState } from "react";
+import type { CSSProperties, ReactElement, RefObject } from "react";
+import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
+import { RichText } from "../rich-text/rich-text.js";
+import { Article, articleParagraphs, articleText, spokenText } from "../rich-text/rich-text.stories.js";
+import { RichTextOverflow } from "./rich-text-overflow.js";
+
+const meta = {
+  title: "Controls/Rich text/RichTextOverflow",
+  component: RichTextOverflow,
+  parameters: { layout: "padded" },
+} satisfies Meta<typeof RichTextOverflow>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const pan: CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: "var(--metro-list-gap)",
+  overflowX: "auto",
+  paddingBlockEnd: "var(--metro-grid)",
+};
+
+/** Boxes of the chain in reading order: their content elements. */
+function boxes(canvasElement: HTMLElement): HTMLElement[] {
+  return [...canvasElement.querySelectorAll<HTMLElement>(".metro-rich-text, .metro-rich-text-overflow")];
+}
+
+/** Every box shows a part, the parts read as the whole article once and in order, and each part fits its box. */
+async function expectFlow(canvasElement: HTMLElement, filled: number): Promise<void> {
+  const chain = boxes(canvasElement);
+  // Fonts finishing loading re-flow the chain on the next frame; measure once layout has settled.
+  await document.fonts.ready;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await waitFor(() => {
+    const parts = chain.map((box) => spokenText(box.querySelector(".metro-rich-text-content") as Element));
+    expect(parts.slice(0, filled).every((part) => part.length > 0)).toBe(true);
+    expect(parts.join("")).toBe(articleText);
+  });
+  let offset = 0;
+  const paragraphStarts = new Set(
+    articleParagraphs.map((_, index) => articleParagraphs.slice(0, index).join("").length),
+  );
+  for (const box of chain) {
+    const content = box.querySelector(".metro-rich-text-content") as HTMLElement;
+    const style = getComputedStyle(box);
+    const available =
+      box.clientHeight - Number.parseFloat(style.paddingBlockStart) - Number.parseFloat(style.paddingBlockEnd);
+    if (!box.hasAttribute("data-clipped"))
+      await waitFor(() => expect(content.getBoundingClientRect().height).toBeLessThanOrEqual(available + 0.5));
+    offset += spokenText(content).length;
+    if (offset > 0 && offset < articleText.length && box !== chain.at(-1)) {
+      // Boxes break between words or paragraphs, never inside a word.
+      const atBreak =
+        /\s/.test(articleText[offset - 1] ?? "") || /\s/.test(articleText[offset] ?? "") || paragraphStarts.has(offset);
+      await expect(atBreak).toBe(true);
+    }
+  }
+}
+
+function Chain({
+  onLinkClick,
+  widths,
+}: {
+  onLinkClick?: () => void;
+  widths?: readonly [string, string, string];
+}): ReactElement {
+  const second = useRef<HTMLDivElement>(null);
+  const third = useRef<HTMLDivElement>(null);
+  const [a = "17rem", b = "11rem", c = "22rem"] = widths ?? [];
+  return (
+    <section style={pan} tabIndex={0} aria-label="Article">
+      <RichText regions={[second, third]} textIndent={20} style={{ inlineSize: a, blockSize: "15rem", flex: "none" }}>
+        <Article {...(onLinkClick ? { onLinkClick } : {})} />
+      </RichText>
+      <RichTextOverflow
+        ref={second}
+        style={{ inlineSize: b, blockSize: "22rem", marginBlockStart: "4rem", flex: "none" }}
+      />
+      <RichTextOverflow
+        ref={third}
+        style={{ inlineSize: c, blockSize: "30rem", paddingInline: "1rem", flex: "none" }}
+      />
+    </section>
+  );
+}
+
+/** Three regions of different widths, heights, offsets and padding: the article continues from one to the next. */
+export const ChainOfThreeUnequalRegions: Story = {
+  render: () => <Chain />,
+  play: async ({ canvasElement }) => {
+    await expectFlow(canvasElement, 3);
+    const [first, second, third] = boxes(canvasElement);
+    await expect(first).toHaveAttribute("data-overflowing");
+    await expect(second).toHaveAttribute("data-overflowing");
+    await expect(third).not.toHaveAttribute("data-overflowing");
+    await expect(first).toHaveAttribute("aria-flowto", second?.id);
+    await expect(second).toHaveAttribute("aria-flowto", third?.id);
+    // A paragraph split between regions keeps its indent only where it starts.
+    const continued = canvasElement.querySelector("[data-metro-continued]");
+    if (continued) await expect(getComputedStyle(continued).textIndent).toBe("0px");
+  },
+};
+
+function Resizable(): ReactElement {
+  const [narrow, setNarrow] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setNarrow((value) => !value)}>{narrow ? "Widen columns" : "Narrow columns"}</Button>
+      <Chain widths={narrow ? ["12rem", "9rem", "14rem"] : ["20rem", "14rem", "24rem"]} />
+    </>
+  );
+}
+
+/** Resizing any region re-flows the whole chain at the new line breaks. */
+export const ResizeReflow: Story = {
+  render: () => <Resizable />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expectFlow(canvasElement, 2);
+    const before = spokenText(boxes(canvasElement)[0]?.querySelector(".metro-rich-text-content") as Element).length;
+    await userEvent.click(canvas.getByRole("button", { name: "Narrow columns" }));
+    await waitFor(() => {
+      const after = spokenText(boxes(canvasElement)[0]?.querySelector(".metro-rich-text-content") as Element).length;
+      expect(after).toBeLessThan(before);
+    });
+    await expectFlow(canvasElement, 3);
+    await userEvent.click(canvas.getByRole("button", { name: "Widen columns" }));
+    await waitFor(() => {
+      const after = spokenText(boxes(canvasElement)[0]?.querySelector(".metro-rich-text-content") as Element).length;
+      expect(after).toBe(before);
+    });
+    await expectFlow(canvasElement, 2);
+  },
+};
+
+const linkClicked = fn();
+
+/** Links keep working in every region; the click runs the original handler. */
+export const LinksInRegions: Story = {
+  render: () => <Chain onLinkClick={linkClicked} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    linkClicked.mockClear();
+    await expectFlow(canvasElement, 2);
+    const link = await canvas.findByRole("link", { name: "until somebody asked" });
+    await userEvent.click(link);
+    await expect(linkClicked).toHaveBeenCalledOnce();
+    await expect(canvas.getAllByRole("link")).toHaveLength(1);
+  },
+};
+
+/** Copying a selection that crosses regions copies one passage, without a break where the boxes meet. */
+export const CopyAcrossRegions: Story = {
+  render: () => <Chain />,
+  play: async ({ canvasElement }) => {
+    await expectFlow(canvasElement, 2);
+    const [first, second] = boxes(canvasElement).map(
+      (box) => box.querySelector(".metro-rich-text-content") as HTMLElement,
+    );
+    const range = document.createRange();
+    range.selectNodeContents(first as HTMLElement);
+    range.setEnd(second as HTMLElement, (second as HTMLElement).childNodes.length);
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const data = new DataTransfer();
+    const event = new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
+    first?.dispatchEvent(event);
+    await expect(event.defaultPrevented).toBe(true);
+    // The copied passage is the article prefix shown in the two boxes, paragraph by paragraph, with no break
+    // inside the paragraph that the boxes split.
+    let remaining = spokenText(first as HTMLElement).length + spokenText(second as HTMLElement).length;
+    const expected: string[] = [];
+    for (const paragraph of articleParagraphs) {
+      if (remaining <= 0) break;
+      expected.push(paragraph.slice(0, remaining).trim());
+      remaining -= paragraph.length;
+    }
+    await expect(
+      data
+        .getData("text/plain")
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ).toEqual(expected);
+    await expect(data.getData("text/html")).toContain("<strong>");
+    selection.removeAllRanges();
+  },
+};
+
+function AutoColumns(): ReactElement {
+  const [count, setCount] = useState(1);
+  const refs = useRef<RefObject<HTMLDivElement | null>[]>([]);
+  while (refs.current.length < 12) refs.current.push({ current: null });
+  const regions = refs.current.slice(0, count);
+  const column: CSSProperties = { inlineSize: "16rem", blockSize: "12rem", flex: "none" };
+  return (
+    <section style={pan} tabIndex={0} aria-label="Article">
+      <RichText regions={regions} style={column}>
+        <Article />
+      </RichText>
+      {regions.map((ref, index) => (
+        <RichTextOverflow
+          key={String(index)}
+          ref={ref}
+          style={column}
+          onOverflowChange={(overflowing) => {
+            // Add a column whenever the last one still overflows (a reading view that grows with the story).
+            if (overflowing && index === count - 1) setCount((value) => Math.min(12, value + 1));
+          }}
+        />
+      ))}
+    </section>
+  );
+}
+
+/** Columns are added until the story fits: `onOverflowChange` drives a reading view of any length. */
+export const AutomaticColumns: Story = {
+  render: () => <AutoColumns />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => {
+      const last = boxes(canvasElement).at(-1);
+      expect(boxes(canvasElement).length).toBeGreaterThan(2);
+      expect(last).not.toHaveAttribute("data-overflowing");
+    });
+    await expectFlow(canvasElement, boxes(canvasElement).length);
+  },
+};
+
+const arabic = [
+  "عندما أعادت هيئة النقل رسم خرائطها توقفت عن التفكير في الصفحات. أصبح كل خط شريطاً واحداً متصلاً تحركه بإصبعك، والمحطات مصفوفة كعناوين الصحف.",
+  "لاحظ الركاب أولاً أن لا شيء مخفي خلف قائمة. القطار التالي والرصيف ووقت المشي كلها ظاهرة بخط كبير خفيف، ولون التمييز محجوز لما يحتاج الانتباه الآن.",
+  "والقراءة الطويلة تعمل بالطريقة نفسها: تنساب المقالة من عمود إلى الذي يليه، وكل عمود بحجم المساحة المتاحة له.",
+];
+
+function RightToLeft(): ReactElement {
+  const second = useRef<HTMLDivElement>(null);
+  return (
+    <section dir="rtl" lang="ar" style={pan} tabIndex={0} aria-label="مقالة">
+      <RichText regions={[second]} style={{ inlineSize: "16rem", blockSize: "11rem", flex: "none" }}>
+        {arabic.map((text) => (
+          <p key={text.slice(0, 12)}>{text}</p>
+        ))}
+      </RichText>
+      <RichTextOverflow ref={second} style={{ inlineSize: "20rem", blockSize: "24rem", flex: "none" }} />
+    </section>
+  );
+}
+
+/** Right-to-left text flows from the start (right) column to the next one on its left. */
+export const RightToLeftFlow: Story = {
+  render: () => <RightToLeft />,
+  play: async ({ canvasElement }) => {
+    const [first, second] = boxes(canvasElement);
+    await waitFor(() => {
+      expect(spokenText(second as HTMLElement).length).toBeGreaterThan(0);
+      expect(spokenText(first as HTMLElement) + spokenText(second as HTMLElement)).toBe(arabic.join(""));
+    });
+    await expect((second as HTMLElement).getBoundingClientRect().right).toBeLessThan(
+      (first as HTMLElement).getBoundingClientRect().left + 1,
+    );
+    await expect(getComputedStyle(second?.querySelector(".metro-rich-text-content") as Element).direction).toBe("rtl");
+  },
+};
+
+/** A region with its own line limit: the rest continues in the next region. */
+export const RegionWithMaxLines: Story = {
+  render: () => {
+    function Limited(): ReactElement {
+      const second = useRef<HTMLDivElement>(null);
+      const third = useRef<HTMLDivElement>(null);
+      return (
+        <section style={pan} tabIndex={0} aria-label="Article">
+          <RichText regions={[second, third]} maxLines={4} style={{ inlineSize: "16rem", flex: "none" }}>
+            <Article />
+          </RichText>
+          <RichTextOverflow ref={second} maxLines={6} style={{ inlineSize: "16rem", flex: "none" }} />
+          <RichTextOverflow ref={third} style={{ inlineSize: "16rem", flex: "none" }} />
+        </section>
+      );
+    }
+    return <Limited />;
+  },
+  play: async ({ canvasElement }) => {
+    await expectFlow(canvasElement, 3);
+    const [first, second] = boxes(canvasElement);
+    const lineHeight = Number.parseFloat(getComputedStyle(first?.querySelector("p") as Element).lineHeight);
+    await expect(
+      Math.round(
+        (first?.querySelector(".metro-rich-text-content") as Element).getBoundingClientRect().height / lineHeight,
+      ),
+    ).toBe(4);
+    await expect(
+      Math.round(
+        (second?.querySelector(".metro-rich-text-content") as Element).getBoundingClientRect().height / lineHeight,
+      ),
+    ).toBe(6);
+  },
+};

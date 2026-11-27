@@ -1,0 +1,127 @@
+@layer metro.tiles {
+  /*
+   * Hub tile (phone px): default 173 × 173, small 99 × 99, medium 210 × 210, large 432 × 210. The title panel is
+   * twice the tile's height — the accent title above the image — and slides to show the image (expanded), part of
+   * the title (semiexpanded: −45.66 % of the tile height) or the title (collapsed).
+   */
+  .metro-hub-tile {
+    --metro-hub-tile-inline: calc(173 * var(--metro-wp));
+    --metro-hub-tile-block: calc(173 * var(--metro-wp));
+    position: relative;
+    display: inline-block;
+    flex: none;
+    inline-size: var(--metro-hub-tile-inline);
+    block-size: var(--metro-hub-tile-block);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: clip;
+    perspective: calc(600 * var(--metro-wp));
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    vertical-align: top;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .metro-hub-tile[data-size="small"] {
+    --metro-hub-tile-inline: calc(99 * var(--metro-wp));
+    --metro-hub-tile-block: calc(99 * var(--metro-wp));
+  }
+  .metro-hub-tile[data-size="medium"] {
+    --metro-hub-tile-inline: calc(210 * var(--metro-wp));
+    --metro-hub-tile-block: calc(210 * var(--metro-wp));
+  }
+  .metro-hub-tile[data-size="large"] {
+    --metro-hub-tile-inline: calc(432 * var(--metro-wp));
+    --metro-hub-tile-block: calc(210 * var(--metro-wp));
+  }
+  .metro-hub-tile-viewport {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+  }
+  .metro-hub-tile[data-state="flipped"] .metro-hub-tile-viewport {
+    transform: rotateX(180deg);
+  }
+  .metro-hub-tile-panel {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    block-size: 200%;
+    translate: 0 -50%;
+    transform-style: preserve-3d;
+  }
+  .metro-hub-tile[data-state="semiexpanded"] .metro-hub-tile-panel {
+    translate: 0 -22.83%;
+  }
+  .metro-hub-tile[data-state="collapsed"] .metro-hub-tile-panel {
+    translate: 0 0;
+  }
+  .metro-hub-tile-title {
+    display: flex;
+    align-items: end;
+    min-inline-size: 0;
+    padding-inline-start: calc(10 * var(--metro-wp));
+    padding-block-end: calc(6 * var(--metro-wp));
+    overflow: hidden;
+    background: var(--metro-accent);
+    font: 400 calc(41 * var(--metro-wp)) / calc(39 * var(--metro-wp)) var(--metro-font);
+    white-space: nowrap;
+  }
+  .metro-hub-tile-image,
+  .metro-hub-tile-back {
+    position: relative;
+    grid-row: 2;
+    grid-column: 1;
+    overflow: clip;
+    background: var(--metro-accent);
+    backface-visibility: hidden;
+  }
+  .metro-hub-tile-image > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .metro-hub-tile-back {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    transform: rotateX(180deg);
+  }
+  .metro-hub-tile-notification {
+    margin: calc(8 * var(--metro-wp)) 0 calc(6 * var(--metro-wp)) calc(8 * var(--metro-wp));
+    overflow: hidden;
+    font: 400 calc(32 * var(--metro-wp)) / calc(32 * var(--metro-wp)) var(--metro-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-hub-tile-message {
+    margin: calc(10 * var(--metro-wp)) calc(10 * var(--metro-wp)) calc(6 * var(--metro-wp));
+    overflow: hidden;
+    font: 400 calc(20 * var(--metro-wp)) / calc(23.333 * var(--metro-wp)) var(--metro-font);
+    overflow-wrap: anywhere;
+  }
+  .metro-hub-tile-back-title {
+    margin: 0 0 calc(6 * var(--metro-wp)) calc(10 * var(--metro-wp));
+    overflow: hidden;
+    font: 600 calc(20 * var(--metro-wp)) / calc(26 * var(--metro-wp)) var(--metro-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-hub-tile[data-size="small"] .metro-hub-tile-panel {
+    translate: 0 -50%;
+  }
+
+  @media (forced-colors: active) {
+    .metro-hub-tile {
+      border: 1px solid CanvasText;
+    }
+  }
+}

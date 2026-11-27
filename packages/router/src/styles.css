@@ -1,0 +1,60 @@
+/*
+ * Metro page motion as native view transitions. The router tags each page navigation with
+ * `metro-forward` or `metro-back`; `<Frame>` sets `data-metro-frame` (desktop | phone) on the root.
+ */
+@layer metro.router {
+  .metro-frame {
+    view-transition-name: metro-frame;
+  }
+  .metro-frame-page {
+    display: contents;
+  }
+
+  /* Continuum: the picked text and the incoming page title share one name for a single navigation. */
+  [data-metro-continuum-source],
+  :root[data-metro-continuum] [data-metro-page-heading]:not([data-metro-continuum-outgoing]) {
+    view-transition-name: metro-continuum;
+  }
+  [data-metro-continuum-source] {
+    display: inline-block;
+  }
+  ::view-transition-old(metro-continuum) {
+    animation: none;
+    opacity: 0;
+  }
+  ::view-transition-new(metro-continuum) {
+    animation: none;
+    block-size: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  /* The rest of the document stays put; only the frame moves. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-group(metro-frame),
+  ::view-transition-old(metro-frame),
+  ::view-transition-new(metro-frame) {
+    animation: none;
+  }
+
+  :root[data-metro-frame="phone"]:active-view-transition-type(metro-forward, metro-back) {
+    &::view-transition-image-pair(metro-frame) {
+      perspective: 1000px;
+    }
+    &::view-transition-old(metro-frame),
+    &::view-transition-new(metro-frame) {
+      transform-origin: left center;
+      backface-visibility: hidden;
+    }
+  }
+  :root[data-metro-frame="phone"][data-metro-frame-direction="rtl"] {
+    &::view-transition-old(metro-frame),
+    &::view-transition-new(metro-frame) {
+      transform-origin: right center;
+    }
+  }
+}

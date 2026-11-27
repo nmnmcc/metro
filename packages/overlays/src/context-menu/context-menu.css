@@ -1,0 +1,99 @@
+@layer metro.overlays {
+  /* The owner keeps press-and-hold for the menu instead of the browser's callout. */
+  .metro-context-menu-owner {
+    -webkit-touch-callout: none;
+  }
+  /* Desktop: an invisible box at the pointer or selection that the menu is anchored to. */
+  .metro-context-menu-anchor {
+    position: fixed;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /*
+   * Phone: a full-width band in the text color with canvas-colored text (white on a dark theme, black on a light one).
+   * Items are semilight 32 phone pixels with 25 / 10 padding; the list has 18 above and 28 below. A 2px canvas rule and
+   * a 2px band of the menu color separate it from the page on each side.
+   */
+  .metro-context-menu[data-platform="phone"] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: var(--metro-canvas);
+    background: transparent;
+    overflow: visible;
+    transform-origin: left top;
+  }
+  .metro-context-menu[data-platform="phone"]:dir(rtl) {
+    transform-origin: right top;
+  }
+  .metro-context-menu[data-platform="phone"]:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+  .metro-context-menu-edge {
+    flex: none;
+    block-size: calc(4 * var(--metro-wp));
+    background: var(--metro-text);
+  }
+  .metro-context-menu-edge[data-edge="start"] {
+    border-block-start: calc(2 * var(--metro-wp)) solid var(--metro-canvas);
+  }
+  .metro-context-menu-edge[data-edge="end"] {
+    border-block-end: calc(2 * var(--metro-wp)) solid var(--metro-canvas);
+  }
+  .metro-context-menu-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: calc(18 * var(--metro-wp)) calc(28 * var(--metro-wp));
+    background: var(--metro-text);
+    transform-origin: top;
+  }
+  .metro-context-menu[data-platform="phone"] .metro-menu-item {
+    padding: calc(10 * var(--metro-wp)) calc(25 * var(--metro-wp));
+    font: 350 calc(32 * var(--metro-wp)) / calc(40 * var(--metro-wp)) var(--metro-font-semilight);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .metro-context-menu[data-platform="phone"] .metro-menu-item:focus-visible {
+    background: transparent;
+    outline: 2px dotted var(--metro-canvas);
+    outline-offset: -4px;
+  }
+  /* Touch feedback: the item presses in slightly, like every Metro target. */
+  .metro-context-menu[data-platform="phone"] .metro-menu-item {
+    scale: var(--metro-press-scale, 1);
+  }
+  .metro-context-menu[data-platform="phone"] .metro-menu-item:active:not([aria-disabled="true"]) {
+    color: inherit;
+    background: transparent;
+    --metro-press-scale: 0.975;
+  }
+  .metro-context-menu[data-platform="phone"] .metro-menu-item[aria-disabled="true"] {
+    color: inherit;
+    opacity: 0.5;
+  }
+  .metro-context-menu[data-platform="phone"] .metro-menu-separator {
+    margin-inline: calc(25 * var(--metro-wp));
+    background: currentColor;
+  }
+
+  /* The page behind fades toward the canvas; the shade also takes the tap that closes the menu. */
+  .metro-context-menu-shade {
+    position: fixed;
+    z-index: var(--metro-z-system);
+    background: var(--metro-canvas);
+    opacity: 0;
+  }
+
+  @media (forced-colors: active) {
+    .metro-context-menu[data-platform="phone"] {
+      border: 2px solid CanvasText;
+    }
+  }
+}

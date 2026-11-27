@@ -1,0 +1,278 @@
+@layer metro.media {
+  /* MediaPlayer: the picture with the Metro transport bar overlaid along its bottom edge. */
+  .metro-media-player {
+    container: metro-media / inline-size;
+    anchor-scope: --metro-media-volume, --metro-media-captions;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    color: var(--metro-text);
+  }
+  .metro-media-player:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-media-player-surface {
+    position: relative;
+    overflow: hidden;
+  }
+  .metro-media-player--video .metro-media-player-surface {
+    aspect-ratio: 16 / 9;
+  }
+  .metro-media-player-media,
+  .metro-media-player-poster {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .metro-media-player--audio .metro-media-player-media {
+    display: none;
+  }
+  .metro-media-player--video .metro-media-player-poster {
+    position: absolute;
+    inset: 0;
+  }
+  .metro-media-player--audio .metro-media-player-poster {
+    max-block-size: 15rem;
+    object-position: start;
+  }
+
+  /* Captions in Metro type: the browser draws video cues; audio cues print below the poster. */
+  .metro-media-player-media::cue {
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+  .metro-media-player-captions {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 0.125rem;
+    padding: var(--metro-block-gap);
+  }
+  .metro-media-player-caption-line {
+    white-space: pre-line;
+    box-decoration-break: clone;
+    padding-inline: 0.375rem;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+
+  /* Full screen, or the whole window when the Fullscreen API is unavailable or refused. */
+  .metro-media-player--fullscreen,
+  .metro-media-player:fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: var(--metro-z-system);
+    inline-size: auto;
+    background: var(--metro-canvas);
+  }
+  .metro-media-player--fullscreen .metro-media-player-surface {
+    flex: 1;
+    aspect-ratio: auto;
+  }
+  .metro-media-player--fullscreen[data-controls="hidden"] {
+    cursor: none;
+  }
+
+  /*
+   * Transport bar. Script decides when playback has been idle for 3 s; CSS keeps the bar while it holds focus or
+   * an open flyout while Motion follows visibility changes.
+   */
+  .metro-media-player-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "transport timeline options";
+    align-items: center;
+    column-gap: var(--metro-target-gap);
+    padding-inline: var(--metro-block-gap);
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    opacity: 1;
+    transition: display var(--metro-motion) allow-discrete;
+  }
+  .metro-media-player-controls:not([data-visible]):not(:has(:focus-visible, :popover-open)) {
+    display: none;
+    opacity: 0;
+  }
+  .metro-media-player--video .metro-media-player-controls {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+  }
+  .metro-media-player-buttons {
+    display: contents;
+  }
+  .metro-media-player-transport {
+    grid-area: transport;
+    display: flex;
+    align-items: center;
+    gap: var(--metro-target-gap);
+  }
+  .metro-media-player-options {
+    grid-area: options;
+    display: flex;
+    align-items: center;
+    gap: var(--metro-target-gap);
+  }
+  .metro-media-player-timeline {
+    grid-area: timeline;
+    display: flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-inline-size: 0;
+  }
+  .metro-media-player-time {
+    flex: none;
+    min-inline-size: 2.75rem;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+    direction: ltr;
+  }
+
+  /* Phone, and compact desktop views: the seek bar on top, transport centered below. */
+  .metro-media-player--phone .metro-media-player-controls {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      "timeline timeline timeline"
+      ". transport options";
+    padding-block-end: var(--metro-block-gap);
+  }
+  .metro-media-player--phone .metro-media-player-options {
+    justify-self: end;
+  }
+  @container metro-media (inline-size < 30rem) {
+    .metro-media-player--desktop .metro-media-player-controls {
+      grid-template-areas:
+        "timeline timeline timeline"
+        "transport . options";
+    }
+  }
+
+  /* Volume flyout and captions menu: popovers anchored above their buttons. */
+  .metro-media-player-anchor--volume {
+    anchor-name: --metro-media-volume;
+  }
+  .metro-media-player-anchor--captions {
+    anchor-name: --metro-media-captions;
+  }
+  .metro-media-player-popup {
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    border: var(--metro-border-width) solid var(--metro-surface-border);
+    position-area: block-start span-inline-start;
+    position-try-fallbacks: flip-block;
+    margin-block-end: var(--metro-block-gap);
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      display var(--metro-quick) allow-discrete,
+      overlay var(--metro-quick) allow-discrete;
+  }
+  .metro-media-player-popup:not(:popover-open) {
+    opacity: 0;
+  }
+  .metro-media-player-volume {
+    position-anchor: --metro-media-volume;
+    min-inline-size: 0;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    inline-size: min(18rem, calc(100vi - 2rem));
+    padding-inline: var(--metro-block-gap);
+  }
+  .metro-media-player-volume:popover-open {
+    display: flex;
+  }
+  .metro-media-player-volume-value {
+    flex: none;
+    min-inline-size: 2.75rem;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .metro-media-player-menu {
+    position-anchor: --metro-media-captions;
+    flex-direction: column;
+    min-inline-size: 12rem;
+    padding-block: var(--metro-block-gap);
+  }
+  .metro-media-player-menu:popover-open {
+    display: flex;
+  }
+  .metro-media-player-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    padding-inline: var(--metro-block-gap) var(--metro-grid);
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  .metro-media-player-menu-item:active {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+  }
+  .metro-media-player-menu-check {
+    display: grid;
+    place-items: center;
+    inline-size: var(--metro-icon-size);
+    --metro-icon-size: 1rem;
+  }
+  @media (hover: hover) {
+    .metro-media-player-menu-item:hover:not(:active) {
+      background: var(--metro-hover);
+    }
+  }
+
+  /* While the video plays in a Picture-in-Picture window. */
+  .metro-media-player-notice {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+  }
+
+  /* Progress dots along the top edge while the media opens or buffers. */
+  .metro-media-player--audio .metro-media-progress {
+    position: relative;
+  }
+
+  /* Failure surface (METRO.md §6.2): what happened and how to try again. */
+  .metro-media-player-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--metro-block-gap);
+    padding: var(--metro-grid);
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+    text-align: center;
+    opacity: 1;
+    --metro-icon-size: 2rem;
+  }
+  .metro-media-player-error > .metro-icon {
+    color: var(--metro-error);
+  }
+  .metro-media-player-error > p {
+    margin: 0;
+  }
+  .metro-media-player--audio .metro-media-player-error {
+    position: static;
+    align-items: start;
+    text-align: start;
+  }
+}

@@ -1,0 +1,42 @@
+@layer metro.controls {
+  /*
+   * Progress ring: each dot circles the center twice per 4.305 s loop, starting 167 ms after the previous one and
+   * 6° behind it. The angle curve crawls over the top and races through the bottom; a dot vanishes at 3.22 s.
+   */
+  .metro-progress-ring {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    inline-size: var(--metro-progress-ring-size);
+    block-size: var(--metro-progress-ring-size);
+    /* The motion is clockwise in every writing direction. */
+    direction: ltr;
+  }
+  .metro-progress-ring-orbit {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  .metro-progress-ring-dot {
+    position: absolute;
+    inset-block-start: calc(50% - var(--metro-progress-ring-dot) / 2);
+    left: 0;
+    inline-size: var(--metro-progress-ring-dot);
+    block-size: var(--metro-progress-ring-dot);
+    border-radius: 50%;
+    background: var(--metro-accent-text);
+  }
+  /* Reduced motion: the dots rest in an arc over the top. */
+  @media (prefers-reduced-motion: reduce) {
+    .metro-progress-ring-orbit {
+      opacity: 1;
+      rotate: calc(60deg + var(--metro-progress-ring-index) * 15deg);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .metro-progress-ring-dot {
+      background: CanvasText;
+    }
+  }
+}

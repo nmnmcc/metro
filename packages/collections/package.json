@@ -1,0 +1,50 @@
+{
+  "name": "@nmnmcc/metro-collections",
+  "version": "0.1.0",
+  "description": "Metro collection controls: ListView, GridView, LongListSelector and more",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./styles.css": "./src/styles.css"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./styles.css": "./dist/styles.css"
+    }
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@nmnmcc/metro-controls": "workspace:^",
+    "@nmnmcc/metro-core": "workspace:^",
+    "@nmnmcc/metro-motion": "workspace:^",
+    "@tanstack/react-virtual": "3.14.28",
+    "@zag-js/collapsible": "1.49.0",
+    "@zag-js/react": "1.49.0"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

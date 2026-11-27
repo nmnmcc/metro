@@ -1,0 +1,149 @@
+import { useEvent } from "@nmnmcc/metro-core";
+import { useEffect } from "react";
+import type { RefObject } from "react";
+import { edgeAt, isEdgeSwipe } from "./edge.js";
+import type { Point, ShellEdge } from "./edge.js";
+import { isWindowsShortcut } from "./keys.js";
+
+function viewportBox(): { left: number; top: number; width: number; height: number } {
+  const viewport = window.visualViewport;
+  return {
+    left: viewport?.offsetLeft ?? 0,
+    top: viewport?.offsetTop ?? 0,
+    width: viewport?.width ?? window.innerWidth,
+    height: viewport?.height ?? window.innerHeight,
+  };
+}
+
+/** Inward travel after which a pan the browser took over still counts as an edge swipe. */
+const PAN_SLOP = 8;
+
+/**
+ * Recognizes inward swipes from screen edges with Pointer Events (touch and pen; a mouse uses right-click,
+ * hot corners and shortcuts). The swipe commits once it travels 45 px inward, mostly across
+ * the edge. When the browser takes the gesture over for panning (`pointercancel`), a swipe that already moved
+ * inward and across the edge still commits, because it began on the reserved edge band.
+ */
+export function useEdgeSwipe(
+  edges: readonly ShellEdge[],
+  onSwipe: (edge: ShellEdge) => void,
+  { enabled = true, dir }: { enabled?: boolean; dir: "ltr" | "rtl" },
+): void {
+  const handler = useEvent(onSwipe);
+  const key = edges.join(" ");
+  useEffect(() => {
+    if (!enabled) return;
+    const list = key.split(" ").filter(isShellEdge);
+    let start: { point: Point; last: Point; edge: ShellEdge; id: number } | undefined;
+    const commit = (): void => {
+      const edge = start?.edge;
+      start = undefined;
+      if (edge) handler(edge);
+    };
+    const down = (event: PointerEvent): void => {
+      start = undefined;
+      if (event.pointerType === "mouse" || !event.isPrimary) return;
+      const point = { x: event.clientX, y: event.clientY };
+      const edge = edgeAt(point, list, viewportBox(), dir);
+      if (edge) start = { point, last: point, edge, id: event.pointerId };
+    };
+    const move = (event: PointerEvent): void => {
+      if (!start || event.pointerId !== start.id) return;
+      start.last = { x: event.clientX, y: event.clientY };
+      if (isEdgeSwipe(start.point, start.last, start.edge, dir)) commit();
+    };
+    const up = (event: PointerEvent): void => {
+      if (!start || event.pointerId !== start.id) return;
+      if (isEdgeSwipe(start.point, { x: event.clientX, y: event.clientY }, start.edge, dir)) commit();
+      start = undefined;
+    };
+    const cancel = (event: PointerEvent): void => {
+      if (!start || event.pointerId !== start.id) return;
+      if (isEdgeSwipe(start.point, start.last, start.edge, dir, PAN_SLOP)) commit();
+      start = undefined;
+    };
+    const options = { capture: true, passive: true } as const;
+    document.addEventListener("pointerdown", down, options);
+    document.addEventListener("pointermove", move, options);
+    document.addEventListener("pointerup", up, options);
+    document.addEventListener("pointercancel", cancel, options);
+    return () => {
+      document.removeEventListener("pointerdown", down, options);
+      document.removeEventListener("pointermove", move, options);
+      document.removeEventListener("pointerup", up, options);
+      document.removeEventListener("pointercancel", cancel, options);
+    };
+  }, [key, enabled, dir, handler]);
+}
+
+/**
+ * Closes a surface on light dismiss: a pointer press outside it (and outside `keep`, such as its trigger or
+ * popups it owns), or Escape while focus is in it, on its trigger or on the page body. Presses inside other
+ * dialogs, menus and popovers do not count: those surfaces sit above the canvas.
+ */
+export function useLightDismiss(
+  surface: RefObject<HTMLElement | null>,
+  {
+    open,
+    onDismiss,
+    outside = true,
+    keep = "",
+  }: { open: boolean; onDismiss: (reason: "outside" | "escape") => void; outside?: boolean; keep?: string },
+): void {
+  const handler = useEvent(onDismiss);
+  useEffect(() => {
+    if (!open) return;
+    const ignore = [keep, "dialog", "[role='dialog']", "[role='alertdialog']", "[role='menu']", "[popover]"]
+      .filter(Boolean)
+      .join(",");
+    const down = (event: PointerEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Element) || surface.current?.contains(target)) return;
+      if (target.closest(ignore)) return;
+      handler("outside");
+    };
+    const key = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const active = document.activeElement;
+      const inside = active && surface.current?.contains(active);
+      const neutral = !active || active === document.body || (keep !== "" && active.closest(keep));
+      if (!inside && !neutral) return;
+      event.preventDefault();
+      handler("escape");
+    };
+    if (outside) document.addEventListener("pointerdown", down, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open, outside, keep, surface, handler]);
+}
+
+/** Calls `onShortcut` for Win+`key` (see {@link isWindowsShortcut}). */
+export function useWindowsShortcut(key: string, onShortcut: () => void, enabled = true): void {
+  const handler = useEvent(onShortcut);
+  useEffect(() => {
+    if (!enabled) return;
+    const down = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || !isWindowsShortcut(event, key)) return;
+      event.preventDefault();
+      handler();
+    };
+    document.addEventListener("keydown", down);
+    return () => document.removeEventListener("keydown", down);
+  }, [key, enabled, handler]);
+}
+
+/** `true` in development builds (Vite); used for Metro rule warnings. */
+export function isDevelopment(): boolean {
+  try {
+    return import.meta.env.DEV;
+  } catch {
+    return false;
+  }
+}
+
+function isShellEdge(value: string): value is ShellEdge {
+  return value === "top" || value === "bottom" || value === "start" || value === "end";
+}

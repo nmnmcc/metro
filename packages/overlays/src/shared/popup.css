@@ -1,0 +1,67 @@
+@layer metro.overlays {
+  /* A theme scope only swaps tokens; it never takes part in layout. */
+  .metro-theme-scope {
+    display: contents;
+  }
+
+  /*
+   * Anchored light-dismiss surfaces (flyout, menu, desktop context menu, tooltip). Native popovers in the top layer,
+   * placed with CSS anchor positioning; they flip to the opposite side when there is no room.
+   */
+  .metro-popup {
+    --metro-popup-gap: 4px;
+    --metro-popup-from: 0 0.75rem;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    padding: 0;
+    border: var(--metro-border-width) solid var(--metro-surface-border);
+    border-radius: 0;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    overflow: auto;
+    overscroll-behavior: contain;
+    max-inline-size: calc(100vw - 2 * var(--metro-popup-gap));
+    max-block-size: calc(100dvh - 2 * var(--metro-popup-gap));
+    opacity: 0;
+    transition:
+      display var(--metro-quick) allow-discrete,
+      overlay var(--metro-quick) allow-discrete;
+  }
+  .metro-popup[data-placement="top"] {
+    position-area: top;
+    position-try-fallbacks: flip-block;
+    margin-block-end: var(--metro-popup-gap);
+  }
+  .metro-popup[data-placement="bottom"] {
+    --metro-popup-from: 0 -0.75rem;
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+    margin-block-start: var(--metro-popup-gap);
+  }
+  .metro-popup[data-placement="start"] {
+    --metro-popup-from: 0.75rem 0;
+    position-area: inline-start;
+    position-try-fallbacks: flip-inline;
+    margin-inline-end: var(--metro-popup-gap);
+  }
+  .metro-popup[data-placement="end"] {
+    --metro-popup-from: -0.75rem 0;
+    position-area: inline-end;
+    position-try-fallbacks: flip-inline;
+    margin-inline-start: var(--metro-popup-gap);
+  }
+  .metro-popup[data-placement="start"]:dir(rtl) {
+    --metro-popup-from: -0.75rem 0;
+  }
+  .metro-popup[data-placement="end"]:dir(rtl) {
+    --metro-popup-from: 0.75rem 0;
+  }
+  /* Native display and overlay transitions keep the top-layer box rendered through the Motion exit. */
+  .metro-popup:popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+}

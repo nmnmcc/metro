@@ -1,0 +1,90 @@
+@layer metro.controls {
+  /*
+   * Rating: a row of stars. The user's rating fills stars with the accent color; the average rating (shown until
+   * the user rates) fills them, partially for fractions, in the foreground color; empty stars are outlined.
+   */
+  .metro-rating {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  .metro-rating-stars {
+    display: flex;
+  }
+  .metro-rating-star {
+    position: relative;
+    display: grid;
+    padding-inline: 0.1875rem;
+    --metro-icon-size: 1.5rem;
+  }
+  .metro-rating-star > .metro-icon {
+    grid-area: 1 / 1;
+  }
+  .metro-rating-empty {
+    color: var(--metro-muted);
+  }
+  .metro-rating-full {
+    color: var(--metro-accent);
+    clip-path: inset(0 calc((1 - var(--metro-rating-fill)) * 100%) 0 0);
+  }
+  :dir(rtl) .metro-rating-full {
+    clip-path: inset(0 0 0 calc((1 - var(--metro-rating-fill)) * 100%));
+  }
+  .metro-rating-star[data-fill="empty"] .metro-rating-full {
+    visibility: hidden;
+  }
+  .metro-rating[data-mode="average"] .metro-rating-full {
+    color: var(--metro-text);
+  }
+  .metro-rating[data-mode="tentative"] .metro-rating-full {
+    color: var(--metro-accent-text);
+  }
+  .metro-rating[data-disabled] {
+    cursor: default;
+  }
+  .metro-rating[data-disabled] :is(.metro-rating-empty, .metro-rating-full) {
+    color: var(--metro-disabled);
+  }
+  .metro-rating[aria-readonly="true"] {
+    cursor: default;
+  }
+
+  /* Tool tip with the tentative rating, above its star (or at the start for "clear"). */
+  .metro-rating-tooltip {
+    position: absolute;
+    inset-block-end: calc(100% + 0.5rem);
+    left: 50%;
+    translate: -50% 0;
+    padding: 0.3125rem 0.5rem 0.4375rem;
+    border: var(--metro-border-width) solid var(--metro-rule);
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: var(--metro-z-tooltip);
+  }
+  .metro-rating-tooltip--clear {
+    inset-block-end: calc(100% - 0.25rem);
+    left: auto;
+    inset-inline-start: 0;
+    translate: none;
+  }
+
+  /* Phone: larger stars. */
+  :where([data-metro-platform="phone"]) .metro-rating-star {
+    --metro-icon-size: calc(36 * var(--metro-wp));
+  }
+
+  @media (forced-colors: active) {
+    .metro-rating-full {
+      color: Highlight;
+    }
+    .metro-rating-empty {
+      color: CanvasText;
+    }
+  }
+}

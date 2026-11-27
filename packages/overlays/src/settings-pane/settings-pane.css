@@ -1,0 +1,93 @@
+@layer metro.overlays {
+  /*
+   * Settings pane: full height at the end edge, 346px (narrow) or 646px (wide). An 80px header in the app's color
+   * holds Back, the title and a 30px logo; the border on the inner edge is the header color 20% darker. It slides in
+   * from the edge over 550 ms and back out through it.
+   */
+  .metro-settings-pane {
+    --metro-settings-header: var(--metro-accent);
+    --metro-settings-header-text: var(--metro-on-accent);
+    position: fixed;
+    inset-block: 0;
+    inset-inline: auto 0;
+    inline-size: min(100%, 346px);
+    max-inline-size: 100%;
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-inline-start: 1px solid oklch(from var(--metro-settings-header) calc(l * 0.8) c h);
+    border-radius: 0;
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    overflow: hidden;
+  }
+  .metro-settings-pane[data-width="wide"] {
+    inline-size: min(100%, 646px);
+  }
+  /* Phone: the whole screen of the app. */
+  .metro-settings-pane[data-platform="phone"] {
+    inset: var(--metro-screen-top, 0px) auto auto var(--metro-screen-left, 0px);
+    inline-size: var(--metro-screen-width, 100vw);
+    block-size: var(--metro-screen-height, 100dvh);
+    border-inline-start: 0;
+  }
+  .metro-settings-pane::backdrop {
+    background: transparent;
+  }
+  .metro-settings-pane[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .metro-settings-pane-header {
+    display: flex;
+    align-items: center;
+    gap: var(--metro-block-gap);
+    min-block-size: 80px;
+    padding: 20px 40px 6px 31px;
+    color: var(--metro-settings-header-text);
+    background: var(--metro-settings-header);
+  }
+  .metro-settings-pane-title {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-semilight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-settings-pane-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 30px;
+    block-size: 30px;
+    overflow: hidden;
+    --metro-icon-size: 30px;
+  }
+  .metro-settings-pane-icon > img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+  .metro-settings-pane-content {
+    padding: var(--metro-grid) 40px 39px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .metro-settings-pane[data-platform="phone"] .metro-settings-pane-content {
+    padding-inline: calc(24 * var(--metro-wp));
+  }
+
+  @media (forced-colors: active) {
+    .metro-settings-pane {
+      border-inline-start-color: CanvasText;
+    }
+    .metro-settings-pane-header {
+      border-block-end: 1px solid CanvasText;
+    }
+  }
+}

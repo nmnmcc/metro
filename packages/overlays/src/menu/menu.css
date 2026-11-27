@@ -1,0 +1,92 @@
+@layer metro.overlays {
+  /* Menu: 2px border, 5px above and below the items. */
+  .metro-menu {
+    padding-block: 5px;
+    min-inline-size: 70px;
+    max-inline-size: min(450px, 100vw - 2 * var(--metro-popup-gap));
+    max-block-size: min(718px, 100dvh - 2 * var(--metro-popup-gap));
+    overflow-x: hidden;
+  }
+  .metro-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+  .metro-menu:focus-visible {
+    outline-offset: -4px;
+  }
+
+  /* Items: semibold 14.667px labels, padding 10 / 20 / 12 px, at least a 48px input area. */
+  .metro-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    inline-size: 100%;
+    min-block-size: var(--metro-target);
+    margin: 0;
+    padding: 10px 20px 12px;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    background: transparent;
+    font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  .metro-menu-item-label {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .metro-menu-item:focus-visible {
+    background: var(--metro-hover);
+    outline-offset: -4px;
+  }
+  .metro-menu-item:active:not([aria-disabled="true"]) {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+  }
+  .metro-menu-item[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+
+  /* Check mark: a 16px glyph and 10px gap; when any item can be checked, every label keeps that indent. */
+  .metro-menu-item-check {
+    --metro-icon-size: 16px;
+    visibility: hidden;
+  }
+  .metro-menu-item--checkbox[aria-checked="true"] .metro-menu-item-check {
+    visibility: visible;
+  }
+  .metro-menu:has(.metro-menu-item--checkbox) .metro-menu-item:not(.metro-menu-item--checkbox) {
+    padding-inline-start: calc(20px + 16px + 10px);
+  }
+
+  /* Separator: a 1px rule with 9 / 20 / 10 px around it. */
+  .metro-menu-separator {
+    flex: none;
+    block-size: 1px;
+    margin: 9px 20px 10px;
+    border: 0;
+    background: var(--metro-disabled);
+  }
+
+  @media (hover: hover) {
+    .metro-menu-item:hover:not(:active, [aria-disabled="true"]) {
+      background: var(--metro-hover);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .metro-menu-item:is(:focus-visible, :active):not([aria-disabled="true"]) {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+    .metro-menu-separator {
+      background: CanvasText;
+    }
+  }
+}

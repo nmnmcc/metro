@@ -1,0 +1,20 @@
+@property --metro-press-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@layer metro.motion {
+  /* Pointer-down feedback: pressed controls shrink slightly toward their center. */
+  .metro-press {
+    scale: var(--metro-press-scale);
+  }
+  .metro-press:active:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    --metro-press-scale: 0.975;
+  }
+  /* Elements that tilt need a stable 3D context. */
+  .metro-tilt {
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+}

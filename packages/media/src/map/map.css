@@ -1,0 +1,243 @@
+@layer metro.media {
+  /* Map: the engine's canvas fills the element; pins, controls and messages sit above it. */
+  .metro-map {
+    position: relative;
+    inline-size: 100%;
+    min-block-size: 16rem;
+    block-size: 24rem;
+    overflow: hidden;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+  }
+  .metro-map-canvas {
+    position: absolute;
+    inset: 0;
+  }
+  .metro-map-canvas[hidden] {
+    display: none;
+  }
+  .metro-map .maplibregl-canvas:focus-visible {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: -4px;
+  }
+
+  /* Pins and the location marker; the overlay is left-to-right because screen points are. */
+  .metro-map-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /*
+   * Metro pushpin: an accent rectangle callout (29 × 31 at minimum, 4 px padding) above a square pointer whose
+   * hypotenuse runs from the callout's end side down to the tip under its start edge. The tip is the location.
+   */
+  .metro-map-pin {
+    --metro-map-pin-min-width: 1.8125rem;
+    --metro-map-pin-min-height: 1.9375rem;
+    --metro-map-pin-pointer: 1.8125rem;
+    --metro-map-pin-padding: 0.25rem;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    padding: 0;
+    border: 0;
+    color: var(--metro-on-accent);
+    background: transparent;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    transform: translateY(-100%);
+    pointer-events: auto;
+    cursor: pointer;
+    --metro-map-pin-fill: var(--metro-accent);
+  }
+  .metro-map-pin--phone {
+    --metro-map-pin-min-width: calc(29 * var(--metro-wp));
+    --metro-map-pin-min-height: calc(31 * var(--metro-wp));
+    --metro-map-pin-pointer: calc(29 * var(--metro-wp));
+    --metro-map-pin-padding: calc(4 * var(--metro-wp));
+    font: 400 calc(18 * var(--metro-wp)) / 1.3 var(--metro-font);
+  }
+  /* The input area grows to 48 × 48 around the visible pin (METRO.md §7.1). */
+  .metro-map-pin::before {
+    content: "";
+    position: absolute;
+    inset-block: min(0px, calc((100% - var(--metro-target)) / 2));
+    inset-inline: min(0px, calc((100% - var(--metro-target)) / 2));
+  }
+  .metro-map-pin[data-offscreen] {
+    visibility: hidden;
+  }
+  .metro-map-pin:focus-visible {
+    z-index: 1;
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 2px;
+  }
+  .metro-map-pin:active {
+    --metro-map-pin-fill: var(--metro-pressed);
+    color: var(--metro-on-pressed);
+  }
+  .metro-map-pin-callout {
+    display: block;
+    min-inline-size: var(--metro-map-pin-min-width);
+    min-block-size: var(--metro-map-pin-min-height);
+    max-inline-size: 15rem;
+    padding: var(--metro-map-pin-padding);
+    background: var(--metro-map-pin-fill);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .metro-map-pin-pointer {
+    display: block;
+    inline-size: var(--metro-map-pin-pointer);
+    block-size: var(--metro-map-pin-pointer);
+    background: var(--metro-map-pin-fill);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  @media (hover: hover) {
+    .metro-map-pin:hover {
+      z-index: 1;
+    }
+  }
+
+  /* The user's position: a diamond with an accent center. */
+  .metro-map-user-location {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    margin-block-start: -0.75rem;
+    margin-inline-start: -0.75rem;
+  }
+  .metro-map-user-location::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--metro-text);
+    border: 1px solid var(--metro-muted);
+    rotate: 45deg;
+  }
+  .metro-map-user-location::after {
+    content: "";
+    position: absolute;
+    inset: 0.3125rem;
+    border-radius: 50%;
+    background: var(--metro-accent);
+  }
+  .metro-map-user-location[data-offscreen] {
+    visibility: hidden;
+  }
+  .metro-map-location-status {
+    position: absolute;
+    inset-block-end: calc(var(--metro-grid) + 1.5rem);
+    inset-inline-start: var(--metro-block-gap);
+    max-inline-size: min(24rem, calc(100% - 5rem));
+    margin: 0;
+    padding: var(--metro-subgrid) var(--metro-block-gap);
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    pointer-events: auto;
+  }
+  .metro-map-location-status:empty {
+    padding: 0;
+  }
+
+  /* Zoom, north arrow and location buttons along the end edge. */
+  .metro-map-controls {
+    position: absolute;
+    inset-inline-end: var(--metro-block-gap);
+    inset-block-end: calc(var(--metro-grid) + 1.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: var(--metro-target-gap);
+  }
+  .metro-map-controls .metro-icon-button:not(:active, :disabled, [aria-pressed="true"]) .metro-icon-button-glyph {
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+  }
+  .metro-map-controls .metro-icon-button:disabled .metro-icon-button-glyph {
+    background: var(--metro-canvas);
+  }
+  .metro-map-compass .metro-icon {
+    rotate: calc(-1 * var(--metro-map-bearing, 0deg));
+  }
+
+  /* Attribution stays visible, in Metro caption type. */
+  .metro-map .maplibregl-ctrl-attrib {
+    margin: 0;
+    padding: 0 var(--metro-subgrid);
+    border-radius: 0;
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    font: 400 0.75rem / 1.25rem var(--metro-font);
+  }
+  .metro-map .maplibregl-ctrl-attrib a {
+    color: inherit;
+    text-decoration: underline;
+  }
+  .metro-map .maplibregl-ctrl-bottom-right {
+    max-inline-size: 100%;
+  }
+
+  /* Without a drawable map: what happened, then the places as a list. */
+  .metro-map[data-status="unsupported"],
+  .metro-map[data-status="error"] {
+    block-size: auto;
+    overflow: visible;
+  }
+  .metro-map-message {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: var(--metro-block-gap);
+    padding: var(--metro-grid);
+    --metro-icon-size: 2rem;
+  }
+  .metro-map-message > p {
+    margin: 0;
+  }
+  .metro-map-places {
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--metro-grid);
+    padding-block-end: var(--metro-grid);
+  }
+  .metro-map-place-button {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    inline-size: 100%;
+    padding: var(--metro-subgrid) 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  .metro-map-place-title {
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+  .metro-map-place-location,
+  .metro-map-place-text {
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+  .metro-map-place-button:active {
+    color: var(--metro-muted);
+  }
+
+  @media (forced-colors: active) {
+    .metro-map-pin-callout,
+    .metro-map-pin-pointer {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

@@ -1,0 +1,507 @@
+/* Owned by the controls/pickers work stream: Select, WheelPicker, DatePicker, TimePicker and the phone picker page. */
+@layer metro.controls {
+  @property --metro-wheel-neighbour-opacity {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
+  /* Wheel cell pitch, registered so scripts can read it as a resolved length. */
+  @property --metro-wheel-picker-cell {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 148px;
+  }
+
+  /* ───────────────────────── Select: shared ───────────────────────── */
+  .metro-select,
+  .metro-date-picker,
+  .metro-time-picker {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    vertical-align: top;
+  }
+  .metro-select-label,
+  .metro-date-picker-label,
+  .metro-time-picker-label {
+    margin-block-end: 0.5rem;
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font-semilight);
+    color: var(--metro-text);
+    overflow-wrap: anywhere;
+  }
+  .metro-select[data-disabled] .metro-select-label,
+  .metro-date-picker[data-disabled] .metro-date-picker-label,
+  .metro-time-picker[data-disabled] .metro-time-picker-label {
+    color: var(--metro-disabled);
+  }
+  /* Hidden native controls carry the value for forms; they stay over the field so validation points at it. */
+  .metro-select-native,
+  .metro-picker-native {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ───────────────────────── Select: desktop dropdown ───────────────────────── */
+  .metro-select--dropdown .metro-select-field {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2rem;
+    align-items: center;
+    min-inline-size: 4rem;
+    min-block-size: 2rem;
+    padding-inline-start: 0.5rem;
+    border: var(--metro-border-width) solid var(--metro-input-border);
+    color: var(--metro-input-text);
+    background: var(--metro-input);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    cursor: default;
+    user-select: none;
+    anchor-name: var(--metro-select-anchor);
+  }
+  /* The visual field is 32 px tall; its input area extends to 48 px (METRO.md §7.1). */
+  .metro-select--dropdown .metro-select-field::before {
+    content: "";
+    position: absolute;
+    inset-inline: calc(var(--metro-border-width) * -1);
+    inset-block: calc((var(--metro-target) - 100%) / -2 - var(--metro-border-width));
+  }
+  .metro-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metro-select-placeholder {
+    color: var(--metro-input-placeholder);
+  }
+  .metro-select-arrow {
+    justify-self: center;
+    --metro-icon-size: 1.25rem;
+  }
+  .metro-select--dropdown .metro-select-field:active:not([aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--metro-input-text) 17%, var(--metro-input));
+  }
+  /* Keyboard focus fills the closed field with the accent, as Metro marks the focused selection. */
+  .metro-select--dropdown .metro-select-field:focus-visible:not([data-open]) {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+  }
+  .metro-select--dropdown .metro-select-field:focus-visible:not([data-open]) .metro-select-placeholder {
+    color: inherit;
+  }
+  .metro-select-field[data-invalid] {
+    border-color: var(--metro-error);
+  }
+  .metro-select[data-disabled] .metro-select-field {
+    color: var(--metro-disabled);
+    background: transparent;
+    border-color: var(--metro-disabled);
+  }
+  .metro-select[data-disabled] .metro-select-placeholder {
+    color: inherit;
+  }
+
+  /*
+   * The dropdown lives in the top layer and is anchored to the field. Script measures the rows and sets
+   * --metro-select-offset so the selected option lands exactly over the field's value.
+   */
+  .metro-select-dropdown {
+    position: fixed;
+    position-anchor: var(--metro-select-anchor);
+    position-try-fallbacks: none;
+    inset: auto;
+    inset-block-start: calc(anchor(start) + var(--metro-select-offset, 0px));
+    inset-inline-start: anchor(start);
+    min-inline-size: anchor-size(inline);
+    max-inline-size: 100vw;
+    block-size: var(--metro-select-height, auto);
+    max-block-size: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: var(--metro-border-width) solid var(--metro-surface-border);
+    color: var(--metro-surface-text);
+    background: var(--metro-surface);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    z-index: var(--metro-z-overlay);
+    transition:
+      display var(--metro-quick) allow-discrete,
+      overlay var(--metro-quick) allow-discrete;
+  }
+  .metro-select-dropdown:not(:popover-open) {
+    opacity: 0;
+  }
+  .metro-select-options {
+    block-size: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .metro-select--dropdown .metro-select-option {
+    display: flex;
+    align-items: center;
+    padding: 0.625rem 0.5rem;
+    cursor: default;
+    user-select: none;
+    overflow-wrap: anywhere;
+  }
+  .metro-select--dropdown .metro-select-option[data-active] {
+    background: var(--metro-hover);
+  }
+  .metro-select--dropdown .metro-select-option:active:not([aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--metro-surface-text) 17%, var(--metro-surface));
+  }
+  .metro-select--dropdown .metro-select-option[aria-selected="true"] {
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+  }
+  .metro-select--dropdown .metro-select-option[aria-selected="true"][data-active] {
+    background: var(--metro-accent-hover, var(--metro-accent));
+  }
+  .metro-select:has(.metro-select-field:focus-visible) .metro-select-option[data-active] {
+    outline: 2px dotted currentColor;
+    outline-offset: -4px;
+  }
+  .metro-select-option[aria-disabled="true"] {
+    color: var(--metro-disabled);
+  }
+
+  /* ───────────────────────── Phone fields (Select, DatePicker, TimePicker) ───────────────────────── */
+  .metro-select--inline,
+  .metro-select--page,
+  .metro-date-picker--page,
+  .metro-time-picker--page {
+    --metro-select-wp: var(--metro-wp);
+    display: flex;
+    inline-size: 100%;
+  }
+  .metro-select--inline .metro-select-label,
+  .metro-select--page .metro-select-label,
+  .metro-picker-field-label {
+    margin-block-end: calc(4 * var(--metro-wp));
+    color: var(--metro-muted);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+  .metro-select--inline .metro-select-field,
+  .metro-select--page .metro-select-field,
+  .metro-picker-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: calc(48 * var(--metro-wp));
+    margin: 0;
+    padding-inline: calc(8 * var(--metro-wp));
+    border: max(var(--metro-border-width), calc(3 * var(--metro-wp))) solid var(--metro-text);
+    color: var(--metro-text);
+    background: transparent;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+    text-align: start;
+    cursor: pointer;
+    user-select: none;
+  }
+  /* Input area: the 48 px field plus a 12 px overhang above and below. */
+  .metro-select--inline .metro-select-field::before,
+  .metro-select--page .metro-select-field::before,
+  .metro-picker-field::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: calc(-12 * var(--metro-wp));
+  }
+  .metro-select--page .metro-select-field:active:not([aria-disabled="true"]),
+  .metro-picker-field:active:not(:disabled) {
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
+  }
+  .metro-picker-field--empty,
+  .metro-select--page .metro-select-placeholder {
+    color: var(--metro-muted);
+  }
+  .metro-picker-field[aria-invalid="true"] {
+    border-color: var(--metro-error);
+  }
+  .metro-picker-field:disabled,
+  .metro-select--inline[data-disabled] .metro-select-field,
+  .metro-select--page[data-disabled] .metro-select-field {
+    color: var(--metro-disabled);
+    border-color: var(--metro-disabled);
+    cursor: default;
+  }
+  .metro-picker-field-label:has(+ .metro-picker-field:disabled) {
+    color: var(--metro-disabled);
+  }
+
+  /* Inline expansion: the field clips the list to the selected row, then grows in place to show every row. */
+  .metro-select--inline .metro-select-field {
+    display: block;
+    padding: 0;
+  }
+  .metro-select--inline .metro-select-field[data-open] {
+    color: var(--metro-input-text);
+    background: var(--metro-input);
+    border-color: var(--metro-accent);
+  }
+  .metro-select-inline {
+    block-size: var(--metro-select-closed-height, auto);
+    overflow: clip;
+  }
+  .metro-select-field[data-open] .metro-select-inline {
+    block-size: var(--metro-select-open-height, auto);
+  }
+  .metro-select-inline-list {
+    translate: 0 var(--metro-select-shift, 0);
+  }
+  .metro-select-field[data-open] .metro-select-inline-list {
+    translate: 0 0;
+  }
+  .metro-select--inline .metro-select-option {
+    display: flex;
+    align-items: center;
+    padding: calc(10 * var(--metro-wp)) calc(8 * var(--metro-wp));
+    overflow-wrap: anywhere;
+  }
+  .metro-select-field[data-open] .metro-select-option[aria-selected="true"] {
+    color: var(--metro-accent);
+  }
+  .metro-select-field[data-open] .metro-select-option[data-active] {
+    outline: 2px dotted currentColor;
+    outline-offset: -4px;
+  }
+  .metro-select--inline .metro-select-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: calc(8 * var(--metro-wp));
+    color: var(--metro-muted);
+    pointer-events: none;
+  }
+
+  /* ───────────────────────── Phone picker page ───────────────────────── */
+  .metro-picker-page {
+    position: fixed;
+    inset: auto;
+    inset-block-start: var(--metro-picker-page-top, 0);
+    inset-inline-start: var(--metro-picker-page-start, 0);
+    inline-size: var(--metro-picker-page-width, 100%);
+    block-size: var(--metro-picker-page-height, 100%);
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    transform-origin: 50% 50%;
+    overflow: hidden;
+  }
+  .metro-picker-page:not([open]) {
+    display: none;
+  }
+  .metro-picker-page::backdrop {
+    background: transparent;
+  }
+  .metro-picker-page-title {
+    margin: calc(16 * var(--metro-wp)) calc(24 * var(--metro-wp)) calc(24 * var(--metro-wp));
+    font: 600 calc(22.667 * var(--metro-wp)) / 1.3 var(--metro-font);
+    text-transform: uppercase;
+    transform-origin: 50% 50%;
+  }
+  .metro-picker-page:not(.metro-picker-page--commands) .metro-picker-page-title {
+    margin: calc(12 * var(--metro-wp)) calc(12 * var(--metro-wp)) calc(12 * var(--metro-wp)) calc(24 * var(--metro-wp));
+  }
+  .metro-picker-page-content {
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .metro-picker-wheels {
+    flex: 1;
+    min-block-size: 0;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
+  .metro-picker-page-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    min-block-size: calc(72 * var(--metro-wp));
+    padding-block-start: calc(4 * var(--metro-wp));
+    background: var(--metro-chrome);
+  }
+  .metro-picker-page-commands {
+    grid-column: 2;
+    display: flex;
+    gap: calc(24 * var(--metro-wp));
+  }
+  .metro-picker-page-commands .metro-icon-button-glyph {
+    inline-size: max(2.5rem, calc(48 * var(--metro-wp)));
+    block-size: max(2.5rem, calc(48 * var(--metro-wp)));
+  }
+  .metro-picker-page-bar[data-labels] .metro-icon-button-label {
+    font-size: calc(18.667 * var(--metro-wp));
+  }
+  .metro-picker-page-more {
+    grid-column: 3;
+    justify-self: end;
+    display: grid;
+    place-items: start center;
+    min-inline-size: var(--metro-target);
+    min-block-size: var(--metro-target);
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  /* List page: large light rows; multiple selection adds a check box to each row. */
+  .metro-select-page-list {
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: calc(12 * var(--metro-wp));
+    padding-inline-start: calc(24 * var(--metro-wp));
+  }
+  .metro-select-page-list:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-select--page .metro-select-option {
+    display: flex;
+    align-items: center;
+    gap: calc(12 * var(--metro-wp));
+    padding-block: calc(4 * var(--metro-wp));
+    font: 300 calc(43 * var(--metro-wp)) / 1.3 var(--metro-font-light);
+    transform-origin: 50% 50%;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .metro-select--page .metro-select-page-list:not([aria-multiselectable]) .metro-select-option[aria-selected="true"] {
+    color: var(--metro-accent-text);
+  }
+  .metro-select-page-list:focus-visible .metro-select-option[data-active] {
+    outline: 2px dotted currentColor;
+    outline-offset: 2px;
+  }
+  .metro-select-page-list .metro-checkbox-control {
+    inline-size: calc(32 * var(--metro-wp));
+    block-size: calc(32 * var(--metro-wp));
+    border-width: max(var(--metro-border-width), calc(3 * var(--metro-wp)));
+    border-color: currentColor;
+    --metro-icon-size: calc(24 * var(--metro-wp));
+  }
+
+  /* ───────────────────────── WheelPicker ───────────────────────── */
+  .metro-wheel-picker {
+    --metro-wheel-picker-cell: calc(148 * var(--metro-wp));
+    position: relative;
+    flex: none;
+    inline-size: var(--metro-wheel-picker-cell);
+    block-size: 100%;
+    min-block-size: calc(var(--metro-wheel-picker-cell) * 3);
+    overflow: clip;
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+  .metro-wheel-picker:focus-visible {
+    outline-offset: -2px;
+  }
+  .metro-wheel-picker-cell {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(50% - var(--metro-wheel-picker-cell) / 2);
+    block-size: var(--metro-wheel-picker-cell);
+    padding: calc(6 * var(--metro-wp));
+  }
+  .metro-wheel-picker-tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-start;
+    block-size: 100%;
+    padding: calc(6 * var(--metro-wp));
+    border: max(1px, calc(3 * var(--metro-wp))) solid var(--metro-muted);
+    color: var(--metro-muted);
+    opacity: var(--metro-wheel-neighbour-opacity);
+    overflow: hidden;
+  }
+  .metro-wheel-picker[data-expanded] {
+    --metro-wheel-neighbour-opacity: 1;
+  }
+  /* The value on the selection line: an accent tile with on-accent text, visible even when collapsed. */
+  .metro-wheel-picker-cell[data-selected] .metro-wheel-picker-tile {
+    opacity: 1;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+    border-color: transparent;
+  }
+  .metro-wheel-picker[data-disabled] {
+    opacity: 0.5;
+  }
+  .metro-wheel-picker-label,
+  .metro-wheel-cell-number {
+    font: 600 calc(54 * var(--metro-wp)) / 1 var(--metro-font);
+    margin-block: calc(-8 * var(--metro-wp)) calc(2 * var(--metro-wp));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .metro-wheel-cell {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .metro-wheel-cell-name {
+    font: 400 calc(20 * var(--metro-wp)) / 1.2 var(--metro-font);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ───────────────────────── Date and time pickers: desktop ───────────────────────── */
+  .metro-date-picker-fields,
+  .metro-time-picker-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--metro-target-gap);
+  }
+  .metro-date-picker-field--month {
+    min-inline-size: 8.25rem;
+  }
+  .metro-date-picker-field--day,
+  .metro-date-picker-field--year,
+  .metro-time-picker-field {
+    min-inline-size: 5rem;
+  }
+
+  @media (forced-colors: active) {
+    .metro-select-field,
+    .metro-select-dropdown,
+    .metro-picker-field {
+      border-color: ButtonText;
+    }
+    .metro-select--dropdown .metro-select-option[aria-selected="true"],
+    .metro-wheel-picker-cell[data-selected] .metro-wheel-picker-tile,
+    .metro-select--dropdown .metro-select-field:focus-visible:not([data-open]) {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

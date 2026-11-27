@@ -1,0 +1,63 @@
+@layer metro.controls {
+  /*
+   * Notice: a page-level message bar (METRO.md §6.2). Flat, square, the state color on its tinted surface; it
+   * slides in from the top edge it is attached to and back out through it.
+   */
+  .metro-notice {
+    --metro-notice-color: var(--metro-text);
+    --metro-notice-surface: var(--metro-chrome);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--metro-block-gap) var(--metro-grid);
+    padding: var(--metro-block-gap) var(--metro-grid);
+    border-inline-start: 0.25rem solid var(--metro-notice-color);
+    color: var(--metro-notice-color);
+    background: var(--metro-notice-surface);
+    transition: display var(--metro-quick) allow-discrete;
+  }
+  .metro-notice[hidden] {
+    display: none;
+    opacity: 0;
+  }
+  .metro-notice[data-kind="error"] {
+    --metro-notice-color: var(--metro-error);
+    --metro-notice-surface: var(--metro-error-surface);
+  }
+  .metro-notice[data-kind="warning"] {
+    --metro-notice-color: var(--metro-warning);
+    --metro-notice-surface: var(--metro-warning-surface);
+  }
+  .metro-notice[data-kind="success"] {
+    --metro-notice-color: var(--metro-success);
+    --metro-notice-surface: var(--metro-success-surface);
+  }
+  .metro-notice-message {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--metro-block-gap);
+    min-inline-size: min(100%, 15rem);
+    flex: 1;
+    --metro-icon-size: var(--metro-body-leading);
+  }
+  .metro-notice-text {
+    overflow-wrap: anywhere;
+  }
+  .metro-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--metro-target-gap);
+  }
+  .metro-notice .metro-button {
+    color: var(--metro-notice-color);
+    border-color: var(--metro-notice-color);
+  }
+
+  @media (forced-colors: active) {
+    .metro-notice {
+      border: 1px solid CanvasText;
+      border-inline-start-width: 0.25rem;
+    }
+  }
+}

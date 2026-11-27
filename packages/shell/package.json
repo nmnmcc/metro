@@ -1,0 +1,51 @@
+{
+  "name": "@nmnmcc/metro-shell",
+  "version": "0.1.0",
+  "description": "Metro system and edge surfaces: AppBar, CommandBar, Charms, SystemTray and Toast",
+  "license": "UNLICENSED",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./styles.css": "./src/styles.css"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./styles.css": "./dist/styles.css"
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@nmnmcc/metro-controls": "workspace:^",
+    "@nmnmcc/metro-core": "workspace:^",
+    "@nmnmcc/metro-motion": "workspace:^",
+    "@nmnmcc/metro-overlays": "workspace:^",
+    "@zag-js/dialog": "1.49.0",
+    "@zag-js/menu": "1.49.0",
+    "@zag-js/react": "1.49.0"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

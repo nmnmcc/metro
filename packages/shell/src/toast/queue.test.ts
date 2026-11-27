@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from "vitest";
+import { createToastQueue, toastNotice } from "./queue.js";
+import type { ToastClock } from "./queue.js";
+
+function fakeClock(start = 0): ToastClock & { advance: (ms: number) => void } {
+  let now = start;
+  let timers: { at: number; callback: () => void; id: number }[] = [];
+  let next = 0;
+  return {
+    now: () => now,
+    setTimeout: (callback, ms) => {
+      next += 1;
+      timers.push({ at: now + ms, callback, id: next });
+      return next;
+    },
+    clearTimeout: (handle) => {
+      timers = timers.filter((timer) => timer.id !== handle);
+    },
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.callback();
+      }
+      now = end;
+    },
+  };
+}
+
+const texts = (snapshot: ReturnType<ReturnType<typeof createToastQueue>["getSnapshot"]>): string[] =>
+  snapshot.entries.map((entry) => entry.toast.content.title);
+
+describe("toastNotice", () => {
+  it("maps a toast to a system notification", () => {
+    expect(
+      toastNotice(
+        {
+          id: "t",
+          tag: "sync",
+          content: { title: "Photos", body: "3 new", detail: "Coast", launch: "a=1", duration: "long", silent: true },
+        },
+        0,
+      ),
+    ).toEqual({
+      group: "sync",
+      title: "Photos",
+      body: "3 new\nCoast",
+      href: "",
+      expiresAt: 86_400_000,
+      launch: "a=1",
+      silent: true,
+      requireInteraction: true,
+    });
+  });
+});
+
+describe("createToastQueue", () => {
+  it("shows up to capacity toasts and queues the rest", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock, capacity: 2 });
+    queue.show({ title: "a" });
+    queue.show({ title: "b" });
+    queue.show({ title: "c" });
+    expect(texts(queue.getSnapshot())).toEqual(["a", "b"]);
+    expect(queue.getSnapshot().queued).toBe(1);
+  });
+
+  it("times out short and long toasts and promotes queued toasts", () => {
+    const clock = fakeClock();
+    const dismissed = vi.fn();
+    const queue = createToastQueue({ clock, capacity: 1 });
+    queue.show({ title: "short" }, { onDismiss: dismissed });
+    queue.show({ title: "long", duration: "long" });
+    clock.advance(6_999);
+    expect(texts(queue.getSnapshot())).toEqual(["short"]);
+    clock.advance(1);
+    expect(dismissed).toHaveBeenCalledWith("timed-out", expect.objectContaining({ content: expect.anything() }));
+    expect(texts(queue.getSnapshot())).toEqual(["long"]);
+    clock.advance(24_999);
+    expect(texts(queue.getSnapshot())).toEqual(["long"]);
+    clock.advance(1);
+    expect(queue.getSnapshot().entries).toEqual([]);
+  });
+
+  it("reports activation with launch arguments", () => {
+    const clock = fakeClock();
+    const onActivate = vi.fn();
+    const own = vi.fn();
+    const queue = createToastQueue({ clock, onActivate });
+    const toast = queue.show({ title: "Hi", launch: "photo=1" }, { onActivate: own });
+    queue.activate(toast);
+    expect(own).toHaveBeenCalledWith("photo=1", toast);
+    expect(onActivate).toHaveBeenCalledWith("photo=1", toast);
+    expect(queue.getSnapshot().entries).toEqual([]);
+  });
+
+  it("keeps a leaving toast for its exit motion", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock, exitDuration: 300 });
+    const toast = queue.show({ title: "a" });
+    queue.dismiss(toast);
+    expect(queue.getSnapshot().entries[0]?.phase).toBe("leaving");
+    clock.advance(300);
+    expect(queue.getSnapshot().entries).toEqual([]);
+  });
+
+  it("pauses the timeout while the user is on the toast", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock });
+    const toast = queue.show({ title: "a" });
+    clock.advance(5_000);
+    queue.pause(toast);
+    clock.advance(60_000);
+    expect(queue.getSnapshot().entries).toHaveLength(1);
+    queue.resume(toast);
+    clock.advance(1_999);
+    expect(queue.getSnapshot().entries).toHaveLength(1);
+    clock.advance(1);
+    expect(queue.getSnapshot().entries).toHaveLength(0);
+  });
+
+  it("replaces toasts with the same tag and group", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock, capacity: 1 });
+    queue.show({ title: "first" }, { tag: "sync", group: "a" });
+    queue.show({ title: "queued" }, { tag: "other" });
+    queue.show({ title: "second" }, { tag: "sync", group: "a" });
+    queue.show({ title: "queued 2" }, { tag: "other" });
+    expect(texts(queue.getSnapshot())).toEqual(["second"]);
+    expect(queue.getSnapshot().queued).toBe(1);
+  });
+
+  it("drops expired toasts and hides pop-ups while muted", () => {
+    const clock = fakeClock(1_000);
+    const queue = createToastQueue({ clock });
+    queue.show({ title: "old" }, { expiresAt: 1_000 });
+    expect(queue.getSnapshot().entries).toEqual([]);
+    queue.show({ title: "visible" });
+    queue.mute(1_000 + 3_600_000);
+    expect(queue.getSnapshot().entries).toEqual([]);
+    queue.show({ title: "muted" });
+    expect(queue.getSnapshot().entries).toEqual([]);
+    clock.advance(3_600_000);
+    expect(queue.getSnapshot().mutedUntil).toBeNull();
+    queue.show({ title: "back" });
+    expect(texts(queue.getSnapshot())).toEqual(["back"]);
+  });
+
+  it("sends toasts to the system while the app is in the background", async () => {
+    const clock = fakeClock();
+    const publish = vi.fn();
+    const queue = createToastQueue({ clock, system: { publish, clear: vi.fn() }, background: () => true });
+    queue.show({ title: "Away" });
+    await Promise.resolve();
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ title: "Away" }));
+    expect(queue.getSnapshot().entries).toEqual([]);
+  });
+
+  it("hides queued toasts and notifies subscribers", () => {
+    const clock = fakeClock();
+    const listener = vi.fn();
+    const queue = createToastQueue({ clock, capacity: 1 });
+    queue.subscribe(listener);
+    queue.show({ title: "a" });
+    const queued = queue.show({ title: "b" });
+    queue.hide(queued);
+    expect(queue.getSnapshot().queued).toBe(0);
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+});

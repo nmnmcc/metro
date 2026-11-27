@@ -1,0 +1,24 @@
+@layer metro.collections {
+  /* TileGrid: uniform cells, tiles span cells, dense placement fills holes; 10 px between tiles (METRO.md §2.1). */
+  .metro-tile-grid {
+    --metro-tile-grid-gap: calc(10 * var(--metro-wp));
+    display: grid;
+    gap: var(--metro-tile-grid-gap);
+    grid-auto-flow: column dense;
+    justify-content: start;
+    align-content: start;
+  }
+  .metro-tile-grid[data-orientation="vertical"] {
+    inline-size: max-content;
+    max-inline-size: none;
+    block-size: 100%;
+  }
+  .metro-tile-grid[data-orientation="horizontal"] {
+    grid-auto-flow: row dense;
+  }
+  .metro-tile-grid-item {
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: hidden;
+  }
+}

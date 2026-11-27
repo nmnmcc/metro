@@ -1,0 +1,102 @@
+@layer metro.media {
+  /*
+   * Thin Metro media slider on a native range input: flat track, accent fill up to the value, a lighter band for
+   * downloaded media, and a narrow rectangular thumb. The input area stays 48 px tall (METRO.md §7.1).
+   */
+  .metro-media-slider {
+    --metro-media-thumb-width: 0.5rem;
+    --metro-media-thumb-height: 1.25rem;
+    --metro-media-track: 0.25rem;
+    --metro-media-track-rest: color-mix(in srgb, currentColor 35%, transparent);
+    --metro-media-track-buffered: color-mix(in srgb, currentColor 60%, transparent);
+    --metro-media-fill: var(--metro-accent);
+    --metro-media-thumb: currentColor;
+    --metro-media-direction: to right;
+    appearance: none;
+    flex: 1 1 6rem;
+    min-inline-size: 4rem;
+    block-size: var(--metro-target);
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .metro-media-slider:dir(rtl) {
+    --metro-media-direction: to left;
+  }
+  .metro-media-element--phone .metro-media-slider {
+    --metro-media-thumb-width: calc(12 * var(--metro-wp));
+    --metro-media-thumb-height: calc(28 * var(--metro-wp));
+    --metro-media-track: calc(6 * var(--metro-wp));
+  }
+  .metro-media-slider:active {
+    --metro-media-thumb: var(--metro-accent);
+  }
+  .metro-media-slider:disabled {
+    --metro-media-fill: var(--metro-disabled);
+    --metro-media-thumb: var(--metro-disabled);
+    --metro-media-track-rest: color-mix(in srgb, var(--metro-disabled) 35%, transparent);
+    cursor: default;
+  }
+  .metro-media-slider:focus-visible {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: -2px;
+  }
+
+  .metro-media-slider::-webkit-slider-runnable-track {
+    block-size: var(--metro-media-track);
+    border: 0;
+    background: linear-gradient(
+      var(--metro-media-direction),
+      var(--metro-media-fill) 0 var(--metro-media-slider-value),
+      var(--metro-media-track-buffered) var(--metro-media-slider-value) var(--metro-media-slider-buffered),
+      var(--metro-media-track-rest) var(--metro-media-slider-buffered) 100%
+    );
+  }
+  .metro-media-slider::-webkit-slider-thumb {
+    appearance: none;
+    inline-size: var(--metro-media-thumb-width);
+    block-size: var(--metro-media-thumb-height);
+    margin-block-start: calc((var(--metro-media-track) - var(--metro-media-thumb-height)) / 2);
+    border: 0;
+    border-radius: 0;
+    background: var(--metro-media-thumb);
+  }
+  .metro-media-slider::-moz-range-track {
+    block-size: var(--metro-media-track);
+    border: 0;
+    background: linear-gradient(
+      var(--metro-media-direction),
+      transparent 0 var(--metro-media-slider-value),
+      var(--metro-media-track-buffered) var(--metro-media-slider-value) var(--metro-media-slider-buffered),
+      var(--metro-media-track-rest) var(--metro-media-slider-buffered) 100%
+    );
+  }
+  .metro-media-slider::-moz-range-progress {
+    block-size: var(--metro-media-track);
+    background: var(--metro-media-fill);
+  }
+  .metro-media-slider::-moz-range-thumb {
+    inline-size: var(--metro-media-thumb-width);
+    block-size: var(--metro-media-thumb-height);
+    border: 0;
+    border-radius: 0;
+    background: var(--metro-media-thumb);
+  }
+
+  @media (forced-colors: active) {
+    .metro-media-slider {
+      forced-color-adjust: none;
+      --metro-media-fill: Highlight;
+      --metro-media-thumb: ButtonText;
+      --metro-media-track-rest: GrayText;
+      --metro-media-track-buffered: ButtonText;
+    }
+    .metro-media-slider:disabled {
+      --metro-media-fill: GrayText;
+      --metro-media-thumb: GrayText;
+    }
+  }
+}

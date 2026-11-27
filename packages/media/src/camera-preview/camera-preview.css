@@ -1,0 +1,57 @@
+@layer metro.media {
+  /* CameraPreview: a flat viewfinder; status messages sit on the canvas in Metro type. */
+  .metro-camera-preview {
+    position: relative;
+    display: grid;
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    color: var(--metro-text);
+    background: var(--metro-chrome);
+  }
+  .metro-camera-preview--phone {
+    aspect-ratio: 3 / 4;
+  }
+  .metro-camera-preview-video {
+    grid-area: 1 / 1;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .metro-camera-preview-video[hidden] {
+    display: none;
+  }
+  /* Front cameras read like a mirror; the mirror never reaches captured photos. */
+  .metro-camera-preview[data-mirrored] .metro-camera-preview-video {
+    scale: -1 1;
+  }
+  .metro-camera-preview-message {
+    grid-area: 1 / 1;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: var(--metro-block-gap);
+    max-inline-size: 32rem;
+    padding: var(--metro-grid);
+    opacity: 1;
+    --metro-icon-size: 2rem;
+  }
+  .metro-camera-preview-message > p {
+    margin: 0;
+  }
+  .metro-camera-preview[data-status="denied"] .metro-camera-preview-message > .metro-icon,
+  .metro-camera-preview[data-status="unavailable"] .metro-camera-preview-message > .metro-icon,
+  .metro-camera-preview[data-status="busy"] .metro-camera-preview-message > .metro-icon,
+  .metro-camera-preview[data-status="error"] .metro-camera-preview-message > .metro-icon {
+    color: var(--metro-error);
+  }
+  .metro-camera-preview-switch {
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    margin: var(--metro-block-gap);
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
+  }
+}
