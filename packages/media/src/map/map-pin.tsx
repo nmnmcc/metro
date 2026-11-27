@@ -50,6 +50,7 @@ export function MapPin({
       const point = map.project([longitude, latitude]);
       const canvas = map.getCanvas();
       const visible = insideBox(point.x, point.y, canvas.clientWidth, canvas.clientHeight, 0);
+      if (!visible && pin.ownerDocument.activeElement === pin) canvas.focus({ preventScroll: true });
       pin.style.translate = `${point.x}px ${point.y}px`;
       pin.toggleAttribute("data-offscreen", !visible);
       pin.inert = !visible;

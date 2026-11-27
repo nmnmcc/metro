@@ -1,7 +1,6 @@
 import { Icon, classes } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
-import { curves, durations, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
-import { useRef } from "react";
+import { useEnterTransition } from "@nmnmcc/metro-motion";
 import type { ReactElement, ReactNode } from "react";
 import { Button } from "../button/button.js";
 
@@ -31,17 +30,15 @@ const glyphs: Readonly<Record<NonNullable<NoticeProps["kind"]>, IconName>> = {
  * label. It slides through the top edge when toggled.
  */
 export function Notice({ kind = "info", children, action, close, className, open = true }: NoticeProps): ReactElement {
-  const root = useRef<HTMLDivElement>(null);
-  useOpenMotion(root, open, (element, showing) => {
-    const shown = { translate: "0 0", opacity: 1 };
-    const hidden = { translate: "0 -100%", opacity: 0 };
-    return startMotion(element, showing ? [hidden, shown] : [shown, hidden], {
-      duration: showing ? durations.standard : durations.quick,
-      easing: showing ? curves.decelerate : curves.accelerate,
-    });
-  });
+  const animateEnter = useEnterTransition(open);
   return (
-    <div data-kind={kind} ref={root} hidden={!open} inert={!open} className={classes("metro-notice", className)}>
+    <div
+      data-kind={kind}
+      data-animate-enter={animateEnter ? "" : undefined}
+      hidden={!open}
+      inert={!open}
+      className={classes("metro-notice", className)}
+    >
       <div className="metro-notice-message" role={kind === "error" ? "alert" : "status"}>
         <Icon name={glyphs[kind]} />
         <div className="metro-notice-text">{children}</div>

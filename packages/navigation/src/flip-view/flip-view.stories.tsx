@@ -1,6 +1,8 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
+import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fireEvent, fn, waitFor } from "storybook/test";
+import { useState } from "react";
+import { expect, fireEvent, fn, spyOn, waitFor } from "storybook/test";
 import { FlipView } from "./flip-view.js";
 
 interface Slide {
@@ -32,6 +34,11 @@ function renderSlide(slide: Slide) {
       <figcaption style={{ padding: 20, color: "#fff", background: "rgb(0 0 0 / 0.6)" }}>{slide.caption}</figcaption>
     </figure>
   );
+}
+
+async function waitForSlideFade(region: HTMLElement): Promise<void> {
+  await Promise.allSettled(region.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  await waitFor(() => expect(region.getAnimations({ subtree: true })).toHaveLength(0));
 }
 
 const meta = {
@@ -74,17 +81,22 @@ export const Default: Story = {
 
 /** Moving the mouse shows the previous/next buttons; there is no previous button on the first item. */
 export const MouseButtons: Story = {
-  play: async ({ args, canvasElement }) => {
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
     const previous = canvasElement.querySelector<HTMLButtonElement>(".metro-flip-view-button--previous");
     const next = canvasElement.querySelector<HTMLButtonElement>(".metro-flip-view-button--next");
+    const region = canvas.getByRole("region", { name: "Trip photos" });
     await expect(next).toHaveAttribute("data-state", "hidden");
     const root = canvasElement.querySelector(".metro-flip-view");
     if (root) fireEvent.pointerMove(root, { pointerType: "mouse" });
     await waitFor(() => expect(next).toHaveAttribute("data-state", "visible"));
     await expect(previous).toHaveAttribute("data-state", "hidden");
-    next?.click();
+    if (!next) throw new Error("Expected a next button");
+    await userEvent.click(next);
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(1));
     await waitFor(() => expect(previous).toHaveAttribute("data-state", "visible"));
+    await expect(region).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(0));
   },
 };
 
@@ -104,6 +116,23 @@ export const Drag: Story = {
   },
 };
 
+/** Losing the pointer mid-drag settles onto the item where the drag started. */
+export const CanceledDrag: Story = {
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    const bounds = region.getBoundingClientRect();
+    const start = bounds.left + bounds.width * 0.85;
+    const end = bounds.left + bounds.width * 0.15;
+    const pointer = { pointerId: 1, pointerType: "mouse", isPrimary: true, clientY: bounds.top + bounds.height / 2 };
+    fireEvent.pointerDown(region, { ...pointer, button: 0, clientX: start });
+    fireEvent.pointerMove(region, { ...pointer, buttons: 1, clientX: end });
+    await expect(region.scrollLeft).toBeGreaterThan(region.clientWidth / 2);
+    fireEvent.pointerCancel(region, { ...pointer, clientX: end });
+    await waitFor(() => expect(region.scrollLeft).toBe(0));
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
 /** Vertical orientation with a context indicator. */
 export const Vertical: Story = {
   args: { orientation: "vertical", indicator: true },
@@ -111,9 +140,9 @@ export const Vertical: Story = {
     canvas.getByRole("region", { name: "Trip photos" }).focus();
     await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(1));
-    const marks = canvasElement.querySelectorAll(".metro-flip-view-mark");
+    const marks = canvasElement.querySelectorAll<HTMLButtonElement>(".metro-flip-view-mark");
     await waitFor(() => expect(marks[1]).toHaveAttribute("data-state", "current"));
-    (marks[3] as HTMLButtonElement | undefined)?.click();
+    marks[3]?.click();
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(3));
   },
 };
@@ -137,9 +166,122 @@ export const RightToLeft: Story = {
     </MetroProvider>
   ),
   play: async ({ args, canvas, userEvent }) => {
-    canvas.getByRole("region", { name: "Trip photos" }).focus();
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    region.focus();
     await userEvent.keyboard("{ArrowLeft}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(1));
-    await waitFor(() => expect(canvas.getByText("Redwood forest")).toBeVisible());
+    await waitForSlideFade(region);
+    await expect(region.scrollLeft).toBe(-region.clientWidth);
+    if (!region.parentElement) throw new Error("Expected a FlipView root");
+    region.parentElement.style.inlineSize = "240px";
+    await waitFor(() => expect(region.scrollLeft).toBe(-240));
+    await expect(canvas.getByRole("group", { name: "2 of 5" })).toBeVisible();
+    await expect(args.onValueChange).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** The last keystroke wins even when all of the fades overlap. */
+export const RapidNavigation: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    await expect(region.getAnimations({ subtree: true })).toHaveLength(0);
+    region.focus();
+    const press = async (key: string): Promise<void> => {
+      await userEvent.keyboard(key);
+      await new Promise(requestAnimationFrame);
+    };
+    await press("{ArrowRight}");
+    await press("{ArrowRight}");
+    await press("{Home}");
+    await press("{End}");
+    await waitForSlideFade(region);
+    await waitFor(() => expect(region.scrollLeft).toBe(4 * region.clientWidth));
+    await expect(canvas.getByRole("group", { name: "5 of 5" })).toBeVisible();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(4);
+    await expect(region).toHaveFocus();
+  },
+};
+
+/** A phone slide remains populated while another page request changes its destination. */
+export const InterruptedSlide: Story = {
+  args: { overscan: 0 },
+  parameters: { platform: "phone" },
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    region.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByText("Redwood forest")).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}{ArrowRight}");
+    await expect(canvas.getByText("Painted desert")).toBeInTheDocument();
+    await waitFor(() => expect(region.scrollLeft).toBe(2 * region.clientWidth));
+    await expect(canvas.getByRole("group", { name: "3 of 5" })).toBeVisible();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(2);
+  },
+};
+
+/** When the app keeps a controlled value, the rejected page request never displaces it. */
+export const ControlledSlide: Story = {
+  args: { value: 0 },
+  parameters: { platform: "phone" },
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    region.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenCalledWith(1));
+    await expect(args.onValueChange).toHaveBeenCalledTimes(1);
+    await expect(region.scrollLeft).toBe(0);
+    await expect(canvas.getByRole("group", { name: "1 of 5" })).toBeVisible();
+  },
+};
+
+/** A controlled change plays the fade and moves focus out of the departing slide. */
+export const InteractiveSlides: Story = {
+  args: { overscan: 0, renderItem: (slide) => <Button>{slide.caption}</Button> },
+  render: function ControlledPhotos(args) {
+    const [index, setIndex] = useState(0);
+    return (
+      <div className="sb-metro-stack">
+        <div className="sb-metro-actions">
+          <Button onClick={() => setIndex(1)}>Show second photo</Button>
+        </div>
+        <FlipView {...args} value={index} onValueChange={setIndex} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    canvas.getByRole("button", { name: "Pacific coast" }).focus();
+    fireEvent.click(canvas.getByRole("button", { name: "Show second photo" }));
+    await waitFor(() => expect(canvas.getByRole("group", { name: "2 of 5" })).not.toHaveAttribute("inert"));
+    await expect(region).toHaveFocus();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const leaving = region.querySelector<HTMLElement>("[data-metro-leaving]");
+      const content = leaving?.querySelector<HTMLElement>(".metro-flip-view-content");
+      const fade = content
+        ?.getAnimations()
+        .find(
+          ({ effect }) => effect instanceof KeyframeEffect && effect.getKeyframes().some((frame) => "opacity" in frame),
+        );
+      if (!leaving || !content || !fade) throw new Error("Expected an outgoing fade");
+      await expect(leaving).toHaveAttribute("inert");
+      const visibleOnRelease: boolean[] = [];
+      const cancel = fade.cancel.bind(fade);
+      const release = spyOn(fade, "cancel").mockImplementation(() => {
+        cancel();
+        visibleOnRelease.push(
+          Object.hasOwn(leaving.dataset, "metroLeaving") &&
+            content.isConnected &&
+            getComputedStyle(content).opacity !== "0",
+        );
+      });
+      try {
+        for (const animation of region.getAnimations({ subtree: true })) animation.finish();
+        await waitForSlideFade(region);
+        await expect(region.querySelector("[data-metro-leaving]")).toBeNull();
+        expect(visibleOnRelease).toEqual([false]);
+      } finally {
+        release.mockRestore();
+      }
+    }
   },
 };

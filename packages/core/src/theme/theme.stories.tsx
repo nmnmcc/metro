@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import type { ReactElement } from "react";
 import { expect } from "storybook/test";
 import { MetroProvider } from "../provider/metro-provider.js";
-import { accentNames } from "./accents.js";
+import { MetroPortal } from "../provider/portal.js";
+import { accentColors, accentNames } from "./accents.js";
 
 const meta = {
   title: "Core/Theme",
@@ -11,7 +14,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "`MetroProvider` sets theme (light/dark), accent, platform and direction. Accent fills keep the exact Metro color; text on and beside them is adjusted to 4.5:1.",
+          "`MetroProvider` sets theme (system/light/dark), accent, platform and direction. Accent fills keep the exact Metro color; text on and beside them is adjusted to 4.5:1.",
       },
     },
   },
@@ -77,3 +80,92 @@ export const FontFallback: Story = {
 };
 
 export const PhoneTypeRamp: Story = { ...TypeRamp, parameters: { platform: "phone" } };
+
+function NestedThemeDemo(): ReactElement {
+  const [phone, setPhone] = useState(false);
+  return (
+    <MetroProvider
+      data-testid="system-provider"
+      dir="rtl"
+      theme="system"
+      platform="phone"
+      accent="cobalt"
+      style={{ inlineSize: "min(100%, 24rem)", minBlockSize: 0 }}
+    >
+      <h2 className="metro-type--header">Phone canvas</h2>
+      <button type="button" className="metro-target" onClick={() => setPhone((current) => !current)}>
+        Switch nested theme
+      </button>
+      <MetroProvider
+        data-testid="nested-provider"
+        theme={phone ? "dark" : "light"}
+        platform={phone ? "phone" : "desktop"}
+        dir={phone ? "rtl" : "ltr"}
+        accent={phone ? "emerald" : "crimson"}
+        style={{ minBlockSize: 0 }}
+      >
+        <h2 className="metro-type--header">Nested canvas</h2>
+        <MetroProvider data-testid="inherited-provider" style={{ minBlockSize: 0 }}>
+          Inherited theme
+        </MetroProvider>
+        <label>
+          Draft <input />
+        </label>
+        <MetroPortal>
+          <p className="metro-type--header">Portaled content</p>
+        </MetroPortal>
+      </MetroProvider>
+    </MetroProvider>
+  );
+}
+
+function fontSize(element: HTMLElement): number {
+  return Number(getComputedStyle(element).fontSize.replace(/px$/u, ""));
+}
+
+/** A nested provider keeps its own metrics and its portals follow the active environment. */
+export const NestedTheme: Story = {
+  render: () => <NestedThemeDemo />,
+  play: async ({ canvas, userEvent }) => {
+    const system = canvas.getByTestId("system-provider");
+    const app = canvas.getByTestId("nested-provider");
+    const title = canvas.getByRole("heading", { name: "Nested canvas" });
+    const portal = canvas.getByText("Portaled content");
+    const draft = canvas.getByRole("textbox", { name: "Draft" });
+    const token = (name: string): string => getComputedStyle(portal).getPropertyValue(name).trim();
+    const rootFontSize = fontSize(document.documentElement);
+    const forcedColors = matchMedia("(forced-colors: active)").matches;
+    const inherited = canvas.getByTestId("inherited-provider");
+    const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
+
+    await expect(system).toHaveAttribute("data-metro-theme", systemDark ? "dark" : "light");
+    if (!forcedColors) {
+      await expect(getComputedStyle(system).backgroundColor).toBe(systemDark ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)");
+    }
+    await expect(app).toHaveAttribute("data-metro-platform", "desktop");
+    await expect(fontSize(title)).toBe(3.5 * rootFontSize);
+    await expect(fontSize(portal)).toBe(fontSize(title));
+    await expect(token("--metro-wp")).toBe("1px");
+    await expect(token("--metro-accent")).toBe(forcedColors ? "Highlight" : accentColors.crimson);
+    await expect(inherited).toHaveAttribute("data-metro-theme", "light");
+    await expect(getComputedStyle(portal).colorScheme).toBe("light");
+    if (!forcedColors) await expect(getComputedStyle(app).backgroundColor).toBe("rgb(255, 255, 255)");
+    await expect(getComputedStyle(portal).direction).toBe("ltr");
+
+    await userEvent.type(draft, "Keep this text");
+    await userEvent.click(canvas.getByRole("button", { name: "Switch nested theme" }));
+    await expect(app).toHaveAttribute("data-metro-platform", "phone");
+    await expect(app).toHaveAttribute("data-metro-theme", "dark");
+    await expect(fontSize(title)).toBeCloseTo((72 * app.clientWidth) / 480, 0);
+    await expect(fontSize(portal)).toBe(fontSize(title));
+    await expect(token("--metro-accent")).toBe(forcedColors ? "Highlight" : accentColors.emerald);
+    await expect(inherited).toHaveAttribute("data-metro-theme", "dark");
+    await expect(getComputedStyle(portal).colorScheme).toBe("dark");
+    if (!forcedColors) {
+      await expect(getComputedStyle(app).backgroundColor).toBe("rgb(0, 0, 0)");
+      await expect(getComputedStyle(inherited).backgroundColor).toBe("rgb(29, 29, 29)");
+    }
+    await expect(getComputedStyle(portal).direction).toBe("rtl");
+    await expect(draft).toHaveValue("Keep this text");
+  },
+};

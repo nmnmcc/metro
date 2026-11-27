@@ -1,6 +1,8 @@
 import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
 import { Checkbox } from "./checkbox.js";
 
 const meta = {
@@ -20,9 +22,11 @@ export const Default: Story = {
     await expect(box).not.toBeChecked();
     await userEvent.click(canvas.getByText("Include videos"));
     await expect(box).toBeChecked();
-    await expect(args.onCheckedChange).toHaveBeenCalledWith(expect.objectContaining({ checked: true }));
+    await expect(args.onCheckedChange).toHaveBeenCalledOnce();
+    await expect(args.onCheckedChange).toHaveBeenCalledWith({ checked: true });
     await userEvent.keyboard(" ");
     await expect(box).not.toBeChecked();
+    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, { checked: false });
   },
 };
 
@@ -42,9 +46,48 @@ export const Indeterminate: Story = {
 };
 
 export const Disabled: Story = {
-  args: { disabled: true },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole("checkbox", { name: "Include videos" })).toBeDisabled();
+  args: { disabled: true, defaultChecked: true },
+  play: async ({ args, canvas, userEvent }) => {
+    const box = canvas.getByRole("checkbox", { name: "Include videos" });
+    await expect(box).toBeDisabled();
+    await expect(box).toBeChecked();
+    await userEvent.click(canvas.getByText("Include videos"));
+    await expect(box).toBeChecked();
+    await expect(args.onCheckedChange).not.toHaveBeenCalled();
+  },
+};
+
+export const ReadOnlyAndDisabledFieldset: Story = {
+  args: { label: "Keep original photos", name: "originals", defaultChecked: true, readOnly: true },
+  render: (args) => (
+    <form aria-label="Photo archive" className="sb-metro-stack" style={{ justifyItems: "start" }}>
+      <Checkbox {...args} />
+      <fieldset disabled>
+        <legend>Unavailable options</legend>
+        <Checkbox label="Include captions" name="captions" defaultChecked />
+      </fieldset>
+      <Button>Cancel</Button>
+    </form>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const readOnly = canvas.getByRole("checkbox", { name: "Keep original photos" });
+    const disabled = canvas.getByRole("checkbox", { name: "Include captions" });
+    await expect(readOnly).toBeChecked();
+    await expect(readOnly).toHaveAttribute("aria-readonly", "true");
+    await expect(canvas.getByText("Keep original photos")).toHaveStyle({ cursor: "default" });
+    await expect(disabled).toBeDisabled();
+    await expect(disabled).toHaveAttribute("data-disabled");
+    await userEvent.tab();
+    await expect(readOnly).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await userEvent.click(canvas.getByText("Keep original photos"));
+    await expect(readOnly).toBeChecked();
+    await expect(args.onCheckedChange).not.toHaveBeenCalled();
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "Photo archive" });
+    await expect([...new FormData(form)]).toEqual([["originals", "on"]]);
+    readOnly.focus();
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
   },
 };
 
@@ -70,5 +113,79 @@ export const Form: Story = {
     form.reset();
     await waitFor(() => expect(box).not.toBeChecked());
     await expect(new FormData(form).has("videos")).toBe(false);
+  },
+};
+
+export const RequiredExternalForm: Story = {
+  args: {
+    label: "Include all photos",
+    defaultChecked: "indeterminate",
+    required: true,
+    name: "photos",
+    value: "all",
+    form: "photo-preferences",
+    ids: {
+      root: "photo-choice",
+      control: "photo-control",
+      label: "photo-label",
+      hiddenInput: "photo-input",
+    },
+  },
+  render: function PhotoPreferences(args) {
+    const [checked, setChecked] = useState(args.defaultChecked ?? false);
+    const [saved, setSaved] = useState(false);
+    return (
+      <div style={{ display: "grid", justifyItems: "start", gap: "var(--metro-target-gap)" }}>
+        <Checkbox
+          {...args}
+          checked={checked}
+          onCheckedChange={(change) => {
+            setChecked(change.checked);
+            args.onCheckedChange?.(change);
+          }}
+        />
+        <form
+          aria-label="Photo preferences"
+          id="photo-preferences"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSaved(true);
+          }}
+          onReset={() => setSaved(false)}
+          className="sb-metro-actions"
+        >
+          <Button type="submit" variant="accent">
+            Save preferences
+          </Button>
+          <Button type="reset">Reset preferences</Button>
+        </form>
+        <p role="status">{saved ? "Photo preferences saved" : null}</p>
+      </div>
+    );
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const box = canvas.getByRole("checkbox", { name: "Include all photos" });
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "Photo preferences" });
+    const status = canvas.getByRole("status");
+    await expect(box).toBePartiallyChecked();
+    await expect(box).toHaveAttribute("id", "photo-control");
+    await expect(box).toHaveAttribute("aria-labelledby", "photo-label");
+    await expect(form.elements.namedItem("photo-input")).toBeInstanceOf(HTMLInputElement);
+    await expect(new FormData(form).has("photos")).toBe(false);
+    await userEvent.click(canvas.getByRole("button", { name: "Save preferences" }));
+    await expect(status).toBeEmptyDOMElement();
+    await expect(box).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await expect(box).toBeChecked();
+    await expect(args.onCheckedChange).toHaveBeenCalledOnce();
+    await expect(args.onCheckedChange).toHaveBeenCalledWith({ checked: true });
+    await userEvent.keyboard("{Enter}");
+    await expect(status).toHaveTextContent("Photo preferences saved");
+    await expect(new FormData(form).get("photos")).toBe("all");
+    await userEvent.click(canvas.getByRole("button", { name: "Reset preferences" }));
+    await waitFor(() => expect(box).toBePartiallyChecked());
+    await expect(status).toBeEmptyDOMElement();
+    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, { checked: "indeterminate" });
+    await expect(new FormData(form).has("photos")).toBe(false);
   },
 };

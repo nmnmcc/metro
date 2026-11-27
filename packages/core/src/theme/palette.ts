@@ -14,7 +14,7 @@ export interface AccentTokens {
   "--metro-accent": string;
   /** Text and glyphs drawn on an accent fill (≥ 4.5:1). */
   "--metro-on-accent": string;
-  /** Accent used as text or a thin glyph on the canvas, adjusted to ≥ 4.5:1 (links, Pivot headers). */
+  /** Accent used as text or a thin glyph on neutral theme surfaces, adjusted to ≥ 4.5:1 (links, Pivot headers). */
   "--metro-accent-text": string;
   "--metro-accent-hover": string;
   "--metro-accent-pressed": string;
@@ -25,12 +25,13 @@ export function resolveAccent(accent: Accent): string {
 }
 
 /**
- * Derives the accent tokens for a canvas so labels keep a 4.5:1 contrast ratio in every state (METRO.md §3.2).
+ * Derives the accent tokens for a theme so labels keep a 4.5:1 contrast ratio in every state (METRO.md §3.2).
  * The fill keeps the exact Metro accent; only text-bearing variants are adjusted.
  */
 export function accentTokens(accent: Accent, theme: Theme, platform: Platform): AccentTokens {
   const fill = parseHex(resolveAccent(accent));
-  const canvas = parseHex(canvasColor(theme, platform));
+  // The lightest dark surface and darkest light surface bound accent contrast across the palette.
+  const background = parseHex(theme === "light" ? "#d4d4d4" : platform === "phone" ? "#3e3e3e" : "#454545");
   const white = parseHex("#ffffff");
   const black = parseHex("#000000");
   const on = contrast(white, fill) >= contrast(black, fill) ? white : black;
@@ -38,7 +39,7 @@ export function accentTokens(accent: Accent, theme: Theme, platform: Platform): 
   return {
     "--metro-accent": toHex(fill),
     "--metro-on-accent": toHex(on),
-    "--metro-accent-text": toHex(ensureContrast(fill, canvas, 4.5)),
+    "--metro-accent-text": toHex(ensureContrast(fill, background, 4.5)),
     "--metro-accent-hover": toHex(shiftLightness(fill, on === white ? -0.04 : 0.04)),
     "--metro-accent-pressed": toHex(pressedFill),
   };

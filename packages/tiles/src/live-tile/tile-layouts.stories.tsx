@@ -1,8 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement } from "react";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { countBadge } from "../badge/badge-content.js";
-import type { LargeTileLayout, MediumTileLayout, SmallTileLayout, TileImage, TileSize, WideTileLayout } from "../content/tile-content.js";
+import type {
+  LargeTileLayout,
+  MediumTileLayout,
+  SmallTileLayout,
+  TileImage,
+  TileSize,
+  WideTileLayout,
+} from "../content/tile-content.js";
 import { LiveTile } from "./live-tile.js";
 
 /** Draws a photo stand-in on a canvas (no network). */
@@ -42,7 +49,19 @@ function icon(): TileImage {
 }
 
 const body = "The ferry leaves at noon from pier 52; bring a jacket for the crossing and a book for the wait.";
-const lines = ["Ferry at noon", "Pier 52", "Bring a jacket", "Return at 6", "Dinner at 8", "Late train", "Home by 11", "Lights out", "Sleep", "Wake", "Coffee"];
+const lines = [
+  "Ferry at noon",
+  "Pier 52",
+  "Bring a jacket",
+  "Return at 6",
+  "Dinner at 8",
+  "Late train",
+  "Home by 11",
+  "Lights out",
+  "Sleep",
+  "Wake",
+  "Coffee",
+];
 const rows = (count: number): (readonly [string, string])[] =>
   Array.from({ length: count }, (_, index) => [`Team ${index + 1}`, `${(index * 7) % 30} pts`] as const);
 const images = [20, 80, 140, 200, 260].map((hue) => photo(hue));
@@ -54,7 +73,11 @@ const medium: readonly MediumTileLayout[] = [
   { layout: "body", body },
   { layout: "block", block: "27", label: "Friday" },
   { layout: "image", image: photo(200) },
-  { layout: "peek-image", image: photo(40), back: { kind: "heading-lines", heading: "Lunch", lines: lines.slice(0, 3) } },
+  {
+    layout: "peek-image",
+    image: photo(40),
+    back: { kind: "heading-lines", heading: "Lunch", lines: lines.slice(0, 3) },
+  },
   { layout: "peek-image", image: photo(60), back: { kind: "heading-body", heading: "Lunch", body } },
   { layout: "peek-image", image: photo(80), back: { kind: "lines", lines: lines.slice(0, 4) } },
   { layout: "peek-image", image: photo(100), back: { kind: "body", body } },
@@ -79,7 +102,11 @@ const wide: readonly WideTileLayout[] = [
   { layout: "banner", image: photo(180, 310, 100), caption: { kind: "body", body } },
   { layout: "banner", image: photo(220, 310, 100), caption: { kind: "lines", lines: lines.slice(0, 2) } },
   { layout: "thumbnail", image: photo(10, 80, 80), text: { kind: "large-body", body } },
-  { layout: "thumbnail", image: photo(30, 80, 80), text: { kind: "heading-lines", heading: "Ferry", lines: lines.slice(0, 4) } },
+  {
+    layout: "thumbnail",
+    image: photo(30, 80, 80),
+    text: { kind: "heading-lines", heading: "Ferry", lines: lines.slice(0, 4) },
+  },
   { layout: "thumbnail", image: photo(50, 80, 80), text: { kind: "body", body } },
   { layout: "thumbnail", image: photo(70, 80, 80), text: { kind: "heading-body", heading: "Ferry", body } },
   { layout: "thumbnail-portrait", image: photo(90, 45, 65), heading: "Ferry", body },
@@ -87,16 +114,35 @@ const wide: readonly WideTileLayout[] = [
   { layout: "peek-collection", images, back: { kind: "heading-lines", heading: "Album", lines: lines.slice(0, 4) } },
   { layout: "peek-collection", images, back: { kind: "large-body", body } },
   { layout: "peek-collection", images, back: { kind: "body", body } },
-  { layout: "peek-collection", images, back: { kind: "heading-body", heading: "Album", body }, thumbnail: photo(150, 80, 80) },
+  {
+    layout: "peek-collection",
+    images,
+    back: { kind: "heading-body", heading: "Album", body },
+    thumbnail: photo(150, 80, 80),
+  },
   { layout: "peek-collection", images, back: { kind: "large-body", body }, thumbnail: photo(170, 80, 80) },
   { layout: "peek-banner", image: photo(190, 310, 100), back: { kind: "body", body } },
   { layout: "peek-banner", image: photo(210, 310, 100), back: { kind: "lines", lines: lines.slice(0, 5) } },
   { layout: "peek-image", image: photo(230, 310, 150), back: { kind: "heading-body", heading: "Trip", body } },
-  { layout: "peek-image", image: photo(250, 310, 150), back: { kind: "heading-lines", heading: "Trip", lines: lines.slice(0, 4) } },
+  {
+    layout: "peek-image",
+    image: photo(250, 310, 150),
+    back: { kind: "heading-lines", heading: "Trip", lines: lines.slice(0, 4) },
+  },
   { layout: "peek-image", image: photo(270, 310, 150), back: { kind: "large-body", body } },
   { layout: "peek-image", image: photo(290, 310, 150), back: { kind: "body", body } },
-  { layout: "peek-image", image: photo(310, 310, 150), back: { kind: "heading-body", heading: "Trip", body }, thumbnail: photo(330, 80, 80) },
-  { layout: "peek-image", image: photo(350, 310, 150), back: { kind: "large-body", body }, thumbnail: photo(10, 80, 80) },
+  {
+    layout: "peek-image",
+    image: photo(310, 310, 150),
+    back: { kind: "heading-body", heading: "Trip", body },
+    thumbnail: photo(330, 80, 80),
+  },
+  {
+    layout: "peek-image",
+    image: photo(350, 310, 150),
+    back: { kind: "large-body", body },
+    thumbnail: photo(10, 80, 80),
+  },
 ];
 
 const large: readonly LargeTileLayout[] = [
@@ -108,12 +154,39 @@ const large: readonly LargeTileLayout[] = [
   { layout: "columns", rows: rows(11), split: "wide-label" },
   { layout: "columns", heading: "Standings", rows: rows(9), split: "narrow-label" },
   { layout: "columns", rows: rows(11), split: "narrow-label" },
-  { layout: "headline", heading: "Harbor festival this weekend", subheadings: ["Saturday", "Sunday"], lines: ["Boats from 10", "Fireworks at 9"] },
-  { layout: "list", items: [0, 1, 2].map((index) => ({ kind: "heading-lines", heading: `Message ${index + 1}`, lines: lines.slice(index, index + 2) }) as const) },
+  {
+    layout: "headline",
+    heading: "Harbor festival this weekend",
+    subheadings: ["Saturday", "Sunday"],
+    lines: ["Boats from 10", "Fireworks at 9"],
+  },
+  {
+    layout: "list",
+    items: [0, 1, 2].map(
+      (index) =>
+        ({ kind: "heading-lines", heading: `Message ${index + 1}`, lines: lines.slice(index, index + 2) }) as const,
+    ),
+  },
   { layout: "list", items: [0, 1, 2].map(() => ({ kind: "body", body }) as const) },
-  { layout: "list", items: [0, 1, 2].map((index) => ({ kind: "heading-body", heading: `Message ${index + 1}`, body }) as const) },
-  { layout: "block-summary", heading: "Marathon training", lines: ["Week 6 of 16", "On track"], details: ["Run 8 km", "Stretch", "Rest day", "Long run Sunday"], block: "42", label: "km" },
-  { layout: "block-image", image: photo(200), block: "31", headings: ["Sunny", "Light wind"], details: ["High 31°", "Low 22°", "UV 8", "Rain 0%"] },
+  {
+    layout: "list",
+    items: [0, 1, 2].map((index) => ({ kind: "heading-body", heading: `Message ${index + 1}`, body }) as const),
+  },
+  {
+    layout: "block-summary",
+    heading: "Marathon training",
+    lines: ["Week 6 of 16", "On track"],
+    details: ["Run 8 km", "Stretch", "Rest day", "Long run Sunday"],
+    block: "42",
+    label: "km",
+  },
+  {
+    layout: "block-image",
+    image: photo(200),
+    block: "31",
+    headings: ["Sunny", "Light wind"],
+    details: ["High 31°", "Low 22°", "UV 8", "Rain 0%"],
+  },
   { layout: "image", image: photo(120) },
   { layout: "image-collection", images },
   { layout: "image-collection", images, caption: { kind: "body", body } },
@@ -122,21 +195,29 @@ const large: readonly LargeTileLayout[] = [
   { layout: "banner", image: photo(160, 310, 250), caption: { kind: "lines", lines: lines.slice(0, 2) } },
   { layout: "overlay", image: photo(180), text: { kind: "body", body } },
   { layout: "overlay", image: photo(200), heading: "Harbor festival", text: { kind: "body", body } },
-  { layout: "overlay", image: photo(220), heading: "Harbor festival", text: { kind: "lines", lines: lines.slice(0, 3) } },
-  ...([
-    [false, "start", { kind: "heading-lines", heading: "Ann", lines: lines.slice(0, 2) }],
-    [false, "start", { kind: "body", body }],
-    [false, "start", { kind: "heading-body", heading: "Ann", body }],
-    [false, "end", { kind: "heading-body", heading: "Ann", body }],
-    [true, "start", { kind: "lines", lines: lines.slice(0, 2) }],
-  ] as const).map(
-    ([heading, placement, text]): LargeTileLayout => ({
-      layout: "thumbnail-list",
-      ...(heading ? { heading: "Inbox" } : {}),
-      placement,
-      items: [0, 1, 2].map((index) => ({ image: photo(40 * index, placement === "end" ? 45 : 60, placement === "end" ? 65 : 60), text })),
-    }),
-  ),
+  {
+    layout: "overlay",
+    image: photo(220),
+    heading: "Harbor festival",
+    text: { kind: "lines", lines: lines.slice(0, 3) },
+  },
+  ...(
+    [
+      [false, "start", { kind: "heading-lines", heading: "Ann", lines: lines.slice(0, 2) }],
+      [false, "start", { kind: "body", body }],
+      [false, "start", { kind: "heading-body", heading: "Ann", body }],
+      [false, "end", { kind: "heading-body", heading: "Ann", body }],
+      [true, "start", { kind: "lines", lines: lines.slice(0, 2) }],
+    ] as const
+  ).map(([heading, placement, text]): LargeTileLayout => ({
+    layout: "thumbnail-list",
+    ...(heading ? { heading: "Inbox" } : {}),
+    placement,
+    items: [0, 1, 2].map((index) => ({
+      image: photo(40 * index, placement === "end" ? 45 : 60, placement === "end" ? 65 : 60),
+      text,
+    })),
+  })),
   { layout: "thumbnail-summary", image: photo(240, 80, 80), heading: "Ferry", body, line: "Pier 52" },
 ];
 
@@ -145,12 +226,24 @@ const small: readonly SmallTileLayout[] = [
   { layout: "icon", icon: icon() },
 ];
 
-function Gallery<L extends { layout: string }>({ size, layouts }: { size: TileSize; layouts: readonly L[] }): ReactElement {
+function Gallery<L extends { layout: string }>({
+  size,
+  layouts,
+}: {
+  size: TileSize;
+  layouts: readonly L[];
+}): ReactElement {
   return (
     <ul style={{ display: "flex", flexWrap: "wrap", gap: 20, padding: 0, margin: 0, listStyle: "none" }}>
       {layouts.map((layout, index) => (
         <li key={index} style={{ display: "grid", gap: 5, justifyItems: "start" }}>
-          <LiveTile name={`${size} ${index + 1}`} size={size} content={{ [size]: layout }} paused badge={index === 0 ? countBadge(8) : null} />
+          <LiveTile
+            name={`${size} ${index + 1}`}
+            size={size}
+            content={{ [size]: layout }}
+            paused
+            badge={index === 0 ? countBadge(8) : null}
+          />
           <span className="metro-type--caption">{layout.layout}</span>
         </li>
       ))}
@@ -186,7 +279,22 @@ export const Wide: Story = {
   render: () => <Gallery size="wide" layouts={wide} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("button")).toHaveLength(wide.length);
-    await expect(canvas.getByRole("button", { name: /^wide 6, Standings, Team 1 0 pts/ })).toBeVisible();
+    const tile = canvas.getByRole("button", { name: /^wide 6, Standings, Team 1 0 pts/ });
+    await expect(tile).toBeVisible();
+    const columns = tile.querySelector(".metro-tile-columns");
+    if (!columns) throw new Error("Expected standings columns");
+    const tileBounds = tile.getBoundingClientRect();
+    const cells = Array.from(columns.children, (cell) => cell.getBoundingClientRect());
+    await expect(cells).toHaveLength(8);
+    for (const cell of cells) {
+      await expect(cell.left).toBeGreaterThan(tileBounds.left);
+      await expect(cell.right).toBeLessThan(tileBounds.right);
+      await expect(cell.bottom).toBeLessThan(tileBounds.bottom);
+    }
+    await expect(canvas.getByRole("button", { name: /^wide 16, .*Photo 180$/ })).toBeVisible();
+    const peek = canvas.getByRole("button", { name: "wide 31, Photo 230" });
+    await expect(peek).toHaveAttribute("data-side", "front");
+    await expect(peek.getAnimations({ subtree: true })).toHaveLength(0);
   },
 };
 
@@ -194,31 +302,106 @@ export const Large: Story = {
   render: () => <Gallery size="large" layouts={large} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("button")).toHaveLength(large.length);
+    const thumbnailSummary = canvas.getByRole("button", { name: /^large 29, Ferry, .*Photo 240$/ });
+    const thumbnail = thumbnailSummary.querySelector(".metro-tile-thumbnail");
+    if (!thumbnail) throw new Error("Expected a summary thumbnail");
+    const bounds = thumbnail.getBoundingClientRect();
+    await expect(bounds.width).toBeGreaterThan(0);
+    await expect(bounds.width).toBeCloseTo(bounds.height, 0);
+  },
+};
+
+const openStandings = fn();
+
+export const BrandedColumnsRtl: Story = {
+  render: () => (
+    <div dir="rtl" lang="ar">
+      <LiveTile
+        name="نتائج الدوري"
+        size="wide"
+        brandLogo={icon().src}
+        content={{
+          wide: {
+            layout: "columns",
+            heading: "الترتيب",
+            split: "wide-label",
+            rows: [
+              ["فريق المدينة", "٢١ نقطة"],
+              ["فريق الميناء", "١٤ نقطة"],
+              ["فريق النهر", "٧ نقاط"],
+              ["فريق الحديقة", "٠ نقطة"],
+            ],
+          },
+        }}
+        onClick={openStandings}
+        paused
+      />
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const tile = canvas.getByRole("button", { name: /^نتائج الدوري, الترتيب, .*فريق الحديقة ٠ نقطة$/ });
+    const brand = tile.querySelector(".metro-live-tile-brand-logo");
+    const columns = tile.querySelector<HTMLElement>(".metro-tile-columns");
+    const label = columns?.children[0];
+    const score = columns?.children[1];
+    if (!brand || !columns || !label || !score) throw new Error("Expected standings and brand logo");
+    const bounds = columns.getBoundingClientRect();
+    await expect(bounds.height).toBeGreaterThan(0);
+    await expect(bounds.bottom).toBeLessThan(brand.getBoundingClientRect().top);
+    const rowHeight = label.getBoundingClientRect().height;
+    await expect(rowHeight).toBeGreaterThan(0);
+    await expect(bounds.height % rowHeight).toBeCloseTo(0, 0);
+    await expect(label.getBoundingClientRect().left).toBeGreaterThan(score.getBoundingClientRect().left);
+    tile.focus();
+    await expect(tile).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(openStandings).toHaveBeenCalledTimes(1);
   },
 };
 
 export const PhoneSmallAndMedium: Story = {
   parameters: { platform: "phone" },
   render: () => (
-    <div style={{ display: "grid", gap: 24, padding: 24 }}>
+    <div className="sb-metro-stack">
       <Gallery size="small" layouts={small} />
       <Gallery size="medium" layouts={medium} />
     </div>
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "small 2" })).toHaveAttribute("data-layout", "icon");
+    const peek = canvas.getByRole("button", { name: "medium 7, Photo 40" });
+    await expect(peek).toHaveAttribute("data-side", "front");
+    await expect(peek.getAnimations({ subtree: true })).toHaveLength(0);
   },
 };
 
 export const PhoneWide: Story = {
   parameters: { platform: "phone" },
   render: () => (
-    <div style={{ padding: 24 }}>
-      <Gallery size="wide" layouts={[...wide, { layout: "icon-text", icon: icon(), heading: "Ann Lee", lines: ["Lunch tomorrow?", "Let me know"] }]} />
-    </div>
+    <Gallery
+      size="wide"
+      layouts={[
+        ...wide,
+        { layout: "icon-text", icon: icon(), heading: "Ann Lee", lines: ["Lunch tomorrow?", "Let me know"] },
+      ]}
+    />
   ),
   play: async ({ canvas }) => {
     // Column layouts are desktop only: the phone shows the default face.
     await expect(canvas.getByRole("button", { name: "wide 6" })).toHaveAttribute("data-layout", "default");
+    const itinerary = canvas.getByRole("button", { name: /^wide 1, Itinerary/ });
+    const lastLine = itinerary.querySelector(".metro-tile-text > .metro-tile-line:last-child");
+    const brand = itinerary.querySelector(".metro-live-tile-name");
+    if (!lastLine || !brand) throw new Error("Expected the itinerary and its brand name");
+    const lastLineBounds = lastLine.getBoundingClientRect();
+    const itineraryBounds = itinerary.getBoundingClientRect();
+    await expect(lastLineBounds.left).toBeGreaterThan(itineraryBounds.left);
+    await expect(lastLineBounds.right).toBeLessThan(itineraryBounds.right);
+    await expect(lastLineBounds.bottom).toBeLessThan(brand.getBoundingClientRect().top);
+    const tile = canvas.getByRole("button", { name: /^wide 18, The ferry leaves/ });
+    await expect(tile).not.toHaveAccessibleName(/Photo 10/);
+    const thumbnail = tile.querySelector(".metro-tile-thumbnail");
+    if (!thumbnail) throw new Error("Expected the wide desktop thumbnail");
+    await expect(thumbnail).not.toBeVisible();
   },
 };

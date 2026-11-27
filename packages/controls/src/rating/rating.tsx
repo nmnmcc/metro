@@ -1,10 +1,15 @@
-import { Icon, classes, useControllableState, useMetroDirection } from "@nmnmcc/metro-core";
+import { Icon, classes, useControllableState, useEvent } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { useRef, useState } from "react";
-import type { ComponentPropsWithRef, KeyboardEvent, PointerEvent, ReactElement } from "react";
+import { bindDrag, isRTL } from "@ui-sdk/core";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentPropsWithRef, KeyboardEvent, ReactElement } from "react";
 import { useFormReset } from "../field/form.js";
 import { clampRating, ratingFromPoint, starFill } from "./rating-logic.js";
-import { capturePointer } from "../field/pointer.js";
+
+interface RatingPreview {
+  value: number;
+  source: "keyboard" | "pointer";
+}
 
 /** Default spoken description of the average rating. */
 function averageLabel(average: number): string {
@@ -46,9 +51,9 @@ export interface RatingProps extends Omit<
 
 /**
  * Metro rating: a row of stars for the user's rating. Until the user rates, it shows the average rating (partially
- * filled, in a distinct color). Hovering, dragging a finger across the stars or the keyboard (arrows, Home, End,
- * digits) set a tentative rating with a tool tip; release, Enter or Tab commits it and Esc cancels. Exposed as a
- * slider; with `name`, the committed rating is submitted with its form.
+ * filled, in a distinct color). Hovering, dragging or keyboard navigation previews the rating with a tool tip.
+ * Release commits a drag, Enter or Tab commits a keyboard preview, and Esc cancels. Exposed as a slider.
+ * With `name`, the committed rating is submitted with its form.
  */
 export function Rating({
   max: maxProp = 5,
@@ -71,59 +76,73 @@ export function Rating({
   onBlur,
   ...props
 }: RatingProps): ReactElement {
-  const max = maxProp > 0 ? Math.floor(maxProp) : 5;
+  const max = Number.isFinite(maxProp) && maxProp >= 1 ? Math.floor(maxProp) : 5;
   const min = clearable ? 0 : 1;
-  const dir = useMetroDirection();
-  const [committed, setCommitted] = useControllableState({
+  const [stored, setCommitted] = useControllableState({
     value: value === undefined ? undefined : clampRating(value, 0, max),
     defaultValue: clampRating(defaultValue, 0, max),
     onChange: onValueChange,
   });
-  const [tentative, setTentativeState] = useState<number | null>(null);
-  const [tip, setTip] = useState(false);
+  const [pending, setPending] = useState<RatingPreview | null>(null);
   const stars = useRef<HTMLDivElement | null>(null);
   const hidden = useRef<HTMLInputElement | null>(null);
-  useFormReset(hidden, () => setCommitted(clampRating(defaultValue, 0, max)));
-  const dragging = useRef<number | null>(null);
+  const dragCleanup = useRef<(() => void) | null>(null);
   const interactive = !disabled && !readOnly;
-  const average = averageProp > 0 ? Math.min(max, Math.max(1, averageProp)) : 0;
+  const committed = clampRating(stored, 0, max);
+  const tentative = interactive && pending ? clampRating(pending.value, min, max) : null;
+  const average = averageProp > 0 ? Math.min(max, averageProp) : 0;
 
-  const label = (rating: number): string => getLabel?.(rating) ?? (rating === 0 ? "Clear your rating" : String(rating));
+  const emptyLabel = clearable ? "Clear your rating" : "No rating";
+  const label = (rating: number): string => getLabel?.(rating) ?? (rating === 0 ? emptyLabel : String(rating));
 
-  const preview = (rating: number | null): void => {
-    setTentativeState(rating);
-    if (rating !== null) onPreview?.(rating);
-  };
-  const commit = (rating: number): void => {
-    setTentativeState(null);
-    setTip(false);
-    setCommitted(rating);
-  };
-  const cancel = (): void => {
-    if (tentative === null) return;
-    setTentativeState(null);
-    setTip(false);
-    onCancel?.();
-  };
+  const stopDrag = useEvent(() => {
+    dragCleanup.current?.();
+    dragCleanup.current = null;
+  });
+  useEffect(() => stopDrag, [stopDrag]);
+
+  const preview = useEvent((rating: number, source: RatingPreview["source"]) => {
+    if (!interactive) return;
+    setPending({ value: rating, source });
+    onPreview?.(rating);
+  });
+  const commit = useEvent((rating: number) => {
+    stopDrag();
+    setPending(null);
+    if (interactive) setCommitted(rating);
+  });
+  const cancel = useEvent(() => {
+    stopDrag();
+    setPending(null);
+    if (pending) onCancel?.();
+  });
+  useEffect(() => {
+    if (!interactive) cancel();
+  }, [interactive, cancel]);
+  useFormReset(hidden, () => {
+    cancel();
+    setCommitted(clampRating(defaultValue, 0, max));
+  });
 
   const shown = tentative ?? committed;
   const mode = tentative === null ? (committed > 0 ? "user" : average > 0 ? "average" : "empty") : "tentative";
   const valueNow = tentative ?? (committed > 0 ? committed : average);
-  const valueText =
-    tentative !== null || committed > 0 ? label(shown) : average > 0 ? getAverageLabel(average) : label(0);
+  const valueText = mode === "average" ? getAverageLabel(average) : label(shown);
 
-  const fromPointer = (event: PointerEvent<HTMLDivElement>): number => {
-    const box = stars.current?.getBoundingClientRect();
-    if (!box) return shown;
-    return ratingFromPoint(event.clientX, box.left, box.width, max, dir === "rtl", min);
-  };
+  const fromPoint = useEvent((x: number): number => {
+    const row = stars.current;
+    if (!row) return shown;
+    const box = row.getBoundingClientRect();
+    return ratingFromPoint(x, box.left, box.width, max, isRTL(row), min);
+  });
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     onKeyDown?.(event);
     if (event.defaultPrevented || !interactive) return;
-    const current = tentative ?? committed;
-    const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
-    const backward = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const current = pending?.source === "keyboard" ? shown : committed;
+    const rtl = isRTL(event.currentTarget);
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const backward = rtl ? "ArrowRight" : "ArrowLeft";
     let next: number | null = null;
     if (event.key === forward || event.key === "ArrowUp") next = Math.min(max, current + 1);
     else if (event.key === backward || event.key === "ArrowDown") next = Math.max(min, current - 1);
@@ -131,7 +150,7 @@ export function Rating({
     else if (event.key === "End") next = max;
     else if (/^[0-9]$/u.test(event.key)) next = Math.max(min, Math.min(max, Number(event.key)));
     else if (event.key === "Enter") {
-      if (tentative !== null) {
+      if (pending?.source === "keyboard" && tentative !== null) {
         event.preventDefault();
         commit(tentative);
       }
@@ -143,18 +162,17 @@ export function Rating({
       }
       return;
     } else if (event.key === "Tab") {
-      if (tentative !== null) commit(tentative);
+      if (pending?.source === "keyboard" && tentative !== null) commit(tentative);
       return;
     }
     if (next === null) return;
     event.preventDefault();
-    setTip(true);
-    preview(next);
+    stopDrag();
+    preview(next, "keyboard");
   };
 
   return (
-    // A slider role rather than <input type="range">: the rating previews a tentative value that Enter or Tab
-    // commits and Esc cancels, and shows a fractional average, which a range input cannot express.
+    // The form value stays committed while the slider exposes the current preview to assistive technology.
     <div
       {...props}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- see above
@@ -162,7 +180,7 @@ export function Rating({
       tabIndex={disabled ? -1 : (tabIndex ?? 0)}
       aria-valuemin={min}
       aria-valuemax={max}
-      aria-valuenow={valueNow}
+      aria-valuenow={Math.max(min, valueNow)}
       aria-valuetext={valueText}
       aria-disabled={disabled || undefined}
       aria-readonly={readOnly || undefined}
@@ -172,41 +190,34 @@ export function Rating({
       onKeyDown={keyDown}
       onBlur={(event) => {
         onBlur?.(event);
-        dragging.current = null;
         cancel();
       }}
       onPointerDown={(event) => {
         props.onPointerDown?.(event);
-        if (!interactive || event.button !== 0 || !event.isPrimary) return;
-        event.currentTarget.focus({ preventScroll: true });
-        capturePointer(event.currentTarget, event.pointerId);
-        dragging.current = event.pointerId;
-        setTip(true);
-        preview(fromPointer(event));
+        if (event.defaultPrevented || !interactive || event.button !== 0 || !event.isPrimary) return;
+        const target = event.currentTarget;
+        stopDrag();
+        target.focus({ preventScroll: true });
+        preview(fromPoint(event.clientX), "pointer");
+        dragCleanup.current = bindDrag(target, event.nativeEvent, {
+          onMove({ x }) {
+            preview(fromPoint(x), "pointer");
+          },
+          onEnd(up, canceled) {
+            dragCleanup.current = null;
+            if (canceled) cancel();
+            else commit(fromPoint(up.clientX));
+          },
+        });
       }}
       onPointerMove={(event) => {
         props.onPointerMove?.(event);
-        if (!interactive) return;
-        // A mouse previews on hover; touch and pen preview only while down (a drag across the stars).
-        if (dragging.current === event.pointerId || (dragging.current === null && event.pointerType === "mouse")) {
-          setTip(true);
-          preview(fromPointer(event));
-        }
-      }}
-      onPointerUp={(event) => {
-        props.onPointerUp?.(event);
-        if (dragging.current !== event.pointerId) return;
-        dragging.current = null;
-        commit(fromPointer(event));
-      }}
-      onPointerCancel={(event) => {
-        props.onPointerCancel?.(event);
-        dragging.current = null;
-        cancel();
+        if (event.defaultPrevented || !interactive || dragCleanup.current || pending?.source === "keyboard") return;
+        if (event.pointerType === "mouse" && event.buttons === 0) preview(fromPoint(event.clientX), "pointer");
       }}
       onPointerLeave={(event) => {
         props.onPointerLeave?.(event);
-        if (dragging.current === null && event.pointerType === "mouse") cancel();
+        if (!dragCleanup.current && pending?.source === "pointer" && event.pointerType === "mouse") cancel();
       }}
     >
       <div ref={stars} className="metro-rating-stars">
@@ -215,14 +226,14 @@ export function Rating({
           const style: MetroStyle = { "--metro-rating-fill": fill };
           return (
             <span
-              key={index}
+              key={index + 1}
               className="metro-rating-star"
               data-fill={fill === 1 ? "full" : fill === 0 ? "empty" : "partial"}
               style={style}
             >
               <Icon name="star" className="metro-rating-empty" />
               <Icon name="star-fill" className="metro-rating-full" />
-              {tip && tentative !== null && tentative === index + 1 && (
+              {tentative === index + 1 && (
                 <span className="metro-rating-tooltip" aria-hidden="true">
                   {label(tentative)}
                 </span>
@@ -231,8 +242,8 @@ export function Rating({
           );
         })}
       </div>
-      {name && <input ref={hidden} type="hidden" name={name} form={form} value={committed} />}
-      {tip && tentative === 0 && (
+      {name && <input ref={hidden} type="hidden" name={name} form={form} value={committed} disabled={disabled} />}
+      {tentative === 0 && (
         <span className="metro-rating-tooltip metro-rating-tooltip--clear" aria-hidden="true">
           {label(0)}
         </span>

@@ -1,4 +1,5 @@
 import { classes, useMetroDirection, useMetroPlatform, useSize } from "@nmnmcc/metro-core";
+import { Label } from "@ui-sdk/react/label";
 import {
   Slider as SdkSlider,
   SliderControl,
@@ -96,6 +97,7 @@ export function Slider({
   const tipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(tipTimer.current), []);
   const control = useRef<HTMLDivElement | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
   const size = useSize(control);
 
   const [controller] = useState(() => createSliderController<number>());
@@ -107,7 +109,8 @@ export function Slider({
       ? []
       : tickValues(min, max, tickInterval, length > 0 ? minTickSpacing / length : 0);
   const sides = ticks === "both" ? (["before", "after"] as const) : ticks === "none" ? [] : [ticks];
-  const labelId = `${id ?? fallbackId}-label`;
+  const rootId = id ?? fallbackId;
+  const labelId = `${rootId}-label`;
 
   const endKeyboardTip = (): void => {
     clearTimeout(tipTimer.current);
@@ -121,11 +124,15 @@ export function Slider({
   };
 
   const [reversedDrag, setReversedDrag] = useState(false);
-  const reflectedDrag = useRef<{ id: number; initial: number } | null>(null);
-  const updateReversed = (event: PointerEvent<HTMLDivElement>, reason: "track-press" | "drag"): void => {
-    const rail = control.current?.querySelector(".metro-slider-track")?.getBoundingClientRect();
+  const reflectedDrag = useRef<{ id: number; initial: number; offset: number } | null>(null);
+  const updateReversed = (
+    event: PointerEvent<HTMLDivElement>,
+    offset: number,
+    reason: "track-press" | "drag",
+  ): void => {
+    const rail = track.current?.getBoundingClientRect();
     if (rail?.height)
-      controller.setValue(min + ((event.clientY - rail.top) / rail.height) * (max - min), {
+      controller.setValue(min + ((event.clientY - rail.top - offset) / rail.height) * (max - min), {
         reason,
         event: event.nativeEvent,
       });
@@ -141,7 +148,7 @@ export function Slider({
 
   return (
     <SdkSlider<number>
-      id={id ?? fallbackId}
+      id={rootId}
       dir={sliderDir}
       data-platform={platform}
       data-reversed={reversed || undefined}
@@ -169,9 +176,9 @@ export function Slider({
       onValueCommit={(next) => onValueCommit?.(next)}
     >
       {label && (
-        <span id={labelId} dir={dir} className="metro-field-label">
+        <Label htmlFor={rootId} id={labelId} dir={dir} className="metro-field-label">
           {label}
-        </span>
+        </Label>
       )}
       <SliderControl
         ref={control}
@@ -187,20 +194,25 @@ export function Slider({
             return;
           event.preventDefault();
           event.stopPropagation();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          reflectedDrag.current = { id: event.pointerId, initial: controller.getValue() };
+          if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+          const initial = controller.getValue();
+          const thumb = event.target instanceof Element ? event.target.closest(".metro-slider-thumb") : null;
+          const box = thumb?.getBoundingClientRect();
+          const offset = box ? event.clientY - (box.top + box.height / 2) : 0;
+          reflectedDrag.current = { id: event.pointerId, initial, offset };
           controller.focus();
           setReversedDrag(true);
-          updateReversed(event, "track-press");
+          if (!thumb) updateReversed(event, 0, "track-press");
         }}
         onPointerMove={(event) => {
-          if (reflectedDrag.current?.id === event.pointerId) updateReversed(event, "drag");
+          const drag = reflectedDrag.current;
+          if (drag?.id === event.pointerId) updateReversed(event, drag.offset, "drag");
         }}
         onPointerUp={endReversed}
         onPointerCancel={endReversed}
         onLostPointerCapture={endReversed}
       >
-        <SliderTrack className="metro-slider-track">
+        <SliderTrack ref={track} className="metro-slider-track">
           <SliderIndicator className="metro-slider-range" />
           <SliderThumb
             aria-label={label ? undefined : ariaLabel}

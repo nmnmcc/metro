@@ -10,6 +10,7 @@ export interface PickerFieldProps {
   disabled: boolean;
   invalid: boolean;
   ariaLabel?: string | undefined;
+  ariaLabelledBy?: string | undefined;
   ariaDescribedBy?: string | undefined;
   buttonRef?: Ref<HTMLButtonElement> | undefined;
   onOpen: () => void;
@@ -25,12 +26,14 @@ export function PickerField({
   disabled,
   invalid,
   ariaLabel,
+  ariaLabelledBy,
   ariaDescribedBy,
   buttonRef,
   onOpen,
 }: PickerFieldProps): ReactElement {
   const labelId = `${id}-label`;
   const valueId = `${id}-value`;
+  const fieldLabel = ariaLabelledBy ?? (label ? labelId : undefined);
   return (
     <>
       {label && (
@@ -45,8 +48,8 @@ export function PickerField({
         className={classes("metro-target", "metro-picker-field", !text && "metro-picker-field--empty")}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-labelledby={label ? `${labelId} ${valueId}` : undefined}
-        aria-label={label ? undefined : ariaLabel ? `${ariaLabel} ${text}` : undefined}
+        aria-labelledby={fieldLabel ? `${fieldLabel} ${valueId}` : undefined}
+        aria-label={fieldLabel ? undefined : [ariaLabel, text].filter(Boolean).join(" ") || undefined}
         aria-describedby={ariaDescribedBy}
         aria-invalid={invalid || undefined}
         disabled={disabled}

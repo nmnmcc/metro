@@ -1,5 +1,5 @@
 import { MetroProvider, accentNames } from "@nmnmcc/metro-core";
-import type { Accent, Direction, Platform, Theme } from "@nmnmcc/metro-core";
+import type { Accent, Direction, Platform, ThemePreference } from "@nmnmcc/metro-core";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import "@nmnmcc/metro/styles.css";
 import "./preview.css";
@@ -33,9 +33,10 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
  */
 const withMetro: Decorator = (Story, { globals, parameters }) => {
   const locale = pick(globals["locale"], Object.keys(languages), "en");
-  const theme = pick<Theme>(globals["theme"], ["light", "dark"], "light");
+  const theme = pick<ThemePreference>(globals["theme"], ["system", "light", "dark"], "system");
   const accent = pick<Accent>(globals["accent"], accentNames, "cobalt");
   const platform = pick<Platform>(parameters["platform"] ?? globals["platform"], ["desktop", "phone"], "desktop");
+  const layout: unknown = parameters["layout"];
   const { dir } = languages[locale] ?? { dir: "ltr" };
   document.documentElement.lang = locale;
   document.documentElement.dir = dir;
@@ -46,9 +47,17 @@ const withMetro: Decorator = (Story, { globals, parameters }) => {
       accent={accent}
       platform={platform}
       className="sb-metro"
+      data-sb-layout={typeof layout === "string" ? layout : "default"}
       data-sb-platform={platform}
+      tabIndex={platform === "phone" ? 0 : undefined}
     >
-      <Story />
+      {layout === "fullscreen" ? (
+        <Story />
+      ) : (
+        <div className="sb-metro-content">
+          <Story />
+        </div>
+      )}
     </MetroProvider>
   );
 };
@@ -83,6 +92,7 @@ const preview: Preview = {
         title: "Theme",
         icon: "mirror",
         items: [
+          { value: "system", title: "System" },
           { value: "light", title: "Light" },
           { value: "dark", title: "Dark" },
         ],
@@ -111,9 +121,9 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { locale: "en", theme: "light", accent: "cobalt", platform: "desktop" },
+  initialGlobals: { locale: "en", theme: "system", accent: "cobalt", platform: "desktop" },
   parameters: {
-    layout: "fullscreen",
+    docs: { canvas: { layout: "fullscreen" } },
     controls: { expanded: true, sort: "requiredFirst" },
     a11y: { test: "error" },
     options: {

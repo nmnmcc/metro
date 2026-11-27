@@ -1,5 +1,5 @@
 @layer metro.controls {
-  /* RichTextEditor: the Metro text box surface (light even in the dark theme), 2px border, square corners. */
+  /* RichTextEditor: the themed text box surface, 2px border, square corners. */
   .metro-rich-text-editor {
     display: flex;
     flex-direction: column;
@@ -17,6 +17,10 @@
     --metro-icon-size: 1.25rem;
   }
   .metro-rich-text-editor-box {
+    --metro-rich-text-editor-line: var(--metro-body-leading);
+    --metro-rich-text-editor-block-padding: 0.3125rem;
+    --metro-rich-text-editor-inline-padding: 0.625rem;
+
     position: relative;
     display: grid;
     min-inline-size: 4rem;
@@ -29,12 +33,18 @@
   .metro-rich-text-editor-input,
   .metro-rich-text-editor-placeholder {
     grid-area: 1 / 1;
-    padding: 0.3125rem 0.625rem;
-    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    padding: var(--metro-rich-text-editor-block-padding) var(--metro-rich-text-editor-inline-padding);
+    font: 400 var(--metro-body-size) / var(--metro-rich-text-editor-line) var(--metro-font);
   }
   .metro-rich-text-editor-input {
-    min-block-size: calc(var(--metro-rich-text-editor-rows, 3) * var(--metro-body-leading) + 0.625rem);
-    max-block-size: var(--metro-rich-text-editor-max-height, none);
+    min-block-size: calc(
+      var(--metro-rich-text-editor-rows, 3) * var(--metro-rich-text-editor-line) + 2 *
+        var(--metro-rich-text-editor-block-padding)
+    );
+    max-block-size: calc(
+      var(--metro-rich-text-editor-max-rows) * var(--metro-rich-text-editor-line) + 2 *
+        var(--metro-rich-text-editor-block-padding)
+    );
     overflow-y: auto;
     overflow-wrap: break-word;
     white-space: pre-wrap;
@@ -42,7 +52,6 @@
     caret-color: currentColor;
   }
   .metro-rich-text-editor-box[data-multiline="false"] .metro-rich-text-editor-input {
-    min-block-size: calc(var(--metro-body-leading) + 0.625rem);
     white-space: pre;
     overflow-x: auto;
     overflow-y: hidden;
@@ -56,6 +65,7 @@
   .metro-rich-text-editor-input :where(p, h1, h2, h3, h4, h5, h6, blockquote) {
     margin: 0;
   }
+  .metro-rich-text-editor-input::selection,
   .metro-rich-text-editor-input ::selection {
     color: var(--metro-on-accent);
     background-color: var(--metro-accent);
@@ -81,21 +91,18 @@
     border-inline-start: var(--metro-border-width) solid currentColor;
   }
 
-  .metro-rich-text-editor-box:hover:not([data-disabled]) {
+  .metro-rich-text-editor-box:hover:not([data-disabled], [data-invalid]) {
     border-color: var(--metro-input-hover-border);
   }
-  /* Focused: the border darkens and the surface turns opaque (80% white over white in the dark theme). */
   .metro-rich-text-editor-box:focus-within:not([data-disabled]) {
+    background: var(--metro-input-focus);
+  }
+  .metro-rich-text-editor-box:focus-within:not([data-disabled], [data-invalid]) {
     border-color: var(--metro-input-hover-border);
-    background: var(--metro-input-focus, linear-gradient(var(--metro-input), var(--metro-input)) var(--metro-pressed));
   }
   .metro-rich-text-editor-box:has(.metro-rich-text-editor-input:focus-visible) {
     outline: 2px dotted var(--metro-focus);
     outline-offset: 2px;
-  }
-  .metro-rich-text-editor-box[data-invalid],
-  :where([data-metro-platform="phone"]) .metro-rich-text-editor-box[data-invalid] {
-    border-color: var(--metro-error);
   }
   .metro-rich-text-editor-box[data-disabled] {
     color: var(--metro-disabled);
@@ -120,24 +127,27 @@
     z-index: -1;
   }
 
-  /* Phone: 3-unit border in the input color, larger input text, accent border while editing. */
+  /* Phone: 3-unit border, larger input text, accent border while editing. */
   :where([data-metro-platform="phone"]) .metro-rich-text-editor-box {
+    --metro-rich-text-editor-line: var(--metro-subtitle-leading);
+    --metro-rich-text-editor-block-padding: calc(6 * var(--metro-wp));
+    --metro-rich-text-editor-inline-padding: calc(10 * var(--metro-wp));
+
     border-width: max(2px, calc(3 * var(--metro-wp)));
-    border-color: var(--metro-input);
   }
   :where([data-metro-platform="phone"]) :is(.metro-rich-text-editor-input, .metro-rich-text-editor-placeholder) {
-    padding: calc(6 * var(--metro-wp)) calc(10 * var(--metro-wp));
     font-size: var(--metro-subtitle-size);
-    line-height: var(--metro-subtitle-leading);
   }
-  :where([data-metro-platform="phone"]) .metro-rich-text-editor-input {
-    min-block-size: calc(var(--metro-rich-text-editor-rows, 3) * var(--metro-subtitle-leading) + 12 * var(--metro-wp));
+  :where([data-metro-platform="phone"])
+    .metro-rich-text-editor-box:focus-within:not([data-readonly], [data-disabled], [data-invalid]) {
+    border-color: var(--metro-accent-text);
   }
-  :where([data-metro-platform="phone"]) .metro-rich-text-editor-box:focus-within:not([data-readonly], [data-disabled]) {
-    border-color: var(--metro-accent);
+  .metro-rich-text-editor-box[data-invalid]:not([data-disabled]) {
+    border-color: var(--metro-error);
   }
 
   @media (forced-colors: active) {
+    .metro-rich-text-editor-input::selection,
     .metro-rich-text-editor-input ::selection {
       color: HighlightText;
       background-color: Highlight;

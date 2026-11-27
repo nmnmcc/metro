@@ -90,6 +90,15 @@ interface Item {
   readonly key: string;
   readonly content?: TileContent;
   readonly layout?: TileLayout;
+  readonly phoneTile?: PhoneTile;
+  readonly private?: boolean;
+}
+
+type Side = "front" | "back";
+
+interface Layer {
+  readonly item: Item;
+  readonly side: Side;
 }
 
 const sizeList: readonly TileSize[] = ["small", "medium", "wide", "large"];
@@ -147,14 +156,14 @@ export function LiveTile({
   const formFactor = useMetroPlatform();
   const size: TileSize = formFactor === "phone" && requestedSize === "large" ? "wide" : requestedSize;
   const phoneSize = size === "large" ? "wide" : size;
-  const root = useRef<HTMLElement | null>(null);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
   const tiltRef = useTilt<HTMLElement>({ disabled: !tilt });
-  const refs = useMemo(() => mergeRefs<HTMLElement>(root, tiltRef, ref as never), [tiltRef, ref]);
+  const refs = useMemo(() => mergeRefs<HTMLElement>(setRoot, tiltRef, ref as never), [tiltRef, ref]);
   const motionAllowed = useMotionAllowed(root, paused);
 
   // What the tile can show, newest first; the default face when nothing applies.
   const items: readonly Item[] = useMemo(() => {
-    if (phoneTile) return [{ key: "phone" }];
+    if (phoneTile) return [{ key: "phone", phoneTile }];
     const list: Item[] = [];
     if (queue) {
       for (const entry of visibleTileNotifications(queue, size, { formFactor, publicSurface })) {
@@ -162,6 +171,7 @@ export function LiveTile({
           key: entry.key,
           content: entry.content,
           layout: layoutForSize(entry.content, size, formFactor) as TileLayout,
+          private: entry.private,
         });
       }
     } else if (content) {
@@ -173,7 +183,7 @@ export function LiveTile({
 
   // Position in the queue and face; a new update jumps to the front.
   const newest = items[0]?.key ?? "default";
-  const [position, setPosition] = useState({ key: newest, side: "front" as "front" | "back" });
+  const [position, setPosition] = useState({ key: newest, side: "front" as Side });
   const [seenNewest, setSeenNewest] = useState(newest);
   if (newest !== seenNewest) {
     setSeenNewest(newest);
@@ -221,9 +231,10 @@ export function LiveTile({
     (current.layout.layout === "image-collection" || current.layout.layout === "peek-collection")
       ? current.layout.images
       : undefined;
-  const [mosaic, setMosaic] = useState<{ cells: readonly number[]; changed: number }>({
+  const [mosaic, setMosaic] = useState<{ cells: readonly number[]; changed: number; revision: number }>({
     cells: Array.from({ length: 18 }, (_, index) => index),
     changed: -1,
+    revision: 0,
   });
   useTileTimer(
     scheduler,
@@ -236,34 +247,65 @@ export function LiveTile({
         const cells = [...previous.cells];
         cells[cell] =
           ((cells[cell] ?? 0) + 1 + Math.floor(scheduler.random() * (collection.length - 1))) % collection.length;
-        return { cells, changed: cell };
+        return { cells, changed: cell, revision: previous.revision + 1 };
       });
     },
-    current.key,
+    `${current.key}:${mosaic.revision}`,
   );
 
   // Keep each outgoing face until its own exit completes, even if another update arrives first.
   const stage = useRef<HTMLSpanElement>(null);
-  const [layers, setLayers] = useState<{ current: Item; leaving: Item[] }>({ current, leaving: [] });
-  if (layers.current !== current) {
-    setLayers({
-      current,
-      leaving:
-        layers.current.key === current.key
-          ? layers.leaving
-          : [...layers.leaving.filter((item) => item.key !== current.key), layers.current],
-    });
+  const asLink = href !== undefined;
+  const [layers, setLayers] = useState<{ current: Layer; leaving: Layer[]; publicSurface: boolean; asLink: boolean }>({
+    current: { item: current, side },
+    leaving: [],
+    publicSurface,
+    asLink,
+  });
+  if (
+    layers.current.item !== current ||
+    layers.current.side !== side ||
+    layers.publicSurface !== publicSurface ||
+    layers.asLink !== asLink
+  ) {
+    const sameTarget = layers.asLink === asLink;
+    const leaving = sameTarget
+      ? layers.leaving.filter(({ item }) => item.key !== current.key && !(publicSurface && item.private))
+      : [];
+    const previous = layers.current.item;
+    if (sameTarget && previous.key !== current.key && !(publicSurface && previous.private))
+      leaving.push(layers.current);
+    setLayers({ current: { item: current, side }, leaving, publicSurface, asLink });
   }
   const exits = useRef(new Map<string, ReturnType<typeof startMotion>>());
   const enter = useRef<ReturnType<typeof startMotion> | null>(null);
-  const played = useRef(current.key);
+  const played = useRef<{ host: HTMLSpanElement; key: string } | null>(null);
   useLayoutEffect(() => {
     const layerHost = stage.current;
     const next = current.key;
-    const previous = layers.leaving.at(-1);
-    if (!layerHost || !previous || played.current === next) return;
-    played.current = next;
-    const leaving = layerHost.querySelector<HTMLElement>(`[data-face="${CSS.escape(previous.key)}"]`);
+    if (!layerHost) return;
+    const previous = played.current;
+    played.current = { host: layerHost, key: next };
+    if (previous?.host !== layerHost) {
+      enter.current?.cancel();
+      enter.current = null;
+      for (const motion of exits.current.values()) motion.cancel();
+      exits.current.clear();
+      return;
+    }
+    let removedExit = false;
+    for (const [key, motion] of exits.current) {
+      if (key === next || layers.leaving.some(({ item }) => item.key === key)) continue;
+      motion.cancel();
+      exits.current.delete(key);
+      removedExit = true;
+    }
+    if (previous.key === next) {
+      if (removedExit) enter.current?.cancel();
+      return;
+    }
+    const outgoing = layers.leaving.find(({ item }) => item.key === previous.key)?.item;
+    const leaving = outgoing ? layerHost.querySelector<HTMLElement>(`[data-face="${CSS.escape(outgoing.key)}"]`) : null;
     const incoming = layerHost.querySelector<HTMLElement>('[data-layer="incoming"]');
     const phone = formFactor === "phone";
     const out = phone ? { transform: "rotateX(90deg)" } : { translate: "0 -100%" };
@@ -271,25 +313,26 @@ export function LiveTile({
     const from = phone ? { transform: "rotateX(-90deg)" } : { translate: "0 100%" };
     const beforeEnter = enter.current;
     const previousExit = exits.current.get(next);
-    if (leaving) {
+    if (outgoing && leaving) {
       const motion = startMotion(leaving, [visible, out], {
         duration: phone ? tileMotion.flip / 2 : tileMotion.slide,
         easing: phone ? cubicIn : curves.decelerate,
         fill: "forwards",
       });
-      exits.current.set(previous.key, motion);
+      exits.current.set(outgoing.key, motion);
       void (async () => {
         const finished = await motion.finished;
-        if (!finished || exits.current.get(previous.key) !== motion) return;
-        exits.current.delete(previous.key);
-        setLayers((value) => ({ ...value, leaving: value.leaving.filter((item) => item.key !== previous.key) }));
+        if (!finished || exits.current.get(outgoing.key) !== motion) return;
+        exits.current.delete(outgoing.key);
+        setLayers((value) => ({ ...value, leaving: value.leaving.filter(({ item }) => item.key !== outgoing.key) }));
       })();
     }
-    if (incoming) {
+    if (leaving && incoming) {
       enter.current = startMotion(incoming, [from, visible], {
         duration: phone ? tileMotion.flip / 2 : tileMotion.slide,
         delay: phone ? tileMotion.flip / 2 : 0,
         easing: phone ? cubicOut : curves.decelerate,
+        fill: "backwards",
       });
     }
     beforeEnter?.cancel();
@@ -310,7 +353,7 @@ export function LiveTile({
   const cycleRef = useRef<HTMLElement>(null);
   const mosaicRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const incoming = stage.current?.querySelector('[data-layer="incoming"]');
+    const incoming = motionAllowed ? stage.current?.querySelector('[data-layer="incoming"]') : null;
     peekRef.current = incoming?.querySelector<HTMLElement>(".metro-tile-peek, .metro-tile-flip") ?? null;
     cycleRef.current = incoming?.querySelector<HTMLElement>(".metro-tile-cycle") ?? null;
     mosaicRef.current =
@@ -363,13 +406,14 @@ export function LiveTile({
           ? "name"
           : "none";
   const brandImage = brandLogo ?? logoFor(logo, "small");
-  const formatCount = (count: number): string => new Intl.NumberFormat(lang, { useGrouping: false }).format(count);
+  const formatCount = (count: number): string =>
+    new Intl.NumberFormat(lang === "" ? undefined : lang, { useGrouping: false }).format(count);
 
   // Accessible name: name, visible content, badge.
   const summary = phoneTile
-    ? phoneTileSummary(phoneTile, phoneSize)
+    ? phoneTileSummary(phoneTile, phoneSize, { side, cycleIndex })
     : current.layout
-      ? layoutSummary(current.layout)
+      ? layoutSummary(current.layout, { side, formFactor })
       : "";
   const phoneCount = phoneTile ? phoneTileCount(phoneTile.count) : 0;
   const status = phoneTile
@@ -377,29 +421,29 @@ export function LiveTile({
       ? badgeLabel({ kind: "number", value: phoneCount }, formFactor, badgeLabels, lang)
       : ""
     : badgeLabel(badge, formFactor, badgeLabels, lang);
-  const label = ariaLabel ?? [name, summary, status].filter(Boolean).join(", ");
-
   // Polite announcement of new updates only.
-  const [announcement, setAnnouncement] = useState("");
-  const announced = useRef(newest);
-  useLayoutEffect(() => {
-    if (!announce || announced.current === newest) return;
-    announced.current = newest;
+  const [announcement, setAnnouncement] = useState({ key: newest, text: "", lang: undefined as string | undefined });
+  if (announce && announcement.key !== newest) {
     const item = items[0];
-    if (item?.layout) setAnnouncement(`${name}: ${layoutSummary(item.layout)}`);
-  }, [announce, newest, items, name]);
+    setAnnouncement({
+      key: newest,
+      text: item?.layout ? `${name}: ${layoutSummary(item.layout)}` : "",
+      lang: item?.content?.lang,
+    });
+  }
 
   const iconLayout = current.layout?.layout === "icon" || current.layout?.layout === "icon-text";
-  const layer = (item: Item, which: "incoming" | "outgoing"): ReactNode => (
+  const layer = ({ item, side: layerSide }: Layer, which: "incoming" | "outgoing"): ReactNode => (
     <span
       key={item.key}
       data-face={item.key}
       className="metro-live-tile-layer"
       data-layer={which}
+      data-side={layerSide}
       {...(item.content?.lang ? { lang: item.content.lang } : {})}
     >
-      {phoneTile ? (
-        <PhoneFace tile={phoneTile} size={phoneSize} cycleIndex={cycleIndex} formatCount={formatCount} />
+      {item.phoneTile ? (
+        <PhoneFace tile={item.phoneTile} size={phoneSize} cycleIndex={cycleIndex} formatCount={formatCount} />
       ) : item.layout ? (
         <TileFace
           layout={item.layout}
@@ -407,7 +451,11 @@ export function LiveTile({
           formFactor={formFactor}
           mosaic={mosaic.cells}
           {...(iconLayout
-            ? { iconBadge: <Badge badge={badge} decorative animate={false} className="metro-tile-icon-badge" /> }
+            ? {
+                iconBadge: (
+                  <Badge badge={badge} decorative animate={false} className="metro-tile-icon-badge" lang={lang} />
+                ),
+              }
             : {})}
         />
       ) : (
@@ -460,10 +508,16 @@ export function LiveTile({
   // The name comes from hidden text rather than aria-label, so it never disagrees with the visible content.
   const children = (
     <>
-      {ariaLabel === undefined && <span className="metro-visually-hidden">{label}</span>}
+      {ariaLabel === undefined && (
+        <span className="metro-visually-hidden">
+          {name}
+          {summary && <span lang={current.content?.lang}>{`, ${summary}`}</span>}
+          {status && `, ${status}`}
+        </span>
+      )}
       <span ref={stage} className="metro-live-tile-stage" aria-hidden="true">
-        {layers.leaving.map((item) => layer(item, "outgoing"))}
-        {layer(current, "incoming")}
+        {layers.leaving.map((outgoing) => layer(outgoing, "outgoing"))}
+        {layer(layers.current, "incoming")}
       </span>
       {branding === "logo" && formFactor === "desktop" && brandImage && (
         <img className="metro-live-tile-brand-logo" src={brandImage} alt="" aria-hidden="true" draggable={false} />
@@ -474,21 +528,25 @@ export function LiveTile({
         </span>
       )}
       {!iconLayout && !phoneTile && <Badge badge={badge} decorative className="metro-live-tile-badge" lang={lang} />}
+    </>
+  );
+  return (
+    <>
+      {href === undefined ? (
+        <button type="button" {...(shared as unknown as ComponentPropsWithRef<"button">)}>
+          {children}
+        </button>
+      ) : (
+        <a href={href} {...shared}>
+          {children}
+        </a>
+      )}
       {announce && (
-        <span className="metro-visually-hidden" aria-live="polite">
-          {announcement}
+        <span className="metro-visually-hidden" aria-live="polite" lang={announcement.lang ?? lang}>
+          {announcement.key === newest ? announcement.text : ""}
         </span>
       )}
     </>
-  );
-  return href === undefined ? (
-    <button type="button" {...(shared as unknown as ComponentPropsWithRef<"button">)}>
-      {children}
-    </button>
-  ) : (
-    <a href={href} {...shared}>
-      {children}
-    </a>
   );
 }
 

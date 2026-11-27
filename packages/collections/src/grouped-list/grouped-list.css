@@ -17,12 +17,18 @@
     inset-inline: 0;
     padding-block: calc(5 * var(--metro-wp)) calc(10 * var(--metro-wp));
   }
-  .metro-grouped-list-header:not([data-first], [data-sticky]) {
+  .metro-grouped-list-header:not([data-first]) {
     padding-block-start: calc(24 * var(--metro-wp));
   }
-  .metro-grouped-list-sticky > .metro-grouped-list-header {
-    position: relative;
+  .metro-grouped-list-header[data-sticky] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 6;
     background: var(--metro-canvas);
+  }
+  .metro-grouped-list-header[data-sticky]:not([data-first]) {
+    /* Keep the measured row height while removing the gap above the pinned label. */
+    translate: 0 calc(-19 * var(--metro-wp));
   }
 
   /* Group header: the key in a 62 × 62 accent square (48 px semilight, 6 px padding); longer names stretch it. */
@@ -30,10 +36,10 @@
     display: flex;
     align-items: flex-end;
     justify-content: flex-start;
-    min-inline-size: calc(62 * var(--metro-wp));
+    min-inline-size: min(max(var(--metro-target), calc(62 * var(--metro-wp))), 100%);
     max-inline-size: 100%;
     inline-size: max-content;
-    block-size: calc(62 * var(--metro-wp));
+    min-block-size: max(var(--metro-target), calc(62 * var(--metro-wp)));
     margin: 0;
     padding: calc(6 * var(--metro-wp));
     border: 0;
@@ -41,7 +47,7 @@
     background: var(--metro-accent);
     font: 350 calc(48 * var(--metro-wp)) / 1 var(--metro-font-semilight);
     text-align: start;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   div.metro-grouped-list-tile {
@@ -62,13 +68,28 @@
     margin: 0;
     padding: calc(24 * var(--metro-wp)) calc(18 * var(--metro-wp));
     border: 0;
-    overflow-y: auto;
+    overflow: hidden;
     color: var(--metro-text);
     background: var(--metro-scrim);
     overscroll-behavior: contain;
   }
   .metro-jump-list::backdrop {
     background: transparent;
+  }
+  .metro-jump-list[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .metro-jump-list-close {
+    align-self: flex-end;
+    margin-block-end: calc(12 * var(--metro-wp));
+  }
+  .metro-jump-list-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-block-size: 0;
+    padding: 2px;
+    margin: -2px;
   }
   .metro-jump-list-items {
     display: grid;
@@ -97,8 +118,10 @@
     cursor: pointer;
   }
   .metro-jump-list[data-layout="list"] .metro-jump-list-item {
-    block-size: calc(62 * var(--metro-wp));
+    block-size: auto;
+    min-block-size: max(var(--metro-target), calc(62 * var(--metro-wp)));
     font-size: calc(32 * var(--metro-wp));
+    overflow-wrap: anywhere;
   }
   .metro-jump-list-item:disabled {
     color: var(--metro-disabled);

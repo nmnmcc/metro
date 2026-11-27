@@ -21,7 +21,7 @@
   .metro-press {
     scale: var(--metro-press-scale);
   }
-  .metro-press:active:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+  .metro-press:active:not(:disabled, [aria-disabled="true"], [data-disabled], [data-metro-press="managed"]) {
     --metro-press-scale: 0.975;
   }
   /* Elements that tilt need a stable 3D context. */

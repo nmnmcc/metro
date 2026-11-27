@@ -1,14 +1,14 @@
 @layer metro.controls {
   /*
-   * Frame of TextField, PasswordField, Combobox and SearchField. Desktop: 2px border, light input surface (80%
-   * white in the dark theme, opaque when focused), padding 3px 10px 5px.
+   * Frame of TextField, PasswordField, Combobox and SearchField. Desktop: 2px border, padding 3px 10px 5px.
    */
   .metro-text-field-frame {
     display: flex;
     align-items: stretch;
+    --metro-text-field-border: var(--metro-border-width);
     min-inline-size: 4rem;
-    min-block-size: var(--metro-target);
-    border: var(--metro-border-width) solid var(--metro-input-border);
+    min-block-size: calc(var(--metro-target) + 2 * var(--metro-text-field-border));
+    border: var(--metro-text-field-border) solid var(--metro-input-border);
     color: var(--metro-input-text);
     background: var(--metro-input);
     cursor: text;
@@ -18,8 +18,7 @@
   }
   .metro-text-field-frame:focus-within {
     border-color: var(--metro-input-hover-border);
-    /* Focused fields are opaque white; layering the input color over the pressed color gives that in both themes. */
-    background: var(--metro-input-focus, linear-gradient(var(--metro-input), var(--metro-input)) var(--metro-pressed));
+    background: var(--metro-input-focus);
   }
   .metro-text-field-frame:has(.metro-text-field-input:focus-visible) {
     outline: 2px dotted var(--metro-focus);
@@ -62,7 +61,10 @@
   textarea.metro-text-field-input {
     resize: none;
     field-sizing: content;
-    min-block-size: calc(3 * var(--metro-body-leading) + 0.5rem);
+    min-block-size: calc(
+      var(--metro-text-field-rows, 3) * var(--metro-text-field-leading, var(--metro-body-leading)) +
+        var(--metro-text-field-padding-block, 0.5rem)
+    );
     overflow-wrap: anywhere;
   }
   .metro-field[data-disabled] .metro-text-field-frame {
@@ -102,14 +104,13 @@
     }
   }
 
-  /* Phone: 3px border in the surface color, 25.333px text, accent border when focused. */
+  /* Phone: 3px border, 25.333px text, accent border when focused. */
   :where([data-metro-platform="phone"]) .metro-text-field-frame {
-    border-width: max(2px, calc(3 * var(--metro-wp)));
-    border-color: var(--metro-input);
-    min-block-size: max(var(--metro-target), calc(60 * var(--metro-wp)));
+    --metro-text-field-border: max(2px, calc(3 * var(--metro-wp)));
+    min-block-size: max(calc(var(--metro-target) + 2 * var(--metro-text-field-border)), calc(60 * var(--metro-wp)));
   }
   :where([data-metro-platform="phone"]) .metro-text-field-frame:focus-within {
-    border-color: var(--metro-accent);
+    border-color: var(--metro-accent-text);
   }
   :where([data-metro-platform="phone"]) .metro-text-field-frame[data-invalid] {
     border-color: var(--metro-error);
@@ -118,6 +119,10 @@
     padding: calc(6 * var(--metro-wp)) calc(10 * var(--metro-wp));
     font-size: var(--metro-subtitle-size);
     line-height: var(--metro-subtitle-leading);
+  }
+  :where([data-metro-platform="phone"]) textarea.metro-text-field-input {
+    --metro-text-field-leading: var(--metro-subtitle-leading);
+    --metro-text-field-padding-block: calc(12 * var(--metro-wp));
   }
   :where([data-metro-platform="phone"]) .metro-text-field-button {
     --metro-icon-size: calc(26 * var(--metro-wp));

@@ -9,17 +9,27 @@ pnpm install
 pnpm dev
 ```
 
-Vite 默认提供 `http://localhost:5173`。照片库演示 Hub、Section、Detail、Semantic Zoom、选择命令栏和本地文件导入。页面上的 **Components** 展示表单、浮层、拖放和进度。**Settings** 可切换英文、繁体中文和阿拉伯语。
+在仓库根目录运行 `pnpm dev` 会同时启动以下应用。在任一应用目录运行同一命令，只启动当前应用。
+
+| 应用 | 默认地址 | 功能 |
+| --- | --- | --- |
+| [Todo](apps/todo) | `http://localhost:5173` | 新增、编辑和筛选任务，用上下文菜单处理单项，在底部应用栏清理已完成的任务，支持撤销。 |
+| [Notes](apps/notes) | `http://localhost:5174` | 搜索和编辑自动保存的纯文本笔记，通过应用栏置顶或下载。窄屏在列表与编辑器之间切换。 |
+| [Field Notes](apps/blog) | `http://localhost:5175` | 阅读静态生成的城市观察文章，使用目录、主题筛选和全文搜索建议。 |
+| [Commons](apps/forum) | `http://localhost:5176` | 从可横向浏览的社区 Hub 进入讨论，筛选、发帖、投票和评论，恢复未提交的草稿。 |
+
+Todo、Notes 和 Commons 将用户内容保存在当前浏览器中。Field Notes 的文章维护在 `apps/blog/src/posts.ts`。用 `pnpm storybook` 查看组件和交互示例，默认地址为 `http://localhost:6006`。
 
 ```sh
 pnpm check
 pnpm build
-pnpm build:demo
-pnpm exec playwright install chromium
+pnpm build:apps
+pnpm --filter @nmnmcc/metro-todo exec playwright install chromium webkit
 pnpm test
+pnpm test:e2e
 ```
 
-`build` 生成组件库的 ESM、类型声明和 CSS。 `build:demo` 将独立的静态示例输出到 `demo-dist/`。 `pnpm pack` 生成可在另一个项目中安装的 tarball。
+`build` 生成组件库的 ESM、类型声明和 CSS。`build:apps` 将应用和 Storybook 输出到各自的 `dist/` 目录。
 
 TypeScript 检查在 `strict` 上启用精确可选属性、索引读取检查、隐式返回检查和独立声明校验，并检查依赖的声明文件。
 
@@ -45,7 +55,7 @@ export function ImportPage() {
 }
 ```
 
-使用 `MetroProvider` 设置书写方向及主题变量。根文档应由应用设置 `lang` 和 `dir`。把打开遮罩层所需的应用状态放在能跨组件重渲染存活的位置。为按钮、链接、选项、状态文案和图像说明提供当地语言；使用 `Intl` 格式化数据。更改主题色时以实际背景逐状态重新测量对比度。
+使用 `MetroProvider` 设置书写方向及主题变量。根 Provider 默认跟随系统的亮色或暗色偏好，嵌套 Provider 默认继承当前主题。桌面和手机都支持用 `theme="light"` 或 `theme="dark"` 指定主题，也可以用 `theme="system"` 跟随系统。根文档应由应用设置 `lang` 和 `dir`。把打开遮罩层所需的应用状态放在能跨组件重渲染存活的位置。为按钮、链接、选项、状态文案和图像说明提供当地语言；使用 `Intl` 格式化数据。更改主题色时以实际背景逐状态重新测量对比度。
 
 | 任务 | 导出 |
 | --- | --- |
@@ -59,7 +69,7 @@ export function ImportPage() {
 ### 集合与状态
 
 - 宽屏的 Hub 组合 `Page axis="responsive"`、`PanRegion` 和 `HubSection`。每个内容项用稳定的 `data-metro-anchor` 标记；每个需要恢复焦点的动作使用稳定的 `data-metro-focus` 或 `id`。
-- `useMetroHistory` 以实际浏览器历史驱动导航。把它返回的 `link(route)` 交给链接，保留在新标签页打开等标准行为。用 `entryKey` 为每条历史记录保存应用自己的表单、筛选、排序和媒体数据。示例用会话存储保存筛选和排序，用本地存储保存导入项及未提交的照片备注。
+- `useMetroHistory` 以实际浏览器历史驱动导航。把它返回的 `link(route)` 交给链接，保留在新标签页打开等标准行为。用 `entryKey` 为每条历史记录保存应用自己的表单、筛选、排序和媒体数据。
 - `SemanticZoom` 接受同一个集合的分组，每个项目视图组都将对应组 ID 写入 `data-metro-anchor`。选择总览中的组会恢复对应位置和有效焦点。分组粒度应使总览在目标布局中能在三屏内读完。
 - 单轴且支持选择的集合可把 `useCrossSlide` 的 `handlers` 和 `touchAction` 应用于内容项，同时提供单独的可见选择控件。启用前按支持设备的 PPI、绘制比例和实际手势表现校准阈值。双轴内容保留两个轴的平移。
 - 用 `data-metro-motion-item` 标记列表中需要动画的节点，在增删或排序事件中调用 `animateCollectionChange`。 `SortableList` 内置直接拖动、放置位置预览、取消回位和可见的键盘移动命令。
@@ -73,7 +83,7 @@ export function ImportPage() {
 
 ### 宿主功能
 
-优先使用宿主的导航、文件选择、分享、打印和系统设置。浏览器支持 Web Share 时 `browserHost` 会提供它。示例也提供可读的链接预览和复制操作。 `useHostStart` 适配支持启动画面的宿主，`useResume` 在页面返回前台或从 bfcache 恢复时通知应用刷新。将静态方形入口传给 `resolveLaunchTile` 作为动态图块过期、失效、关闭或隐藏隐私内容时的回退。
+优先使用宿主的导航、文件选择、分享、打印和系统设置。浏览器支持 Web Share 时 `browserHost` 会提供它。`useHostStart` 适配支持启动画面的宿主，`useResume` 在页面返回前台或从 bfcache 恢复时通知应用刷新。将静态方形入口传给 `resolveLaunchTile` 作为动态图块过期、失效、关闭或隐藏隐私内容时的回退。
 
 使用宿主通知时由应用决定哪些事件需要及时通知。以时间窗口和事件类型为基础设置 `group`，同组通知使用同一个键替换。应用应在更新同组通知前停止上一次过期监听，并由宿主的通知点击入口打开 `href`。浏览器适配器使用应用已安装的 Service Worker，支持按组撤销通知。宿主休眠期间的到期处理由应用的后台运行能力决定。
 

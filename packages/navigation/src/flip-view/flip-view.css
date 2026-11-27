@@ -35,15 +35,34 @@
     user-select: none;
   }
   .metro-flip-view-item {
-    flex: none;
+    /* A definite snap interval survives layout inside an ancestor inline-size container. */
+    flex: 0 0 var(--metro-flip-view-snap-size, 100%);
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: clip;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .metro-flip-view-item[data-metro-leaving] {
+    overflow: visible;
+  }
+  /* Translate the content without moving the slot's snap area. */
+  .metro-flip-view--horizontal .metro-flip-view-item[data-metro-leaving] > .metro-flip-view-content {
+    translate: var(--metro-flip-view-leaving-offset) 0;
+  }
+  .metro-flip-view--horizontal .metro-flip-view-item[data-metro-leaving]:dir(rtl) > .metro-flip-view-content {
+    translate: calc(-1 * var(--metro-flip-view-leaving-offset)) 0;
+  }
+  .metro-flip-view--vertical .metro-flip-view-item[data-metro-leaving] > .metro-flip-view-content {
+    translate: 0 var(--metro-flip-view-leaving-offset);
+  }
+  .metro-flip-view-content {
     display: flex;
     align-items: center;
     justify-content: center;
     inline-size: 100%;
     block-size: 100%;
     overflow: hidden;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
   }
 
   /*

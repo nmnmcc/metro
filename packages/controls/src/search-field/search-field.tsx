@@ -1,4 +1,5 @@
 import { Icon, classes, useControllableState, useEvent } from "@nmnmcc/metro-core";
+import { createAutocompleteController } from "@ui-sdk/react/autocomplete";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, Ref } from "react";
 import { SuggestField, highlightMatch } from "../combobox/suggest-field.js";
@@ -90,7 +91,7 @@ export function SearchField({
   description,
   error,
   value,
-  defaultValue = "",
+  defaultValue,
   onValueChange,
   suggestions = noSuggestions,
   onQueryChange,
@@ -103,11 +104,13 @@ export function SearchField({
   searchButtonLabel = "Search",
   suggestionsLabel = "Search suggestions",
   disabled,
+  readOnly,
   className,
   "aria-label": ariaLabel,
   ...inputProps
 }: SearchFieldProps): ReactElement {
-  const [text, setText] = useControllableState({ value, defaultValue, onChange: onValueChange });
+  const [text, setText] = useControllableState({ value, defaultValue: defaultValue ?? "", onChange: onValueChange });
+  const [controller] = useState(createAutocompleteController);
   const input = useRef<HTMLInputElement | null>(null);
   const attach = useForwardedRef(ref, input);
   const storageKey = `metro-search-history:${historyKey}`;
@@ -122,14 +125,21 @@ export function SearchField({
   const { groups, results } = useMemo(() => {
     const runs: SuggestGroup[] = [];
     const found = new Map<string, SearchResultSuggestion>();
+    const occurrences = new Map<string, number>();
+    const itemValue = (kind: "query" | "result", identity: string): string => {
+      const key = `${kind}:${encodeURIComponent(JSON.stringify(identity))}`;
+      const occurrence = occurrences.get(key) ?? 0;
+      occurrences.set(key, occurrence + 1);
+      return `${key}:${occurrence}`;
+    };
     let current: SuggestGroup & { entries: SuggestEntry[] } = { id: "group-0", entries: [] };
     runs.push(current);
-    const source: readonly SearchSuggestion[] = text.trim() === "" && history.length > 0 ? history : suggestions;
-    source.forEach((suggestion, index) => {
+    const visibleSuggestions = text.trim() === "" && history.length > 0 ? history : suggestions;
+    visibleSuggestions.forEach((suggestion, index) => {
       if (typeof suggestion === "string" || suggestion.kind === "query") {
         const queryText = typeof suggestion === "string" ? suggestion : suggestion.text;
         current.entries.push({
-          value: `query:${index}`,
+          value: itemValue("query", queryText),
           text: queryText,
           content: <span className="metro-suggest-text">{highlightMatch(queryText, text)}</span>,
         });
@@ -137,11 +147,12 @@ export function SearchField({
         current = { id: `group-${index + 1}`, label: suggestion.label, entries: [] };
         runs.push(current);
       } else {
-        const key = `result:${index}`;
+        const key = itemValue("result", suggestion.id);
         found.set(key, suggestion);
         current.entries.push({
           value: key,
           text: suggestion.text,
+          labelFromContent: true,
           content: (
             <span className="metro-suggest-result">
               {suggestion.image && (
@@ -179,41 +190,43 @@ export function SearchField({
 
   // Type to search: printable keys typed outside any editable field go to the search box.
   useEffect(() => {
-    if (!typeToSearch || disabled) return;
+    const document = input.current?.ownerDocument;
+    if (!typeToSearch || disabled || readOnly || !document) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.length !== 1 || event.key === " ") return;
-      const active = document.activeElement;
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!/^\S$/u.test(event.key)) return;
       if (
-        active instanceof HTMLElement &&
-        active.closest(
-          "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='slider'], [role='listbox'], [role='grid']",
+        document.activeElement?.closest(
+          "input, textarea, select, dialog, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='slider'], [role='listbox'], [role='grid']",
         )
       )
         return;
       const box = input.current;
-      if (!box) return;
+      if (!box || box.matches(":disabled")) return;
       // Move the keystroke into the box ourselves: engines differ on whether a key that moves focus mid-event
       // also lands in the newly focused field.
       event.preventDefault();
       box.focus();
       typed(box.value + event.key);
+      controller.setOpen(true, { reason: "input-change", event });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [typeToSearch, disabled, typed]);
+  }, [controller, disabled, readOnly, typeToSearch, typed]);
 
   return (
     <SuggestField
       id={id}
       inputRef={attach}
-      inputProps={{ ...inputProps, "aria-label": ariaLabel ?? (label ? undefined : searchButtonLabel) }}
+      inputProps={{ ...inputProps, readOnly, "aria-label": ariaLabel ?? (label ? undefined : searchButtonLabel) }}
       className={classes("metro-search-field", className)}
       label={label}
       description={description}
       error={error}
       disabled={disabled}
       text={text}
+      defaultValue={value === undefined ? (defaultValue ?? "") : defaultValue}
+      controller={controller}
       onTextChange={typed}
       groups={groups}
       autocomplete
@@ -225,26 +238,32 @@ export function SearchField({
           onResultSelect?.(result);
           return;
         }
-        if (entry.text !== text) {
-          setText(entry.text);
-          onQueryChange?.(entry.text);
-        }
+        if (entry.text !== text) typed(entry.text);
         submit(entry.text);
       }}
-      onSubmit={submit}
-      endContent={
+      onSubmit={(queryText, { event }) => {
+        if (onQuerySubmit) event?.preventDefault();
+        submit(queryText);
+      }}
+      renderEndContent={(close) => (
         <button
-          type="button"
+          type={onQuerySubmit ? "button" : "submit"}
+          form={inputProps.form}
           tabIndex={-1}
           aria-label={searchButtonLabel}
           disabled={disabled}
           className="metro-text-field-button metro-search-field-button"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => submit(input.current?.value ?? text)}
+          onClick={() => {
+            const queryText = input.current?.value ?? text;
+            if (queryText !== text) typed(queryText);
+            close();
+            submit(queryText);
+          }}
         >
           <Icon name="search" />
         </button>
-      }
+      )}
     />
   );
 }

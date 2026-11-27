@@ -21,6 +21,11 @@ export interface PickerPageProps {
   className?: string | undefined;
   /** Receives focus once the page is open. */
   initialFocus?: RefObject<HTMLElement | null> | undefined;
+  /** Invoking field, including on platforms that do not focus it on pointer activation. */
+  returnFocus?: RefObject<HTMLElement | null> | undefined;
+  id?: string | undefined;
+  /** Called once the native page is visible, before its entrance motion. */
+  onShown?: (() => void) | undefined;
   /** Called after the exit motion, when the page has left the screen. */
   onClosed?: (() => void) | undefined;
 }
@@ -38,11 +43,10 @@ function swivelTargets(dialog: HTMLElement): Element[] {
  * Fits the page over the Metro surface that hosts it (the whole screen on a phone), so it covers the app
  * exactly even when the app runs inside a smaller frame.
  */
-function fitToSurface(dialog: HTMLDialogElement): void {
-  const surface = dialog.closest(".metro-provider");
+function fitToSurface(dialog: HTMLDialogElement, surface: Element | null, view: Window): void {
   const bounds = surface?.getBoundingClientRect();
-  const width = document.documentElement.clientWidth;
-  const height = window.innerHeight;
+  const width = dialog.ownerDocument.documentElement.clientWidth;
+  const height = view.innerHeight;
   const top = Math.max(bounds?.top ?? 0, 0);
   const left = Math.max(bounds?.left ?? 0, 0);
   const bottom = Math.min(bounds?.bottom ?? height, height);
@@ -70,6 +74,9 @@ export function PickerPage({
   children,
   className,
   initialFocus,
+  returnFocus,
+  id,
+  onShown,
   onClosed,
 }: PickerPageProps): ReactElement | null {
   const [present, setPresent] = useState(open);
@@ -78,19 +85,29 @@ export function PickerPage({
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const titleId = useId();
   const [labels, setLabels] = useState(false);
+  const shown = useEvent(() => onShown?.());
   const closed = useEvent(() => onClosed?.());
   const animateEnter = useEnterTransition(open);
   const playback = useRef<AbortController | null>(null);
   const previous = useRef<{ open: boolean; motion: PickerPageProps["motion"] } | null>(null);
 
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    const view = dialog?.ownerDocument.defaultView;
+    if (!dialog || !view) return;
+    const surface = dialog.closest(".metro-provider");
+    const resize = (): void => fitToSurface(dialog, surface, view);
+    resize();
+    const observer = new ResizeObserver(resize);
+    if (surface) observer.observe(surface);
+    view.addEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("resize", resize);
       playback.current?.abort();
       playback.current = null;
       previous.current = null;
-    },
-    [dialog],
-  );
+    };
+  }, [dialog]);
 
   useLayoutEffect(() => {
     if (!dialog || !present) return;
@@ -100,30 +117,32 @@ export function PickerPage({
     const old = playback.current;
     playback.current = controller;
     if (open) {
-      if (!dialog.open) {
-        fitToSurface(dialog);
-        dialog.showModal();
+      const opening = !dialog.open;
+      if (opening) dialog.showModal();
+      if (opening || !dialog.contains(dialog.ownerDocument.activeElement)) {
         initialFocus?.current?.focus({ preventScroll: true });
       }
+      shown();
       if (animateEnter) {
         if (motion === "tilt") void tiltPage(dialog, "in", controller.signal);
         else void swivelRows(swivelTargets(dialog), "in", controller.signal);
       }
     } else {
-      const exit =
-        motion === "tilt"
-          ? tiltPage(dialog, "out", controller.signal)
-          : swivelRows(swivelTargets(dialog), "out", controller.signal);
-      void exit.then(() => {
+      const exit = async (): Promise<void> => {
+        if (motion === "tilt") await tiltPage(dialog, "out", controller.signal);
+        else await swivelRows(swivelTargets(dialog), "out", controller.signal);
         if (playback.current !== controller || controller.signal.aborted) return;
         dialog.close();
+        const target = returnFocus?.current;
+        if (target && !target.matches(":disabled, [aria-disabled='true']")) target.focus({ preventScroll: true });
         setPresent(false);
         setLabels(false);
         closed();
-      });
+      };
+      void exit();
     }
     old?.abort();
-  }, [animateEnter, dialog, open, present, motion, initialFocus, closed]);
+  }, [animateEnter, dialog, open, present, motion, initialFocus, returnFocus, shown, closed]);
 
   if (!present) return null;
 
@@ -137,6 +156,7 @@ export function PickerPage({
     <MetroPortal>
       <dialog
         ref={setDialog}
+        id={id}
         aria-labelledby={titleId}
         className={classes("metro-picker-page", onDone && "metro-picker-page--commands", className)}
         onCancel={cancel}
@@ -152,7 +172,9 @@ export function PickerPage({
         <h2 id={titleId} className="metro-picker-page-title" data-picker-swivel="">
           {title}
         </h2>
-        <div className="metro-picker-page-content">{children}</div>
+        <div className="metro-picker-page-content" inert={!open}>
+          {children}
+        </div>
         {onDone && (
           <div className="metro-picker-page-bar" data-labels={labels ? "" : undefined}>
             <div className="metro-picker-page-commands">
@@ -164,6 +186,7 @@ export function PickerPage({
               className="metro-picker-page-more"
               aria-label={strings.more}
               aria-expanded={labels}
+              disabled={!open}
               onClick={() => setLabels(!labels)}
             >
               <Icon name="more" />

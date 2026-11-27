@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import { useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { TileScheduler } from "../scheduler/scheduler.js";
 
 /** Dwell between automatic steps, in ms: a fixed value or a random range. */
@@ -13,50 +13,48 @@ export function pickInterval(interval: TileInterval, random: () => number): numb
 
 /**
  * Whether automatic tile motion should run: not paused, not hovered or focused (the content under the user must
- * hold still and its accessible name stable), on screen (IntersectionObserver) and in a visible document.
+ * hold still and its accessible name stable), on screen, in a visible document, and permitted by reduced motion.
  */
-export function useMotionAllowed(ref: RefObject<HTMLElement | null>, paused: boolean): boolean {
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [visible, setVisible] = useState(true);
-  const [documentVisible, setDocumentVisible] = useState(true);
-
+export function useMotionAllowed(element: HTMLElement | null, paused: boolean): boolean {
+  const reduced = usePrefersReducedMotion();
+  const [visibleElement, setVisibleElement] = useState<HTMLElement | null>(null);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!element) return () => undefined;
+      const document = element.ownerDocument;
+      const events = ["pointerenter", "pointerleave", "focus", "blur"];
+      for (const event of events) element.addEventListener(event, onChange);
+      document.addEventListener("visibilitychange", onChange);
+      return () => {
+        for (const event of events) element.removeEventListener(event, onChange);
+        document.removeEventListener("visibilitychange", onChange);
+      };
+    },
+    [element],
+  );
+  const getSnapshot = useCallback((): boolean => {
+    if (!element) return false;
+    const document = element.ownerDocument;
+    const canHover = document.defaultView?.matchMedia("(any-hover: hover)").matches;
+    return (
+      document.visibilityState !== "hidden" &&
+      !element.contains(document.activeElement) &&
+      !(canHover && element.matches(":hover"))
+    );
+  }, [element]);
+  const idle = useSyncExternalStore(subscribe, getSnapshot, () => false);
+  const Observer = element?.ownerDocument.defaultView?.IntersectionObserver;
   useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const enter = (): void => setHovered(true);
-    const leave = (): void => setHovered(false);
-    const focusIn = (): void => setFocused(true);
-    const focusOut = (event: FocusEvent): void => {
-      if (!element.contains(event.relatedTarget as Node | null)) setFocused(false);
-    };
-    element.addEventListener("pointerenter", enter);
-    element.addEventListener("pointerleave", leave);
-    element.addEventListener("focusin", focusIn);
-    element.addEventListener("focusout", focusOut);
-    let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver === "function") {
-      observer = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? true));
-      observer.observe(element);
-    }
-    const visibility = (): void => setDocumentVisible(document.visibilityState !== "hidden");
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      element.removeEventListener("pointerenter", enter);
-      element.removeEventListener("pointerleave", leave);
-      element.removeEventListener("focusin", focusIn);
-      element.removeEventListener("focusout", focusOut);
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [ref]);
-
-  return !paused && !hovered && !focused && visible && documentVisible;
+    if (!element || !Observer) return;
+    const observer = new Observer(([entry]) => setVisibleElement(entry?.isIntersecting ? element : null));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element, Observer]);
+  return idle && (!Observer || visibleElement === element) && !paused && !reduced;
 }
 
 /**
- * Calls `step` after each dwell while `active`; the dwell restarts whenever `active` turns on or `resetKey`
- * changes. Returns nothing; all timing goes through the injected scheduler.
+ * Calls `step` after a dwell. The next dwell starts after the new face commits or motion is resumed.
  */
 export function useTileTimer(
   scheduler: TileScheduler,
@@ -65,20 +63,15 @@ export function useTileTimer(
   step: () => void,
   resetKey: unknown,
 ): void {
-  const latest = useRef(step);
-  latest.current = step;
-  const intervalKey = typeof interval === "number" ? interval : `${interval[0]}-${interval[1]}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intervalKey stands for interval; resetKey restarts the dwell
+  const advance = useEvent((key: unknown) => {
+    if (active && Object.is(key, resetKey)) step();
+  });
+  const [min, max] = typeof interval === "number" ? [interval, interval] : interval;
   useEffect(() => {
     if (!active) return;
-    let cancel = (): void => undefined;
-    const arm = (): void => {
-      cancel = scheduler.schedule(() => {
-        latest.current();
-        arm();
-      }, pickInterval(interval, () => scheduler.random()));
-    };
-    arm();
-    return () => cancel();
-  }, [scheduler, active, intervalKey, resetKey]);
+    return scheduler.schedule(
+      () => advance(resetKey),
+      pickInterval(min === max ? min : [min, max], () => scheduler.random()),
+    );
+  }, [scheduler, active, min, max, advance, resetKey]);
 }

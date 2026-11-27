@@ -99,6 +99,9 @@ function Controlled(): ReactElement {
       </button>
       <Expander header="Gallery opening" description="3 messages" expanded={expanded} onExpandedChange={setExpanded}>
         <Messages items={thread} />
+        <button type="button" className="metro-button">
+          Reply
+        </button>
       </Expander>
     </div>
   );
@@ -117,21 +120,28 @@ export const ControlledThread: Story = {
 export const Phone: Story = {
   parameters: { platform: "phone" },
   args: { defaultExpanded: true },
+  play: async ({ canvasElement }) => {
+    const details = canvasElement.querySelector("details");
+    if (!details) throw new Error("Expected a phone expander");
+    await expect(details.open).toBe(true);
+    await expect(details.getAnimations({ subtree: true })).toHaveLength(0);
+  },
 };
 
 export const Interrupted: Story = {
   render: () => <Controlled />,
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const details = canvasElement.querySelector("details");
     if (!details) throw new Error("Expected an expander");
     const summary = details.querySelector("summary");
     const content = details.querySelector<HTMLElement>(".metro-expander-content");
-    if (!summary || !content) throw new Error("Expected disclosure content");
+    const items = content?.firstElementChild;
+    if (!summary || !content || !items) throw new Error("Expected disclosure content");
     await expect(details.open).toBe(true);
     await expect(details.getAnimations({ subtree: true })).toHaveLength(0);
 
-    content.tabIndex = -1;
-    content.focus();
+    const reply = canvas.getByRole("button", { name: "Reply" });
+    reply.focus();
     canvas.getByRole("button", { name: "Collapse thread" }).click();
     await waitFor(() => expect(summary).toHaveAttribute("aria-expanded", "false"));
     await expect(details.open).toBe(true);
@@ -158,5 +168,55 @@ export const Interrupted: Story = {
     await waitFor(() => expect(details.getAnimations({ subtree: true })).toHaveLength(0));
     await expect(details.open).toBe(true);
     await expect(content.inert).toBe(false);
+    await userEvent.tab();
+    await expect(reply).toHaveFocus();
+
+    canvas.getByRole("button", { name: "Collapse thread" }).click();
+    await waitFor(() => expect(details.open).toBe(false));
+    await expect(getComputedStyle(items).opacity).toBe("1");
+
+    canvas.getByRole("button", { name: "Expand thread" }).click();
+    await waitFor(() => expect(summary).toHaveAttribute("aria-expanded", "true"));
+    await expect(getComputedStyle(items).translate).toBe("none");
+  },
+};
+
+export const ControlledNativeToggle: Story = {
+  args: { expanded: false, onExpandedChange: fn() },
+  play: async ({ args, canvasElement }) => {
+    const details = canvasElement.querySelector("details");
+    const summary = details?.querySelector("summary");
+    if (!details || !summary) throw new Error("Expected a controlled expander");
+
+    // Browsers change the native details state when find-in-page reveals a match.
+    details.open = true;
+    await waitFor(() => expect(args.onExpandedChange).toHaveBeenCalledWith(true));
+    await expect(args.onExpandedChange).toHaveBeenCalledTimes(1);
+    await expect(details.open).toBe(false);
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+export const LongTitleRtl: Story = {
+  globals: { locale: "ar" },
+  decorators: [
+    (Story) => (
+      <div style={{ inlineSize: 250 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    header: "Abendveranstaltungsplanungskalenderzusammenfassung",
+    description: "Ausstellungsbenachrichtigungsverlaufzusammenfassung",
+    defaultExpanded: true,
+  },
+  play: async ({ canvasElement }) => {
+    const details = canvasElement.querySelector("details");
+    const items = details?.querySelector(".metro-expander-items");
+    if (!details || !items) throw new Error("Expected a narrow expander");
+    await expect(getComputedStyle(details).direction).toBe("rtl");
+    await expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+    await expect(details.getBoundingClientRect().right - items.getBoundingClientRect().right).toBeCloseTo(41, 0);
   },
 };

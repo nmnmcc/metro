@@ -1,4 +1,4 @@
-import { reducedMotion, startMotion } from "./run.js";
+import { motionPreference, startMotion } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
@@ -20,10 +20,24 @@ export function attachTilt(
   element: HTMLElement,
   { maxAngle = 0.3, maxDepression = 25, returnDuration = 333 }: TiltOptions = {},
 ): () => void {
+  const view = element.ownerDocument.defaultView;
+  if (!view) return () => {};
+  const preference = motionPreference(view);
   let pointer: number | null = null;
   let returning: MotionPlayback | null = null;
   const originalTransition = element.style.transition;
   const originalTransform = element.style.transform;
+
+  const reset = (): void => {
+    if (pointer === null && !returning) return;
+    pointer = null;
+    returning?.cancel();
+    returning = null;
+    element.style.transform = originalTransform;
+    // Apply the reset while transitions are still disabled.
+    void view.getComputedStyle(element).getPropertyValue("transform");
+    element.style.transition = originalTransition;
+  };
 
   const apply = (clientX: number, clientY: number): void => {
     const rect = element.getBoundingClientRect();
@@ -47,7 +61,7 @@ export function attachTilt(
     pointer = null;
     const from = element.style.transform;
     element.style.transform = originalTransform;
-    const to = getComputedStyle(element).transform;
+    const to = view.getComputedStyle(element).transform;
     const playback = startMotion(element, [{ transform: from }, { transform: to }], {
       duration: returnDuration,
       easing: curves.decelerate,
@@ -62,7 +76,7 @@ export function attachTilt(
   };
 
   const down = (event: PointerEvent): void => {
-    if (reducedMotion() || pointer !== null || !event.isPrimary || event.button > 0) return;
+    if (preference?.matches || pointer !== null || !event.isPrimary || event.button !== 0) return;
     if (element.matches(":disabled, [aria-disabled='true']")) return;
     returning?.cancel();
     returning = null;
@@ -75,21 +89,25 @@ export function attachTilt(
   const up = (event: PointerEvent): void => {
     if (event.pointerId === pointer) release();
   };
+  const reduce = (event: MediaQueryListEvent): void => {
+    if (event.matches) reset();
+  };
 
   element.addEventListener("pointerdown", down);
-  window.addEventListener("pointermove", move, { passive: true });
-  window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", up);
-  element.addEventListener("lostpointercapture", release);
+  view.addEventListener("pointermove", move, { passive: true });
+  view.addEventListener("pointerup", up);
+  view.addEventListener("pointercancel", up);
+  view.addEventListener("blur", reset);
+  element.addEventListener("lostpointercapture", up);
+  preference?.addEventListener("change", reduce);
   return () => {
     element.removeEventListener("pointerdown", down);
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", up);
-    element.removeEventListener("lostpointercapture", release);
-    returning?.cancel();
-    returning = null;
-    element.style.transition = originalTransition;
-    element.style.transform = originalTransform;
+    view.removeEventListener("pointermove", move);
+    view.removeEventListener("pointerup", up);
+    view.removeEventListener("pointercancel", up);
+    view.removeEventListener("blur", reset);
+    element.removeEventListener("lostpointercapture", up);
+    preference?.removeEventListener("change", reduce);
+    reset();
   };
 }

@@ -7,8 +7,7 @@ import {
   useEvent,
   useSize,
 } from "@nmnmcc/metro-core";
-import { animatePosition, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
-import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import { animatePosition, createMotionController, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
 import type {
   ComponentPropsWithRef,
   FocusEvent,
@@ -28,6 +27,7 @@ import {
   indexAt,
   positionFor,
   releaseVelocity,
+  restingPosition,
   stepIndex,
   visibleSlots,
   wheelMetrics,
@@ -82,7 +82,11 @@ interface Gesture {
   samples: { time: number; value: number }[];
 }
 
-const defaultLabel = (item: unknown): string => String(item);
+function cellSize(element: HTMLElement): number {
+  const value = getComputedStyle(element).getPropertyValue("--metro-wheel-picker-cell");
+  const cell = Number(value.trim().replace(/px$/u, ""));
+  return Number.isFinite(cell) && cell > 0 ? cell : wheelMetrics.itemSize;
+}
 
 /**
  * Metro phone wheel: a vertical column of square cells with the selected value on the center line, filled
@@ -99,7 +103,7 @@ export function WheelPicker<T>({
   value,
   defaultValue,
   onValueChange,
-  getLabel = defaultLabel,
+  getLabel = String,
   getKey,
   loop = true,
   renderItem,
@@ -117,10 +121,11 @@ export function WheelPicker<T>({
   onPointerMove,
   onPointerUp,
   onPointerCancel,
+  onLostPointerCapture,
   ...props
 }: WheelPickerProps<T>): ReactElement {
   const fallbackId = useId();
-  const baseId = id ?? `metro-wheel-${fallbackId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const baseId = id ?? `metro-wheel-${fallbackId.replaceAll(/[^a-zA-Z0-9_-]/gu, "")}`;
   const count = items.length;
   const keyOf = (item: T): string | number => (getKey ? getKey(item) : getLabel(item));
   const [current, setCurrent] = useControllableState<T | undefined>({
@@ -142,98 +147,108 @@ export function WheelPicker<T>({
   );
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const rootCallback = useMemo(() => mergeRefs(rootRef, ref), [ref]);
   useOpenMotion(rootRef, expanded, (element, opening) =>
     startMotion(
       element,
       [{ "--metro-wheel-neighbour-opacity": opening ? 0 : 1 }, { "--metro-wheel-neighbour-opacity": opening ? 1 : 0 }],
-      { duration: 330 },
+      { duration: wheelMetrics.fadeDuration },
     ),
   );
-  const { height } = useSize(rootRef);
+  const { height, width } = useSize(rootRef);
   const [position, setPosition] = useState(selectedIndex);
   const positionRef = useRef(selectedIndex);
   const targetRef = useRef(selectedIndex);
-  const tweenRef = useRef<MotionPlayback | null>(null);
+  const [motion] = useState(createMotionController);
   const [settling, setSettling] = useState(false);
   const gestureRef = useRef<Gesture | null>(null);
   const searchRef = useRef<TypeaheadState | null>(null);
-  const wheelRef = useRef({ accumulated: 0, timer: 0 });
-  const countRef = useRef(count);
+  const wheelTimer = useRef<number | undefined>(undefined);
+  const geometryRef = useRef({ count, loop });
 
   const place = (next: number): void => {
     positionRef.current = next;
     setPosition(next);
   };
 
-  const stop = (): void => {
-    tweenRef.current?.cancel();
-    tweenRef.current = null;
+  const cancelWheel = (): void => {
+    clearTimeout(wheelTimer.current);
+    wheelTimer.current = undefined;
   };
 
-  const animateTo = (to: number, duration: number, ease: (progress: number) => number, onDone?: () => void): void => {
-    stop();
+  const releasePointer = (): void => {
+    const gesture = gestureRef.current;
+    gestureRef.current = null;
+    const element = rootRef.current;
+    if (gesture && element?.hasPointerCapture(gesture.pointerId)) element.releasePointerCapture(gesture.pointerId);
+  };
+
+  const animateTo = (to: number, duration: number, ease: (progress: number) => number): void => {
     targetRef.current = to;
     const from = positionRef.current;
     if (duration <= 0 || prefersReducedMotion() || from === to) {
+      motion.cancel();
       place(to);
       setSettling(false);
-      onDone?.();
       return;
     }
-    const tween = animatePosition(from, to, place, duration, ease);
-    tweenRef.current = tween;
-    void (async () => {
-      if (!(await tween.finished) || tweenRef.current !== tween) return;
-      tweenRef.current = null;
-      setSettling(false);
-      onDone?.();
-    })();
+    setSettling(true);
+    motion.replace(animatePosition(from, to, place, duration, ease), () => setSettling(false));
   };
 
-  const snapEase = (progress: number): number => exponentialEaseInOut(progress);
+  const settleSelection = (duration = expanded ? wheelMetrics.snapDuration : 0): void => {
+    const target = positionFor(selectedIndex, positionRef.current, count, loop);
+    animateTo(target, duration, exponentialEaseInOut);
+  };
 
   /** Selects `index` and glides the wheel onto it. */
-  const select = useEvent((index: number, duration: number = wheelMetrics.snapDuration) => {
+  const select = useEvent((index: number) => {
     if (count === 0) return;
+    cancelWheel();
+    releasePointer();
     const target = positionFor(index, targetRef.current, count, loop);
     const item = items[index];
     if (item !== undefined && index !== selectedIndex) setCurrent(item);
-    animateTo(target, duration, snapEase);
+    animateTo(target, wheelMetrics.snapDuration, exponentialEaseInOut);
   });
 
-  // Follow value changes made elsewhere (another wheel, the parent) by gliding to the new value.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: animateTo, place and stop only touch refs and state setters.
+  // The rendered value is authoritative once direct input releases the wheel, including controlled requests
+  // the parent rejected or constrained and changes triggered by another wheel in the date/time picker.
   useLayoutEffect(() => {
-    if (countRef.current !== count) {
-      countRef.current = count;
-      stop();
-      targetRef.current = selectedIndex;
-      place(selectedIndex);
+    if (geometryRef.current.count !== count || geometryRef.current.loop !== loop || disabled) {
+      geometryRef.current = { count, loop };
+      releasePointer();
+      cancelWheel();
+      if (targetRef.current !== selectedIndex || positionRef.current !== selectedIndex || settling) {
+        animateTo(selectedIndex, 0, exponentialEaseInOut);
+      }
       return;
     }
-    if (gestureRef.current?.dragging) return;
-    if (indexAt(targetRef.current, count, loop) === selectedIndex) return;
-    animateTo(positionFor(selectedIndex, targetRef.current, count, loop), wheelMetrics.snapDuration, snapEase);
-  }, [selectedIndex, count, loop]);
+    if (gestureRef.current || wheelTimer.current !== undefined) return;
+    if (indexAt(targetRef.current, count, loop) !== selectedIndex || (!expanded && settling)) settleSelection();
+  });
 
-  useEffect(
+  useLayoutEffect(
     () => () => {
-      tweenRef.current?.cancel();
-      clearTimeout(wheelRef.current.timer);
+      motion.cancel();
+      clearTimeout(wheelTimer.current);
     },
-    [],
+    [motion],
   );
-
-  const cellPx = (): number => {
-    const root = rootRef.current;
-    if (!root) return wheelMetrics.itemSize;
-    const cell = Number.parseFloat(getComputedStyle(root).getPropertyValue("--metro-wheel-picker-cell"));
-    return Number.isFinite(cell) && cell > 0 ? cell : wheelMetrics.itemSize;
-  };
 
   // Mouse wheel and touchpad: discrete notches step one value; continuous scrolling follows and then settles.
   const handleWheel = useEvent((event: WheelEvent) => {
-    if (disabled || count === 0 || event.ctrlKey) return;
+    const root = rootRef.current;
+    if (
+      !root ||
+      disabled ||
+      count === 0 ||
+      gestureRef.current ||
+      event.ctrlKey ||
+      event.deltaY === 0 ||
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    )
+      return;
     event.preventDefault();
     if (!expanded) setExpanded(true);
     const pixels =
@@ -248,13 +263,13 @@ export function WheelPicker<T>({
       select(stepIndex(indexAt(targetRef.current, count, loop), Math.sign(pixels), count, loop));
       return;
     }
-    stop();
+    motion.cancel();
     setSettling(true);
-    const next = clampPosition(positionRef.current + pixels / cellPx(), count, loop);
+    const next = clampPosition(positionRef.current + pixels / cellSize(root), count, loop);
     targetRef.current = next;
     place(next);
-    clearTimeout(wheelRef.current.timer);
-    wheelRef.current.timer = window.setTimeout(() => select(indexAt(positionRef.current, count, loop)), 120);
+    cancelWheel();
+    wheelTimer.current = window.setTimeout(() => select(indexAt(positionRef.current, count, loop)), 120);
   });
 
   useEffect(() => {
@@ -264,19 +279,17 @@ export function WheelPicker<T>({
     return () => root.removeEventListener("wheel", handleWheel);
   }, [handleWheel]);
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (disabled || count === 0 || (event.pointerType === "mouse" && event.button !== 0)) return;
-    if (tweenRef.current) {
-      // Catch a moving wheel: it stops under the finger.
-      stop();
-      targetRef.current = positionRef.current;
-    }
+  const handlePointerDown = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled || count === 0 || gestureRef.current || (event.pointerType === "mouse" && event.button !== 0)) return;
+    // A new contact catches the moving wheel at its displayed position.
+    cancelWheel();
+    motion.cancel();
     gestureRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       startPosition: positionRef.current,
-      cellPx: cellPx(),
+      cellPx: cellSize(event.currentTarget),
       dragging: false,
       samples: [{ time: event.timeStamp, value: event.clientY }],
     };
@@ -285,9 +298,9 @@ export function WheelPicker<T>({
     } catch {
       // Synthetic pointers (assistive tools, tests) have nothing to capture; the gesture still works.
     }
-  };
+  });
 
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+  const handlePointerMove = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const dx = event.clientX - gesture.startX;
@@ -296,9 +309,8 @@ export function WheelPicker<T>({
     if (!gesture.dragging) {
       if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy)) {
         // A sideways pan belongs to the page (e.g. a pivot); give the pointer back.
-        gestureRef.current = null;
-        if (event.currentTarget.hasPointerCapture(event.pointerId))
-          event.currentTarget.releasePointerCapture(event.pointerId);
+        releasePointer();
+        settleSelection();
         return;
       }
       if (Math.abs(dy) <= threshold) return;
@@ -311,18 +323,22 @@ export function WheelPicker<T>({
     const next = clampPosition(gesture.startPosition - dy / gesture.cellPx, count, loop);
     targetRef.current = next;
     place(next);
-  };
+  });
 
-  const finishGesture = (event: ReactPointerEvent<HTMLDivElement>, canceled: boolean): void => {
+  const finishGesture = useEvent((event: ReactPointerEvent<HTMLDivElement>, canceled: boolean) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
-    gestureRef.current = null;
+    releasePointer();
+    if (canceled) {
+      settleSelection();
+      return;
+    }
     if (gesture.dragging) {
-      const velocityPx = canceled ? 0 : releaseVelocity(gesture.samples);
+      const velocityPx = releaseVelocity(gesture.samples, event.timeStamp);
       const inertia = flick((velocityPx * wheelMetrics.itemSize) / gesture.cellPx);
       const travel = -inertia.distance / wheelMetrics.itemSize;
       const from = positionRef.current;
-      const target = clampPosition(Math.round(from + travel), count, loop);
+      const target = restingPosition(from, travel, count, loop);
       const index = indexAt(target, count, loop);
       const item = items[index];
       if (item !== undefined && index !== selectedIndex) setCurrent(item);
@@ -333,32 +349,34 @@ export function WheelPicker<T>({
         const duration = inertia.duration * ratio;
         animateTo(target, duration, (progress) => flickProgress(progress, duration));
       } else {
-        animateTo(target, wheelMetrics.snapDuration, snapEase);
+        animateTo(target, wheelMetrics.snapDuration, exponentialEaseInOut);
       }
       return;
     }
-    if (canceled) return;
     // A tap: the first tap expands; then a tap on a neighbor selects it and a tap on the selection collapses.
     if (!expanded) {
       setExpanded(true);
+      settleSelection();
       return;
     }
     const root = rootRef.current;
     if (!root) return;
     const bounds = root.getBoundingClientRect();
-    const offset = Math.round((event.clientY - (bounds.top + bounds.height / 2)) / gesture.cellPx);
-    if (offset === 0) {
+    const offset = (event.clientY - (bounds.top + bounds.height / 2)) / gesture.cellPx;
+    if (Math.abs(offset) < 0.5) {
       setExpanded(false);
+      settleSelection(0);
       return;
     }
-    const slot = Math.round(positionRef.current) + offset;
-    if (!loop && (slot < 0 || slot >= count)) return;
+    const slot = Math.round(positionRef.current + offset);
+    if (!loop && (slot < 0 || slot >= count)) {
+      settleSelection();
+      return;
+    }
     select(indexAt(slot, count, loop));
-  };
+  });
 
-  const pageSize = Math.max(1, Math.floor(height / Math.max(cellPx(), 1)) - 1);
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const handleKeyDown = useEvent((event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled || count === 0) return;
     const from = indexAt(targetRef.current, count, loop);
     let next = -1;
@@ -370,11 +388,11 @@ export function WheelPicker<T>({
         next = stepIndex(from, 1, count, loop);
         break;
       case "PageUp":
-        next = Math.max(from - pageSize, 0);
+      case "PageDown": {
+        const pageSize = Math.max(1, Math.floor(height / cellSize(event.currentTarget)) - 1);
+        next = stepIndex(from, event.key === "PageUp" ? -pageSize : pageSize, count, false);
         break;
-      case "PageDown":
-        next = Math.min(from + pageSize, count - 1);
-        break;
+      }
       case "Home":
         next = 0;
         break;
@@ -384,7 +402,10 @@ export function WheelPicker<T>({
       case "Enter":
       case " ":
         event.preventDefault();
+        cancelWheel();
+        releasePointer();
         setExpanded(!expanded);
+        settleSelection(expanded ? 0 : wheelMetrics.snapDuration);
         return;
       default:
         if (isPrintableKey(event)) {
@@ -399,7 +420,7 @@ export function WheelPicker<T>({
     event.preventDefault();
     if (!expanded) setExpanded(true);
     select(next);
-  };
+  });
 
   const handleFocus = (event: FocusEvent<HTMLDivElement>): void => {
     // Keyboard focus reveals the neighbors; a tap expands through the pointer path instead.
@@ -407,7 +428,7 @@ export function WheelPicker<T>({
       setExpanded(true);
   };
 
-  const radius = Math.ceil(height / 2 / Math.max(cellPx(), 1)) + 1;
+  const radius = Math.ceil(height / 2 / (width || wheelMetrics.itemSize)) + 1;
   const slots = useMemo(
     () => visibleSlots(position, count, Math.max(radius, 2), loop),
     [position, count, radius, loop],
@@ -428,8 +449,9 @@ export function WheelPicker<T>({
   return (
     <div
       {...props}
-      ref={mergeRefs(rootRef, ref)}
+      ref={rootCallback}
       id={baseId}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native select cannot render the looping wheel
       role="listbox"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled || undefined}
@@ -445,6 +467,7 @@ export function WheelPicker<T>({
       onPointerMove={composeHandlers(onPointerMove, handlePointerMove)}
       onPointerUp={composeHandlers(onPointerUp, (event) => finishGesture(event, false))}
       onPointerCancel={composeHandlers(onPointerCancel, (event) => finishGesture(event, true))}
+      onLostPointerCapture={composeHandlers(onLostPointerCapture, (event) => finishGesture(event, true))}
     >
       {slots.map((slot) => {
         const item = items[slot.index];
@@ -452,6 +475,7 @@ export function WheelPicker<T>({
         const isCanonical = canonical.get(slot.index) === slot.position;
         const onLine = slot.index === selectedIndex && Math.abs(slot.distance) < 0.5;
         const visualSelected = onLine && atRest;
+        const label = getLabel(item);
         return (
           <div
             key={slot.position}
@@ -461,7 +485,7 @@ export function WheelPicker<T>({
             aria-selected={isCanonical ? slot.index === selectedIndex : undefined}
             aria-posinset={isCanonical ? slot.index + 1 : undefined}
             aria-setsize={isCanonical ? count : undefined}
-            aria-label={isCanonical ? getLabel(item) : undefined}
+            aria-label={isCanonical ? label : undefined}
             data-selected={visualSelected ? "" : undefined}
             className="metro-wheel-picker-cell"
             style={{
@@ -472,7 +496,9 @@ export function WheelPicker<T>({
               {renderItem ? (
                 renderItem(item, { selected: visualSelected, expanded })
               ) : (
-                <span className="metro-wheel-picker-label">{getLabel(item)}</span>
+                <span className="metro-wheel-picker-label" data-numeric={typeof item === "number" ? "" : undefined}>
+                  {label}
+                </span>
               )}
             </div>
           </div>
@@ -481,6 +507,7 @@ export function WheelPicker<T>({
       {!selectedRendered && selectedItem !== undefined && (
         <div
           id={optionId(selectedIndex)}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a virtualized listbox keeps its active option mounted
           role="option"
           aria-selected
           aria-posinset={selectedIndex + 1}

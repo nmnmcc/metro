@@ -83,13 +83,14 @@ export function animateCollectionChange(root: HTMLElement | null, update: () => 
         { opacity: 1, scale: 1 },
         { opacity: 0, scale: 0.85 },
       ],
-      { ...timing, duration: 167 },
+      { ...timing, duration: 167, fill: "forwards" },
     );
     leaving.set(id, { clone, motion });
     void (async () => {
       await motion.finished;
       if (leaving.get(id)?.motion === motion) leaving.delete(id);
       clone.remove();
+      motion.cancel();
     })();
   }
 }

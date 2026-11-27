@@ -1,15 +1,21 @@
 @layer metro.shell {
+  .metro-provider:has(> .metro-portal-host > .metro-status-bar[data-reserves-space]) {
+    padding-block-start: var(--metro-status-bar-inset, 0px);
+  }
+
   /* ── Status bar: 32 px at the top of the phone screen ─────────────────────────────────────────── */
   .metro-status-bar {
     --metro-status-bar-background: var(--metro-canvas);
+    --metro-status-bar-offscreen: calc(-150% - env(safe-area-inset-top));
     position: fixed;
-    inset: 0 0 auto;
+    inset-block-start: 0;
     z-index: var(--metro-z-system);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: calc(12 * var(--metro-wp));
-    block-size: calc(32 * var(--metro-wp));
+    inline-size: 100cqi;
+    block-size: calc(32 * var(--metro-wp) + env(safe-area-inset-top));
     padding-block-start: env(safe-area-inset-top);
     padding-inline: calc(12 * var(--metro-wp));
     color: var(--metro-status-bar-foreground, var(--metro-text));
@@ -21,6 +27,7 @@
     font: 400 calc(18.667 * var(--metro-wp)) / 1 var(--metro-font);
     font-variant-numeric: tabular-nums;
     overflow: hidden;
+    pointer-events: none;
   }
   .metro-status-bar-reveal {
     position: absolute;
@@ -28,6 +35,7 @@
     border: 0;
     background: transparent;
     cursor: pointer;
+    pointer-events: auto;
   }
   .metro-status-bar-reveal:focus-visible {
     outline-offset: -2px;
@@ -41,14 +49,15 @@
     display: flex;
     align-items: center;
     gap: calc(10 * var(--metro-wp));
-    translate: 0 -150%;
+    translate: 0 var(--metro-status-bar-offscreen);
   }
   /* Indicators slide into view from the top edge when revealed. */
   .metro-status-bar[data-revealed] .metro-status-bar-indicators {
     translate: 0 0;
   }
-  .metro-status-bar-indicators:dir(rtl) {
-    order: 0;
+  .metro-status-bar[data-collapsible]:has(.metro-status-bar-progress) .metro-status-bar-indicators {
+    position: absolute;
+    inset-inline-start: calc(12 * var(--metro-wp));
   }
   .metro-status-bar-item {
     display: inline-flex;
@@ -76,66 +85,42 @@
 
   /* Progress: status text at the start, running dots or a thin bar along the top edge. */
   .metro-status-bar-progress {
-    position: absolute;
-    inset: 0;
     display: flex;
     align-items: center;
-    padding-inline: calc(12 * var(--metro-wp));
-    color: inherit;
-    background: inherit;
-  }
-  .metro-progress-indicator {
-    position: relative;
+    flex: 1;
+    min-inline-size: 0;
   }
   .metro-progress-indicator-track {
+    --metro-status-progress-size: calc(4 * var(--metro-wp));
     position: absolute;
-    inset: 0 0 auto;
-    block-size: calc(4 * var(--metro-wp));
-    overflow: hidden;
+    inset-block-start: env(safe-area-inset-top);
+    inset-inline: 0;
+    inline-size: auto;
+    min-block-size: var(--metro-status-progress-size);
+    pointer-events: none;
   }
-  .metro-progress-indicator-fill {
-    display: block;
-    block-size: 100%;
-    inline-size: var(--metro-status-progress);
-    background: var(--metro-accent);
-  }
-  .metro-progress-indicator-dot {
-    --metro-dot-sign: 1;
-    position: absolute;
-    inset: 0;
-    translate: calc(var(--metro-dot-sign) * -10%) 0;
-  }
-  .metro-progress-indicator-dot:dir(rtl) {
-    --metro-dot-sign: -1;
-  }
-  .metro-progress-indicator-dot::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: calc(4 * var(--metro-wp));
-    background: var(--metro-accent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .metro-progress-indicator-dot:first-child::before {
-      inline-size: 100%;
-    }
-    .metro-progress-indicator-dot {
-      translate: none;
-    }
-    .metro-progress-indicator-dot:not(:first-child) {
-      display: none;
-    }
+  .metro-progress-indicator-track .metro-progress-bar-dots {
+    --metro-progress-dot: var(--metro-status-progress-size);
+    --metro-progress-dot-gap: calc(2 * var(--metro-progress-dot));
   }
   .metro-progress-indicator-text {
     font: 400 calc(18.667 * var(--metro-wp)) / 1 var(--metro-font);
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-
-  @media (forced-colors: active) {
-    .metro-progress-indicator-fill,
-    .metro-progress-indicator-dot::before {
-      background: Highlight;
-      forced-color-adjust: none;
+  /* The message and system icons take turns in the same row; the progress track stays in place. */
+  .metro-status-bar[data-collapsible] .metro-progress-indicator-text {
+    transition: translate 250ms var(--metro-ease-in);
+  }
+  .metro-status-bar[data-collapsible]:where([data-revealed]) .metro-progress-indicator-text {
+    translate: 0 150%;
+    transition: translate var(--metro-motion) var(--metro-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .metro-status-bar[data-collapsible] .metro-progress-indicator-text {
+      transition: none;
     }
   }
 }

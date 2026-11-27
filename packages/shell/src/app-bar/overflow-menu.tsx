@@ -24,25 +24,48 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
   const anchor = `--metro-more-${id.replaceAll(/[^a-zA-Z0-9-]/gu, "")}`;
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const focusEdge = useRef<"first" | "last">("first");
 
   useEffect(() => {
     const element = menu.current;
     if (!element) return;
-    return bindPopoverMotion(element, {
-      play: (open) => startPopoverMotion(element, open, { from: edge === "top" ? "0 -0.75rem" : "0 0.75rem" }),
+    let focusOpeningItem: (() => void) | undefined;
+    const unbind = bindPopoverMotion(element, {
+      play(open) {
+        focusOpeningItem = undefined;
+        if (open) {
+          const to = focusEdge.current;
+          focusEdge.current = "first";
+          const focus = (): void => {
+            if (focusOpeningItem !== focus || !element.isConnected || !element.matches(":popover-open")) return;
+            focusOpeningItem = undefined;
+            if (!focusMenuEdge(element, to)) element.focus({ preventScroll: true });
+          };
+          focusOpeningItem = focus;
+          queueMicrotask(focus);
+        }
+        return startPopoverMotion(element, open, { from: edge === "top" ? "0 -0.75rem" : "0 0.75rem" });
+      },
       onToggle(open) {
-        if (open) focusMenuEdge(element, "first");
+        if (open) focusOpeningItem?.();
       },
     });
+    return () => {
+      focusOpeningItem = undefined;
+      unbind();
+    };
   }, [edge]);
 
   const close = (): void => {
     if (menu.current?.matches(":popover-open")) menu.current.hidePopover();
   };
-  const onKeyDown = useMenuKeyboard(() => {
-    close();
-    button.current?.focus();
-  });
+  const keyboard = useMenuKeyboard(
+    () => {
+      close();
+      button.current?.focus({ preventScroll: true });
+    },
+    () => button.current,
+  );
 
   const style: MetroStyle = { "--metro-anchor": anchor };
   return (
@@ -53,6 +76,17 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
         popoverTarget={`${id}-menu`}
         aria-haspopup="menu"
         aria-label={label}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          const to = event.key === "ArrowDown" ? "first" : "last";
+          if (menu.current?.matches(":popover-open")) {
+            focusMenuEdge(menu.current, to);
+            return;
+          }
+          focusEdge.current = to;
+          event.currentTarget.click();
+        }}
         data-compact={compact || undefined}
         style={style}
         className="metro-target metro-app-bar-button metro-app-bar-more"
@@ -74,7 +108,7 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
         data-edge={edge}
         style={style}
         className="metro-app-bar-menu"
-        onKeyDown={onKeyDown}
+        onKeyDown={keyboard}
       >
         <CommandContext
           value={{

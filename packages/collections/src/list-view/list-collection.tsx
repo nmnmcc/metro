@@ -1,4 +1,11 @@
-import { classes, useControllableState, useMetroDirection, useMetroPlatform, useSize } from "@nmnmcc/metro-core";
+import {
+  classes,
+  mergeRefs,
+  useControllableState,
+  useMetroDirection,
+  useMetroPlatform,
+  useSize,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
@@ -94,6 +101,7 @@ export function ListCollection<T>({
   cellUnit = "logical",
   renderHeader,
   controller,
+  ref,
   className,
   onKeyDown,
   "aria-label": ariaLabel,
@@ -104,8 +112,10 @@ export function ListCollection<T>({
   const platform = useMetroPlatform();
   const rtl = useMetroDirection() === "rtl";
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const attachRoot = useMemo(() => mergeRefs(rootRef, ref), [ref]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const grouped = groups !== undefined;
+  const pinHeader = stickyHeaders && renderHeader !== undefined;
   const grid = layout === "grid";
   const canReorder = reorderable && !grouped;
   const multi = selectionMode === "multiple" || selectionMode === "extended";
@@ -187,6 +197,10 @@ export function ListCollection<T>({
       const { focus, drag } = pinned.current;
       if (focus >= 0 && rowOfItem[focus] !== undefined) indexes.add(rowOfItem[focus]);
       if (drag >= 0 && rowOfItem[drag] !== undefined) indexes.add(rowOfItem[drag]);
+      if (pinHeader) {
+        const header = headerRows.findLast((index) => index <= range.startIndex);
+        if (header !== undefined) indexes.add(header);
+      }
       return Array.from(indexes).toSorted((a, b) => a - b);
     },
   });
@@ -297,15 +311,12 @@ export function ListCollection<T>({
 
   // Sticky header: the header of the group that covers the top edge of the viewport.
   const scrollTop = virtualizer.scrollOffset ?? 0;
-  let stickyGroup = -1;
-  if (grouped && stickyHeaders) {
-    for (const index of headerRows) {
-      const start = virtualizer.measurementsCache[index]?.start ?? 0;
-      if (start > scrollTop) break;
-      const row = rows[index];
-      if (row?.kind === "header") stickyGroup = row.group;
-    }
-  }
+  const stickyRow =
+    grouped && stickyHeaders
+      ? headerRows.findLast(
+          (index) => (virtualizer.measurementsCache[index]?.start ?? Number.POSITIVE_INFINITY) <= scrollTop,
+        )
+      : undefined;
 
   const dragged = view.drag;
   const draggedSize = dragged ? (virtualizer.measurementsCache[rowOfItem[dragged.from] ?? -1]?.size ?? 0) + gap : 0;
@@ -380,6 +391,7 @@ export function ListCollection<T>({
     if (row.kind === "header") {
       const group = flat.groups[row.group];
       if (!group) return null;
+      const sticky = pinHeader && virtualRow.index === stickyRow;
       return (
         <div
           key={virtualRow.key}
@@ -388,10 +400,11 @@ export function ListCollection<T>({
           className={`${rootClassName}-header`}
           aria-hidden={renderHeader ? undefined : true}
           data-first={row.group === 0 || undefined}
+          data-sticky={sticky || undefined}
           data-metro-anchor={group.group.key}
-          style={{ insetBlockStart: virtualRow.start }}
+          style={{ insetBlockStart: sticky ? undefined : virtualRow.start }}
         >
-          {header(group, false)}
+          {header(group, sticky)}
         </div>
       );
     }
@@ -414,10 +427,11 @@ export function ListCollection<T>({
     );
   };
 
-  const stickyData = flat.groups[stickyGroup];
+  const sticky = stickyRow === undefined ? undefined : rows[stickyRow];
+  const stickyData = !pinHeader && sticky?.kind === "header" ? flat.groups[sticky.group] : undefined;
   return (
     <div
-      ref={rootRef}
+      ref={attachRoot}
       {...props}
       className={classes(rootClassName, className)}
       data-platform={platform}

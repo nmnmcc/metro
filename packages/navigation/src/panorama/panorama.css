@@ -86,6 +86,7 @@
     display: flex;
     inline-size: var(--metro-panorama-section);
     padding-block-start: var(--metro-panorama-title-block);
+    margin-inline-end: var(--metro-panorama-wrap-gap, 0px);
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
@@ -93,6 +94,12 @@
   .metro-panorama-slot--wide {
     inline-size: max-content;
     min-inline-size: var(--metro-panorama-section);
+  }
+  .metro-panorama-slide {
+    display: flex;
+    flex: 1;
+    min-inline-size: 0;
+    translate: var(--metro-wrap-shift, none);
   }
 
   .metro-panorama-section {

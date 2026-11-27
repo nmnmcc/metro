@@ -3,6 +3,7 @@ import { useActionState } from "react";
 import type { Mock } from "storybook/test";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
+import { Button } from "../button/button.js";
 import { TimePicker } from "./time-picker.js";
 
 const time = (value: string): Temporal.PlainTime => Temporal.PlainTime.from(value);
@@ -44,6 +45,7 @@ export const Dropdowns: Story = {
     ).toEqual(["12", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]);
     await userEvent.click(within(hours).getByRole("option", { name: "12" }));
     await expect(lastValue(args.onValueChange)).toBe("12:41:00");
+    await waitFor(() => expect(hour).toHaveFocus());
   },
 };
 
@@ -143,6 +145,7 @@ export const Phone: Story = {
     // 9 → 12 (the hour wheel loops 9, 10, 11, 12 within the period), 41 → 42, AM → PM.
     await expect(lastValue(args.onValueChange)).toBe("12:42:00");
     await expect(field).toHaveTextContent("12:42 PM");
+    await expect(field).toHaveFocus();
   },
 };
 
@@ -173,9 +176,9 @@ export const InAForm: Story = {
   render: () => {
     const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("alarm") ?? ""), "");
     return (
-      <form action={save} style={{ display: "grid", gap: "1rem", justifyItems: "start" }}>
+      <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <TimePicker label="Wake up" name="alarm" defaultValue={time("06:30")} locale="en-US" />
-        <button type="submit">Save</button>
+        <Button type="submit">Save</Button>
         <output>{saved && `Saved ${saved}`}</output>
       </form>
     );
@@ -183,5 +186,114 @@ export const InAForm: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText("Saved 06:30")).toBeInTheDocument();
+  },
+};
+
+/** The minute grid starts at the top of each hour, even when the range starts between offered times. */
+export const OffGridBoundsInAForm: Story = {
+  args: {
+    hourCycle: "h23",
+    min: time("09:07"),
+    max: time("11:34"),
+    minuteStep: 15,
+    defaultValue: time("09:18"),
+    name: "alarm",
+  },
+  render: (args) => {
+    const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("alarm") ?? ""), "");
+    return (
+      <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
+        <TimePicker {...args} />
+        <Button type="submit">Save time</Button>
+        <output>{saved}</output>
+      </form>
+    );
+  },
+  play: async ({ canvas }) => {
+    const minute = canvas.getByRole("combobox", { name: "minute" });
+    await expect(minute).toHaveTextContent("15");
+    await userEvent.click(minute);
+    const list = await within(document.body).findByRole("listbox", { name: "minute" });
+    await expect(within(list).queryByRole("option", { name: "00" })).toBeNull();
+    await userEvent.click(within(list).getByRole("option", { name: "30" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save time" }));
+    await expect(await canvas.findByText("09:30")).toHaveRole("status");
+    await waitFor(() => expect(minute).toHaveTextContent("15"));
+  },
+};
+
+/** A narrow range that falls between steps still presents one time within the bounds. */
+export const BetweenSteps: Story = {
+  args: { hourCycle: "h23", min: time("09:07"), max: time("09:12"), minuteStep: 15, value: time("10:00") },
+  play: async ({ args, canvas }) => {
+    await expect(canvas.getByRole("combobox", { name: "hour" })).toHaveTextContent("9");
+    const minute = canvas.getByRole("combobox", { name: "minute" });
+    await expect(minute).toHaveTextContent("07");
+    await userEvent.click(minute);
+    const list = await within(document.body).findByRole("listbox", { name: "minute" });
+    await expect(
+      within(list)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["07"]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(minute).toHaveFocus());
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+/** A failed required submission focuses the phone field; only Done commits its draft. */
+export const PhoneRequired: Story = {
+  args: {
+    id: "quiet-hours-start",
+    label: undefined,
+    "aria-labelledby": "quiet-hours-label",
+    defaultValue: null,
+    required: true,
+    name: "alarm",
+    hourCycle: "h23",
+    min: time("09:15"),
+    max: time("09:45"),
+    minuteStep: 15,
+  },
+  parameters: { platform: "phone" },
+  render: (args) => (
+    <form className="sb-metro-stack" onSubmit={(event) => event.preventDefault()}>
+      <div>
+        <span id="quiet-hours-label">Quiet hours start</span>
+        <TimePicker {...args} />
+      </div>
+      <Button type="submit" style={{ justifySelf: "start" }}>
+        Save
+      </Button>
+    </form>
+  ),
+  play: async ({ args, canvas }) => {
+    const field = canvas.getByRole("button", { name: /Quiet hours start/ });
+    const withinPage = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.keyboard("{Enter}");
+    const page = await withinPage.findByRole("dialog", { name: "CHOOSE TIME" });
+    await expect(within(page).getByRole("listbox", { name: "hour" })).toHaveFocus();
+    within(page).getByRole("listbox", { name: "minute" }).focus();
+    await userEvent.keyboard("{End}{Escape}");
+    await waitFor(() => expect(withinPage.queryByRole("dialog")).toBeNull());
+    await expect(field).toHaveFocus();
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.keyboard("{Enter}");
+    const reopened = await withinPage.findByRole("dialog", { name: "CHOOSE TIME" });
+    within(reopened).getByRole("listbox", { name: "minute" }).focus();
+    await userEvent.keyboard("{Home}");
+    await userEvent.click(within(reopened).getByRole("button", { name: "done" }));
+    await waitFor(() => expect(withinPage.queryByRole("dialog")).toBeNull());
+    await expect(lastValue(args.onValueChange)).toBe("09:15:00");
+    await expect(field).toHaveAccessibleName(/Quiet hours start 09:15/);
+    await expect(field).not.toHaveAttribute("aria-invalid");
+    await expect(field).toHaveFocus();
   },
 };

@@ -1,5 +1,13 @@
-import { MetroPortal, classes, mergeRefs, useEvent, useMetroPlatform, usePressAndHold } from "@nmnmcc/metro-core";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  MetroPortal,
+  classes,
+  composeHandlers,
+  mergeRefs,
+  useEvent,
+  useMetroPlatform,
+  usePressAndHold,
+} from "@nmnmcc/metro-core";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   ComponentPropsWithRef,
@@ -11,7 +19,6 @@ import type {
 } from "react";
 import { anchorName, domId } from "../shared/dom.js";
 import type { Placement } from "../shared/placement.js";
-import { LightSurface } from "../shared/theme-scope.js";
 import { usePopoverState } from "../shared/use-popover.js";
 
 /** How the tooltip was asked for; it sets the gap to the trigger so a finger never covers the text. */
@@ -54,8 +61,8 @@ const hideGrace = 100;
 
 /**
  * Metro tooltip: a small hint with square corners and a 2px border that names or explains a control. It shows after
- * 400 ms of hover, on keyboard focus, or while a finger presses and holds the control (raised clear of the finger), and
- * hides when the pointer leaves, focus moves, the finger lifts or Esc is pressed. It never takes focus.
+ * 400 ms on hover, keyboard focus, or press-and-hold. It stays while the trigger has keyboard focus or the pointer is
+ * over the trigger or hint. Esc dismisses it, and lifting the finger dismisses a hold. It never takes focus.
  */
 export function Tooltip({
   content,
@@ -70,6 +77,8 @@ export function Tooltip({
   ref,
   className,
   style,
+  onPointerEnter,
+  onPointerLeave,
   ...props
 }: TooltipProps): ReactElement {
   const reactId = useId();
@@ -78,8 +87,20 @@ export function Tooltip({
   const anchor = anchorName(reactId);
   const [input, setInput] = useState<TooltipInput>("mouse");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const opening = useRef<AbortController | null>(null);
+  const triggerHovered = useRef(false);
+  const tooltipHovered = useRef(false);
+  const focused = useRef(false);
   const touchOpen = useRef(false);
-  const popover = usePopoverState({ open, defaultOpen, onOpenChange });
+  const popover = usePopoverState({
+    open,
+    defaultOpen,
+    onOpenChange,
+    onBeforeHide: () => {
+      tooltipHovered.current = false;
+      touchOpen.current = false;
+    },
+  });
   const { setOpen } = popover;
 
   const fixPopoverMode = useCallback((node: HTMLElement | null) => {
@@ -87,12 +108,30 @@ export function Tooltip({
   }, []);
   const mergedRef = useMemo(() => mergeRefs(ref, popover.ref, fixPopoverMode), [ref, popover.ref, fixPopoverMode]);
 
-  const clear = useEvent((): void => clearTimeout(timer.current));
-  const show = useEvent((via: TooltipInput): void => {
+  const visible = useEvent(() => popover.element?.matches(":popover-open") ?? popover.open);
+  const clear = useEvent((): void => {
+    clearTimeout(timer.current);
+    opening.current?.abort();
+    opening.current = null;
+  });
+  const show = useEvent((via: TooltipInput, document: Document): void => {
+    if (disabled || opening.current) return;
     clear();
-    if (disabled) return;
+    if (visible()) return;
     setInput(via);
-    timer.current = setTimeout(() => setOpen(true), delay);
+    const controller = new AbortController();
+    opening.current = controller;
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") clear();
+      },
+      { capture: true, signal: controller.signal },
+    );
+    timer.current = setTimeout(() => {
+      clear();
+      setOpen(true);
+    }, delay);
   });
   const hide = useEvent((wait: number): void => {
     clear();
@@ -100,15 +139,29 @@ export function Tooltip({
     if (wait === 0) setOpen(false);
     else timer.current = setTimeout(() => setOpen(false), wait);
   });
-  useEffect(() => clear, [clear]);
-  useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled, setOpen]);
+  const hideIfIdle = useEvent((wait: number): void => {
+    if (!triggerHovered.current && !tooltipHovered.current && !focused.current && !touchOpen.current) hide(wait);
+  });
+  const enterHint = useEvent((event: PointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType === "touch") return;
+    tooltipHovered.current = true;
+    clear();
+  });
+  const leaveHint = useEvent((event: PointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType === "touch") return;
+    tooltipHovered.current = false;
+    hideIfIdle(hideGrace);
+  });
+  useLayoutEffect(() => {
+    if (disabled) hide(0);
+    return clear;
+  }, [clear, disabled, hide]);
 
   const hold = usePressAndHold({
     disabled,
     delay,
     onHold: () => {
+      clear();
       touchOpen.current = true;
       setInput("touch");
       setOpen(true);
@@ -117,27 +170,52 @@ export function Tooltip({
   const releaseTouch = useEvent((): void => {
     if (touchOpen.current) hide(0);
   });
+  const enterTrigger = useEvent((event: PointerEvent<HTMLElement>): void => {
+    if (event.pointerType === "touch") return;
+    triggerHovered.current = true;
+    show("mouse", event.currentTarget.ownerDocument);
+  });
+  const leaveTrigger = useEvent((event: PointerEvent<HTMLElement>): void => {
+    hold.onPointerLeave();
+    if (event.pointerType === "touch") return;
+    triggerHovered.current = false;
+    hideIfIdle(hideGrace);
+  });
+  const focusTrigger = useEvent((event: FocusEvent<HTMLElement>): void => {
+    if (!event.currentTarget.matches(":focus-visible")) return;
+    focused.current = true;
+    show("keyboard", event.currentTarget.ownerDocument);
+  });
+  const blurTrigger = useEvent((): void => {
+    focused.current = false;
+    hideIfIdle(0);
+  });
   const blockTouchMenu = useEvent((event: { preventDefault: () => void }): void => {
     if (touchOpen.current) event.preventDefault();
   });
-  const escape = useEvent((event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== "Escape" || !popover.open) return;
+  const escape = useEvent((event: KeyboardEvent<HTMLElement> | globalThis.KeyboardEvent): void => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    hold.onPointerCancel();
+    if (!visible()) return;
     event.preventDefault();
+    event.stopPropagation();
     hide(0);
   });
+  useEffect(() => {
+    const element = popover.element;
+    if (!popover.open || element?.popover !== "manual") return;
+    const owner = element.ownerDocument;
+    owner.addEventListener("keydown", escape, true);
+    return () => owner.removeEventListener("keydown", escape, true);
+  }, [escape, popover.element, popover.open]);
 
   return (
     <>
       {trigger({
         "aria-describedby": tooltipId,
         style: { anchorName: anchor },
-        onPointerEnter: (event) => {
-          if (event.pointerType !== "touch") show("mouse");
-        },
-        onPointerLeave: (event) => {
-          hold.onPointerLeave();
-          if (event.pointerType !== "touch") hide(hideGrace);
-        },
+        onPointerEnter: enterTrigger,
+        onPointerLeave: leaveTrigger,
         onPointerDown: (event) => {
           hold.onPointerDown(event);
           if (event.pointerType !== "touch" && event.pointerType !== "pen") hide(0);
@@ -151,33 +229,29 @@ export function Tooltip({
           hold.onPointerCancel();
           releaseTouch();
         },
-        onFocus: (event) => {
-          if (event.currentTarget.matches(":focus-visible")) show("keyboard");
-        },
-        onBlur: () => hide(0),
+        onFocus: focusTrigger,
+        onBlur: blurTrigger,
         onKeyDown: escape,
         onClickCapture: hold.onClickCapture,
         onContextMenu: blockTouchMenu,
       })}
       <MetroPortal>
-        <LightSurface enabled={platform === "desktop"}>
-          <div
-            {...props}
-            ref={mergedRef}
-            id={tooltipId}
-            role="tooltip"
-            popover="hint"
-            data-placement={placement}
-            data-input={input}
-            data-platform={platform}
-            className={classes("metro-popup", "metro-tooltip", className)}
-            style={{ positionAnchor: anchor, ...style }}
-            onPointerEnter={clear}
-            onPointerLeave={() => hide(hideGrace)}
-          >
-            {content}
-          </div>
-        </LightSurface>
+        <div
+          {...props}
+          ref={mergedRef}
+          id={tooltipId}
+          role="tooltip"
+          popover="hint"
+          data-placement={placement}
+          data-input={input}
+          data-platform={platform}
+          className={classes("metro-popup", "metro-tooltip", className)}
+          style={{ positionAnchor: anchor, ...style }}
+          onPointerEnter={composeHandlers(onPointerEnter, enterHint)}
+          onPointerLeave={composeHandlers(onPointerLeave, leaveHint)}
+        >
+          {content}
+        </div>
       </MetroPortal>
     </>
   );

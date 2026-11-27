@@ -24,8 +24,8 @@ export interface MediaSliderProps {
   onValueChange: (value: number) => void;
   /** Called when the user lets go of the thumb or after a key press. */
   onValueCommit?: (value: number) => void;
-  /** Called when a pointer drag starts. */
-  onScrubStart?: () => void;
+  /** Called when the native pointer gesture starts or ends, even if the value did not change. */
+  onScrubChange?: (scrubbing: boolean) => void;
 }
 
 /**
@@ -46,9 +46,10 @@ export function MediaSlider({
   className,
   onValueChange,
   onValueCommit,
-  onScrubStart,
+  onScrubChange,
 }: MediaSliderProps): ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
+  const pointer = useRef<number | null>(null);
   const span = max - min;
   const fraction = span > 0 ? clamp((value - min) / span, 0, 1) : 0;
   const style: MetroStyle = {
@@ -56,6 +57,8 @@ export function MediaSlider({
     "--metro-media-slider-buffered": `${clamp(buffered ?? 0, fraction, 1) * 100}%`,
   };
   const commit = useEvent((next: number) => onValueCommit?.(next));
+  const scrub = useEvent((active: boolean) => onScrubChange?.(active));
+  const scrubbable = onScrubChange !== undefined;
 
   // `change` fires once the pointer releases the thumb (React's onChange fires on every input).
   useEffect(() => {
@@ -65,6 +68,30 @@ export function MediaSlider({
     input.addEventListener("change", onChange);
     return () => input.removeEventListener("change", onChange);
   }, [commit]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input || disabled || !scrubbable) return;
+    const document = input.ownerDocument;
+    const view = document.defaultView;
+    const finish = (): void => {
+      if (pointer.current === null) return;
+      pointer.current = null;
+      scrub(false);
+    };
+    const onRelease = (event: PointerEvent): void => {
+      if (event.pointerId === pointer.current) finish();
+    };
+    document.addEventListener("pointerup", onRelease, true);
+    document.addEventListener("pointercancel", onRelease, true);
+    view?.addEventListener("blur", finish);
+    return () => {
+      document.removeEventListener("pointerup", onRelease, true);
+      document.removeEventListener("pointercancel", onRelease, true);
+      view?.removeEventListener("blur", finish);
+      finish();
+    };
+  }, [disabled, scrub, scrubbable]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (disabled) return;
@@ -99,7 +126,11 @@ export function MediaSlider({
       aria-label={label}
       aria-valuetext={valueText}
       style={style}
-      onPointerDown={() => onScrubStart?.()}
+      onPointerDown={(event) => {
+        if (!scrubbable || disabled || event.button !== 0 || pointer.current !== null) return;
+        pointer.current = event.pointerId;
+        scrub(true);
+      }}
       onChange={(event) => onValueChange(Number(event.currentTarget.value))}
       onKeyDown={onKeyDown}
     />

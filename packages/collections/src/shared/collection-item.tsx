@@ -123,7 +123,7 @@ export function CollectionItem<T>({
   const movement = dragging ? null : translate;
   const slide = axis === "vertical" ? `${crossSlide.offset}px 0px` : `0px ${crossSlide.offset}px`;
   useMotionChange(item, movement, (element, next, before) => {
-    if (!next || !before) return;
+    if (!next || !before || view.reordering.current) return;
     return startMotion(element, [{ translate: before }, { translate: next }], {
       duration: 220,
       easing: curves.decelerate,

@@ -6,11 +6,12 @@
   }
   .metro-text--truncate {
     display: block;
-    overflow: hidden;
+    overflow: clip;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .metro-text--truncate:is(:hover, :focus-visible) {
+  .metro-text--truncate:is(:hover, :focus-within) {
+    overflow: visible;
     white-space: normal;
   }
 
@@ -36,7 +37,7 @@
     background: var(--metro-accent);
     border-color: var(--metro-accent);
   }
-  .metro-button:active:not(:disabled, [aria-disabled="true"]),
+  .metro-button:active:not(:disabled, [aria-disabled="true"], [data-metro-press="managed"]),
   .metro-button[data-state="open"] {
     color: var(--metro-on-pressed);
     background: var(--metro-pressed);
@@ -50,10 +51,15 @@
     cursor: default;
   }
   /* ToggleButton: checked state is the inverted fill in the accent. */
-  .metro-toggle-button[aria-pressed="true"] {
+  .metro-toggle-button[data-pressed] {
     color: var(--metro-on-accent);
     background: var(--metro-accent);
     border-color: var(--metro-accent);
+  }
+  .metro-toggle-button[data-pressed]:is(:disabled, [aria-disabled="true"]) {
+    color: var(--metro-canvas);
+    background: var(--metro-disabled);
+    border-color: var(--metro-disabled);
   }
 
   /* IconButton: glyph inside a round outline; the outline fills when pressed. */
@@ -64,6 +70,7 @@
     justify-content: center;
     gap: 0.25rem;
     flex: none;
+    min-inline-size: var(--metro-target);
     padding: 0.1875rem;
     border: 0;
     color: inherit;
@@ -83,6 +90,7 @@
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     max-inline-size: 6.25rem;
     text-align: center;
+    overflow-wrap: anywhere;
   }
   .metro-icon-button:active:not(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph,
   .metro-icon-button[aria-pressed="true"] .metro-icon-button-glyph,
@@ -90,6 +98,7 @@
     color: var(--metro-on-pressed);
     background: var(--metro-pressed);
     border-color: var(--metro-pressed);
+    forced-color-adjust: none;
   }
   .metro-icon-button:disabled,
   .metro-icon-button[aria-disabled="true"] {
@@ -137,6 +146,9 @@
     color: var(--metro-disabled);
     cursor: default;
   }
+  .metro-choice:has(> .metro-checkbox-control[data-readonly]) {
+    cursor: default;
+  }
   .metro-checkbox-control {
     flex: none;
     display: grid;
@@ -153,9 +165,6 @@
   .metro-checkbox-control:focus-visible {
     outline: none;
   }
-  .metro-choice:active:not([data-disabled]) .metro-checkbox-control:not([data-disabled]) {
-    background: var(--metro-hover);
-  }
   .metro-checkbox-control:is(
     [data-checked],
     [data-indeterminate],
@@ -164,7 +173,15 @@
   ) {
     color: var(--metro-on-accent);
     background: var(--metro-accent);
-    border-color: var(--metro-accent);
+    border-color: var(--metro-accent-text);
+  }
+  .metro-choice:where(:active:not([data-disabled]))
+    .metro-checkbox-control:where(:not(:disabled, [data-disabled], [data-readonly])) {
+    background: var(--metro-hover);
+
+    &:is([data-checked], [data-indeterminate]) {
+      background: var(--metro-accent-pressed);
+    }
   }
   .metro-choice[data-disabled] .metro-checkbox-control,
   .metro-checkbox-control[data-disabled] {
@@ -177,13 +194,13 @@
   }
 
   @media (hover: hover) {
-    .metro-button:hover:not(:active, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+    .metro-button:where(:hover:not(:active, :disabled, [aria-disabled="true"], [aria-pressed="true"])) {
       background: var(--metro-hover);
     }
-    .metro-button--accent:hover:not(:active, :disabled, [aria-disabled="true"]) {
+    .metro-button--accent:where(:hover:not(:active, :disabled, [aria-disabled="true"])) {
       background: var(--metro-accent-hover);
     }
-    .metro-icon-button:hover:not(:active, :disabled, [aria-disabled="true"]) .metro-icon-button-glyph {
+    .metro-icon-button:where(:hover:not(:active, :disabled, [aria-disabled="true"])) .metro-icon-button-glyph {
       background: var(--metro-hover);
     }
   }
@@ -194,18 +211,28 @@
     .metro-icon-button-glyph {
       border-color: ButtonText;
     }
-    .metro-button:active,
-    .metro-toggle-button[aria-pressed="true"],
-    .metro-checkbox-control:is(
-      [data-checked],
-      [data-indeterminate],
-      [data-state="checked"],
-      [data-state="indeterminate"]
-    ) {
+    .metro-button[aria-disabled="true"] {
+      forced-color-adjust: none;
+      color: GrayText;
+      background: ButtonFace;
+      border-color: GrayText;
+    }
+    .metro-button--accent:not(:disabled, [aria-disabled="true"]),
+    .metro-button:active:not(:disabled, [aria-disabled="true"], [data-metro-press="managed"]),
+    .metro-toggle-button[data-pressed]:not(:disabled, [aria-disabled="true"]),
+    .metro-checkbox-control:where(:not(:disabled, [data-disabled])):is(
+        [data-checked],
+        [data-indeterminate],
+        [data-state="checked"],
+        [data-state="indeterminate"]
+      ) {
       forced-color-adjust: none;
       color: HighlightText;
       background: Highlight;
       border-color: Highlight;
+    }
+    .metro-toggle-button[data-pressed]:is(:disabled, [aria-disabled="true"]) {
+      forced-color-adjust: none;
     }
   }
 }

@@ -84,7 +84,7 @@ function flag(element: HTMLElement, name: string, on: boolean): void {
 export interface TextFlow {
   /** Flows the source through the chain now. */
   layout(): void;
-  /** Applies new options and re-flows. */
+  /** Applies new options and schedules a re-flow after all region refs commit. */
   update(options: FlowOptions): void;
   /** Re-flows before the next paint (microtask), coalescing bursts of changes. */
   schedule(): void;
@@ -94,6 +94,13 @@ export interface TextFlow {
 interface Focus {
   readonly element: Element;
   readonly source: Node | null;
+}
+
+interface TextSelection {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly backward: boolean;
 }
 
 /**
@@ -157,8 +164,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     // Regions show the RichText's content, so they take its text formatting.
     const style = getComputedStyle(owner.content);
     for (const property of TYPOGRAPHY) {
-      const value = style.getPropertyValue(property);
-      if (value) box.content.style.setProperty(property, value);
+      box.content.style.setProperty(property, style.getPropertyValue(property));
     }
     for (const name of COPIED_ATTRIBUTES) {
       const value = owner.content.getAttribute(name);
@@ -166,7 +172,9 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
       else box.content.setAttribute(name, value);
     }
     const lang = owner.root.closest("[lang]")?.getAttribute("lang");
-    if (lang && box.root.closest("[lang]")?.getAttribute("lang") !== lang) box.content.lang = lang;
+    const inheritedLang = box.root.closest("[lang]")?.getAttribute("lang");
+    if (lang === inheritedLang) box.content.removeAttribute("lang");
+    else box.content.lang = lang ?? "";
   };
 
   const release = (box: FlowBox): void => {
@@ -232,12 +240,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     const bounds = map.boundaries;
     const first = boundaryIndex(bounds, start);
     if (limit <= first) return start;
-    const fit = searchFit(
-      first,
-      limit,
-      (index) => fits(box, start, bounds[index] ?? map.length),
-      state.hint,
-    );
+    const fit = searchFit(first, limit, (index) => fits(box, start, bounds[index] ?? map.length), state.hint);
     state.hint = Math.max(16, fit - first);
     if (fit === first) return start;
     const end = bounds[fit] ?? start;
@@ -264,9 +267,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
       }
       for (const clone of slice.sources.keys()) {
         const range = slice.rangeOf(clone);
-        if (clone instanceof Element && range && range.start >= end && clone.matches(FOCUSABLE)) {
-          clone.setAttribute("tabindex", "-1");
-        }
+        if (clone instanceof HTMLElement && range && range.start >= end) deactivateCutControl(clone);
       }
       slices.set(box.content, [slice]);
       return true;
@@ -279,7 +280,9 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     hidden.className = "metro-visually-hidden";
     hidden.dataset["metroRemainder"] = "";
     hidden.append(rest.fragment);
-    for (const element of hidden.querySelectorAll(FOCUSABLE)) element.setAttribute("tabindex", "-1");
+    for (const element of hidden.querySelectorAll<HTMLElement>(`[data-metro-inline-ui],${FOCUSABLE}`)) {
+      deactivateCutControl(element);
+    }
     box.content.append(hidden);
     attachHosts(rest);
     slices.set(box.content, [visible, rest]);
@@ -370,8 +373,47 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     }
   };
 
+  const captureSelection = (): TextSelection | null => {
+    const selection = document.getSelection();
+    if (!state.map || !selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    const start = offsetOf(range.startContainer, range.startOffset);
+    const end = offsetOf(range.endContainer, range.endOffset);
+    if (start === null || end === null || start >= end) return null;
+    const backward = range.endContainer === selection.anchorNode && range.endOffset === selection.anchorOffset;
+    return { text: state.map.text, start, end, backward };
+  };
+
+  const selectionPoint = (offset: number, end: boolean): { node: Node; offset: number } | undefined => {
+    for (const parts of slices.values()) {
+      for (const slice of parts) {
+        const leaf = slice.leafAt(end ? offset - 1 : offset);
+        if (!leaf) continue;
+        const { node } = leaf;
+        if (node instanceof Text) return { node, offset: leaf.offset + Number(end) };
+        const parent = node.parentNode;
+        if (parent) {
+          const index = [...parent.childNodes].findIndex((child) => child === node);
+          return { node: parent, offset: index + Number(end) };
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const restoreSelection = (saved: TextSelection | null): void => {
+    // Offsets still refer to the same text after layout changes.
+    if (!saved || saved.text !== state.map?.text) return;
+    const start = selectionPoint(saved.start, false);
+    const end = selectionPoint(saved.end, true);
+    if (!start || !end) return;
+    const [anchor, focus] = saved.backward ? [end, start] : [start, end];
+    document.getSelection()?.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+  };
+
   const run = (): void => {
     const focus = captureFocus();
+    const selection = captureSelection();
     const chain = resolveChain();
     for (const box of state.chain) if (!chain.includes(box)) release(box);
     state.chain = chain;
@@ -401,6 +443,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     }, 0);
     placeHosts();
     restoreFocus(focus);
+    restoreSelection(selection);
     observe();
   };
 
@@ -514,7 +557,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
         previous.trimming === options.trimming &&
         previous.regions.length === options.regions.length &&
         previous.regions.every((region, index) => region === options.regions[index]);
-      if (!same || state.chain.length === 0) layout();
+      if (!same || state.chain.length === 0) schedule();
     },
     dispose: () => {
       state.disposed = true;
@@ -544,6 +587,12 @@ function attachHosts(slice: Slice): void {
     const host = source instanceof Element ? inlineHosts.get(source) : undefined;
     if (host && host.parentNode !== clone) clone.append(host);
   }
+}
+
+function deactivateCutControl(element: HTMLElement): void {
+  // The live inline UI and its own descendants enter the clone after it is laid out.
+  if (element.dataset["metroInlineUi"] !== undefined) element.inert = true;
+  else if (element.matches(FOCUSABLE)) element.setAttribute("tabindex", "-1");
 }
 
 function appendEllipsis(slice: Slice): void {

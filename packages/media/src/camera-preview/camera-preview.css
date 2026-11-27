@@ -3,20 +3,32 @@
   .metro-camera-preview {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     inline-size: 100%;
-    aspect-ratio: 4 / 3;
-    overflow: hidden;
+    --metro-camera-ratio: 4 / 3;
+    aspect-ratio: var(--metro-camera-ratio);
+    overflow: clip;
     color: var(--metro-text);
     background: var(--metro-chrome);
   }
   .metro-camera-preview--phone {
-    aspect-ratio: 3 / 4;
+    --metro-camera-ratio: 3 / 4;
+  }
+  .metro-camera-preview:has(.metro-camera-preview-message) {
+    aspect-ratio: auto;
+  }
+  .metro-camera-preview:has(.metro-camera-preview-message)::before {
+    content: "";
+    grid-area: 1 / 1;
+    inline-size: 100%;
+    aspect-ratio: var(--metro-camera-ratio);
   }
   .metro-camera-preview-video {
     grid-area: 1 / 1;
     inline-size: 100%;
     block-size: 100%;
     min-block-size: 0;
+    pointer-events: none;
   }
   .metro-camera-preview-video[hidden] {
     display: none;
@@ -34,7 +46,7 @@
     gap: var(--metro-block-gap);
     max-inline-size: 32rem;
     padding: var(--metro-grid);
-    opacity: 1;
+    overflow-wrap: anywhere;
     --metro-icon-size: 2rem;
   }
   .metro-camera-preview-message > p {
@@ -48,10 +60,14 @@
   }
   .metro-camera-preview-switch {
     grid-area: 1 / 1;
+    z-index: 1;
     align-self: start;
     justify-self: end;
     margin: var(--metro-block-gap);
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);
+  }
+  .metro-camera-preview:has(.metro-camera-preview-switch) .metro-camera-preview-message {
+    padding-block-start: calc(3rem + 2 * var(--metro-block-gap));
   }
 }

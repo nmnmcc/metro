@@ -1,7 +1,7 @@
 import { classes, mergeRefs, useEvent } from "@nmnmcc/metro-core";
 import { useId, useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
-import { registerRegion } from "../rich-text/registry.js";
+import { registerRegion, updateRegion } from "../rich-text/registry.js";
 import type { OverflowState } from "../rich-text/registry.js";
 
 export interface RichTextOverflowProps extends Omit<ComponentPropsWithRef<"div">, "children"> {
@@ -29,6 +29,7 @@ export function RichTextOverflow({
   ...props
 }: RichTextOverflowProps): ReactElement {
   const fallbackId = useId();
+  const regionId = id ?? fallbackId;
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const state = useRef<OverflowState>({ overflowing: false, trimmed: false });
@@ -43,16 +44,14 @@ export function RichTextOverflow({
     const element = root.current;
     const box = content.current;
     if (!element || !box) return;
-    return registerRegion({ root: element, content: box, maxLines, report });
-  }, [maxLines, report]);
+    return registerRegion({ root: element, content: box, report });
+  }, [report]);
+  useLayoutEffect(() => {
+    if (root.current) updateRegion(root.current, regionId, maxLines);
+  }, [regionId, maxLines]);
 
   return (
-    <div
-      {...props}
-      id={id ?? fallbackId}
-      ref={mergeRefs(ref, root)}
-      className={classes("metro-rich-text-overflow", className)}
-    >
+    <div {...props} id={regionId} ref={mergeRefs(ref, root)} className={classes("metro-rich-text-overflow", className)}>
       <div ref={content} className="metro-rich-text-content" />
     </div>
   );

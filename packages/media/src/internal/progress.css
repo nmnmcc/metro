@@ -1,6 +1,7 @@
 @layer metro.media {
   /* Indeterminate progress dots along the top edge of a waiting surface (METRO.md §6.3). */
   .metro-media-progress {
+    container-type: inline-size;
     position: absolute;
     inset-block-start: 0;
     inset-inline: 0;
@@ -9,15 +10,18 @@
     pointer-events: none;
   }
   .metro-media-progress > span {
+    --metro-media-progress-from: -1rem;
+    --metro-media-progress-to: calc(100cqi + 1rem);
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
     inline-size: 0.25rem;
-    background: var(--metro-accent);
-    translate: -1rem 0;
+    background: var(--metro-accent-text);
+    translate: var(--metro-media-progress-from) 0;
   }
   .metro-media-progress:dir(rtl) > span {
-    translate: 1rem 0;
+    --metro-media-progress-from: 1rem;
+    --metro-media-progress-to: calc(-100cqi - 1rem);
   }
   @media (prefers-reduced-motion: reduce) {
     /* No travelling dots: a steady bar keeps the waiting cue. */

@@ -1,5 +1,12 @@
 import { IconButton } from "@nmnmcc/metro-controls";
-import { classes, useControllableState, useMetroPlatform, usePressAndHold } from "@nmnmcc/metro-core";
+import {
+  classes,
+  mergeRefs,
+  useControllableState,
+  useEvent,
+  useMetroPlatform,
+  usePressAndHold,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import {
   animateCollectionChange,
@@ -9,17 +16,20 @@ import {
   startMotion,
   useMotionChange,
 } from "@nmnmcc/metro-motion";
-import { cloneElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
+  AriaAttributes,
   ComponentPropsWithRef,
+  DOMAttributes,
   KeyboardEvent,
-  PointerEvent as ReactPointerEvent,
+  PointerEvent,
   ReactElement,
   ReactNode,
 } from "react";
 import type { TileSize } from "../content/tile-content.js";
 import { layoutTiles, moveTile, nearestInDirection, updateTile } from "./layout.js";
 import type { GridDirection, StartGroup } from "./layout.js";
+import { useTileDrag } from "./use-tile-drag.js";
 
 /** A tile on Start. */
 export interface StartTile {
@@ -38,10 +48,11 @@ export interface StartScreenLabels {
   resize: (name: string) => string;
   picked: (name: string) => string;
   dropped: (name: string) => string;
+  canceled?: (name: string) => string;
   groupName: string;
 }
 
-const defaultLabels: StartScreenLabels = {
+const defaultLabels = {
   title: "Start",
   hint: "Arrow keys move between tiles. Press and hold, or open the context menu, to rearrange.",
   rearrangeHint:
@@ -50,8 +61,9 @@ const defaultLabels: StartScreenLabels = {
   resize: (name) => `Resize ${name}`,
   picked: (name) => `${name} picked up`,
   dropped: (name) => `${name} dropped`,
+  canceled: (name) => `${name} returned to its position`,
   groupName: "Group name",
-};
+} satisfies Required<StartScreenLabels>;
 
 export interface TileRenderState {
   readonly rearranging: boolean;
@@ -95,6 +107,8 @@ const keys: Readonly<Record<string, GridDirection>> = {
   ArrowUp: "up",
   ArrowDown: "down",
 };
+const emptyGroups: readonly StartGroup<never>[] = [];
+type TileElementProps = AriaAttributes & DOMAttributes<HTMLElement> & { tabIndex?: number; "data-start-tile"?: string };
 
 /**
  * Start: the launch surface of pinned tiles. Desktop: named groups of tiles that pan horizontally, each group
@@ -107,7 +121,7 @@ const keys: Readonly<Record<string, GridDirection>> = {
  */
 export function StartScreen<T extends StartTile>({
   groups: groupsProp,
-  defaultGroups = [],
+  defaultGroups = emptyGroups,
   onGroupsChange,
   renderTile,
   rows = 4,
@@ -122,6 +136,8 @@ export function StartScreen<T extends StartTile>({
   labels: labelOverrides,
   className,
   style,
+  ref,
+  onKeyDown: onScreenKeyDown,
   ...props
 }: StartScreenProps<T>): ReactElement {
   const formFactor = useMetroPlatform();
@@ -136,11 +152,12 @@ export function StartScreen<T extends StartTile>({
     defaultValue: defaultRearranging,
     onChange: onRearrangingChange,
   });
-  const [active, setActive] = useState<string | undefined>(undefined);
-  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [active, setActive] = useState<string>();
+  const [move, setMove] = useState<{ id: string; base: readonly StartGroup<T>[]; preview: readonly StartGroup<T>[] }>();
   const [announcement, setAnnouncement] = useState("");
-  const [dragging, setDragging] = useState<string | undefined>(undefined);
+  const [focusRequest, setFocusRequest] = useState<{ id: string | undefined; fallback?: string | undefined }>();
   const root = useRef<HTMLDivElement>(null);
+  const rootRef = useMemo(() => mergeRefs(root, ref), [ref]);
   const hintId = useId();
   useLayoutEffect(() => {
     const element = root.current;
@@ -149,26 +166,38 @@ export function StartScreen<T extends StartTile>({
     };
   }, []);
 
-  const allTiles = useMemo(() => groups.flatMap((group) => group.tiles), [groups]);
+  const draft = rearranging && move?.base === groups ? move : undefined;
+  if (move && !draft) setMove(undefined);
+  const displayedGroups = draft?.preview ?? groups;
+  const allTiles = useMemo(() => displayedGroups.flatMap((group) => group.tiles), [displayedGroups]);
   const activeId = active && allTiles.some((tile) => tile.id === active) ? active : allTiles[0]?.id;
-  const selected = rearranging ? (picked ?? activeId) : undefined;
+  const selected = rearranging ? (draft?.id ?? activeId) : undefined;
 
-  const change = (next: readonly StartGroup<T>[]): void => {
+  const change = useEvent((next: readonly StartGroup<T>[]) => {
     animateCollectionChange(root.current, () => setGroups(next));
-  };
-  const focusTile = (id: string | undefined): void => {
+  });
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const surface = root.current;
+    const find = (id: string | undefined): HTMLElement | undefined =>
+      (id ? surface?.querySelector<HTMLElement>(`[data-start-tile="${CSS.escape(id)}"]`) : undefined) ?? undefined;
+    (find(focusRequest.id) ?? find(focusRequest.fallback) ?? surface)?.focus();
+  }, [focusRequest]);
+
+  const focusTile = useEvent((id: string | undefined) => {
     if (!id) return;
     setActive(id);
     root.current?.querySelector<HTMLElement>(`[data-start-tile="${CSS.escape(id)}"]`)?.focus();
-  };
+  });
   const enterRearrange = (id?: string): void => {
     if (!rearrangeable) return;
     setRearranging(true);
-    if (id) setActive(id);
+    focusTile(id);
   };
   const exitRearrange = (): void => {
-    setPicked(undefined);
+    setMove(undefined);
     setRearranging(false);
+    setFocusRequest({ id: activeId });
   };
   const sizesOf = (tile: T): readonly TileSize[] =>
     sizesFor?.(tile) ?? (formFactor === "phone" ? ["small", "medium", "wide"] : ["small", "medium", "wide", "large"]);
@@ -177,35 +206,43 @@ export function StartScreen<T extends StartTile>({
     const next = sizes[(sizes.indexOf(tile.size) + 1) % sizes.length] ?? tile.size;
     change(updateTile(groups, tile.id, (entry) => ({ ...entry, size: next })));
   };
-  const unpin = (tile: T): void => {
-    const index = allTiles.findIndex((entry) => entry.id === tile.id);
-    const neighbor = allTiles[index + 1] ?? allTiles[index - 1];
-    change(updateTile(groups, tile.id, () => null));
-    setPicked(undefined);
+  const unpin = useEvent((tile: T) => {
+    const committed = groups.flatMap((group) => group.tiles);
+    const index = committed.findIndex((entry) => entry.id === tile.id);
+    const neighbor = committed[index + 1] ?? committed[index - 1];
+    animateCollectionChange(root.current, () => {
+      setGroups(updateTile(groups, tile.id, () => null));
+      setMove(undefined);
+      setFocusRequest({ id: tile.id, fallback: neighbor?.id });
+    });
     onUnpin?.(tile);
-    requestAnimationFrame(() => focusTile(neighbor?.id));
-  };
+  });
 
   const neighbor = (id: string, direction: GridDirection): string | undefined => {
-    const elements = [...(root.current?.querySelectorAll<HTMLElement>("[data-start-tile]") ?? [])];
+    const elements = [...(root.current?.querySelectorAll<HTMLElement>("[data-start-cell]") ?? [])];
     const boxes = elements.map((element) => {
       const rect = element.getBoundingClientRect();
-      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      // Arrow keys follow the destination grid while tiles slide between cells.
+      const translation = getComputedStyle(element).translate;
+      const [x = 0, y = 0] = translation === "none" ? [] : translation.split(" ").map(Number.parseFloat);
+      return { left: rect.left - x, top: rect.top - y, width: rect.width, height: rect.height };
     });
-    const from = elements.findIndex((element) => element.dataset["startTile"] === id);
+    const from = elements.findIndex((element) => element.dataset["startCell"] === id);
     const index = nearestInDirection(boxes, from, direction);
-    return index === undefined ? undefined : elements[index]?.dataset["startTile"];
+    return index === undefined ? undefined : elements[index]?.dataset["startCell"];
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>, tile: T): void => {
+  const onKeyDown = useEvent((event: KeyboardEvent<HTMLElement>, tile: T) => {
     const direction = keys[event.key];
     if (direction) {
       event.preventDefault();
       const target = neighbor(tile.id, direction);
       if (!target) return;
-      if (rearranging && picked === tile.id) {
-        change(moveTile(groups, tile.id, target));
-        requestAnimationFrame(() => focusTile(tile.id));
+      if (draft?.id === tile.id) {
+        animateCollectionChange(root.current, () => {
+          setMove({ ...draft, preview: moveTile(draft.preview, tile.id, target) });
+          setFocusRequest({ id: tile.id });
+        });
       } else {
         focusTile(target);
       }
@@ -213,11 +250,11 @@ export function StartScreen<T extends StartTile>({
     }
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      focusTile(event.key === "Home" ? allTiles[0]?.id : allTiles.at(-1)?.id);
+      if (!draft) focusTile(event.key === "Home" ? allTiles[0]?.id : allTiles.at(-1)?.id);
       return;
     }
     if (!rearranging) {
-      if (event.key === "F10" && event.shiftKey) {
+      if (rearrangeable && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
         event.preventDefault();
         enterRearrange(tile.id);
       }
@@ -225,49 +262,31 @@ export function StartScreen<T extends StartTile>({
     }
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
-      if (picked === tile.id) {
-        setPicked(undefined);
+      if (event.repeat) return;
+      if (draft?.id === tile.id) {
+        animateCollectionChange(root.current, () => {
+          setGroups(draft.preview);
+          setMove(undefined);
+          setFocusRequest({ id: tile.id });
+        });
         setAnnouncement(labels.dropped(tile.name));
-      } else {
-        setPicked(tile.id);
+      } else if (!draft) {
+        setMove({ id: tile.id, base: groups, preview: groups });
         setAnnouncement(labels.picked(tile.name));
       }
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      if (picked) setPicked(undefined);
-      else exitRearrange();
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       unpin(tile);
     }
-  };
+  });
 
-  // Pointer rearranging: drag a tile over another to take its place.
-  const drag = useRef<{ id: string; pointer: number; x: number; y: number; moved: boolean } | null>(null);
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>, tile: T): void => {
-    if (!rearranging || event.button > 0) return;
-    drag.current = { id: tile.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
-    const state = drag.current;
-    if (!state || state.pointer !== event.pointerId) return;
-    if (!state.moved && Math.hypot(event.clientX - state.x, event.clientY - state.y) < 10.2) return;
-    if (!state.moved) {
-      state.moved = true;
-      setDragging(state.id);
-      (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    }
-    const over = document
-      .elementsFromPoint(event.clientX, event.clientY)
-      .map((element) => element.closest<HTMLElement>("[data-start-cell]"))
-      .find((cell) => cell && cell.dataset["startCell"] !== state.id);
-    const target = over?.dataset["startCell"];
-    if (target) change(moveTile(groups, state.id, target));
-  };
-  const endDrag = (): void => {
-    if (drag.current?.moved) setDragging(undefined);
-    drag.current = null;
-  };
+  const { drag, startDrag } = useTileDrag(root, rearranging && !draft, (id, target) => {
+    const tile = allTiles.find((candidate) => candidate.id === id);
+    if (!tile) return;
+    if (target) change(moveTile(groups, id, target));
+    setAnnouncement(target ? labels.dropped(tile.name) : labels.canceled(tile.name));
+    setFocusRequest({ id });
+  });
 
   // Press and hold enters rearranging (touch and pen; the mouse uses the context menu).
   const holdTarget = useRef<string | undefined>(undefined);
@@ -275,35 +294,48 @@ export function StartScreen<T extends StartTile>({
     onHold: () => enterRearrange(holdTarget.current),
     disabled: !rearrangeable || rearranging,
   });
+  const onTilePointerDown = useEvent((event: PointerEvent<HTMLLIElement>, id: string) => {
+    if (!(event.target instanceof Element) || !event.target.closest("[data-start-tile]")) return;
+    if (rearranging) startDrag(event, id);
+    else if (event.isPrimary && event.pointerType !== "mouse") {
+      holdTarget.current = id;
+      hold.onPointerDown(event);
+    }
+  });
 
   const renderCell = (
     tile: T,
     placement: { column: number; row: number; columnSpan: number; rowSpan: number },
   ): ReactNode => {
-    const isSelected = selected === tile.id;
+    const isSelected = (drag?.id ?? selected) === tile.id;
     const element = renderTile(tile, { rearranging, selected: isSelected });
-    const elementProps = element.props as Record<string, unknown>;
-    const tileElement = cloneElement(element as ReactElement<Record<string, unknown>>, {
+    if (!isValidElement<TileElementProps>(element)) return null;
+    const elementProps = element.props;
+    const tileElement = cloneElement(element, {
       tabIndex: tile.id === activeId ? 0 : -1,
       "data-start-tile": tile.id,
-      "aria-describedby": classes(elementProps["aria-describedby"] as string | undefined, hintId),
-      onFocus: (event: unknown) => {
+      "aria-describedby": classes(elementProps["aria-describedby"], hintId),
+      onFocus: (event) => {
         setActive(tile.id);
-        (elementProps["onFocus"] as ((event: unknown) => void) | undefined)?.(event);
+        elementProps.onFocus?.(event);
       },
-      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-        (elementProps["onKeyDown"] as ((event: KeyboardEvent<HTMLElement>) => void) | undefined)?.(event);
+      onKeyDown: (event) => {
+        elementProps.onKeyDown?.(event);
         if (!event.defaultPrevented) onKeyDown(event, tile);
       },
-      onClickCapture: (event: { preventDefault: () => void; stopPropagation: () => void }) => {
-        if (!rearranging) return;
-        // While rearranging, a tap selects instead of launching.
-        event.preventDefault();
-        event.stopPropagation();
-        setActive(tile.id);
+      onClickCapture: (event) => {
+        if (rearranging) {
+          // While rearranging, a tap selects instead of launching.
+          event.preventDefault();
+          event.stopPropagation();
+          if (!draft) focusTile(tile.id);
+          return;
+        }
+        elementProps.onClickCapture?.(event);
       },
-      onContextMenu: (event: { preventDefault: () => void }) => {
-        if (!rearrangeable || rearranging) return;
+      onContextMenu: (event) => {
+        elementProps.onContextMenu?.(event);
+        if (event.defaultPrevented || !rearrangeable || rearranging) return;
         event.preventDefault();
         enterRearrange(tile.id);
       },
@@ -311,40 +343,27 @@ export function StartScreen<T extends StartTile>({
     return (
       <StartCell
         key={tile.id}
-        scale={dragging === tile.id ? 1.05 : rearranging && !isSelected ? 0.9 : 1}
-        role="listitem"
+        scale={drag?.id === tile.id ? 1.05 : rearranging && !isSelected ? 0.9 : 1}
         className="metro-start-cell"
         data-start-cell={tile.id}
         data-metro-motion-item={tile.id}
         data-selected={isSelected ? "" : undefined}
-        data-picked={picked === tile.id ? "" : undefined}
-        data-dragging={dragging === tile.id ? "" : undefined}
+        data-picked={draft?.id === tile.id ? "" : undefined}
+        data-dragging={drag?.id === tile.id ? "" : undefined}
+        data-drop-target={drag?.target === tile.id ? "" : undefined}
         style={{
           gridColumn: `${placement.column + 1} / span ${placement.columnSpan}`,
           gridRow: `${placement.row + 1} / span ${placement.rowSpan}`,
         }}
-        onPointerDown={(event) => {
-          onPointerDown(event, tile);
-          if (!rearranging) hold.onPointerDown(event);
-        }}
-        onPointerMove={(event) => {
-          onPointerMove(event);
-          hold.onPointerMove(event);
-        }}
-        onPointerUp={() => {
-          endDrag();
-          hold.onPointerUp();
-        }}
-        onPointerCancel={() => {
-          endDrag();
-          hold.onPointerCancel();
-        }}
+        onPointerDown={(event) => onTilePointerDown(event, tile.id)}
+        onPointerMove={hold.onPointerMove}
+        onPointerUp={hold.onPointerUp}
+        onPointerCancel={hold.onPointerCancel}
         onPointerLeave={hold.onPointerLeave}
         onClickCapture={hold.onClickCapture}
-        onLostPointerCapture={endDrag}
       >
-        {tileElement}
-        {rearranging && isSelected && (
+        <div className="metro-start-face">{tileElement}</div>
+        {rearranging && isSelected && !drag && !draft && (
           <>
             <IconButton
               icon="unpin"
@@ -377,8 +396,7 @@ export function StartScreen<T extends StartTile>({
       options,
     );
     return (
-      <div
-        role="list"
+      <ul
         className="metro-start-grid"
         {...(labelledBy ? { "aria-labelledby": labelledBy } : {})}
         style={
@@ -388,37 +406,51 @@ export function StartScreen<T extends StartTile>({
             "--metro-start-grid-rows": options.rows === undefined ? Math.max(1, layout.rows) : options.rows * 2,
           } as MetroStyle
         }
-        onPointerDownCapture={(event) => {
-          holdTarget.current = (event.target as Element).closest<HTMLElement>("[data-start-cell]")?.dataset[
-            "startCell"
-          ];
-        }}
       >
-        {tiles.map((tile, index) => renderCell(tile, layout.placements[index] as (typeof layout.placements)[number]))}
-      </div>
+        {tiles.map((tile, index) => {
+          const placement = layout.placements[index];
+          return placement && renderCell(tile, placement);
+        })}
+      </ul>
     );
   };
 
   return (
     <div
       {...props}
-      ref={root}
+      ref={rootRef}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- preserve the div API and ref
       role="region"
+      tabIndex={props.tabIndex ?? -1}
       aria-label={props["aria-label"] ?? labels.title}
       data-form-factor={formFactor}
       data-rearranging={rearranging ? "" : undefined}
       style={style}
       className={classes("metro-start", className)}
       onKeyDown={(event) => {
+        onScreenKeyDown?.(event);
         if (event.key === "Escape" && rearranging && !event.defaultPrevented) {
           event.preventDefault();
-          exitRearrange();
+          if (draft) {
+            const tile = allTiles.find((candidate) => candidate.id === draft.id);
+            animateCollectionChange(root.current, () => {
+              setMove(undefined);
+              setFocusRequest({ id: draft.id });
+            });
+            if (tile) setAnnouncement(labels.canceled(tile.name));
+          } else {
+            exitRearrange();
+          }
         }
       }}
     >
       {formFactor === "desktop" && <h1 className="metro-start-title metro-type--header">{labels.title}</h1>}
       <span id={hintId} className="metro-visually-hidden">
-        {rearranging ? labels.rearrangeHint : labels.hint}
+        {rearranging
+          ? labels.rearrangeHint
+          : rearrangeable || labelOverrides?.hint
+            ? labels.hint
+            : "Arrow keys move between tiles."}
       </span>
       <span className="metro-visually-hidden" aria-live="polite">
         {announcement}
@@ -427,18 +459,25 @@ export function StartScreen<T extends StartTile>({
         <div className="metro-start-groups">{grid(allTiles, { bandColumns: columns })}</div>
       ) : (
         <div className="metro-start-groups">
-          {groups.map((group) => {
+          {displayedGroups.map((group) => {
             const nameId = `${hintId}-${group.id}`;
             return (
               <section key={group.id} className="metro-start-group" aria-labelledby={group.name ? nameId : undefined}>
                 {rearranging && onGroupNameChange ? (
-                  <input
-                    id={nameId}
-                    className="metro-start-group-input metro-type--subtitle"
-                    aria-label={labels.groupName}
-                    defaultValue={group.name ?? ""}
-                    onBlur={(event) => onGroupNameChange(group.id, event.target.value)}
-                  />
+                  <>
+                    {group.name && (
+                      <span id={nameId} className="metro-visually-hidden">
+                        {group.name}
+                      </span>
+                    )}
+                    <input
+                      className="metro-start-group-input metro-type--subtitle"
+                      aria-label={labels.groupName}
+                      aria-describedby={group.name ? nameId : undefined}
+                      defaultValue={group.name ?? ""}
+                      onBlur={(event) => onGroupNameChange(group.id, event.target.value)}
+                    />
+                  </>
                 ) : group.name ? (
                   <h2 id={nameId} className="metro-start-group-name metro-type--subtitle">
                     {group.name}
@@ -456,13 +495,13 @@ export function StartScreen<T extends StartTile>({
   );
 }
 
-function StartCell({ scale, ...props }: ComponentPropsWithRef<"div"> & { scale: number }): ReactElement {
-  const cell = useRef<HTMLDivElement>(null);
+function StartCell({ scale, ...props }: ComponentPropsWithRef<"li"> & { scale: number }): ReactElement {
+  const cell = useRef<HTMLLIElement>(null);
   useMotionChange(cell, scale, (element, next, before) =>
     startMotion(element, [{ "--metro-start-scale": before }, { "--metro-start-scale": next }], {
       duration: durations.standard,
       easing: curves.decelerate,
     }),
   );
-  return <div {...props} ref={cell} />;
+  return <li {...props} ref={cell} />;
 }

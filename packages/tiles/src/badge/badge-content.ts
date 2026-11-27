@@ -32,20 +32,25 @@ export const badgeGlyphs: readonly BadgeGlyph[] = [
 export const phoneBadgeGlyphs: readonly BadgeGlyph[] = ["alert", "attention"];
 
 /** A tile badge: a count or a status glyph. */
-export type BadgeContent = { readonly kind: "number"; readonly value: number } | { readonly kind: "glyph"; readonly glyph: BadgeGlyph };
+export type BadgeContent =
+  | { readonly kind: "number"; readonly value: number }
+  | { readonly kind: "glyph"; readonly glyph: BadgeGlyph };
 
 /** Validates badge content from any source; returns `null` for "no badge" (a count of 0, `null` or `undefined`). */
 export function normalizeBadge(value: unknown): BadgeContent | null {
   if (value === null || value === undefined) return null;
-  if (typeof value !== "object") throw new TypeError("A badge is { kind: \"number\", value } or { kind: \"glyph\", glyph }");
+  if (typeof value !== "object")
+    throw new TypeError('A badge is { kind: "number", value } or { kind: "glyph", glyph }');
   const badge = value as Record<string, unknown>;
   if (badge["kind"] === "number") {
     const count = badge["value"];
-    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) throw new RangeError(`A badge count is a whole number ≥ 0, not ${String(count)}`);
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0)
+      throw new RangeError(`A badge count is a whole number ≥ 0, not ${String(count)}`);
     return count === 0 ? null : { kind: "number", value: count };
   }
   if (badge["kind"] === "glyph") {
-    if (!badgeGlyphs.includes(badge["glyph"] as BadgeGlyph)) throw new RangeError(`Unknown badge glyph "${String(badge["glyph"])}"`);
+    if (!badgeGlyphs.includes(badge["glyph"] as BadgeGlyph))
+      throw new RangeError(`Unknown badge glyph "${String(badge["glyph"])}"`);
     return { kind: "glyph", glyph: badge["glyph"] as BadgeGlyph };
   }
   throw new TypeError(`Unknown badge kind "${String(badge["kind"])}"`);
@@ -69,12 +74,20 @@ export type BadgeDisplay =
  * What a badge shows: counts 1–99 as-is, larger counts as "99+" (digits localized with Intl.NumberFormat);
  * `null` for no badge, or for a glyph the phone does not show.
  */
-export function badgeDisplay(value: BadgeContent | null | undefined, formFactor: "desktop" | "phone" = "desktop", locale?: string): BadgeDisplay | null {
+export function badgeDisplay(
+  value: BadgeContent | null | undefined,
+  formFactor: "desktop" | "phone" = "desktop",
+  locale?: string,
+): BadgeDisplay | null {
   const badge = normalizeBadge(value);
   if (!badge) return null;
   if (badge.kind === "number") {
-    const format = new Intl.NumberFormat(locale, { useGrouping: false });
-    return { kind: "number", text: badge.value > 99 ? `${format.format(99)}+` : format.format(badge.value), count: badge.value };
+    const format = new Intl.NumberFormat(locale === "" ? undefined : locale, { useGrouping: false });
+    return {
+      kind: "number",
+      text: badge.value > 99 ? `${format.format(99)}+` : format.format(badge.value),
+      count: badge.value,
+    };
   }
   if (formFactor === "phone" && !phoneBadgeGlyphs.includes(badge.glyph)) return null;
   return badge;

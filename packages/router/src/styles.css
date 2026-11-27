@@ -3,11 +3,21 @@
  * `metro-forward` or `metro-back`; `<Frame>` sets `data-metro-frame` (desktop | phone) on the root.
  */
 @layer metro.router {
-  .metro-frame {
-    view-transition-name: metro-frame;
-  }
   .metro-frame-page {
     display: contents;
+  }
+
+  /* The shell stays live. Capture the frame only before the route commit. */
+  :root:active-view-transition-type(metro-forward, metro-back) {
+    view-transition-name: none;
+
+    &::view-transition {
+      pointer-events: none;
+    }
+
+    &:not(:active-view-transition-type(metro-frame-updated)) .metro-frame {
+      view-transition-name: metro-frame;
+    }
   }
 
   /* Continuum: the picked text and the incoming page title share one name for a single navigation. */
@@ -28,16 +38,12 @@
     object-fit: contain;
     object-position: left center;
   }
-
-  /* The rest of the document stays put; only the frame moves. */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
+  :root[data-metro-frame-direction="rtl"]::view-transition-new(metro-continuum) {
+    object-position: right center;
   }
+
   ::view-transition-group(metro-frame),
-  ::view-transition-old(metro-frame),
-  ::view-transition-new(metro-frame) {
+  ::view-transition-old(metro-frame) {
     animation: none;
   }
 
@@ -45,16 +51,12 @@
     &::view-transition-image-pair(metro-frame) {
       perspective: 1000px;
     }
-    &::view-transition-old(metro-frame),
-    &::view-transition-new(metro-frame) {
+    &::view-transition-old(metro-frame) {
       transform-origin: left center;
       backface-visibility: hidden;
     }
   }
-  :root[data-metro-frame="phone"][data-metro-frame-direction="rtl"] {
-    &::view-transition-old(metro-frame),
-    &::view-transition-new(metro-frame) {
-      transform-origin: right center;
-    }
+  :root[data-metro-frame="phone"][data-metro-frame-direction="rtl"]::view-transition-old(metro-frame) {
+    transform-origin: right center;
   }
 }

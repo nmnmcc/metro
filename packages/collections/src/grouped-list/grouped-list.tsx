@@ -11,13 +11,14 @@ export interface GroupedListMessages {
   jumpList: string;
   /** Accessible name of a group header that opens the jump list. */
   header: (label: string) => string;
+  /** Close command in the jump list. */
+  dismissJumpList?: string | undefined;
 }
 
-export interface GroupedListProps<T>
-  extends Omit<
-    ListCollectionProps<T>,
-    "items" | "groups" | "reorderable" | "onReorder" | "selectionEntry" | "selecting" | "defaultSelecting"
-  > {
+export interface GroupedListProps<T> extends Omit<
+  ListCollectionProps<T>,
+  "items" | "groups" | "reorderable" | "onReorder" | "selectionEntry" | "selecting" | "defaultSelecting"
+> {
   groups: readonly ItemGroup<T>[];
   /** `list` (default): one item per row. `grid`: rows of fixed cells, e.g. photos. */
   layout?: "list" | "grid" | undefined;
@@ -79,10 +80,9 @@ export function GroupedList<T>({
         cellSize={{ width: cellWidth, height: cellHeight }}
         cellUnit="logical"
         controller={controller}
-        renderHeader={(group, _index, sticky) => (
+        renderHeader={(group) => (
           <GroupHeader
             group={group}
-            sticky={sticky}
             interactive={jumpList}
             label={strings.header(group.label ?? group.key)}
             onOpen={(opener) => setOpen({ key: group.key, opener })}
@@ -97,6 +97,7 @@ export function GroupedList<T>({
           current={open.key}
           layout={arrangement}
           label={strings.jumpList}
+          dismissLabel={strings.dismissJumpList ?? "Close jump list"}
           renderItem={renderJumpListItem}
           onClose={(key) => {
             const opener = open.opener;
@@ -112,7 +113,6 @@ export function GroupedList<T>({
 
 interface GroupHeaderProps<T> {
   group: ItemGroup<T>;
-  sticky: boolean;
   interactive: boolean;
   label: string;
   onOpen: (opener: HTMLElement) => void;
@@ -120,7 +120,7 @@ interface GroupHeaderProps<T> {
 }
 
 /** Phone group header: the group's key in an accent square (it stretches for longer names). */
-function GroupHeader<T>({ group, sticky, interactive, label, onOpen, children }: GroupHeaderProps<T>): ReactElement {
+function GroupHeader<T>({ group, interactive, label, onOpen, children }: GroupHeaderProps<T>): ReactElement {
   const tilt = useTilt<HTMLButtonElement>({ disabled: !interactive });
   if (!interactive)
     return (
@@ -135,8 +135,7 @@ function GroupHeader<T>({ group, sticky, interactive, label, onOpen, children }:
       className="metro-grouped-list-tile"
       aria-label={label}
       aria-haspopup="dialog"
-      tabIndex={sticky ? -1 : 0}
-      data-group={sticky ? undefined : group.key}
+      data-group={group.key}
       onClick={(event) => onOpen(event.currentTarget)}
     >
       {children}

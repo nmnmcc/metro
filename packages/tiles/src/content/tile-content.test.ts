@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { opaqueTileColor, phoneTileCount, phoneTileSummary, updatePhoneTile, validatePhoneTile } from "./phone-tile.js";
 import type { PhoneTile } from "./phone-tile.js";
-import { isPeekLayout, isTileContentError, layoutForSize, layoutSummary, resolveBranding, validateTileContent } from "./tile-content.js";
+import {
+  isPeekLayout,
+  isTileContentError,
+  layoutForSize,
+  layoutSummary,
+  resolveBranding,
+  validateTileContent,
+} from "./tile-content.js";
 import type { TileContent } from "./tile-content.js";
 
 const image = { src: "/a.png", alt: "Coast" };
@@ -10,7 +17,11 @@ describe("validateTileContent", () => {
   it("accepts every layout family at every size", () => {
     const content: TileContent = {
       small: { layout: "icon", icon: image },
-      medium: { layout: "peek-image", image, back: { kind: "heading-lines", heading: "Lunch", lines: ["Noon", "Cafe", "Rio"] } },
+      medium: {
+        layout: "peek-image",
+        image,
+        back: { kind: "heading-lines", heading: "Lunch", lines: ["Noon", "Cafe", "Rio"] },
+      },
       wide: { layout: "columns", heading: "Scores", rows: [["A", "1"]], split: "wide-label" },
       large: {
         layout: "thumbnail-list",
@@ -30,12 +41,31 @@ describe("validateTileContent", () => {
       { wide: { layout: "banner", image, caption: { kind: "lines", lines: ["a", "b"] } } },
       { wide: { layout: "thumbnail", image, text: { kind: "large-body", body: "x" } } },
       { wide: { layout: "thumbnail-portrait", image, heading: "h", body: "b" } },
-      { wide: { layout: "peek-collection", images: [image], back: { kind: "large-body", body: "x" }, thumbnail: image } },
+      {
+        wide: { layout: "peek-collection", images: [image], back: { kind: "large-body", body: "x" }, thumbnail: image },
+      },
       { wide: { layout: "peek-banner", image, back: { kind: "lines", lines: ["1", "2", "3", "4", "5"] } } },
       { wide: { layout: "icon-text", icon: image, heading: "3", lines: ["a", "b"] } },
       { large: { layout: "headline", heading: "h", subheadings: ["a", "b"], lines: ["c", "d"] } },
-      { large: { layout: "list", items: [{ kind: "body", body: "a" }, { kind: "heading-lines", heading: "h", lines: ["1", "2"] }] } },
-      { large: { layout: "block-summary", heading: "h", lines: ["a"], details: ["1", "2", "3", "4"], block: "9", label: "l" } },
+      {
+        large: {
+          layout: "list",
+          items: [
+            { kind: "body", body: "a" },
+            { kind: "heading-lines", heading: "h", lines: ["1", "2"] },
+          ],
+        },
+      },
+      {
+        large: {
+          layout: "block-summary",
+          heading: "h",
+          lines: ["a"],
+          details: ["1", "2", "3", "4"],
+          block: "9",
+          label: "l",
+        },
+      },
       { large: { layout: "block-image", image, block: "9", headings: ["a", "b"], details: ["c"] } },
       { large: { layout: "image-collection", images: [image], caption: { kind: "body", body: "x" } } },
       { large: { layout: "overlay", image, heading: "h", text: { kind: "lines", lines: ["1", "2", "3"] } } },
@@ -55,14 +85,30 @@ describe("validateTileContent", () => {
     [{ wide: { layout: "heading-lines", heading: "h", lines: ["1", "2", "3", "4", "5"] } }, "wide.lines", "At most 4"],
     [{ medium: { layout: "image", image: { src: "" } } }, "medium.image.src", "needs a src"],
     [{ medium: { layout: "heading-body", heading: 3, body: "x" } }, "medium.heading", "Expected text"],
-    [{ medium: { layout: "peek-image", image, back: { kind: "large-body", body: "x" } } }, "medium.back.kind", "does not fit here"],
+    [
+      { medium: { layout: "peek-image", image, back: { kind: "large-body", body: "x" } } },
+      "medium.back.kind",
+      "does not fit here",
+    ],
     [{ wide: { layout: "image-collection", images: [] } }, "wide.images", "At least 1 entry is needed"],
     [{ wide: { layout: "image-collection", images: Array(6).fill(image) } }, "wide.images", "At most 5"],
-    [{ wide: { layout: "columns", heading: "h", rows: Array(5).fill(["a", "b"]), split: "even" } }, "wide.rows", "At most 4"],
+    [
+      { wide: { layout: "columns", heading: "h", rows: Array(5).fill(["a", "b"]), split: "even" } },
+      "wide.rows",
+      "At most 4",
+    ],
     [{ wide: { layout: "columns", rows: [["a"]], split: "even" } }, "wide.rows[0]", "[label, value] pair"],
     [{ wide: { layout: "columns", rows: [["a", "b"]], split: "half" } }, "wide.split", "must be even"],
-    [{ wide: { layout: "banner", image, caption: { kind: "heading-body", heading: "h", body: "b" } } }, "wide.caption.kind", "use body, lines"],
-    [{ wide: { layout: "peek-image", image, thumbnail: image, back: { kind: "lines", lines: [] } } }, "wide.back.kind", "heading-body, large-body"],
+    [
+      { wide: { layout: "banner", image, caption: { kind: "heading-body", heading: "h", body: "b" } } },
+      "wide.caption.kind",
+      "use body, lines",
+    ],
+    [
+      { wide: { layout: "peek-image", image, thumbnail: image, back: { kind: "lines", lines: [] } } },
+      "wide.back.kind",
+      "heading-body, large-body",
+    ],
     [{ large: { layout: "list", items: Array(4).fill({ kind: "body", body: "x" }) } }, "large.items", "At most 3"],
     [{ large: { layout: "overlay", image } }, "large", "needs a heading or text"],
     [{ large: { layout: "thumbnail-list", placement: "middle", items: [] } }, "large.placement", "start or end"],
@@ -99,7 +145,10 @@ describe("layout rules", () => {
   });
 
   it("resolves branding", () => {
-    const banner: TileContent = { wide: { layout: "banner", image, caption: { kind: "body", body: "x" } }, branding: "name" };
+    const banner: TileContent = {
+      wide: { layout: "banner", image, caption: { kind: "body", body: "x" } },
+      branding: "name",
+    };
     expect(resolveBranding(content, "small", "phone")).toBe("none");
     expect(resolveBranding(content, "wide", "desktop")).toBe("name");
     expect(resolveBranding(banner, "wide", "desktop")).toBe("logo");
@@ -109,11 +158,38 @@ describe("layout rules", () => {
   });
 
   it("summarizes visible text for the accessible name", () => {
-    expect(layoutSummary({ layout: "heading-lines", heading: " Lunch ", lines: ["Noon", "", "Cafe  Rio"] })).toBe("Lunch, Noon, Cafe Rio");
+    expect(layoutSummary({ layout: "heading-lines", heading: " Lunch ", lines: ["Noon", "", "Cafe  Rio"] })).toBe(
+      "Lunch, Noon, Cafe Rio",
+    );
     expect(layoutSummary({ layout: "block", block: "12", label: "Tasks" })).toBe("12 Tasks");
     expect(layoutSummary({ layout: "peek-image", image, back: { kind: "body", body: "Beach day" } })).toBe("Beach day");
-    expect(layoutSummary({ layout: "image-collection", images: [image, { src: "/b.png", alt: "Hills" }] })).toBe("Coast, Hills");
-    expect(layoutSummary({ layout: "columns", heading: "Scores", rows: [["Home", "3"]], split: "even" })).toBe("Scores, Home 3");
+    expect(layoutSummary({ layout: "image-collection", images: [image, { src: "/b.png", alt: "Hills" }] })).toBe(
+      "Coast, Hills",
+    );
+    expect(layoutSummary({ layout: "columns", heading: "Scores", rows: [["Home", "3"]], split: "even" })).toBe(
+      "Scores, Home 3",
+    );
+  });
+
+  it("includes descriptions of informative images alongside text", () => {
+    expect(layoutSummary({ layout: "banner", image, caption: { kind: "lines", lines: ["Boarding now"] } })).toBe(
+      "Boarding now, Coast",
+    );
+    const thumbnail = { layout: "thumbnail", image, text: { kind: "lines", lines: ["Boarding now"] } } as const;
+    expect(layoutSummary(thumbnail)).toBe("Boarding now, Coast");
+    expect(layoutSummary(thumbnail, { formFactor: "phone" })).toBe("Boarding now");
+  });
+
+  it("summarizes the requested face of a peek", () => {
+    const peek = {
+      layout: "peek-image",
+      image,
+      thumbnail: { src: "/map.png", alt: "Map of the harbor" },
+      back: { kind: "heading-body", heading: "Ferry", body: "Pier 52" },
+    } as const;
+    expect(layoutSummary(peek, { side: "front" })).toBe("Coast");
+    expect(layoutSummary(peek, { side: "back" })).toBe("Ferry, Pier 52, Map of the harbor");
+    expect(layoutSummary(peek, { side: "back", formFactor: "phone" })).toBe("Ferry, Pier 52");
   });
 
   it("recognizes peek layouts", () => {
@@ -133,20 +209,37 @@ describe("phone tiles", () => {
 
   it("applies changes and clears fields", () => {
     const tile: PhoneTile = { style: "flip", title: "Mail", count: 3, back: { body: "Hi" } };
-    expect(updatePhoneTile(tile, { style: "flip", count: null, title: "Inbox" })).toEqual({ style: "flip", title: "Inbox", back: { body: "Hi" } });
+    expect(updatePhoneTile(tile, { style: "flip", count: null, title: "Inbox" })).toEqual({
+      style: "flip",
+      title: "Inbox",
+      back: { body: "Hi" },
+    });
     expect(() => updatePhoneTile(tile, { style: "cycle" })).toThrow("cannot become");
-    expect(updatePhoneTile(undefined, { style: "cycle", title: "Photos" })).toEqual({ style: "cycle", title: "Photos", images: [] });
+    expect(updatePhoneTile(undefined, { style: "cycle", title: "Photos" })).toEqual({
+      style: "cycle",
+      title: "Photos",
+      images: [],
+    });
   });
 
   it("clamps counts, checks colors and summarizes", () => {
-    expect([phoneTileCount(undefined), phoneTileCount(0), phoneTileCount(7), phoneTileCount(150)]).toEqual([0, 0, 7, 99]);
+    expect([phoneTileCount(undefined), phoneTileCount(0), phoneTileCount(7), phoneTileCount(150)]).toEqual([
+      0, 0, 7, 99,
+    ]);
     expect(opaqueTileColor("#524742")).toBe("#524742");
     expect(opaqueTileColor("#AbC")).toBe("#aabbcc");
     expect(opaqueTileColor("#80524742")).toBeUndefined();
-    const flip: PhoneTile = { style: "flip", title: "Mail", back: { title: "Ann", body: "Lunch?" }, wideBack: { body: "Lunch at noon?" } };
+    const flip: PhoneTile = {
+      style: "flip",
+      title: "Mail",
+      back: { title: "Ann", body: "Lunch?" },
+      wideBack: { body: "Lunch at noon?" },
+    };
     expect(phoneTileSummary(flip, "medium")).toBe("Mail, Lunch?, Ann");
     expect(phoneTileSummary(flip, "wide")).toBe("Mail, Lunch at noon?, Ann");
     expect(phoneTileSummary(flip, "small")).toBe("");
-    expect(phoneTileSummary({ style: "iconic", title: "Mail", lines: ["Ann", "Lunch"] }, "wide")).toBe("Mail, Ann, Lunch");
+    expect(phoneTileSummary({ style: "iconic", title: "Mail", lines: ["Ann", "Lunch"] }, "wide")).toBe(
+      "Mail, Ann, Lunch",
+    );
   });
 });

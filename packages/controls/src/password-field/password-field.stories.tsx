@@ -1,5 +1,7 @@
+import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
 import { PasswordField } from "./password-field.js";
 
 const meta = {
@@ -24,6 +26,8 @@ const field = (root: HTMLElement): HTMLInputElement => {
   if (!input) throw new Error("No input");
   return input;
 };
+
+const agent = createAgent();
 
 /** The reveal button shows the password only while it is held, with the pointer or the keyboard. */
 export const Default: Story = {
@@ -75,16 +79,122 @@ export const WithError: Story = {
   },
 };
 
+export const InterruptedReveal: Story = {
+  args: { defaultValue: "sample-password" },
+  play: async ({ canvas, canvasElement, step, userEvent }) => {
+    const input = field(canvasElement);
+    await userEvent.click(input);
+    const reveal = canvas.getByRole("button", { name: "Show password" });
+
+    await step("Moving focus remasks before the shortcut keys are released", async () => {
+      await userEvent.keyboard("{Alt>}{F8>}");
+      await expect(input).toHaveAttribute("type", "text");
+      reveal.focus();
+      await waitFor(() => expect(input).toHaveAttribute("type", "password"));
+      await userEvent.keyboard("{/F8}{/Alt}");
+      await expect(reveal).toHaveFocus();
+    });
+
+    await step("Switching away from the browser cancels a held reveal", async () => {
+      await userEvent.keyboard("[Space>]");
+      await expect(input).toHaveAttribute("type", "text");
+      input.ownerDocument.defaultView?.dispatchEvent(new Event("blur"));
+      await waitFor(() => expect(input).toHaveAttribute("type", "password"));
+      await userEvent.keyboard("[/Space]");
+      await expect(reveal).toHaveAttribute("aria-pressed", "false");
+    });
+  },
+};
+
+export const NativeForm: Story = {
+  args: { name: "password", required: true, defaultValue: "sample-password" },
+  render: (args) => (
+    <form aria-label="Sign in" className="sb-metro-stack" onSubmit={(event) => event.preventDefault()}>
+      <PasswordField {...args} />
+      <div className="sb-metro-actions">
+        <Button type="reset">Reset</Button>
+        <Button type="submit">Sign in</Button>
+      </div>
+    </form>
+  ),
+  play: async ({ canvas, canvasElement, step, userEvent }) => {
+    const input = field(canvasElement);
+    const form = input.form;
+    if (!form) throw new Error("Expected the password input to belong to the form");
+
+    await step("The required password participates in native validation and form data", async () => {
+      await userEvent.clear(input);
+      await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(input).toHaveFocus();
+      const result = await agent.act({ steps: [{ ref: "Password", action: "setValue", args: ["edited-password"] }] });
+      await expect(result.ok, result.error?.message).toBe(true);
+      await expect(input).not.toHaveAttribute("aria-invalid");
+      await expect(new FormData(form).get("password")).toBe("edited-password");
+    });
+
+    await step("The bridge keeps a revealed password redacted", async () => {
+      await userEvent.click(input);
+      await userEvent.keyboard("{Alt>}{F8>}");
+      await expect(input).toHaveAttribute("type", "text");
+      const entry = agent.snapshot().find((item) => !item.offPage && item.label === "Password");
+      await expect(entry?.component).toBe("password-input");
+      await expect(entry?.["value"]).toBe("[redacted]");
+      await userEvent.keyboard("{/F8}{/Alt}");
+    });
+
+    await step("Submission hides the password before the submit handler runs", async () => {
+      await userEvent.keyboard("{Alt>}{F8>}");
+      const typeAtSubmit = fn(() => input.type);
+      form.addEventListener("submit", typeAtSubmit, { once: true });
+      form.requestSubmit();
+      await expect(typeAtSubmit).toHaveReturnedWith("password");
+      await waitFor(() => expect(input).toHaveAttribute("type", "password"));
+      await userEvent.keyboard("{/F8}{/Alt}");
+    });
+
+    await step("Reset restores the original value and cancels a held reveal", async () => {
+      await userEvent.keyboard("{Alt>}{F8>}");
+      await expect(input).toHaveAttribute("type", "text");
+      form.reset();
+      await waitFor(() => expect(input).toHaveAttribute("type", "password"));
+      await expect(input).toHaveValue("sample-password");
+      await expect(input).toHaveFocus();
+      await userEvent.keyboard("{/F8}{/Alt}");
+    });
+  },
+};
+
 /** Without the reveal button. */
 export const NoReveal: Story = {
   args: { revealButton: false, defaultValue: "secret" },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(field(canvasElement));
+    const input = field(canvasElement);
+    await userEvent.click(input);
     await expect(canvas.queryByRole("button", { name: "Show password" })).toBeNull();
+    await userEvent.keyboard("{Alt>}{F8>}");
+    await expect(input).toHaveAttribute("type", "password");
+    await userEvent.keyboard("{/F8}{/Alt}");
   },
 };
 
-export const Phone: Story = { parameters: { platform: "phone" } };
+export const Phone: Story = {
+  args: { defaultValue: "sample-password" },
+  parameters: { platform: "phone" },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const input = field(canvasElement);
+    await userEvent.click(input);
+    const reveal = canvas.getByRole("button", { name: "Show password" });
+    const { width, height } = reveal.getBoundingClientRect();
+    await expect(width).toBeGreaterThanOrEqual(48);
+    await expect(height).toBeGreaterThanOrEqual(48);
+    await userEvent.pointer({ keys: "[TouchA>]", target: reveal });
+    await expect(input).toHaveAttribute("type", "text");
+    await expect(input).toHaveFocus();
+    await userEvent.pointer({ keys: "[/TouchA]", target: reveal });
+    await expect(input).toHaveAttribute("type", "password");
+  },
+};
 
 export const Disabled: Story = {
   args: { disabled: true, defaultValue: "secret" },

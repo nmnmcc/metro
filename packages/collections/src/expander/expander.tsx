@@ -5,7 +5,7 @@ import { Children, useCallback, useLayoutEffect, useRef, useState } from "react"
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 
 export interface ExpanderProps extends Omit<ComponentPropsWithRef<"details">, "open" | "children"> {
-  /** Title row, e.g. a conversation's subject. */
+  /** Title row (non-interactive content), e.g. a conversation's subject. */
   header: ReactNode;
   /** Line under the header, beside the tree line, e.g. "3 messages". */
   description?: ReactNode;
@@ -109,8 +109,13 @@ export function Expander({
       onToggle={(event) => {
         onToggle?.(event);
         // Find-in-page and other browser features can open the disclosure; keep state in step.
-        const next = event.currentTarget.open;
-        if (next !== (open || retained)) setExpanded(next);
+        const details = event.currentTarget;
+        const next = details.open;
+        const present = open || retained;
+        if (next === present) return;
+        // An exclusive native group may have closed this disclosure to open a sibling.
+        if (expandedProp !== undefined && (next || !details.name)) details.open = present;
+        setExpanded(next);
       }}
     >
       <summary

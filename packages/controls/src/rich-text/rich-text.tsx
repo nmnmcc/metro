@@ -1,4 +1,4 @@
-import { classes, mergeRefs, useEvent, useMetroTheme } from "@nmnmcc/metro-core";
+import { classes, mergeRefs, useEvent, useMetro } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
@@ -72,7 +72,7 @@ export function RichText({
   ref,
   ...props
 }: RichTextProps): ReactElement {
-  const theme = useMetroTheme();
+  const { dir, theme } = useMetro();
   const fallbackId = useId();
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -118,6 +118,8 @@ export function RichText({
     wrap,
     selectable,
     selectionColor,
+    props.dir ?? dir,
+    props.lang,
     theme,
     className,
     JSON.stringify(style ?? {}),

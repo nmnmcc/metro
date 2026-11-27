@@ -1,6 +1,6 @@
 import { classes, mergeRefs, usePrefersReducedMotion } from "@nmnmcc/metro-core";
-import { startMotion, useMotionChange, useTilt } from "@nmnmcc/metro-motion";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { clearMotion, startMotion, useMotionChange, useTilt } from "@nmnmcc/metro-motion";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { useMotionAllowed } from "../live-tile/use-tile-motion.js";
 import { hubTileAnimator } from "./hub-tile-animator.js";
@@ -10,7 +10,7 @@ import type { HubTileAnimator, HubTileRegistration, HubTileState } from "./hub-t
 export type HubTileSize = "default" | "small" | "medium" | "large";
 
 export interface HubTileProps extends Omit<ComponentPropsWithRef<"a">, "children" | "title"> {
-  /** Front image (decorative: the title names the tile). */
+  /** Decorative front image. Provide an accessible name for an image-only tile. */
   image?: string;
   /** Title on the accent panel that drops over the image; also the bottom line of the back. */
   title?: string;
@@ -32,12 +32,12 @@ export interface HubTileProps extends Omit<ComponentPropsWithRef<"a">, "children
   tilt?: boolean;
 }
 
-/** Title-panel offset per state, as a fraction of the tile height (the panel is twice the tile's height). */
+/** Fractional translate against the panel, which is twice the height of the tile. */
 const offsets: Readonly<Record<HubTileState, number>> = {
-  expanded: -1,
-  semiexpanded: -0.4566,
+  expanded: -50,
+  semiexpanded: -22.83,
   collapsed: 0,
-  flipped: -1,
+  flipped: -50,
 };
 const easeOut = "cubic-bezier(0.215, 0.61, 0.355, 1)";
 const duration = 850;
@@ -47,8 +47,8 @@ const duration = 850;
  * image, then all the way, then lifts; or it flips over to a message (or a short notification in large type) with
  * the title along the bottom. Transitions take 850 ms with a cubic ease-out; a flip swaps faces as the tile turns
  * edge-on (about 185 ms in). Tiles animate one at a time through
- * a shared animator; freeze them individually (`frozen`) or by `group`. Small tiles show only the image. Motion
- * stops while hovered, focused, off screen or with reduced motion.
+ * a shared animator; freeze them individually (`frozen`) or by `group`. Small tiles show only the image. Automatic
+ * updates pause while hovered, focused, off screen or with reduced motion.
  */
 export function HubTile({
   image,
@@ -69,21 +69,29 @@ export function HubTile({
   ...props
 }: HubTileProps): ReactElement {
   const [state, setState] = useState<HubTileState>("expanded");
-  const root = useRef<HTMLElement | null>(null);
+  const [element, setElement] = useState<HTMLElement | null>(null);
   const tiltRef = useTilt<HTMLElement>({ disabled: !tilt });
-  const refs = useMemo(() => mergeRefs<HTMLElement>(root, tiltRef, ref as never), [tiltRef, ref]);
+  const refs = useCallback(
+    (node: HTMLElement | null) => mergeRefs<HTMLElement>(setElement, tiltRef, ref)(node),
+    [tiltRef, ref],
+  );
   const reduced = usePrefersReducedMotion();
-  const allowed = useMotionAllowed(root, false);
+  const allowed = useMotionAllowed(element, false);
 
   const canDrop = title !== "";
   const canFlip = showNotification ? notification !== "" : message !== "";
-  const latest = useRef({ canDrop, canFlip, small: size === "small", active: allowed && !reduced, state });
-  latest.current = { canDrop, canFlip, small: size === "small", active: allowed && !reduced, state };
+  const small = size === "small";
+  const latest = useRef({ canDrop, canFlip, frozen, small, active: allowed, state });
+  useLayoutEffect(() => {
+    latest.current = { canDrop, canFlip, frozen, small, active: allowed, state };
+  }, [canDrop, canFlip, frozen, small, allowed, state]);
 
   const registration = useMemo<HubTileRegistration>(
     () => ({
       group,
-      frozen,
+      get frozen() {
+        return latest.current.frozen;
+      },
       canDrop: () => latest.current.canDrop,
       canFlip: () => latest.current.canFlip,
       isSmall: () => latest.current.small,
@@ -94,9 +102,7 @@ export function HubTile({
         setState(next);
       },
     }),
-    // A new group or size registers anew (the tile returns to its image).
-    // biome-ignore lint/correctness/useExhaustiveDependencies: frozen is read once at registration; later changes go through freeze/unfreeze
-    [group, size, animator],
+    [group],
   );
 
   useEffect(() => animator.register(registration), [animator, registration]);
@@ -118,40 +124,42 @@ export function HubTile({
 
   // Lose the back or the title panel when its content goes away.
   if (
-    (!canDrop && (state === "semiexpanded" || state === "collapsed")) ||
-    (!canFlip && state === "flipped") ||
-    size === "small"
+    state !== "expanded" &&
+    (small || (!canDrop && (state === "semiexpanded" || state === "collapsed")) || (!canFlip && state === "flipped"))
   ) {
-    if (state !== "expanded") setState("expanded");
+    setState("expanded");
   }
 
   const panel = useRef<HTMLSpanElement>(null);
   const viewport = useRef<HTMLSpanElement>(null);
-  useMotionChange(panel, state, (element, next, from) => {
-    const height = viewport.current?.clientHeight ?? 0;
+  useMotionChange(panel, offsets[state], (node, next, from) => {
+    if (!canDrop || small) return;
+    return startMotion(node, [{ translate: `0 ${from}%` }, { translate: `0 ${next}%` }], {
+      duration,
+      easing: easeOut,
+    });
+  });
+  useMotionChange(viewport, state === "flipped", (node, to) => {
+    if (!canFlip || small) return;
     return startMotion(
-      element,
-      [{ translate: `0 ${offsets[from] * height}px` }, { translate: `0 ${offsets[next] * height}px` }],
+      node,
+      [{ transform: `rotateX(${to ? 0 : 180}deg)` }, { transform: `rotateX(${to ? 180 : 360}deg)` }],
       {
         duration,
         easing: easeOut,
       },
     );
   });
-  useMotionChange(viewport, state === "flipped", (element, to) =>
-    startMotion(
-      element,
-      [{ transform: `rotateX(${to ? 0 : 180}deg)` }, { transform: `rotateX(${to ? 180 : 360}deg)` }],
-      {
-        duration,
-        easing: easeOut,
-      },
-    ),
-  );
+  useLayoutEffect(() => {
+    if (!reduced) return;
+    if (panel.current) clearMotion(panel.current);
+    if (viewport.current) clearMotion(viewport.current);
+  }, [reduced]);
 
   const back = showNotification ? notification : message;
   const label =
-    ariaLabel ?? [title.replace(/\s+/g, " ").trim(), back.replace(/\s+/g, " ").trim()].filter(Boolean).join(", ");
+    ariaLabel ??
+    [title.replaceAll(/\s+/gu, " ").trim(), back.replaceAll(/\s+/gu, " ").trim()].filter(Boolean).join(", ");
   const shared = {
     ...props,
     ref: refs,
@@ -176,7 +184,7 @@ export function HubTile({
             ) : (
               <span className="metro-hub-tile-message">{message}</span>
             )}
-            <span className="metro-hub-tile-back-title">{title.replace(/\s*\n\s*/g, " ")}</span>
+            <span className="metro-hub-tile-back-title">{title.replaceAll(/\s*\n\s*/gu, " ")}</span>
           </span>
         </span>
       </span>

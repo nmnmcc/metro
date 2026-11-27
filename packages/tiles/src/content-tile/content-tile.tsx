@@ -1,6 +1,7 @@
 import { Text } from "@nmnmcc/metro-controls";
 import { classes } from "@nmnmcc/metro-core";
-import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { useId } from "react";
+import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
 
 export interface ContentTileProps extends Omit<ComponentPropsWithRef<"a">, "title" | "media"> {
   /** Item title (METRO.md §3.1 item title role). */
@@ -11,16 +12,47 @@ export interface ContentTileProps extends Omit<ComponentPropsWithRef<"a">, "titl
   media?: ReactNode;
   /** Selected state (shown with an accent outline and selected caption fill). */
   selected?: boolean;
+  /** Accessible text for the selected state. Localize this with the tile's content. */
+  selectedLabel?: string;
+}
+
+function preventActivation(event: MouseEvent<HTMLAnchorElement>): void {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /**
  * Content tile on the canvas (METRO.md §9.2): one target that opens its content, aligned to the content grid,
  * with a thumbnail, item title and supporting text. Flat, square, no shadow.
  */
-export function ContentTile({ title, description, media, selected, className, children, ...props }: ContentTileProps): ReactElement {
+export function ContentTile({
+  title,
+  description,
+  media,
+  selected,
+  selectedLabel = "Selected",
+  "aria-describedby": describedBy,
+  "aria-disabled": ariaDisabled,
+  className,
+  children,
+  href,
+  role,
+  onClickCapture,
+  onAuxClickCapture,
+  ...props
+}: ContentTileProps): ReactElement {
+  const disabled = ariaDisabled === true || ariaDisabled === "true";
+  const selectionId = useId();
+  const descriptionIds = selected ? [describedBy, selectionId].filter(Boolean).join(" ") : describedBy;
   return (
     <a
       {...props}
+      aria-describedby={descriptionIds}
+      aria-disabled={ariaDisabled}
+      href={disabled ? undefined : href}
+      role={role ?? (disabled ? "link" : undefined)}
+      onClickCapture={disabled ? preventActivation : onClickCapture}
+      onAuxClickCapture={disabled ? preventActivation : onAuxClickCapture}
       {...(selected === undefined ? {} : { "data-selected": selected })}
       className={classes("metro-target", "metro-content-tile", className)}
     >
@@ -34,6 +66,11 @@ export function ContentTile({ title, description, media, selected, className, ch
         )}
       </span>
       {children}
+      {selected && (
+        <span id={selectionId} hidden>
+          {selectedLabel}
+        </span>
+      )}
     </a>
   );
 }

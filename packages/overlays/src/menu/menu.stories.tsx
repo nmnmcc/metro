@@ -1,5 +1,6 @@
-import { Button, IconButton } from "@nmnmcc/metro-controls";
+import { Button, IconButton, TextField } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import { Menu } from "./menu.js";
 import { MenuCheckboxItem, MenuItem, MenuSeparator } from "./menu-item.js";
@@ -17,7 +18,9 @@ const meta = {
       <>
         <MenuItem onClick={() => void onSort("date")}>Date taken</MenuItem>
         <MenuItem onClick={() => void onSort("name")}>Name</MenuItem>
-        <MenuItem disabled>Rating</MenuItem>
+        <MenuItem disabled onClick={() => void onSort("rating")}>
+          Rating
+        </MenuItem>
         <MenuSeparator />
         <MenuItem onClick={() => void onSort("place")}>Place</MenuItem>
       </>
@@ -45,7 +48,11 @@ export const Default: Story = {
     const menu = await canvas.findByRole("menu", { name: "Sort" });
     await waitFor(() => expect(menu).toBeVisible());
     await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Date taken" })).toHaveFocus());
-    await expect(canvas.getByRole("menuitem", { name: "Rating" })).toHaveAttribute("aria-disabled", "true");
+    const disabled = canvas.getByRole("menuitem", { name: "Rating" });
+    await expect(disabled).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(disabled);
+    await expect(onSort).not.toHaveBeenCalledWith("rating");
+    await expect(menu).toBeVisible();
     await userEvent.click(canvas.getByRole("menuitem", { name: "Name" }));
     await expect(onSort).toHaveBeenLastCalledWith("name");
     await waitFor(() => expect(menu).not.toBeVisible());
@@ -67,8 +74,9 @@ export const Keyboard: Story = {
     await expect(date).toHaveFocus();
     await userEvent.keyboard("{End}");
     await expect(canvas.getByRole("menuitem", { name: "Place" })).toHaveFocus();
-    await userEvent.keyboard("n");
+    await userEvent.keyboard("n ");
     await expect(canvas.getByRole("menuitem", { name: "Name" })).toHaveFocus();
+    await expect(canvas.getByRole("menu", { name: "Sort" }).matches(":popover-open")).toBe(true);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("menu", { hidden: true })).not.toBeVisible());
     await waitFor(() => expect(trigger).toHaveFocus());
@@ -95,12 +103,16 @@ export const CheckboxItems: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "View options" }));
+    const browser = await import("vitest/browser").catch(() => null);
+    const trigger = canvas.getByRole("button", { name: "View options" });
+    const open = (): Promise<void> => browser?.userEvent.click(trigger) ?? userEvent.click(trigger);
+    await open();
     const captions = await canvas.findByRole("menuitemcheckbox", { name: "Show captions" });
     await expect(captions).toHaveAttribute("aria-checked", "true");
-    await userEvent.click(canvas.getByRole("menuitemcheckbox", { name: "Shuffle" }));
+    await waitFor(() => expect(captions).toHaveFocus());
+    await userEvent.keyboard("{ArrowDown}[Space]");
     await expect(onShuffle).toHaveBeenCalledWith(true);
-    await userEvent.click(canvas.getByRole("button", { name: "View options" }));
+    await open();
     await waitFor(() =>
       expect(canvas.getByRole("menuitemcheckbox", { name: "Shuffle" })).toHaveAttribute("aria-checked", "true"),
     );
@@ -118,6 +130,174 @@ export const Phone: Story = {
   parameters: { platform: "phone" },
   args: { defaultOpen: true },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole("menu", { name: "Sort" })).toBeVisible());
+    const trigger = canvas.getByRole("button", { name: "Sort" });
+    const menu = await canvas.findByRole("menu", { name: "Sort" });
+    const first = canvas.getByRole("menuitem", { name: "Date taken" });
+    await waitFor(() => expect(first).toHaveFocus());
+    await expect(Number(getComputedStyle(first).fontSize.replace("px", ""))).toBeGreaterThan(0);
+    await expect(menu.getAnimations()).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** Dismissal can be interrupted. Tab and Shift+Tab then continue from the trigger. */
+export const Interrupted: Story = {
+  render: (args) => (
+    <div className="sb-metro-actions" style={{ inlineSize: "min(100%, 32rem)" }}>
+      <TextField aria-label="Previous" />
+      <Menu {...args} />
+      <TextField aria-label="Next" />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sort" });
+    const previous = canvas.getByRole("textbox", { name: "Previous" });
+    const next = canvas.getByRole("textbox", { name: "Next" });
+    const closed = canvas.getByRole("menu", { hidden: true });
+    await expect(closed).not.toBeVisible();
+    await expect(closed.getAnimations()).toHaveLength(0);
+
+    trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    const first = await canvas.findByRole("menuitem", { name: "Date taken" });
+    const last = canvas.getByRole("menuitem", { name: "Place" });
+    await waitFor(() => expect(last).toHaveFocus());
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "true"));
+    last.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    const exitStaysVertical =
+      getComputedStyle(closed).display === "none" ||
+      last.getBoundingClientRect().top > first.getBoundingClientRect().top;
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    await expect(exitStaysVertical).toBe(true);
+    await waitFor(() => expect(first).toHaveFocus());
+    await expect(closed.matches(":popover-open")).toBe(true);
+
+    const browser = await import("vitest/browser").catch(() => null);
+    if (!browser) return;
+    await browser.userEvent.keyboard("{Tab}");
+    await waitFor(() => expect(next).toHaveFocus());
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+
+    trigger.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(first).toHaveFocus());
+    await browser.userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await waitFor(() => expect(previous).toHaveFocus());
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+  },
+};
+
+/** A controlled menu follows the owning state on open, Escape and outside dismissal. */
+export const Controlled: Story = {
+  render: function ControlledMenu(args) {
+    const [open, setOpen] = useState(false);
+    return (
+      <div className="sb-metro-actions" style={{ inlineSize: "min(100%, 32rem)" }}>
+        <Menu
+          {...args}
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            args.onOpenChange?.(next);
+          }}
+        />
+        <Button onClick={() => setOpen(true)}>Open externally</Button>
+        <TextField aria-label="Outside the menu" />
+      </div>
+    );
+  },
+  play: async ({ args, canvas }) => {
+    const browser = await import("vitest/browser").catch(() => null);
+    const trigger = canvas.getByRole("button", { name: "Sort" });
+    const external = canvas.getByRole("button", { name: "Open externally" });
+    const outside = canvas.getByRole("textbox", { name: "Outside the menu" });
+    await userEvent.click(external);
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Date taken" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
+    if (browser) await browser.userEvent.click(trigger);
+    else await userEvent.click(trigger);
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Date taken" })).toHaveFocus());
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(true);
+
+    if (browser) {
+      await browser.userEvent.click(outside);
+      await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+      await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
+      await expect(outside).toHaveFocus();
+    }
+  },
+};
+
+/** A narrow menu wraps translated commands as well as a long label without spaces. */
+export const LongCommands: Story = {
+  args: {
+    defaultOpen: true,
+    style: { maxInlineSize: "17rem" },
+    children: (
+      <>
+        <MenuItem>Die Details zu diesem freigegebenen Foto anzeigen</MenuItem>
+        <MenuCheckboxItem>AutomatischeBenachrichtigungseinstellungen</MenuCheckboxItem>
+      </>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const menu = await canvas.findByRole("menu", { name: "Sort" });
+    const command = canvas.getByRole("menuitem");
+    const option = canvas.getByRole("menuitemcheckbox");
+    await Promise.all(
+      [command, option].map(async (item) => {
+        await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
+        await expect(item.getBoundingClientRect().height).toBeGreaterThan(48);
+      }),
+    );
+    await expect(menu.getBoundingClientRect().width).toBeLessThanOrEqual(272);
+  },
+};
+
+/** Keyboard focus stays visible in a long list, including in right-to-left layouts. */
+export const Scrollable: Story = {
+  globals: { locale: "ar" },
+  decorators: [
+    (Story) => (
+      <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center" }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    children: Array.from({ length: 24 }, (_, index) => (
+      <MenuItem key={index + 1}>{index === 23 ? "حديث" : `الخيار ${index + 1}`}</MenuItem>
+    )),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sort" });
+    trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    const menu = await canvas.findByRole("menu", { name: "Sort" });
+    const first = canvas.getByRole("menuitem", { name: "الخيار 1" });
+    const last = canvas.getByRole("menuitem", { name: "حديث" });
+    await waitFor(() => expect(last).toHaveFocus());
+    await waitFor(() =>
+      expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom),
+    );
+    await expect(menu.scrollTop).toBeGreaterThan(0);
+    await expect(menu.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    await expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+
+    await userEvent.keyboard("{Home}");
+    await expect(first).toHaveFocus();
+    await expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(menu.getBoundingClientRect().top);
+
+    await userEvent.keyboard("{End}");
+    await expect(last).toHaveFocus();
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
+
+    await userEvent.keyboard("{Home}ح");
+    await expect(last).toHaveFocus();
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
   },
 };

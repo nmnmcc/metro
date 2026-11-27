@@ -26,6 +26,13 @@ describe("calendar math", () => {
     expect(wide.min.toString()).toBe("1926-01-01");
     expect(wide.max.toString()).toBe("2126-12-31");
   });
+  it("preserves an explicit bound outside the default range", () => {
+    const now = date("2026-06-15");
+    const earliest = date("2200-03-15");
+    const latest = date("1600-02-29");
+    expect(defaultDateRange(now, earliest)).toEqual({ min: earliest, max: earliest });
+    expect(defaultDateRange(now, undefined, latest)).toEqual({ min: latest, max: latest });
+  });
   it("knows month lengths and leap years", () => {
     expect(daysInMonth(2024, 2)).toBe(29);
     expect(daysInMonth(2026, 2)).toBe(28);

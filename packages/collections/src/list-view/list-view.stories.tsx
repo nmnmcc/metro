@@ -2,7 +2,7 @@ import { animateCollectionChange } from "@nmnmcc/metro-motion";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, waitFor } from "storybook/test";
 import type { ItemGroup } from "../shared/types.js";
 import { ListView } from "./list-view.js";
 import type { ListViewProps } from "./list-view.js";
@@ -56,12 +56,12 @@ const base: ListViewProps<Person> = {
 function Controlled(props: Partial<ListViewProps<Person>>): ReactElement {
   const [selected, setSelected] = useState<readonly string[]>(props.defaultSelectedKeys ?? []);
   return (
-    <>
+    <div className="sb-metro-stack">
       <ListView<Person> {...base} {...props} selectedKeys={selected} onSelectionChange={setSelected} />
       <output className="metro-type--caption" data-testid="selection">
         {selected.join(",") || "none"}
       </output>
-    </>
+    </div>
   );
 }
 
@@ -135,9 +135,7 @@ export const MultipleSelection: Story = {
     await userEvent.click(options[0] as HTMLElement);
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p3"));
     await userEvent.keyboard("{Control>}a{/Control}");
-    await waitFor(() =>
-      expect(canvas.getByTestId("selection").textContent?.split(",")).toHaveLength(team.length),
-    );
+    await waitFor(() => expect(canvas.getByTestId("selection").textContent?.split(",")).toHaveLength(team.length));
   },
 };
 
@@ -182,7 +180,9 @@ export const Reorder: Story = {
     const first = canvas.getAllByRole("option")[0] as HTMLElement;
     first.focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(`${team[0]?.name} moved to position 2 of 6.`));
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(`${team[0]?.name} moved to position 2 of 6.`),
+    );
     await waitFor(() => expect(canvas.getAllByRole("option")[1]).toHaveTextContent(team[0]?.name ?? ""));
     await expect(document.activeElement).toHaveTextContent(team[0]?.name ?? "");
 
@@ -198,9 +198,87 @@ export const Reorder: Story = {
     window.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: x, clientY: from.top + 30 }));
     window.dispatchEvent(new PointerEvent("pointermove", { ...down, clientX: x, clientY: to.top + to.height / 2 }));
     await waitFor(() => expect(source).toHaveAttribute("data-dragging", "true"));
-    window.dispatchEvent(new PointerEvent("pointerup", { ...down, buttons: 0, clientX: x, clientY: to.top + to.height / 2 }));
+    window.dispatchEvent(
+      new PointerEvent("pointerup", { ...down, buttons: 0, clientX: x, clientY: to.top + to.height / 2 }),
+    );
     await waitFor(() => expect(canvas.getAllByRole("option")[2]).toHaveTextContent(team[1]?.name ?? ""));
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(`${team[1]?.name} moved to position 3 of 6.`));
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(`${team[1]?.name} moved to position 3 of 6.`),
+    );
+  },
+};
+
+export const CanceledReorder: Story = {
+  render: () => <Reorderable />,
+  play: async ({ canvas }) => {
+    const options = canvas.getAllByRole("option");
+    const source = options[0];
+    const target = options[2];
+    if (!source || !target) throw new Error("Expected three reorderable rows");
+    const from = source.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const x = from.left + from.width / 2;
+    const y = to.top + to.height / 2;
+    const pointer = { pointerId: 7, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, bubbles: true };
+    source.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: x, clientY: from.top + 10 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x, clientY: from.top + 30 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x, clientY: y }));
+    await waitFor(() => expect(source).toHaveAttribute("data-dragging", "true"));
+    await expect(target.style.getPropertyValue("--metro-collection-shift")).not.toBe("0px 0px");
+
+    const outside = { ...pointer, clientX: from.right + 30, clientY: y };
+    window.dispatchEvent(new PointerEvent("pointermove", outside));
+    await waitFor(() => expect(target.style.getPropertyValue("--metro-collection-shift")).toBe("0px 0px"));
+    window.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x, clientY: y }));
+    await waitFor(() => expect(target.style.getPropertyValue("--metro-collection-shift")).not.toBe("0px 0px"));
+    // A release can report a new position before another pointermove is delivered.
+    window.dispatchEvent(new PointerEvent("pointerup", { ...outside, buttons: 0 }));
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(`${team[0]?.name} returned to its position.`),
+    );
+    await expect(canvas.getAllByRole("option")[0]).toBe(source);
+    await expect(source).toHaveFocus();
+    await expect(source).not.toHaveAttribute("data-dragging");
+  },
+};
+
+/** A drag inherits the visible position of an animated row, then settles from the release point. */
+export const InterruptedReorder: Story = {
+  render: () => <Reorderable />,
+  play: async ({ canvas }) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const options = canvas.getAllByRole("option");
+    const source = options.at(0);
+    const target = options.at(3);
+    if (!source || !target) throw new Error("Expected reorderable rows");
+    source.focus();
+    fireEvent.keyDown(source, { key: "ArrowDown", altKey: true });
+    const moving = source.getAnimations().at(0);
+    if (!moving) throw new Error("Expected the keyboard reorder animation");
+    moving.pause();
+    moving.currentTime = 30;
+
+    const start = source.getBoundingClientRect();
+    const destination = target.getBoundingClientRect();
+    const clientX = start.left + start.width / 2;
+    const initialY = start.top + start.height / 2;
+    const releaseY = destination.top + destination.height / 2;
+    const pointer = { pointerId: 7, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX };
+    fireEvent.pointerDown(source, { ...pointer, clientY: initialY });
+    fireEvent.pointerMove(window, { ...pointer, clientY: initialY + 12 });
+    await expect(source).toHaveAttribute("data-dragging", "true");
+    await expect(moving.playState).toBe("idle");
+    await expect(source.getBoundingClientRect().top).toBeCloseTo(start.top + 12, 0);
+
+    fireEvent.pointerUp(window, { ...pointer, buttons: 0, clientY: releaseY });
+    const settled = source.getAnimations().at(0);
+    if (settled) {
+      settled.pause();
+      settled.currentTime = 0;
+    }
+    await expect(source.getBoundingClientRect().top).toBeCloseTo(start.top + releaseY - initialY, 0);
+    await expect(canvas.getAllByRole("option")[3]).toBe(source);
+    settled?.finish();
   },
 };
 
@@ -240,6 +318,39 @@ export const Virtualized: Story = {
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p10000"));
     await userEvent.keyboard("{PageUp}");
     await waitFor(() => expect(Number(document.activeElement?.getAttribute("aria-posinset"))).toBeLessThan(10000));
+  },
+};
+
+function ForwardedRef(): ReactElement {
+  const ref = useRef<HTMLDivElement>(null);
+  const [received, setReceived] = useState(false);
+  return (
+    <div className="sb-metro-stack">
+      <button
+        type="button"
+        className="metro-button metro-target"
+        style={{ justifySelf: "start" }}
+        onClick={() => setReceived(ref.current?.matches(".metro-list-view") ?? false)}
+      >
+        Inspect list
+      </button>
+      <p style={{ margin: 0 }}>{received ? "List connected" : "List unchecked"}</p>
+      <ListView<Person> {...base} ref={ref} />
+    </div>
+  );
+}
+
+export const ConsumerRef: Story = {
+  render: () => <ForwardedRef />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Inspect list" }));
+    await expect(canvas.getByText("List connected")).toBeInTheDocument();
+    const [first, second] = canvas.getAllByRole("option");
+    if (!first || !second) throw new Error("Expected two list rows");
+    await userEvent.click(first);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(second).toHaveFocus();
+    await expect(second).toHaveAttribute("aria-selected", "true");
   },
 };
 
@@ -292,14 +403,14 @@ function Multiselect(): ReactElement {
   const [selecting, setSelecting] = useState(false);
   const open = fn();
   return (
-    <div style={{ display: "grid", gap: 12, blockSize: 560, gridTemplateRows: "auto 1fr" }}>
-      <div style={{ display: "flex", gap: 12 }}>
-        <button type="button" className="metro-button" onClick={() => setSelecting(true)}>
+    <div className="sb-metro-stack" style={{ blockSize: 560, gridTemplateRows: "auto 1fr" }}>
+      <div className="sb-metro-actions">
+        <button type="button" className="metro-button metro-target" onClick={() => setSelecting(true)}>
           Select
         </button>
         <button
           type="button"
-          className="metro-button"
+          className="metro-button metro-target"
           onClick={() => setSelected(selected.length === team.length ? [] : team.map((person) => person.id))}
         >
           {selected.length === team.length ? "Clear selection" : "Select all"}
@@ -361,10 +472,11 @@ function Removing(): ReactElement {
   const [items, setItems] = useState(team.slice(0, 5));
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="sb-metro-stack">
       <button
         type="button"
-        className="metro-button"
+        className="metro-button metro-target"
+        style={{ justifySelf: "start" }}
         onClick={() => animateCollectionChange(ref.current, () => setItems((list) => list.slice(1)))}
       >
         Remove first
@@ -376,8 +488,20 @@ function Removing(): ReactElement {
 
 export const AddRemoveMotion: Story = {
   render: () => <Removing />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Remove first" }));
+  play: async ({ canvas }) => {
+    const first = canvas.getAllByRole("option").at(0);
+    const key = first?.dataset["metroMotionItem"];
+    const provider = first?.closest(".metro-provider");
+    fireEvent.click(canvas.getByRole("button", { name: "Remove first" }));
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const snapshot = provider?.querySelector<HTMLElement>(
+        `[data-metro-motion-item="${key}"][inert][aria-hidden="true"]`,
+      );
+      if (!snapshot) throw new Error("Expected the removed row's exit snapshot");
+      for (const animation of snapshot.getAnimations()) animation.finish();
+      expect(getComputedStyle(snapshot).opacity).toBe("0");
+      await waitFor(() => expect(snapshot).not.toBeInTheDocument());
+    }
     await waitFor(() => expect(canvas.getAllByRole("option")).toHaveLength(4));
   },
 };

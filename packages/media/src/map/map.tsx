@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, us
 import type { ComponentPropsWithRef, CSSProperties, KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import { MediaProgress } from "../internal/media-progress.js";
-import { moveCamera, stopCameraMotion, zoomDestination } from "./camera-motion.js";
+import { cameraDestination, clampPitch, clampZoom, moveCamera, stopCameraMotion } from "./camera-motion.js";
 import { MapContext, defaultMapLabels } from "./context.js";
 import type { MapContextValue, MapLabels, MapStatus } from "./context.js";
 import { fromLngLat, normalizeBearing, sameAngle, samePoint, toPosition } from "./geo.js";
@@ -238,19 +238,21 @@ export function Map({
   });
   const syncZoomLimits = useEvent((instance: MapLibreMap) => {
     const value = instance.getZoom();
-    const next = { atMin: value <= instance.getMinZoom() + 1e-6, atMax: value >= instance.getMaxZoom() - 1e-6 };
+    const next = { atMin: value <= instance.getMinZoom(true) + 1e-6, atMax: value >= instance.getMaxZoom() - 1e-6 };
     setZoomLimits((current) => (current.atMin === next.atMin && current.atMax === next.atMax ? current : next));
   });
   const applyControlled = useEvent((instance: MapLibreMap) => {
     const target: { center?: [number, number]; zoom?: number; bearing?: number; pitch?: number } = {};
+    const zoom = zoomProp === undefined ? instance.getZoom() : clampZoom(instance, zoomProp);
+    const pitch = pitchProp === undefined ? instance.getPitch() : clampPitch(instance, pitchProp);
     if (centerProp && !samePoint(fromLngLat(instance.getCenter().wrap()), centerProp))
       target.center = toPosition(centerProp);
-    if (zoomProp !== undefined && Math.abs(instance.getZoom() - zoomProp) > 1e-6) target.zoom = zoomProp;
+    if (Math.abs(instance.getZoom() - zoom) > 1e-6) target.zoom = zoom;
     if (bearingProp !== undefined && !sameAngle(instance.getBearing(), bearingProp)) target.bearing = bearingProp;
-    if (pitchProp !== undefined && Math.abs(instance.getPitch() - pitchProp) > 1e-6) target.pitch = pitchProp;
+    if (Math.abs(instance.getPitch() - pitch) > 1e-6) target.pitch = pitch;
     if (Object.keys(target).length > 0) {
       stopCameraMotion(instance);
-      instance.jumpTo(target);
+      instance.jumpTo(target, { metroCameraFrame: true });
     }
   });
   const fail = useEvent((error: unknown) => {
@@ -362,11 +364,17 @@ export function Map({
   // Limits and accessible name.
   useEffect(() => {
     if (!engine) return;
-    engine.setMinZoom(minZoom);
-    engine.setMaxZoom(maxZoom);
+    if (minZoom > engine.getMaxZoom()) {
+      engine.setMaxZoom(maxZoom);
+      engine.setMinZoom(minZoom);
+    } else {
+      engine.setMinZoom(minZoom);
+      engine.setMaxZoom(maxZoom);
+    }
     engine.setMaxPitch(maxPitch);
+    applyControlled(engine);
     syncZoomLimits(engine);
-  }, [engine, minZoom, maxZoom, maxPitch, syncZoomLimits]);
+  }, [engine, minZoom, maxZoom, maxPitch, applyControlled, syncZoomLimits]);
   useEffect(() => {
     engine?.getCanvas().setAttribute("aria-label", label ?? labels.map);
   }, [engine, label, labels.map]);
@@ -397,7 +405,7 @@ export function Map({
     if (engine) moveCamera(engine, target, 300, () => applyControlled(engine));
   });
   const zoomBy = useEvent((delta: number): void => {
-    if (engine) moveInteractive({ zoom: zoomDestination(engine) + delta });
+    if (engine) moveInteractive({ zoom: cameraDestination(engine).zoom + delta });
   });
   const zoomIn = useEvent(() => zoomBy(1));
   const zoomOut = useEvent(() => zoomBy(-1));
@@ -430,10 +438,11 @@ export function Map({
       case "ArrowDown": {
         const x = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         const y = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+        const destination = cameraDestination(engine);
         if (event.shiftKey) {
-          moveInteractive({ bearing: engine.getBearing() + x * 15, pitch: engine.getPitch() - y * 10 });
+          moveInteractive({ bearing: destination.bearing + x * 15, pitch: destination.pitch - y * 10 });
         } else {
-          const current = engine.project(engine.getCenter());
+          const current = engine.project(toPosition(destination.center));
           moveInteractive({ center: fromLngLat(engine.unproject([current.x + x * 100, current.y + y * 100])) });
         }
         break;
@@ -529,7 +538,17 @@ export function Map({
       {status === "ready" && (
         <div ref={setControlsHost} className="metro-map-controls">
           {rotationControl && rotated && (
-            <IconButton className="metro-map-compass" icon="up" label={labels.resetRotation} onClick={resetRotation} />
+            <IconButton
+              className="metro-map-compass"
+              icon="up"
+              label={labels.resetRotation}
+              onClick={(event) => {
+                if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
+                  engine?.getCanvas().focus({ preventScroll: true });
+                }
+                resetRotation();
+              }}
+            />
           )}
           {zoomControls && (
             <>

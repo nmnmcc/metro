@@ -1,7 +1,11 @@
-import { Button } from "@nmnmcc/metro-controls";
+/// <reference types="vite/client" />
+
+import { Button, Radio, RadioGroup } from "@nmnmcc/metro-controls";
+import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
+import { Flyout } from "../flyout/flyout.js";
 import { AlertDialog, Dialog } from "./dialog.js";
 
 const onRetry = fn();
@@ -52,6 +56,16 @@ export const Desktop: Story = {
       await waitFor(() => expect(canvas.getByRole("dialog", { hidden: true })).not.toBeVisible());
       await waitFor(() => expect(trigger).toHaveFocus());
     });
+    await step("Actions stop accepting commands as soon as exit starts", async () => {
+      fireEvent.click(trigger);
+      const dialog = await canvas.findByRole("dialog");
+      fireEvent.click(canvas.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(dialog).toHaveAttribute("data-metro-closing"));
+      fireEvent.click(canvas.getByRole("button", { name: "Try again" }));
+      await expect(onRetry).not.toHaveBeenCalled();
+      await expect(onCloseAction).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
     await step("The default action runs and closes", async () => {
       await userEvent.click(trigger);
       await userEvent.click(await canvas.findByRole("button", { name: "Try again" }));
@@ -65,6 +79,7 @@ const onEnter = fn();
 
 /** Enter runs the default action when focus is not on another button. */
 export const DefaultAction: Story = {
+  parameters: { platform: "desktop" },
   args: {
     title: "Save changes to this album?",
     children: <p tabIndex={-1}>Your edits to 3 photos haven’t been saved.</p>,
@@ -113,12 +128,55 @@ export const Alert: Story = {
     </AlertDialog>
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Delete" }));
+    const trigger = canvas.getByRole("button", { name: "Delete" });
+    await userEvent.click(trigger);
     const dialog = await canvas.findByRole("alertdialog", { name: "Delete 3 photos?" });
     await waitFor(() => expect(dialog).toBeVisible());
     await waitFor(() => expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(dialog).not.toBeVisible());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+const onDelete = fn();
+const deletionMessage = "This action cannot be undone.";
+
+/** When the safe action is unavailable, focus the explanation ahead of any remaining action. */
+export const DisabledSafeAction: Story = {
+  render: (args) => (
+    <AlertDialog
+      {...args}
+      title="Delete 3 photos?"
+      actions={[
+        { label: "Delete", onAction: onDelete },
+        { label: "Cancel", disabled: true },
+      ]}
+      cancelAction={1}
+      trigger={(props) => <Button {...props}>Review deletion</Button>}
+    >
+      {deletionMessage}
+    </AlertDialog>
+  ),
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Review deletion" });
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await canvas.findByRole("alertdialog", { name: "Delete 3 photos?" });
+    const message = canvas.getByText(deletionMessage);
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog).toHaveAccessibleDescription(deletionMessage);
+    await expect(message).toHaveFocus();
+    await userEvent.keyboard("{Enter}{Escape}");
+    await expect(onDelete).not.toHaveBeenCalled();
+    await expect(dialog).toHaveAttribute("open");
+    await expect(dialog).not.toHaveAttribute("data-metro-closing");
+
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Delete" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(onDelete).toHaveBeenCalledOnce();
+    await waitFor(() => expect(trigger).toHaveFocus());
   },
 };
 
@@ -196,5 +254,221 @@ export const InterruptedPhone: Story = {
     await waitFor(() => expect(dialog.getAnimations()).toHaveLength(0));
     expect(dialog).toHaveAttribute("open");
     expect(getComputedStyle(dialog).transform).toBe("none");
+  },
+};
+
+/** The visible band follows its app window when the window narrows while the dialog is open. */
+export const ResizeDuringOpen: Story = {
+  render: function Render(args) {
+    const [narrow, setNarrow] = useState(false);
+    return (
+      <MetroProvider style={{ inlineSize: narrow ? "min(100%, 280px)" : "min(100%, 520px)", minBlockSize: 420 }}>
+        <Dialog {...args}>
+          <Button onClick={() => setNarrow((value) => !value)}>Change layout</Button>
+        </Dialog>
+      </MetroProvider>
+    );
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    const host = trigger.closest(".metro-provider");
+    if (!host) throw new Error("Missing dialog host");
+    await userEvent.click(trigger);
+    const dialog = await canvas.findByRole("dialog");
+    const initialWidth = host.getBoundingClientRect().width;
+    await expect(dialog.getBoundingClientRect().width).toBeCloseTo(initialWidth, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Change layout" }));
+    await expect(host.getBoundingClientRect().width).toBeLessThan(initialWidth);
+    await waitFor(() =>
+      expect(dialog.getBoundingClientRect().width).toBeCloseTo(host.getBoundingClientRect().width, 0),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+const privacy = "Datenschutzeinstellungsüberprüfung";
+
+/** Long names fit in a narrow RTL window with the desktop band and the phone layout. */
+export const NarrowLocalized: Story = {
+  args: {
+    title: privacy,
+    children: privacy.repeat(2),
+    actions: [{ label: privacy }, { label: "Close" }],
+  },
+  render: function Render(args) {
+    const [phone, setPhone] = useState(false);
+    return (
+      <MetroProvider
+        dir="rtl"
+        platform={phone ? "phone" : "desktop"}
+        style={{ inlineSize: "min(100%, 280px)", minBlockSize: 420 }}
+      >
+        <div className="sb-metro-actions">
+          <Dialog {...args} />
+          <Button onClick={() => setPhone((value) => !value)}>Switch layout</Button>
+        </div>
+      </MetroProvider>
+    );
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    const verifyLayout = async (platform: "desktop" | "phone"): Promise<void> => {
+      await userEvent.click(trigger);
+      const dialog = await canvas.findByRole("dialog", { name: privacy });
+      await expect(dialog).toHaveAttribute("data-platform", platform);
+      await waitFor(() => expect(dialog.getAnimations()).toHaveLength(0));
+      await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+      const bounds = dialog.getBoundingClientRect();
+      const close = canvas.getByRole("button", { name: "Close" });
+      const closeRect = close.getBoundingClientRect();
+      const actionRect = canvas.getByRole("button", { name: privacy }).getBoundingClientRect();
+      await expect(Math.min(closeRect.left, actionRect.left)).toBeGreaterThanOrEqual(bounds.left);
+      await expect(Math.max(closeRect.right, actionRect.right)).toBeLessThanOrEqual(bounds.right);
+      await userEvent.click(close);
+      await waitFor(() => expect(trigger).toHaveFocus());
+    };
+    await verifyLayout("desktop");
+    await userEvent.click(canvas.getByRole("button", { name: "Switch layout" }));
+    await verifyLayout("phone");
+  },
+};
+
+/** A short choice can open a flyout within the same modal focus boundary. */
+export const NestedFlyout: Story = {
+  args: {
+    children: (
+      <Flyout title="Connection help" trigger={(props) => <Button {...props}>Show help</Button>} placement="bottom">
+        <Button>Copy instructions</Button>
+      </Flyout>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    await userEvent.click(trigger);
+    const dialog = await canvas.findByRole("dialog", { name: "No internet connection" });
+    const help = canvas.getByRole("button", { name: "Show help" });
+    await userEvent.click(help);
+    const flyout = await canvas.findByRole("dialog", { name: "Connection help" });
+    await expect(dialog).toContainElement(flyout);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Copy instructions" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help).toHaveFocus());
+    await expect(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+const onOuterClose = fn();
+const onInnerClose = fn();
+
+/** Closing a confirmation returns focus to its trigger inside the parent modal. */
+export const NestedDialog: Story = {
+  args: {
+    onClose: onOuterClose,
+    children: (
+      <AlertDialog
+        title="Discard offline changes?"
+        actions={[{ label: "Discard" }, { label: "Keep edits" }]}
+        cancelAction={1}
+        onClose={onInnerClose}
+        trigger={(props) => <Button {...props}>Review offline changes</Button>}
+      >
+        Your edits haven’t synced yet.
+      </AlertDialog>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    await userEvent.click(trigger);
+    const outer = await canvas.findByRole("dialog", { name: "No internet connection" });
+    const review = canvas.getByRole("button", { name: "Review offline changes" });
+    await userEvent.click(review);
+    const inner = await canvas.findByRole("alertdialog", { name: "Discard offline changes?" });
+    await expect(outer).toContainElement(inner);
+    await expect(canvas.getByRole("button", { name: "Keep edits" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(onInnerClose).toHaveBeenCalledOnce());
+    await expect(onOuterClose).not.toHaveBeenCalled();
+    await expect(outer).toBeVisible();
+    await expect(inner).not.toBeVisible();
+    await expect(review).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(onOuterClose).toHaveBeenCalledOnce());
+    await expect(trigger).toHaveFocus();
+  },
+};
+
+const onTab = fn();
+
+/** Keyboard traversal wraps at the modal boundary and honors the checked radio in a group. */
+export const ModalTabOrder: Story = {
+  args: {
+    onKeyDown(event) {
+      if (event.key === "Tab") onTab(event.nativeEvent.isTrusted);
+    },
+    children: (
+      <RadioGroup label="Connection quality" name="connection" defaultValue="fast" orientation="horizontal">
+        <Radio value="standard">Standard</Radio>
+        <Radio value="fast">Fast</Radio>
+      </RadioGroup>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const keys =
+      import.meta.env.MODE === "test" ? (await import("vitest/browser")).userEvent.keyboard : userEvent.keyboard;
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    trigger.focus();
+    await keys("{Enter}");
+    const close = await canvas.findByRole("button", { name: "Close" });
+    const fast = canvas.getByRole("radio", { name: "Fast" });
+    const retry = canvas.getByRole("button", { name: "Try again" });
+    await expect(close).toHaveFocus();
+
+    await keys("{Tab}");
+    await expect(fast).toHaveFocus();
+    if (import.meta.env.MODE === "test") await expect(onTab).toHaveBeenCalledWith(true);
+    await keys("{Tab}");
+    await expect(retry).toHaveFocus();
+    await keys("{Tab}");
+    await expect(close).toHaveFocus();
+    await keys("{Shift>}{Tab}{/Shift}");
+    await expect(retry).toHaveFocus();
+    await keys("{Shift>}{Tab}{/Shift}");
+    await expect(fast).toHaveFocus();
+    await keys("{Shift>}{Tab}{/Shift}");
+    await expect(close).toHaveFocus();
+    await keys("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** A controlled dialog can be removed immediately and return focus to its external trigger. */
+export const UnmountWhileOpen: Story = {
+  render: function Render() {
+    const [show, setShow] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setShow(true)}>Preview album</Button>
+        {show && (
+          <Dialog title="Album preview" open actions={[{ label: "Done", onAction: () => setShow(false) }]}>
+            The preview contains eight photos.
+          </Dialog>
+        )}
+      </>
+    );
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Preview album" });
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await canvas.findByRole("dialog", { name: "Album preview" });
+    const close = canvas.getByRole("button", { name: "Done" });
+    await expect(close).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(trigger).toHaveFocus();
   },
 };

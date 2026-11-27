@@ -52,7 +52,7 @@ describe("placePhoneMenu (portrait)", () => {
     expect(frame).toMatchObject({ top: 300, reversed: true });
   });
 
-  it("pins to the top when the menu is taller than the window, so the last items are cut off", () => {
+  it("pins to the top when the menu is taller than the window", () => {
     expect(
       placePhoneMenu({ screen, menuHeight: 900, owner: { top: 100, height: 50 }, landscapeWidth: 400 }),
     ).toMatchObject({

@@ -1,9 +1,8 @@
-import { MetroPortal, classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
+import { MetroPortal, MetroPortalScope, classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useId, useMemo } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { anchorName, domId, focusInside } from "../shared/dom.js";
 import type { Placement } from "../shared/placement.js";
-import { LightSurface } from "../shared/theme-scope.js";
 import type { PopoverTriggerProps } from "../shared/trigger.js";
 import { usePopoverState } from "../shared/use-popover.js";
 
@@ -25,10 +24,9 @@ export interface FlyoutProps extends Omit<ComponentPropsWithRef<"dialog">, "titl
 }
 
 /**
- * Metro flyout: a light, non-modal surface anchored to the element that opened it, for options, more information,
+ * Metro flyout: a non-modal surface anchored to the element that opened it, for options, more information,
  * short input or a confirmation the user just asked for (METRO.md §5, §6.2). Tapping or clicking outside and Esc close
- * it; focus moves into it on open and returns to the trigger on close. Desktop flyouts are white with a 2px black border
- * in both themes; phone flyouts follow the theme.
+ * it; focus moves into it on open and returns to the trigger on close.
  */
 export function Flyout({
   trigger,
@@ -48,16 +46,26 @@ export function Flyout({
   const reactId = useId();
   const platform = useMetroPlatform();
   const flyoutId = id ?? domId(reactId, "flyout");
+  const triggerId = domId(reactId, "trigger");
   const titleId = domId(reactId, "title");
   const anchor = anchorName(reactId);
-  const popover = usePopoverState({ open, defaultOpen, onOpenChange, onShow: focusInside });
+  const popover = usePopoverState({
+    open,
+    defaultOpen,
+    onOpenChange,
+    onShow: (element) => {
+      const active = element.ownerDocument.activeElement;
+      if (active === element || !element.contains(active)) focusInside(element);
+    },
+    source: (element) => element.ownerDocument.getElementById(triggerId) ?? undefined,
+  });
   const close = (): void => popover.setOpen(false);
   const mergedRef = useMemo(() => mergeRefs(ref, popover.ref), [ref, popover.ref]);
 
   return (
     <>
       {trigger?.({
-        id: domId(reactId, "trigger"),
+        id: triggerId,
         popoverTarget: flyoutId,
         "aria-haspopup": "dialog",
         "aria-expanded": popover.open,
@@ -65,34 +73,32 @@ export function Flyout({
         style: { anchorName: anchor },
       })}
       <MetroPortal>
-        <LightSurface enabled={platform === "desktop"}>
-          <dialog
-            aria-labelledby={title ? titleId : undefined}
-            tabIndex={-1}
-            {...props}
-            ref={mergedRef}
-            id={flyoutId}
-            popover="auto"
-            data-placement={placement}
-            data-platform={platform}
-            className={classes("metro-popup", "metro-flyout", className)}
-            style={{ positionAnchor: anchor, ...style }}
-            onKeyDown={(event) => {
-              onKeyDown?.(event);
-              if (event.defaultPrevented || event.key !== "Escape") return;
-              event.preventDefault();
-              event.stopPropagation();
-              close();
-            }}
-          >
-            {title && (
-              <h2 id={titleId} className="metro-flyout-title">
-                {title}
-              </h2>
-            )}
-            {typeof children === "function" ? children(close) : children}
-          </dialog>
-        </LightSurface>
+        <dialog
+          aria-labelledby={title ? titleId : undefined}
+          tabIndex={-1}
+          {...props}
+          ref={mergedRef}
+          id={flyoutId}
+          popover="auto"
+          data-placement={placement}
+          data-platform={platform}
+          className={classes("metro-popup", "metro-flyout", className)}
+          style={{ positionAnchor: anchor, ...style }}
+          onKeyDown={(event) => {
+            onKeyDown?.(event);
+            if (event.defaultPrevented || event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }}
+        >
+          {title && (
+            <h2 id={titleId} className="metro-flyout-title">
+              {title}
+            </h2>
+          )}
+          <MetroPortalScope>{typeof children === "function" ? children(close) : children}</MetroPortalScope>
+        </dialog>
       </MetroPortal>
     </>
   );

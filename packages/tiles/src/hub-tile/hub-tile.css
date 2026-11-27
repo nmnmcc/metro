@@ -96,7 +96,8 @@
     transform: rotateX(180deg);
   }
   .metro-hub-tile-notification {
-    margin: calc(8 * var(--metro-wp)) 0 calc(6 * var(--metro-wp)) calc(8 * var(--metro-wp));
+    margin-block: calc(8 * var(--metro-wp)) calc(6 * var(--metro-wp));
+    margin-inline-start: calc(8 * var(--metro-wp));
     overflow: hidden;
     font: 400 calc(32 * var(--metro-wp)) / calc(32 * var(--metro-wp)) var(--metro-font);
     text-overflow: ellipsis;
@@ -109,7 +110,8 @@
     overflow-wrap: anywhere;
   }
   .metro-hub-tile-back-title {
-    margin: 0 0 calc(6 * var(--metro-wp)) calc(10 * var(--metro-wp));
+    margin-block: 0 calc(6 * var(--metro-wp));
+    margin-inline-start: calc(10 * var(--metro-wp));
     overflow: hidden;
     font: 600 calc(20 * var(--metro-wp)) / calc(26 * var(--metro-wp)) var(--metro-font);
     text-overflow: ellipsis;

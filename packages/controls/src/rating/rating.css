@@ -27,10 +27,10 @@
     color: var(--metro-muted);
   }
   .metro-rating-full {
-    color: var(--metro-accent);
+    color: var(--metro-accent-text);
     clip-path: inset(0 calc((1 - var(--metro-rating-fill)) * 100%) 0 0);
   }
-  :dir(rtl) .metro-rating-full {
+  .metro-rating-full:dir(rtl) {
     clip-path: inset(0 0 0 calc((1 - var(--metro-rating-fill)) * 100%));
   }
   .metro-rating-star[data-fill="empty"] .metro-rating-full {
@@ -38,9 +38,6 @@
   }
   .metro-rating[data-mode="average"] .metro-rating-full {
     color: var(--metro-text);
-  }
-  .metro-rating[data-mode="tentative"] .metro-rating-full {
-    color: var(--metro-accent-text);
   }
   .metro-rating[data-disabled] {
     cursor: default;
@@ -59,7 +56,7 @@
     left: 50%;
     translate: -50% 0;
     padding: 0.3125rem 0.5rem 0.4375rem;
-    border: var(--metro-border-width) solid var(--metro-rule);
+    border: var(--metro-border-width) solid var(--metro-surface-border);
     color: var(--metro-surface-text);
     background: var(--metro-surface);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);

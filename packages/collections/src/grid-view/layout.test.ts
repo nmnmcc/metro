@@ -21,6 +21,15 @@ describe("layoutGrid", () => {
     ]);
     expect(layout.cells[9]).toEqual({ line: 5, lane: 0 });
   });
+
+  it("keeps a separate column for each visible empty group", () => {
+    const layout = layoutGrid([0, 0, 2], 2, true);
+    expect(layout.columnGroups).toEqual([0, 1, 2]);
+    expect(layout.cells).toEqual([
+      { line: 2, lane: 0 },
+      { line: 2, lane: 1 },
+    ]);
+  });
 });
 
 describe("fitLanes", () => {
@@ -29,6 +38,7 @@ describe("fitLanes", () => {
     expect(fitLanes(439, 140, 10)).toBe(2);
     expect(fitLanes(10, 140, 10)).toBe(1);
     expect(fitLanes(1000, 140, 10, 4)).toBe(4);
+    expect(fitLanes(1000, 140, 10, 2.5)).toBe(2);
     expect(fitLanes(1000, 0, 10)).toBe(1);
   });
 });

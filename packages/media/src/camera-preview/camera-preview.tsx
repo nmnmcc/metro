@@ -1,6 +1,5 @@
 import { Icon, classes, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { Button, IconButton, Text } from "@nmnmcc/metro-controls";
-import { durations, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, Ref } from "react";
 import { useStableValue } from "../internal/hooks.js";
@@ -35,7 +34,7 @@ const defaultLabels: CameraPreviewLabels = {
   deniedTitle: "Camera access is off",
   deniedMessage: "To use the camera, allow camera access in your browser's settings for this site, then try again.",
   unavailableTitle: "No camera found",
-  unavailableMessage: "Connect a camera, or check that it's turned on, then try again.",
+  unavailableMessage: "Connect a camera, or check that it's turned on.",
   busyTitle: "The camera is in use",
   busyMessage: "Close other apps or tabs that use the camera, then try again.",
   insecureTitle: "The camera needs a secure connection",
@@ -71,7 +70,7 @@ export type CameraFit = "contain" | "cover" | "fill" | "none";
 export interface CameraPreviewProps extends Omit<ComponentPropsWithRef<"section">, "ref" | "children" | "onError"> {
   /** A stream to show instead of opening a camera. The preview does not stop tracks it did not open. */
   stream?: MediaStream | null;
-  /** Open the camera. Turning it off stops the camera. Defaults to `true`. */
+  /** Show the camera. Turning it off stops internally opened tracks and detaches supplied streams. Defaults to `true`. */
   active?: boolean;
   /** Camera to open (`MediaDeviceInfo.deviceId`). Without one, `facingMode` chooses. */
   deviceId?: string;
@@ -107,7 +106,7 @@ function encodeFrame(video: HTMLVideoElement, { type = "image/png", quality }: C
   const height = video.videoHeight;
   if (!width || !height)
     return Promise.reject(new DOMException("The camera has no frame to capture yet.", "InvalidStateError"));
-  const canvas = document.createElement("canvas");
+  const canvas = video.ownerDocument.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
@@ -133,6 +132,10 @@ async function cameraPermission(): Promise<PermissionStatus | null> {
   } catch {
     return null;
   }
+}
+
+function cameraDevices(): MediaDevices | undefined {
+  return (navigator as { mediaDevices?: MediaDevices }).mediaDevices;
 }
 
 /**
@@ -165,6 +168,7 @@ export function CameraPreview({
 }: CameraPreviewProps): ReactElement {
   const labels: CameraPreviewLabels = { ...defaultLabels, ...labelOverrides };
   const platform = useMetroPlatform();
+  const rootRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [status, setStatusState] = useState<CameraPreviewStatus>("idle");
@@ -188,6 +192,7 @@ export function CameraPreview({
     onStatusChange?.(next);
   });
   const publishStream = useEvent((next: MediaStream | null) => {
+    if (streamRef.current === next) return;
     streamRef.current = next;
     setStream(next);
     onStreamChange?.(next);
@@ -195,11 +200,12 @@ export function CameraPreview({
     setReportedFacing(settings?.facingMode);
   });
 
-  const refreshDevices = useEvent(async () => {
-    const media = "mediaDevices" in navigator ? navigator.mediaDevices : undefined;
-    if (!media) return;
+  const deviceRefresh = useRef(0);
+  const refreshDevices = useEvent(async (media: MediaDevices) => {
+    const current = ++deviceRefresh.current;
     try {
       const list = (await media.enumerateDevices()).filter((device) => device.kind === "videoinput");
+      if (current !== deviceRefresh.current) return;
       setDevices(list);
       onDevicesChange?.(list);
     } catch {
@@ -207,78 +213,111 @@ export function CameraPreview({
     }
   });
 
-  // Open the camera (or show the given stream); stop what this preview opened on change and unmount.
   const stableConstraints = useStableValue(constraints);
   const reportError = useEvent((error: unknown) => onError?.(error));
-  const open = useEvent(
-    (
-      media: MediaDevices,
-      constraints: MediaStreamConstraints,
-      isCancelled: () => boolean,
-      keep: (opened: MediaStream) => void,
-    ) => {
-      const onOpened = (next: MediaStream): void => {
-        if (isCancelled()) {
-          for (const track of next.getTracks()) track.stop();
-          return;
-        }
-        keep(next);
-        publishStream(next);
-        setStatus("active");
-        void refreshDevices();
-        const onEnded = (): void => {
-          if (!isCancelled()) setStatus("unavailable");
-        };
-        for (const track of next.getVideoTracks()) track.addEventListener("ended", onEnded);
-      };
-      const onFailed = (error: unknown): void => {
-        if (isCancelled()) return;
-        publishStream(null);
-        setStatus(statusForError(error));
-        reportError(error);
-        void refreshDevices();
-      };
-      media.getUserMedia(constraints).then(onOpened, onFailed);
-    },
-  );
   // A new request object (including a new attempt after "Try again") opens the camera again.
   const request = useMemo(
     () => ({ video: videoConstraints(deviceId, facingMode, stableConstraints), audio, attempt }),
     [deviceId, facingMode, stableConstraints, audio, attempt],
   );
   useEffect(() => {
-    if (externalStream !== undefined) {
-      publishStream(externalStream);
-      setStatus(externalStream ? "active" : "idle");
-      return;
-    }
-    if (!active) {
+    if (!active || externalStream === null) {
       publishStream(null);
       setStatus("idle");
       return;
     }
-    const media = "mediaDevices" in navigator ? navigator.mediaDevices : undefined;
+
+    const lifecycle = new AbortController();
+    const { signal } = lifecycle;
+    let trackListeners: AbortController | undefined;
+    let opened: MediaStream | null = null;
+    let permission: PermissionStatus | null = null;
+    let permissionRevoked = false;
+
+    const release = (): void => {
+      trackListeners?.abort();
+      for (const track of opened?.getTracks() ?? []) track.stop();
+      opened = null;
+    };
+    const dispose = (): void => {
+      lifecycle.abort();
+      release();
+    };
+    const stopPreview = (next: CameraPreviewStatus): void => {
+      release();
+      publishStream(null);
+      setStatus(next);
+    };
+    const show = (next: MediaStream): void => {
+      const tracks = next.getVideoTracks();
+      const checkVideo = (): boolean => {
+        if (tracks.some((track) => track.readyState === "live")) return true;
+        stopPreview(permission?.state === "denied" ? "denied" : "unavailable");
+        return false;
+      };
+      if (!checkVideo()) return;
+      trackListeners = new AbortController();
+      const onEnded = (): void => {
+        checkVideo();
+      };
+      for (const track of tracks) track.addEventListener("ended", onEnded, { signal: trackListeners.signal });
+      publishStream(next);
+      setStatus("active");
+    };
+
+    if (externalStream) {
+      show(externalStream);
+      return dispose;
+    }
+
+    publishStream(null);
+    const media = cameraDevices();
     if (!media) {
       setStatus(window.isSecureContext ? "unavailable" : "insecure");
       return;
     }
-    let cancelled = false;
-    let opened: MediaStream | null = null;
     setStatus("requesting");
-    open(
-      media,
-      { video: request.video, audio: request.audio },
-      () => cancelled,
-      (next) => {
-        opened = next;
-      },
-    );
-    return () => {
-      cancelled = true;
-      if (opened) for (const track of opened.getTracks()) track.stop();
-      opened = null;
+    const requestCamera = async (): Promise<void> => {
+      let next: MediaStream;
+      try {
+        next = await media.getUserMedia({ video: request.video, audio: request.audio });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!permissionRevoked) setStatus(statusForError(error));
+        reportError(error);
+        void refreshDevices(media);
+        return;
+      }
+      if (signal.aborted || permissionRevoked) {
+        for (const track of next.getTracks()) track.stop();
+        return;
+      }
+      opened = next;
+      show(next);
+      void refreshDevices(media);
     };
-  }, [externalStream, active, request, open, publishStream, setStatus]);
+
+    const watchPermission = async (): Promise<void> => {
+      const result = await cameraPermission();
+      if (signal.aborted || !result) return;
+      permission = result;
+      permission.addEventListener(
+        "change",
+        () => {
+          if (result.state === "denied") {
+            permissionRevoked = true;
+            stopPreview("denied");
+          } else if (result.state === "granted" && statusRef.current === "denied") {
+            setAttempt((value) => value + 1);
+          }
+        },
+        { signal },
+      );
+    };
+    void requestCamera();
+    void watchPermission();
+    return dispose;
+  }, [externalStream, active, request, publishStream, refreshDevices, reportError, setStatus]);
 
   // Attach the stream to the video element.
   useEffect(() => {
@@ -287,40 +326,27 @@ export function CameraPreview({
     if (video.srcObject !== stream) video.srcObject = stream;
     if (!stream) return;
     video.play().catch(() => {
-      // Autoplay of the muted preview is always allowed; a new stream may interrupt this one.
+      // Attaching a new stream may interrupt playback of this one.
     });
+    return () => {
+      if (video.srcObject === stream) video.srcObject = null;
+    };
   }, [stream]);
 
-  // Follow camera hot-plugging and permission changes.
+  // Follow camera hot-plugging.
   useEffect(() => {
-    const media = "mediaDevices" in navigator ? navigator.mediaDevices : undefined;
+    const media = cameraDevices();
     if (!media) return;
     const onChange = (): void => {
-      void refreshDevices();
+      void refreshDevices(media);
     };
     media.addEventListener("devicechange", onChange);
-    void refreshDevices();
-    return () => media.removeEventListener("devicechange", onChange);
-  }, [refreshDevices]);
-  useEffect(() => {
-    if (externalStream !== undefined) return;
-    let permission: PermissionStatus | null = null;
-    let disposed = false;
-    const onChange = (): void => {
-      if (permission?.state === "granted") setAttempt((value) => value + 1);
-      else if (permission?.state === "denied") setStatus("denied");
-    };
-    const watch = (result: PermissionStatus | null): void => {
-      if (disposed || !result) return;
-      permission = result;
-      result.addEventListener("change", onChange);
-    };
-    void cameraPermission().then(watch);
+    void refreshDevices(media);
     return () => {
-      disposed = true;
-      permission?.removeEventListener("change", onChange);
+      deviceRefresh.current += 1;
+      media.removeEventListener("devicechange", onChange);
     };
-  }, [externalStream, setStatus]);
+  }, [refreshDevices]);
 
   useImperativeHandle(
     ref,
@@ -333,15 +359,25 @@ export function CameraPreview({
       },
       async capturePhoto(options: CapturePhotoOptions = {}): Promise<Blob> {
         const video = videoRef.current;
-        const track = streamRef.current?.getVideoTracks()[0];
-        if (!video || track?.readyState !== "live")
+        const source = streamRef.current;
+        const track = source?.getVideoTracks().find((candidate) => candidate.readyState === "live");
+        if (!video || !track || video.srcObject !== source) {
           throw new DOMException("The camera is not running.", "InvalidStateError");
+        }
         if ("ImageCapture" in globalThis && options.type === undefined) {
           try {
             return await new ImageCapture(track).takePhoto();
           } catch {
             // Cameras without photo support (and synthetic streams) fall back to the preview frame.
           }
+        }
+        if (
+          videoRef.current !== video ||
+          streamRef.current !== source ||
+          video.srcObject !== source ||
+          video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
+        ) {
+          throw new DOMException("The camera has no frame to capture yet.", "InvalidStateError");
         }
         return encodeFrame(video, options);
       },
@@ -364,18 +400,16 @@ export function CameraPreview({
               : status === "error"
                 ? { title: labels.errorTitle, text: labels.errorMessage, retry: true, alert: true }
                 : null;
-  const canSwitch = deviceSwitcher && externalStream === undefined && status === "active" && devices.length > 1;
-  const messageRef = useRef<HTMLDivElement>(null);
-  useOpenMotion(messageRef, message !== null, (element, showing) =>
-    showing ? startMotion(element, [{ opacity: 0 }, { opacity: 1 }], { duration: durations.standard }) : undefined,
-  );
+  const availableDevices = devices.filter((device) => device.deviceId);
+  const canSwitch = deviceSwitcher && externalStream === undefined && active && availableDevices.length > 1;
   const currentDevice = deviceId ?? stream?.getVideoTracks()[0]?.getSettings().deviceId;
 
   return (
     <section
       {...props}
-      aria-label={label ?? labels.preview}
-      aria-busy={status === "requesting" || undefined}
+      ref={rootRef}
+      aria-label={label ?? props["aria-label"] ?? labels.preview}
+      tabIndex={props.tabIndex ?? -1}
       className={classes("metro-camera-preview", `metro-camera-preview--${platform}`, className)}
       data-status={status}
       data-mirrored={mirror ? "" : undefined}
@@ -392,7 +426,7 @@ export function CameraPreview({
         hidden={status !== "active"}
       />
       {message && (
-        <div ref={messageRef} className="metro-camera-preview-message" role={message.alert ? "alert" : "status"}>
+        <div className="metro-camera-preview-message" role={message.alert ? "alert" : "status"}>
           <Icon name={status === "requesting" ? "camera" : status === "insecure" ? "lock" : "warning"} />
           <Text as="p" textStyle="subtitle">
             {message.title}
@@ -400,7 +434,18 @@ export function CameraPreview({
           <Text as="p" textStyle="body" muted>
             {message.text}
           </Text>
-          {message.retry && <Button onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</Button>}
+          {message.retry && externalStream === undefined && (
+            <Button
+              onClick={(event) => {
+                if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
+                  rootRef.current?.focus({ preventScroll: true });
+                }
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {labels.retry}
+            </Button>
+          )}
         </div>
       )}
       {canSwitch && (
@@ -409,7 +454,7 @@ export function CameraPreview({
           icon="sync"
           label={labels.switchCamera}
           onClick={() => {
-            const next = nextDevice(devices, currentDevice);
+            const next = nextDevice(availableDevices, currentDevice);
             if (next) setDeviceId(next);
           }}
         />

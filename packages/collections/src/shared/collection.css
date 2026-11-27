@@ -55,7 +55,7 @@
     position: absolute;
     inset: 0;
     z-index: 2;
-    border: 4px solid var(--metro-accent);
+    border: 4px solid var(--metro-accent-text);
     opacity: 0;
     pointer-events: none;
   }
@@ -167,7 +167,7 @@
       outline-offset: -3px;
     }
     [data-platform="desktop"] .metro-collection-item[aria-selected="true"]:hover .metro-selection-border {
-      border-color: color-mix(in srgb, var(--metro-accent) 80%, var(--metro-text));
+      border-color: color-mix(in srgb, var(--metro-accent-text) 80%, var(--metro-text));
     }
   }
 

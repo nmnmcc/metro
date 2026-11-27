@@ -1,6 +1,6 @@
-import { classes, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
+import { classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { useViewRestoration } from "../restoration/use-view-restoration.js";
 
@@ -18,13 +18,14 @@ export interface FrameProps extends Omit<ComponentPropsWithRef<"div">, "children
  * Each page mounts fresh when the path changes, so page-level state belongs in the URL (search params) or in
  * a store; filters and sort orders kept in search params come back with Back for free.
  */
-export function Frame({ children, className, ...props }: FrameProps): ReactElement {
+export function Frame({ children, className, ref, ...props }: FrameProps): ReactElement {
   const view = useRef<HTMLDivElement>(null);
+  const frameRef = useMemo(() => mergeRefs(view, ref), [ref]);
   const pathname = useRouterState({ select: (state) => state.matches.at(-1)?.pathname ?? state.location.pathname });
   const platform = useMetroPlatform();
   const dir = useMetroDirection();
   useViewRestoration(view);
-  usePageMotion(pathname, platform, dir);
+  usePageMotion(view, pathname, platform, dir);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -37,7 +38,7 @@ export function Frame({ children, className, ...props }: FrameProps): ReactEleme
   }, [platform, dir]);
 
   return (
-    <div {...props} ref={view} className={classes("metro-frame", className)} data-metro-frame="">
+    <div {...props} ref={frameRef} className={classes("metro-frame", className)} data-metro-frame="">
       <div key={pathname} className="metro-frame-page">
         {children ?? <Outlet />}
       </div>

@@ -41,6 +41,7 @@
     --metro-target-gap: 0.625rem;
     --metro-border-width: 2px;
     --metro-icon-size: 1.375rem;
+    --metro-wp: 1px;
 
     /* Desktop type ramp (size / line height; METRO.md §3.1). */
     --metro-header-size: 3.5rem;
@@ -70,91 +71,70 @@
     --metro-z-dialog: 50;
     --metro-z-system: 60;
 
-    /* State colors (light). */
-    --metro-error: #b0141d;
-    --metro-error-surface: #fae5e4;
-    --metro-warning: #6b4800;
-    --metro-warning-surface: #fff1d2;
-    --metro-success: #195c38;
-    --metro-success-surface: #e2f0e7;
+    --metro-canvas-dark: #1d1d1d;
+    --metro-chrome-dark: #303030;
+    --metro-canvas: light-dark(#fff, var(--metro-canvas-dark));
+    --metro-text: light-dark(#000, #fff);
+    --metro-muted: light-dark(#595959, #b3b3b3);
+    --metro-disabled: light-dark(#767676, #8c8c8c);
+    --metro-rule: light-dark(#c8c8c8, #505050);
+    --metro-hover: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
+    --metro-pressed: var(--metro-text);
+    --metro-on-pressed: light-dark(#fff, #000);
+    --metro-input: light-dark(#fff, #161616);
+    --metro-input-focus: light-dark(var(--metro-input), #252525);
+    --metro-input-text: var(--metro-text);
+    --metro-input-border: light-dark(#737373, #818181);
+    --metro-input-hover-border: light-dark(#404040, #b3b3b3);
+    --metro-input-placeholder: light-dark(#6b6b6b, #aaa);
+    --metro-surface: light-dark(#fff, #282828);
+    --metro-surface-text: var(--metro-text);
+    --metro-surface-border: light-dark(#000, #8c8c8c);
+    --metro-chrome: light-dark(#e6e6e6, var(--metro-chrome-dark));
+    --metro-chrome-text: var(--metro-text);
+    --metro-scrim: light-dark(rgb(255 255 255 / 0.65), rgb(0 0 0 / 0.6));
+    --metro-selected: light-dark(
+      color-mix(in srgb, var(--metro-accent) 14%, #fff),
+      color-mix(in srgb, var(--metro-accent) 17%, var(--metro-canvas-dark))
+    );
+    --metro-focus: var(--metro-text);
+    --metro-accent-text: light-dark(var(--metro-accent-text-light), var(--metro-accent-text-dark));
+    --metro-error: light-dark(#b0141d, #ff99a4);
+    --metro-error-surface: light-dark(#fae5e4, #42141a);
+    --metro-warning: light-dark(#6b4800, #ffd479);
+    --metro-warning-surface: light-dark(#fff1d2, #3a2b06);
+    --metro-success: light-dark(#195c38, #8fd6a9);
+    --metro-success-surface: light-dark(#e2f0e7, #0f2d1b);
 
     container: metro / inline-size;
     box-sizing: border-box;
     color: var(--metro-text);
     background: var(--metro-canvas);
-    color-scheme: light;
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
     min-block-size: 100dvh;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Light theme: white canvas, black chrome, high-contrast two-state controls. */
-  .metro-provider[data-metro-theme="light"] {
-    --metro-canvas: #fff;
-    --metro-text: #000;
-    --metro-muted: #595959;
-    --metro-disabled: #767676;
-    --metro-rule: #c8c8c8;
-    --metro-hover: rgb(0 0 0 / 0.08);
-    --metro-pressed: #000;
-    --metro-on-pressed: #fff;
-    --metro-input: #fff;
-    --metro-input-text: #000;
-    --metro-input-border: rgb(0 0 0 / 0.55);
-    --metro-input-hover-border: rgb(0 0 0 / 0.75);
-    --metro-input-placeholder: #6b6b6b;
-    --metro-surface: #fff;
-    --metro-surface-text: #000;
-    --metro-surface-border: #000;
-    --metro-chrome: #e6e6e6;
-    --metro-chrome-text: #000;
-    --metro-scrim: rgb(255 255 255 / 0.65);
-    --metro-selected: color-mix(in srgb, var(--metro-accent) 18%, #fff);
-    --metro-focus: #000;
+  .metro-provider:where([data-metro-theme-preference="system"]) {
+    color-scheme: light dark;
   }
-
-  /* Dark theme: desktop pages are #1d1d1d, phone pages are black. Text fields stay light. */
-  .metro-provider[data-metro-theme="dark"] {
-    --metro-canvas: #1d1d1d;
-    --metro-text: #fff;
-    --metro-muted: #b3b3b3;
-    --metro-disabled: #8c8c8c;
-    --metro-rule: #4d4d4d;
-    --metro-hover: rgb(255 255 255 / 0.1);
-    --metro-pressed: #fff;
-    --metro-on-pressed: #000;
-    --metro-input: rgb(255 255 255 / 0.8);
-    --metro-input-text: #000;
-    --metro-input-border: rgb(255 255 255 / 0.8);
-    --metro-input-hover-border: #fff;
-    --metro-input-placeholder: #595959;
-    --metro-surface: #000;
-    --metro-surface-text: #fff;
-    --metro-surface-border: #fff;
-    --metro-chrome: #222;
-    --metro-chrome-text: #fff;
-    --metro-scrim: rgb(0 0 0 / 0.6);
-    --metro-selected: color-mix(in srgb, var(--metro-accent) 35%, #1d1d1d);
-    --metro-focus: #fff;
-    --metro-error: #ff99a4;
-    --metro-error-surface: #42141a;
-    --metro-warning: #ffd479;
-    --metro-warning-surface: #3a2b06;
-    --metro-success: #8fd6a9;
-    --metro-success-surface: #0f2d1b;
+  .metro-provider:where([data-metro-theme-preference="light"]) {
+    color-scheme: light;
+  }
+  .metro-provider:where([data-metro-theme-preference="dark"]) {
     color-scheme: dark;
   }
-  .metro-provider[data-metro-theme="dark"][data-metro-platform="phone"] {
-    --metro-canvas: #000;
-    --metro-chrome: #1f1f1f;
-    --metro-selected: color-mix(in srgb, var(--metro-accent) 35%, #000);
+  .metro-provider:where([data-metro-platform="phone"]) {
+    --metro-canvas-dark: #000;
+    --metro-chrome-dark: #242424;
   }
 
   /*
    * Phone form factor: metrics in phone layout units (480 per screen width), so a 72 px Pivot title keeps
    * its proportion on any phone. `--metro-wp` is one phone layout unit; it resolves against the provider's width.
+   * A nested provider sets its own type ramp and unit size.
    */
-  .metro-provider[data-metro-platform="phone"] > * {
+  .metro-provider[data-metro-platform="phone"] > :where(:not(.metro-provider)) {
     --metro-wp: calc(min(100cqi, 30rem) / 480);
     /* Phone type ramp in layout units: 72, 42.667, 32, 25.333, 20, 18.667. */
     --metro-header-size: calc(72 * var(--metro-wp));
@@ -203,7 +183,7 @@
     inline-size: var(--metro-icon-size);
     block-size: var(--metro-icon-size);
   }
-  :dir(rtl) .metro-icon--directional {
+  .metro-icon--directional:dir(rtl) {
     scale: -1 1;
   }
 
@@ -252,32 +232,47 @@
     .metro-provider *::after {
       animation-duration: 1ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 1ms !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
   }
 
   @media (forced-colors: active) {
     .metro-provider {
-      --metro-accent: Highlight;
-      --metro-on-accent: HighlightText;
-      --metro-accent-text: LinkText;
+      /* Override the inline accent palette with system colors. */
+      --metro-accent: Highlight !important;
+      --metro-on-accent: HighlightText !important;
+      --metro-accent-text: LinkText !important;
+      --metro-accent-hover: Highlight !important;
+      --metro-accent-pressed: Highlight !important;
       --metro-focus: Highlight;
       --metro-canvas: Canvas;
       --metro-text: CanvasText;
       --metro-muted: CanvasText;
       --metro-disabled: GrayText;
+      --metro-rule: CanvasText;
+      --metro-hover: transparent;
+      --metro-selected: Canvas;
       --metro-pressed: Highlight;
       --metro-on-pressed: HighlightText;
       --metro-input: Field;
+      --metro-input-focus: Field;
       --metro-input-text: FieldText;
       --metro-input-border: ButtonText;
+      --metro-input-hover-border: Highlight;
+      --metro-input-placeholder: GrayText;
       --metro-surface: Canvas;
       --metro-surface-text: CanvasText;
       --metro-surface-border: CanvasText;
       --metro-chrome: Canvas;
       --metro-chrome-text: CanvasText;
       --metro-error: CanvasText;
+      --metro-error-surface: Canvas;
+      --metro-warning: CanvasText;
+      --metro-warning-surface: Canvas;
+      --metro-success: CanvasText;
+      --metro-success-surface: Canvas;
     }
   }
 }

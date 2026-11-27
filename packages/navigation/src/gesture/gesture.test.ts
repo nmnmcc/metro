@@ -112,12 +112,15 @@ describe("panoramaGeometry", () => {
     expect(lastRest(phone)).toBe(1296);
   });
 
-  it("does not wrap when an item would have to appear twice", () => {
+  it("keeps short wrapping sections a viewport apart and stops wrapping when all sections fit", () => {
     const two = panoramaGeometry(
       [432, 432].map((width) => ({ width, horizontal: false })),
       480,
     );
     expect(two.wrap).toBe(true);
+    expect(two.gap).toBe(24);
+    expect(two.sections.map((section) => section.start)).toEqual([0, 456]);
+    expect(two.total - 432).toBe(480);
     const wide = panoramaGeometry(
       [432, 432].map((width) => ({ width, horizontal: false })),
       1366,

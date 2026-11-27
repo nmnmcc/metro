@@ -1,12 +1,77 @@
-/* Storybook canvas only: padding for desktop stories, a device frame for phone stories. */
+:root:has(#storybook-root > .sb-metro) {
+  color-scheme: light dark;
+  background: Canvas;
+}
+
+:root:has(#storybook-root > .sb-metro[data-metro-theme-preference="light"]) {
+  color-scheme: light;
+}
+
+:root:has(#storybook-root > .sb-metro[data-metro-theme-preference="dark"]) {
+  color-scheme: dark;
+}
+
 .sb-metro[data-sb-platform="desktop"] {
   padding: 1.25rem;
 }
+
+/* Apply the Metro gutter inside the frame. Default desktop stories use the provider's padding. */
+.sb-main-padded:has(> #storybook-root > .sb-metro:is([data-sb-platform="phone"], [data-sb-layout="default"])) {
+  padding: 0;
+}
+
+.sb-main-centered #storybook-root:has(> .sb-metro[data-sb-platform="phone"]) {
+  inline-size: 100%;
+  padding: 0;
+}
+
+/* The phone frame also applies to inline docs and standalone previews. */
 .sb-metro[data-sb-platform="phone"] {
   inline-size: min(100%, 25rem);
-  min-block-size: min(100dvh, 44rem);
+  block-size: min(100dvh, 44rem);
+  min-block-size: 0;
   margin-inline: auto;
   outline: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  overflow: clip;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   position: relative;
+}
+
+.sb-metro[data-sb-platform="phone"] > .sb-metro-content,
+.sb-metro[data-sb-platform="phone"] .sb-metro-gutter {
+  padding: calc(24 * var(--metro-wp));
+}
+
+.sb-metro[data-sb-platform="desktop"] > .sb-metro-content {
+  display: contents;
+}
+
+.sb-metro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--metro-target-gap);
+}
+
+.sb-metro-actions[data-orientation="vertical"] {
+  flex-flow: column nowrap;
+  align-items: start;
+}
+
+.sb-metro-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--metro-row-gap);
+}
+
+.sb-metro[data-sb-platform="phone"]:focus-visible {
+  outline: 2px dotted var(--metro-focus);
+  outline-offset: -2px;
+}
+
+.sb-metro[data-sb-platform="phone"] .metro-dialog::backdrop {
+  inset: var(--metro-screen-top) auto auto var(--metro-screen-left);
+  inline-size: var(--metro-screen-width);
+  block-size: var(--metro-screen-height);
 }

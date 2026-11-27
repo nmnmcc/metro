@@ -1,10 +1,11 @@
 import { Icon, classes, useMetroPlatform } from "@nmnmcc/metro-core";
-import { useRef, useState } from "react";
-import type { ChangeEvent, ComponentPropsWithRef, FocusEvent, KeyboardEvent, ReactElement } from "react";
+import { bindHold } from "@ui-sdk/core";
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentPropsWithRef, ReactElement } from "react";
 import { FieldFrame, present, useFieldIds } from "../field/field.js";
-import { useConstraintError, useFormReset } from "../field/form.js";
+import { useConstraintError } from "../field/form.js";
 import type { FieldProps } from "../field/field.js";
-import { capturePointer } from "../field/pointer.js";
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface PasswordFieldProps
@@ -39,8 +40,12 @@ export function PasswordField({
   onValueChange,
   onKeyDown,
   onKeyUp,
+  onBlur,
   disabled,
   readOnly,
+  name,
+  form,
+  required,
   className,
   fieldClassName,
   ref,
@@ -54,34 +59,36 @@ export function PasswordField({
   const attach = useForwardedRef(ref, input);
   const constraintError = useConstraintError(input);
   const shownError = present(error) ?? present(constraintError);
+  const invalid = shownError === undefined ? ariaInvalid : true;
   const ids = useFieldIds(id, { label, description, error: shownError }, describedBy);
   const [revealed, setRevealed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [innerFilled, setInnerFilled] = useState(String(defaultValue ?? "").length > 0);
-  const filled = value === undefined ? innerFilled : String(value).length > 0;
-  useFormReset(input, (field) => setInnerFilled(field.value.length > 0));
-  const showReveal = revealButton && filled && focused && !disabled;
-  const shown = revealed && showReveal;
+  const password = value === undefined ? undefined : String(value);
+  const canReveal = revealButton && focused && !disabled && password !== "";
+  if (revealed && !canReveal) setRevealed(false);
 
-  const focusWithin = {
-    onFocus: () => setFocused(true),
-    onBlur: (event: FocusEvent<HTMLDivElement>) => {
-      if (event.currentTarget.contains(event.relatedTarget)) return;
-      setFocused(false);
-      setRevealed(false);
+  const mask = useCallback(() => setRevealed(false), []);
+  useEffect(() => {
+    const view = input.current?.ownerDocument.defaultView;
+    view?.addEventListener("blur", mask);
+    return () => view?.removeEventListener("blur", mask);
+  }, [mask]);
+
+  const bindReveal = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      return bindHold(button, {
+        delay: 0,
+        onPress({ input: source, event }) {
+          // Keep the input's caret and soft keyboard during a pointer hold.
+          if (source !== "keyboard") event.preventDefault();
+          setRevealed(true);
+        },
+        onEnd: mask,
+      });
     },
-  };
-
-  const hold = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key !== " " && event.key !== "Enter") return;
-    event.preventDefault();
-    if (!event.repeat) setRevealed(true);
-  };
-  const release = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key !== " " && event.key !== "Enter") return;
-    event.preventDefault();
-    setRevealed(false);
-  };
+    [mask],
+  );
 
   return (
     <FieldFrame
@@ -92,72 +99,78 @@ export function PasswordField({
       disabled={disabled}
       className={classes("metro-text-field", "metro-password-field", fieldClassName)}
     >
-      <div
+      <PasswordInput
+        {...(password === undefined ? {} : { value: password })}
+        {...(defaultValue === undefined ? {} : { defaultValue: String(defaultValue) })}
+        {...(name === undefined ? {} : { name })}
+        {...(form === undefined ? {} : { form })}
+        autoComplete={autoComplete}
+        required={required ?? false}
+        disabled={disabled ?? false}
+        readOnly={readOnly ?? false}
+        visible={revealed && canReveal}
+        onVisibleChange={(next, details) => {
+          // The SDK toggle responds to clicks. Metro shows the password only during a hold.
+          if (!next && details.reason !== "toggle-press") mask();
+        }}
+        onValueChange={(next, details) => {
+          if (!next) mask();
+          if (details.reason !== "reset") onValueChange?.(next);
+        }}
         className="metro-text-field-frame"
-        data-invalid={shownError !== undefined || ariaInvalid ? true : undefined}
+        data-invalid={invalid && invalid !== "false" ? true : undefined}
         data-platform={platform}
-        {...focusWithin}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}
       >
-        <input
-          {...props}
-          ref={attach}
-          id={ids.control}
-          type={shown ? "text" : "password"}
-          value={value}
-          defaultValue={defaultValue}
-          disabled={disabled}
-          readOnly={readOnly}
-          autoComplete={autoComplete}
-          spellCheck={false}
-          autoCapitalize="off"
-          aria-invalid={shownError === undefined ? ariaInvalid : true}
-          aria-describedby={ids.describedBy}
-          className={classes("metro-text-field-input", className)}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => {
-            const next = event.target.value;
-            setInnerFilled(next.length > 0);
-            if (!next) setRevealed(false);
-            onChange?.(event);
-            onValueChange?.(next);
-          }}
-          onKeyDown={(event) => {
-            onKeyDown?.(event);
-            if (!event.defaultPrevented && event.altKey && event.key === "F8" && revealButton) {
-              event.preventDefault();
-              setRevealed(true);
-            }
-          }}
-          onKeyUp={(event) => {
-            onKeyUp?.(event);
-            if (event.key === "F8" || event.key === "Alt") setRevealed(false);
-          }}
-        />
-        {showReveal && (
-          <button
-            type="button"
-            aria-label={revealButtonLabel}
-            aria-pressed={shown}
-            aria-controls={ids.control}
-            className="metro-text-field-button metro-password-field-reveal"
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              // Keep the caret in the box while the pointer holds the button.
-              event.preventDefault();
-              capturePointer(event.currentTarget, event.pointerId);
-              setRevealed(true);
-            }}
-            onPointerUp={() => setRevealed(false)}
-            onPointerCancel={() => setRevealed(false)}
-            onLostPointerCapture={() => setRevealed(false)}
-            onKeyDown={hold}
-            onKeyUp={release}
-            onBlur={() => setRevealed(false)}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <Icon name="reveal" />
-          </button>
+        {({ filled, disabled: inactive }) => (
+          <>
+            <PasswordInputControl
+              render={<input {...props} />}
+              ref={attach}
+              id={ids.control}
+              aria-invalid={invalid}
+              aria-describedby={ids.describedBy}
+              className={classes("metro-text-field-input", className)}
+              onChange={onChange}
+              onBlur={(event) => {
+                mask();
+                onBlur?.(event);
+              }}
+              onKeyDown={(event) => {
+                onKeyDown?.(event);
+                if (
+                  !event.defaultPrevented &&
+                  event.altKey &&
+                  event.key === "F8" &&
+                  canReveal &&
+                  filled &&
+                  !event.repeat
+                ) {
+                  event.preventDefault();
+                  setRevealed(true);
+                }
+                if (event.key === "Escape") mask();
+              }}
+              onKeyUp={(event) => {
+                onKeyUp?.(event);
+                if (event.key === "F8" || event.key === "Alt") mask();
+              }}
+            />
+            {canReveal && filled && !inactive && (
+              <PasswordInputToggle
+                ref={bindReveal}
+                aria-label={revealButtonLabel}
+                className="metro-text-field-button metro-password-field-reveal"
+              >
+                <Icon name="reveal" />
+              </PasswordInputToggle>
+            )}
+          </>
         )}
-      </div>
+      </PasswordInput>
     </FieldFrame>
   );
 }

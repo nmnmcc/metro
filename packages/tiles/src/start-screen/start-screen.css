@@ -8,7 +8,7 @@
   /*
    * Start. Desktop: the "Start" header on the 120 px margin; groups pan sideways, 80 px apart, each a grid of
    * 70 px cells 10 px apart (medium 150, wide 310 × 150, large 310 × 310). Phone: one vertical grid with a 24 phone px
-   * margin, 12 phone px between tiles, cells sized so two columns give 99 / 210 / 432 phone px tiles.
+   * margin and a 12 phone px gap with a 10 CSS px touch-spacing floor. Tiles scale with the available width.
    */
   .metro-start {
     display: flex;
@@ -51,6 +51,9 @@
   .metro-start-grid {
     --metro-start-cell: 4.375rem;
     --metro-start-gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: "";
     display: grid;
     grid-template-columns: repeat(var(--metro-start-grid-columns), var(--metro-start-cell));
     grid-template-rows: repeat(var(--metro-start-grid-rows), var(--metro-start-cell));
@@ -64,7 +67,7 @@
     overflow-y: auto;
   }
   .metro-start[data-form-factor="phone"] .metro-start-grid {
-    --metro-start-gap: calc(12 * var(--metro-wp));
+    --metro-start-gap: max(var(--metro-target-gap), 12 * var(--metro-wp));
     --metro-start-cell: calc(
       (100cqi - (var(--metro-start-grid-columns) - 1) * var(--metro-start-gap)) / var(--metro-start-grid-columns)
     );
@@ -78,9 +81,12 @@
     min-block-size: 0;
     touch-action: pan-x pan-y;
   }
-  .metro-start-cell > :first-child {
+  .metro-start-face,
+  .metro-start-face > :first-child {
     inline-size: 100%;
     block-size: 100%;
+  }
+  .metro-start-face > :first-child {
     scale: calc(var(--metro-start-scale) * var(--metro-press-scale, 1));
   }
   .metro-start[data-rearranging] .metro-start-cell {
@@ -89,16 +95,18 @@
   .metro-start[data-rearranging] .metro-start-cell:not([data-selected]) {
     --metro-start-scale: 0.9;
   }
-  .metro-start-cell[data-picked] > :first-child {
+  .metro-start-cell[data-picked] .metro-start-face > :first-child,
+  .metro-start-cell[data-drop-target] .metro-start-face > :first-child {
     outline: var(--metro-border-width) solid var(--metro-text);
     outline-offset: 2px;
   }
   .metro-start-cell[data-dragging] {
     z-index: 1;
-    opacity: 0.85;
-  }
-  .metro-start-cell[data-dragging] {
     --metro-start-scale: 1.05;
+  }
+  .metro-start-cell[data-dragging] .metro-start-face {
+    opacity: 0.85;
+    pointer-events: none;
   }
   .metro-start-unpin,
   .metro-start-resize {
@@ -113,6 +121,22 @@
   .metro-start-resize {
     inset-block-end: -1.5rem;
     inset-inline-end: -1.5rem;
+  }
+  .metro-start[data-form-factor="phone"] .metro-start-unpin,
+  .metro-start[data-form-factor="phone"] .metro-start-resize {
+    /* Fit the controls inside the tile when it has room. Small tiles keep their compact block-axis overhang. */
+    --metro-start-edit-block-offset: clamp(
+      max(-1.5rem, -24 * var(--metro-wp)),
+      (100% - 2 * var(--metro-target) - var(--metro-target-gap)) / 2,
+      0px
+    );
+    inset-inline-end: 0;
+  }
+  .metro-start[data-form-factor="phone"] .metro-start-unpin {
+    inset-block-start: var(--metro-start-edit-block-offset);
+  }
+  .metro-start[data-form-factor="phone"] .metro-start-resize {
+    inset-block-end: var(--metro-start-edit-block-offset);
   }
   .metro-start-unpin .metro-icon-button-glyph,
   .metro-start-resize .metro-icon-button-glyph {

@@ -5,6 +5,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import { canvasStream } from "../internal/story-media.js";
 import { CameraPreview } from "./camera-preview.js";
 import type { CameraPreviewHandle, CameraPreviewProps } from "./camera-preview.js";
+import type { CameraPreviewStatus } from "./status.js";
 
 /*
  * Stories replace the browser's camera with generated canvas streams, so they run without a camera, a permission
@@ -24,11 +25,6 @@ const cameras: FakeCamera[] = [
 
 const opened: MediaStream[] = [];
 
-/** Event listener stand-in for the fakes; they never fire events. */
-function noop(): void {
-  // Fake devices never change.
-}
-
 function installCameras(
   options: { list?: FakeCamera[]; fail?: string; permission?: PermissionState } = {},
 ): () => void {
@@ -37,9 +33,37 @@ function installCameras(
     if (options.fail) return Promise.reject(new DOMException("Camera unavailable in this story.", options.fail));
     const video = typeof constraints.video === "object" ? constraints.video : {};
     const wanted = typeof video.deviceId === "object" && !Array.isArray(video.deviceId) ? video.deviceId.exact : "";
-    const camera = list.find((item) => item.deviceId === wanted) ?? list[0];
+    const camera =
+      list.find((item) => item.deviceId === wanted) ??
+      (typeof video.facingMode === "object" &&
+      !Array.isArray(video.facingMode) &&
+      video.facingMode.ideal === "environment"
+        ? list[1]
+        : undefined) ??
+      list.at(0);
     if (!camera) return Promise.reject(new DOMException("No camera is available.", "NotFoundError"));
     const stream = canvasStream(camera.label, { hue: camera.hue, width: 320, height: 240 });
+    const track = stream.getVideoTracks().at(0);
+    if (track) {
+      const original = track.getSettings.bind(track);
+      track.getSettings = () => ({
+        ...original(),
+        deviceId: camera.deviceId,
+        facingMode: camera.deviceId === "front" ? "user" : "environment",
+      });
+    }
+    if (constraints.audio) {
+      const context = new AudioContext();
+      const audio = context.createMediaStreamDestination().stream.getAudioTracks().at(0);
+      if (audio) {
+        const stop = audio.stop.bind(audio);
+        audio.stop = () => {
+          stop();
+          if (context.state !== "closed") void context.close();
+        };
+        stream.addTrack(audio);
+      }
+    }
     opened.push(stream);
     return Promise.resolve(stream);
   };
@@ -52,17 +76,11 @@ function installCameras(
     };
     return Object.assign(info, { toJSON: () => camera });
   });
-  const fake = {
+  const fake = Object.assign(new EventTarget(), {
     getUserMedia,
     enumerateDevices: (): Promise<MediaDeviceInfo[]> => Promise.resolve(devices),
-    addEventListener: noop,
-    removeEventListener: noop,
-  };
-  const permission = {
-    state: options.permission ?? "granted",
-    addEventListener: noop,
-    removeEventListener: noop,
-  };
+  });
+  const permission = Object.assign(new EventTarget(), { state: options.permission ?? "granted" });
   Object.defineProperty(navigator, "mediaDevices", { value: fake, configurable: true });
   Object.defineProperty(navigator, "permissions", {
     value: { query: () => Promise.resolve(permission) },
@@ -75,11 +93,32 @@ function installCameras(
   };
 }
 
+function pauseCameraRequests(): () => void {
+  const media = navigator.mediaDevices;
+  const open = media.getUserMedia.bind(media);
+  let resume: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  media.getUserMedia = async (constraints) => {
+    await pending;
+    return open(constraints);
+  };
+  return () => {
+    media.getUserMedia = open;
+    resume?.();
+  };
+}
+
 const meta = {
   title: "Media/CameraPreview",
   component: CameraPreview,
   args: { onStatusChange: fn(), onDeviceIdChange: fn(), onStreamChange: fn(), onError: fn() },
-  parameters: { layout: "padded" },
+  parameters: {
+    layout: "padded",
+    // Docs renders multiple stories simultaneously. Each fake needs its own navigator and permission state.
+    docs: { story: { inline: false, height: "30rem" } },
+  },
   beforeEach: () => installCameras(),
   decorators: [
     (Story) => (
@@ -122,11 +161,32 @@ export const ChangeCamera: Story = {
     const region = within(canvasElement).getByRole("region", { name: "Camera preview" });
     await waitFor(() => expect(region).toHaveAttribute("data-status", "active"));
     const first = opened.at(-1);
-    await userEvent.click(await canvas.findByRole("button", { name: "Change camera" }));
-    await expect(args.onDeviceIdChange).toHaveBeenLastCalledWith("back");
+    const switchCamera = await canvas.findByRole("button", { name: "Change camera" });
+    const resume = pauseCameraRequests();
+    try {
+      switchCamera.focus();
+      await userEvent.keyboard("{Enter}");
+      await expect(args.onDeviceIdChange).toHaveBeenLastCalledWith("back");
+      await waitFor(() => expect(region).toHaveAttribute("data-status", "requesting"));
+      await expect(canvas.getByRole("status")).toHaveTextContent("Allow camera access");
+      await expect(region).not.toHaveAttribute("aria-busy");
+      await expect(canvasElement.querySelector("video")?.srcObject).toBeNull();
+      await expect(switchCamera).toHaveFocus();
+    } finally {
+      resume();
+    }
     await waitFor(() => expect(opened.length).toBe(2));
     await expect(first?.getVideoTracks()[0]?.readyState).toBe("ended");
     await waitFor(() => expect(region).toHaveAttribute("data-status", "active"));
+    await expect(switchCamera).toHaveFocus();
+    await expect(region).not.toHaveAttribute("data-mirrored");
+    await waitFor(() => expect(canvasElement.querySelector("video")?.videoWidth).toBe(320));
+    const bounds = switchCamera.getBoundingClientRect();
+    const target = switchCamera.ownerDocument.elementFromPoint(
+      bounds.x + bounds.width / 2,
+      bounds.y + bounds.height / 2,
+    );
+    await expect(switchCamera.contains(target)).toBe(true);
   },
 };
 
@@ -147,9 +207,43 @@ export const NoCamera: Story = {
   play: async ({ args, canvas }) => {
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("No camera found");
-    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    const preview = canvas.getByRole("region", { name: "Camera preview" });
+    await expect(preview.getAnimations({ subtree: true })).toHaveLength(0);
+    within(alert).getByRole("button", { name: "Try again" }).focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(args.onStatusChange).toHaveBeenCalledTimes(4));
     await expect(args.onStatusChange).toHaveBeenLastCalledWith("unavailable");
+    await expect(preview).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Try again" })).toHaveFocus();
+  },
+};
+
+/** Localized instructions and recovery actions can grow past the viewfinder's usual height. */
+export const LocalizedStatus: Story = {
+  beforeEach: () => installCameras({ fail: "NotFoundError" }),
+  parameters: { platform: "phone" },
+  args: {
+    lang: "de",
+    labels: {
+      unavailableTitle: "Kameraberechtigungseinstellungen prüfen",
+      unavailableMessage:
+        "Schließen Sie eine Kamera an und prüfen Sie, ob sie eingeschaltet ist. Öffnen Sie anschließend die Einstellungen Ihres Browsers und kontrollieren Sie, ob diese Website auf Ihre Kamera zugreifen darf. Falls eine andere Anwendung dieselbe Kamera verwendet, schließen Sie diese Anwendung oder wählen Sie dort eine andere Kamera aus. Kehren Sie dann zu dieser Seite zurück und versuchen Sie erneut, die Kamera zu starten.",
+      retry: "Erneut versuchen",
+    },
+  },
+  render: (args) => (
+    <div style={{ inlineSize: "min(100%, 18rem)" }}>
+      <CameraPreview {...args} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const alert = await canvas.findByRole("alert");
+    const preview = canvas.getByRole("region", { name: "Camera preview" }).getBoundingClientRect();
+    const title = within(alert).getByText("Kameraberechtigungseinstellungen prüfen").getBoundingClientRect();
+    const retry = within(alert).getByRole("button", { name: "Erneut versuchen" }).getBoundingClientRect();
+    await expect(title.width).toBeLessThan(preview.width);
+    await expect(retry.bottom).toBeLessThan(preview.bottom);
   },
 };
 
@@ -182,17 +276,31 @@ export const Insecure: Story = {
 function CaptureDemo(props: CameraPreviewProps) {
   const camera = useRef<CameraPreviewHandle>(null);
   const [active, setActive] = useState(true);
+  const [status, setStatus] = useState<CameraPreviewStatus>("idle");
   const [photo, setPhoto] = useState<string>("");
   const capture = async (): Promise<void> => {
-    const blob = await camera.current?.capturePhoto();
-    if (blob) setPhoto(`${blob.type} ${blob.size > 0 ? "captured" : "empty"}`);
+    try {
+      const blob = await camera.current?.capturePhoto();
+      if (blob) setPhoto(`${blob.type} ${blob.size > 0 ? "captured" : "empty"}`);
+    } catch {
+      setPhoto("A photo could not be captured. Try again when the preview is ready.");
+    }
   };
   return (
-    <div style={{ display: "grid", gap: "0.625rem" }}>
-      <CameraPreview {...props} ref={camera} active={active} />
-      <div style={{ display: "flex", gap: "0.625rem" }}>
+    <div className="sb-metro-stack">
+      <CameraPreview
+        {...props}
+        ref={camera}
+        active={active}
+        onStatusChange={(next) => {
+          setStatus(next);
+          props.onStatusChange?.(next);
+        }}
+      />
+      <div className="sb-metro-actions">
         <Button
           variant="accent"
+          disabled={status !== "active"}
           onClick={() => {
             void capture();
           }}
@@ -219,6 +327,143 @@ export const CapturePhoto: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Turn camera off" }));
     await expect(stream?.getVideoTracks()[0]?.readyState).toBe("ended");
     await expect(args.onStreamChange).toHaveBeenLastCalledWith(null);
+    await expect(canvas.getByRole("button", { name: "Take photo" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn camera on" }));
+    await waitFor(() => expect(region).toHaveAttribute("data-status", "active"));
+  },
+};
+
+function CameraSessionDemo(props: CameraPreviewProps) {
+  const [active, setActive] = useState(true);
+  return (
+    <div className="sb-metro-stack">
+      <CameraPreview {...props} active={active} />
+      <div className="sb-metro-actions">
+        <Button onClick={() => setActive((value) => !value)}>{active ? "Turn camera off" : "Turn camera on"}</Button>
+        <Button
+          onClick={() => {
+            const track = opened.at(-1)?.getVideoTracks()[0];
+            if (!track) return;
+            track.stop();
+            track.dispatchEvent(new Event("ended"));
+          }}
+        >
+          Disconnect camera
+        </Button>
+        <Button
+          onClick={() => {
+            void navigator.permissions.query({ name: "camera" }).then((permission) => {
+              Object.assign(permission, { state: permission.state === "granted" ? "denied" : "granted" });
+              return permission.dispatchEvent(new Event("change"));
+            });
+          }}
+        >
+          Change camera permission
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Losing a device or permission releases the entire owned stream, including its microphone. */
+export const CameraSession: Story = {
+  args: { audio: true },
+  render: (args) => <CameraSessionDemo {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    const preview = canvas.getByRole("region", { name: "Camera preview" });
+    const video = canvasElement.querySelector("video");
+    await waitFor(() => expect(preview).toHaveAttribute("data-status", "active"));
+    const disconnected = opened.at(-1);
+    await expect(disconnected?.getAudioTracks()[0]?.readyState).toBe("live");
+    await userEvent.click(canvas.getByRole("button", { name: "Disconnect camera" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("No camera found");
+    await expect(video?.srcObject).toBeNull();
+    await expect(disconnected?.getAudioTracks()[0]?.readyState).toBe("ended");
+    await expect(args.onStreamChange).toHaveBeenLastCalledWith(null);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(preview).toHaveAttribute("data-status", "active"));
+    const revoked = opened.at(-1);
+    await userEvent.click(canvas.getByRole("button", { name: "Change camera permission" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Camera access is off");
+    await expect(revoked?.getTracks().map((track) => track.readyState)).toEqual(["ended", "ended"]);
+    await expect(video?.srcObject).toBeNull();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Change camera permission" }));
+    await waitFor(() => expect(preview).toHaveAttribute("data-status", "active"));
+    await expect(video?.srcObject).toBe(opened.at(-1));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn camera off" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change camera permission" }));
+    await expect(preview).toHaveAttribute("data-status", "idle");
+    await expect(video?.srcObject).toBeNull();
+
+    const resume = pauseCameraRequests();
+    const count = opened.length;
+    try {
+      await userEvent.click(canvas.getByRole("button", { name: "Turn camera on" }));
+      await expect(preview).toHaveAttribute("data-status", "requesting");
+      await userEvent.click(canvas.getByRole("button", { name: "Turn camera off" }));
+    } finally {
+      resume();
+    }
+    await waitFor(() => expect(opened.length).toBe(count + 1));
+    await expect(
+      opened
+        .at(-1)
+        ?.getTracks()
+        .map((track) => track.readyState),
+    ).toEqual(["ended", "ended"]);
+    await expect(preview).toHaveAttribute("data-status", "idle");
+    await expect(video?.srcObject).toBeNull();
+  },
+};
+
+function ExternalStreamDemo(props: CameraPreviewProps) {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [active, setActive] = useState(true);
+  const [mounted, setMounted] = useState(true);
+  return (
+    <div className="sb-metro-stack">
+      {mounted && <CameraPreview {...props} stream={stream} active={active} />}
+      {stream ? (
+        <div className="sb-metro-actions">
+          <Button onClick={() => setActive((value) => !value)}>{active ? "Hide preview" : "Show preview"}</Button>
+          <Button onClick={() => setMounted((value) => !value)}>{mounted ? "Remove preview" : "Add preview"}</Button>
+        </div>
+      ) : (
+        <Button
+          onClick={() => {
+            void navigator.mediaDevices.getUserMedia({ video: true }).then(setStream);
+          }}
+        >
+          Provide a stream
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Turning off an externally managed preview detaches its video without releasing the caller's camera. */
+export const ExternalStream: Story = {
+  render: (args) => <ExternalStreamDemo {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    const preview = canvas.getByRole("region", { name: "Camera preview" });
+    const video = canvasElement.querySelector("video");
+    await userEvent.click(canvas.getByRole("button", { name: "Provide a stream" }));
+    await waitFor(() => expect(preview).toHaveAttribute("data-status", "active"));
+    const stream = opened.at(-1);
+    await waitFor(() => expect(video?.srcObject).toBe(stream));
+    await userEvent.click(canvas.getByRole("button", { name: "Hide preview" }));
+    await expect(preview).toHaveAttribute("data-status", "idle");
+    await waitFor(() => expect(video?.srcObject).toBeNull());
+    await expect(args.onStreamChange).toHaveBeenLastCalledWith(null);
+    await expect(stream?.getVideoTracks()[0]?.readyState).toBe("live");
+    await userEvent.click(canvas.getByRole("button", { name: "Show preview" }));
+    await waitFor(() => expect(video?.srcObject).toBe(stream));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove preview" }));
+    await expect(preview).not.toBeInTheDocument();
+    await waitFor(() => expect(video?.srcObject).toBeNull());
+    await expect(stream?.getVideoTracks()[0]?.readyState).toBe("live");
   },
 };
 

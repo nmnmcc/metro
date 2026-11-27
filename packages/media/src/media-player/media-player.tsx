@@ -257,8 +257,8 @@ function PictureInPictureGlyph(): ReactElement {
 /**
  * Plays audio and video with the Metro transport controls: play/pause, a seek bar with elapsed and remaining
  * time, volume and mute, captions, Picture-in-Picture and full screen. During playback the controls hide after
- * 3 s without input and return on pointer movement, a tap or keyboard focus. Keyboard: Space/K play or pause,
- * ←/→ seek 5 s, ↑/↓ volume, Home/End, M mute, F full screen, C captions, Esc leaves full screen.
+ * 3 s without input when overlaid on video, and return on pointer movement, a tap or keyboard focus. Keyboard:
+ * Space/K play or pause, ←/→ seek 5 s, ↑/↓ volume, Home/End, M mute, F full screen, C captions, Esc leaves full screen.
  * On `phone` the seek bar sits on top and skip back / forward buttons flank play. Integrates with the system
  * media controls through the Media Session API.
  */
@@ -346,13 +346,16 @@ export function MediaPlayer({
   const captionsPanel = useRef<HTMLDivElement>(null);
   const captionsMenuId = useId();
   const volumePanelId = useId();
-  const attachPopup = useCallback((element: HTMLElement, name: "volume" | "captions"): (() => void) =>
-    bindPopoverMotion(element, {
-      play: (opening) => startPopoverMotion(element, opening, { from: "0 0.5rem", enterDuration: durations.quick }),
-      onToggle(open) {
-        if (!open) setPopup((current) => (current === name ? null : current));
-      },
-    }), []);
+  const attachPopup = useCallback(
+    (element: HTMLElement, name: "volume" | "captions"): (() => void) =>
+      bindPopoverMotion(element, {
+        play: (opening) => startPopoverMotion(element, opening, { from: "0 0.5rem", enterDuration: durations.quick }),
+        onToggle(open) {
+          if (!open) setPopup((current) => (current === name ? null : current));
+        },
+      }),
+    [],
+  );
   const attachVolume = useCallback(
     (node: HTMLFieldSetElement | null) => {
       volumePanel.current = node;
@@ -498,15 +501,15 @@ export function MediaPlayer({
     const media = mediaElementRef.current;
     if (media && media.srcObject !== (srcObject ?? null)) media.srcObject = srcObject ?? null;
   }, [srcObject]);
-  const sourcesKey = sources?.map((source) => `${source.src}|${source.type ?? ""}`).join("\n") ?? "";
-  const firstSources = useRef(true);
+  const sourcesKey = JSON.stringify(sources?.map((source) => [source.src, source.type]) ?? []);
+  const previousSource = useRef({ src, sourcesKey });
   useEffect(() => {
-    if (firstSources.current) {
-      firstSources.current = false;
-      return;
-    }
-    if (sourcesKey) mediaElementRef.current?.load();
-  }, [sourcesKey]);
+    const previous = previousSource.current;
+    previousSource.current = { src, sourcesKey };
+    // Setting src or srcObject starts native selection. Removing src or changing only its child
+    // candidates requires load() to release the previous media and select the new source.
+    if (!src && !srcObject && (previous.src || previous.sourcesKey !== sourcesKey)) mediaElementRef.current?.load();
+  }, [src, sourcesKey, srcObject]);
   useEffect(() => {
     const media = mediaElementRef.current;
     if (!media || currentTimeProp === undefined || !Number.isFinite(media.duration)) return;
@@ -517,17 +520,19 @@ export function MediaPlayer({
   }, [currentTimeProp]);
 
   // ----- Auto-hide -----
+  const overlaysControls = !isAudio && (platform !== "phone" || fullscreen);
   const poke = useEvent((): void => {
     setIdle(false);
     clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setIdle(true), HIDE_DELAY);
+    if (overlaysControls) hideTimer.current = setTimeout(() => setIdle(true), HIDE_DELAY);
   });
   useEffect(() => {
     if (state === "playing") poke();
     return () => clearTimeout(hideTimer.current);
-  }, [state, poke]);
+  }, [state, poke, overlaysControls]);
   const controlsVisible =
-    controls && (isAudio || !idle || keepsControlsVisible(state) || focusWithin || popup !== null || scrubbing);
+    controls &&
+    (!overlaysControls || !idle || keepsControlsVisible(state) || focusWithin || popup !== null || scrubbing);
   useOpenMotion(controlsRef, controlsVisible, (element, showing) =>
     startMotion(element, [{ opacity: showing ? 0 : 1 }, { opacity: showing ? 1 : 0 }], {
       duration: durations.standard,
@@ -567,13 +572,20 @@ export function MediaPlayer({
     if (!media || isAudio || !stableTracks.some((track) => track.srcLang === captions)) return;
     const element = Array.from(media.querySelectorAll("track")).find((track) => track.srclang === captions);
     if (!element) return;
+    const bar = controlsRef.current;
     const apply = (): void => {
-      const bar = controlsVisible ? (controlsRef.current?.offsetHeight ?? 0) : 0;
-      liftCues(element.track, bar > 0 ? liftedCueLine(bar, media.clientHeight) : null);
+      const height = controlsVisible && bar && getComputedStyle(bar).position === "absolute" ? bar.offsetHeight : 0;
+      liftCues(element.track, height > 0 ? liftedCueLine(height, media.clientHeight) : null);
     };
     apply();
     element.addEventListener("load", apply);
-    return () => element.removeEventListener("load", apply);
+    const observer = new ResizeObserver(apply);
+    observer.observe(media);
+    if (bar) observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("load", apply);
+    };
   }, [captions, controlsVisible, isAudio, stableTracks]);
 
   const toggleCaptions = useEvent((): void => {
@@ -639,6 +651,21 @@ export function MediaPlayer({
       // Refused (no video frames yet, or no user gesture): nothing changes.
     }
   });
+  useEffect(() => {
+    const video = mediaElementRef.current;
+    if (isAudio || !video) {
+      setInPictureInPicture(false);
+      return;
+    }
+    const enter = (): void => setInPictureInPicture(true);
+    const leave = (): void => setInPictureInPicture(false);
+    video.addEventListener("enterpictureinpicture", enter);
+    video.addEventListener("leavepictureinpicture", leave);
+    return () => {
+      video.removeEventListener("enterpictureinpicture", enter);
+      video.removeEventListener("leavepictureinpicture", leave);
+    };
+  }, [isAudio]);
 
   // ----- System media controls (Media Session API) -----
   const sessionActive = state === "playing" || state === "buffering" || state === "paused";
@@ -700,13 +727,14 @@ export function MediaPlayer({
 
   // ----- Media events -----
   const onSignal = (name: MediaSignal) => (): void => signal(name);
-  const handleLoadStart = (): void => {
+  const resetMedia = (event: "emptied" | "loadstart"): void => {
     setFailure(null);
     setHasVideo(false);
     setPosition(0);
     setBuffered(0);
     setDuration(Number.NaN);
-    signal("loadstart");
+    setAudioCues([]);
+    signal(event);
   };
   const handleLoadedMetadata = (event: SyntheticEvent<HTMLMediaElement>): void => {
     const media = event.currentTarget;
@@ -772,6 +800,8 @@ export function MediaPlayer({
     onSeeked?.();
   };
   const retry = (): void => {
+    const error = errorRef.current;
+    if (error?.contains(error.ownerDocument.activeElement)) rootRef.current?.focus({ preventScroll: true });
     setFailure(null);
     mediaElementRef.current?.load();
   };
@@ -871,15 +901,15 @@ export function MediaPlayer({
     <MediaTag
       ref={mediaElementRef}
       className="metro-media-player-media"
-      src={src}
+      src={src || undefined}
       autoPlay={autoPlay}
       loop={loop}
       preload={preload}
       crossOrigin={crossOrigin}
       playsInline={playsInline}
       style={{ objectFit: fit }}
-      onEmptied={onSignal("emptied")}
-      onLoadStart={handleLoadStart}
+      onEmptied={() => resetMedia("emptied")}
+      onLoadStart={() => resetMedia("loadstart")}
       onLoadedMetadata={handleLoadedMetadata}
       onDurationChange={(event) => setDuration(event.currentTarget.duration)}
       onPlay={onSignal("play")}
@@ -893,12 +923,6 @@ export function MediaPlayer({
       onProgress={handleProgress}
       onVolumeChange={handleVolumeEvent}
       onRateChange={handleRateEvent}
-      {...(isAudio
-        ? {}
-        : {
-            onEnterPictureInPicture: () => setInPictureInPicture(true),
-            onLeavePictureInPicture: () => setInPictureInPicture(false),
-          })}
     >
       {sources?.map((source) => (
         <source
@@ -924,7 +948,7 @@ export function MediaPlayer({
     <section
       {...props}
       ref={rootRef}
-      tabIndex={controls ? (props.tabIndex ?? 0) : props.tabIndex}
+      tabIndex={props.tabIndex ?? (controls ? 0 : -1)}
       aria-label={label ?? labels.player}
       aria-busy={waiting || undefined}
       className={classes(
@@ -949,7 +973,7 @@ export function MediaPlayer({
         onPointerDown?.(event);
         const onSurface =
           event.target instanceof Element && event.target.closest(".metro-media-player-surface") !== null;
-        if (event.pointerType !== "mouse" && onSurface && controlsVisible && state === "playing") {
+        if (event.pointerType !== "mouse" && onSurface && controlsVisible && overlaysControls && state === "playing") {
           // A tap on the picture hides the controls during playback; the next tap brings them back.
           clearTimeout(hideTimer.current);
           setIdle(true);
@@ -957,7 +981,7 @@ export function MediaPlayer({
       }}
       onFocus={(event) => {
         onFocus?.(event);
-        if (event.target !== event.currentTarget) setFocusWithin(true);
+        setFocusWithin(event.target !== event.currentTarget);
         poke();
       }}
       onBlur={(event) => {
@@ -1014,14 +1038,13 @@ export function MediaPlayer({
               valueText={spoken}
               buffered={seekable ? buffered : undefined}
               disabled={!seekable || state === "error"}
-              onScrubStart={() => setScrubbing(true)}
+              onScrubChange={setScrubbing}
               onValueChange={(value) => {
                 setPosition(value);
                 const element = mediaElementRef.current;
                 if (element && Number.isFinite(element.duration)) element.currentTime = value;
               }}
               onValueCommit={(value) => {
-                setScrubbing(false);
                 seek(value);
                 onCurrentTimeChange?.(value);
               }}

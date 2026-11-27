@@ -1,6 +1,9 @@
 @layer metro.controls {
   /* Progress bar: a 6px track in the rule color with a solid accent fill. */
   .metro-progress-bar {
+    --metro-progress-direction: 1;
+
+    container: metro-progress / inline-size;
     position: relative;
     display: block;
     inline-size: 100%;
@@ -8,12 +11,21 @@
     overflow: hidden;
     background: var(--metro-rule);
   }
+  .metro-progress-bar:dir(rtl) {
+    --metro-progress-direction: -1;
+  }
   .metro-progress-bar-indicator {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
     inline-size: calc(var(--metro-progress-value) * 100%);
-    background: var(--metro-accent);
+    background: var(--metro-accent-text);
+    transition:
+      inline-size var(--metro-motion) var(--metro-ease),
+      opacity 250ms linear;
+  }
+  .metro-progress-bar[data-reduced-motion] .metro-progress-bar-indicator {
+    transition: none;
   }
   .metro-progress-bar[data-state="paused"] .metro-progress-bar-indicator {
     opacity: 0.5;
@@ -27,6 +39,9 @@
     background: transparent;
   }
   .metro-progress-bar-dots {
+    --metro-progress-dot: 6px;
+    --metro-progress-dot-gap: 9px;
+
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
@@ -34,6 +49,18 @@
     flex-direction: row-reverse;
     align-items: center;
     gap: var(--metro-progress-dot-gap);
+  }
+  @container metro-progress (inline-size <= 280px) {
+    .metro-progress-bar-dots {
+      --metro-progress-dot: 5px;
+      --metro-progress-dot-gap: 7px;
+    }
+  }
+  @container metro-progress (inline-size <= 180px) {
+    .metro-progress-bar-dots {
+      --metro-progress-dot: 4px;
+      --metro-progress-dot-gap: 4px;
+    }
   }
   .metro-progress-bar-slot {
     display: block;
@@ -53,35 +80,18 @@
 
   @media (forced-colors: active) {
     .metro-progress-bar {
-      background: GrayText;
+      forced-color-adjust: none;
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+      background: Canvas;
     }
     .metro-progress-bar[data-state="indeterminate"] {
+      outline: none;
       background: transparent;
     }
     .metro-progress-bar-indicator,
     .metro-progress-bar-dot {
-      background: Highlight;
+      background: CanvasText;
     }
-  }
-}
-@layer metro.controls {
-  /* Native progress element laid over the drawing: it carries name, value and state for assistive technology. */
-  .metro-progress-native {
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    margin: 0;
-    border: 0;
-    color: transparent;
-    background: transparent;
-    appearance: none;
-    pointer-events: none;
-  }
-  /* Present and exposed, but draws nothing: the Metro drawing beside it is what users see. */
-  .metro-progress-native::-webkit-progress-bar,
-  .metro-progress-native::-webkit-progress-value,
-  .metro-progress-native::-moz-progress-bar {
-    background: transparent;
   }
 }

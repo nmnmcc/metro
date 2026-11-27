@@ -1,11 +1,11 @@
-import { classes, usePrefersReducedMotion, useSize } from "@nmnmcc/metro-core";
+import { classes, usePrefersReducedMotion } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { curves, durations, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
+import { startMotion } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { useForwardedRef } from "../field/use-ref-callback.js";
-import { dotMetrics, runningDotsTimeline } from "./running-dots.js";
+import { runningDotsTimeline } from "./running-dots.js";
 
 /** Default spoken value: a whole percentage. */
 function percent(current: number, low: number, high: number): string {
@@ -36,7 +36,7 @@ export interface ProgressBarProps extends Omit<ComponentPropsWithRef<"div">, "ch
 /**
  * Metro progress bar. Determinate: a 6px track with a solid accent fill. Indeterminate: five dots that rush in
  * from the start edge, drift slowly through the middle and rush out at the end edge, 167 ms apart, looping every
- * 3.917 s — driven by Motion so every dot follows the exact curve; mirrored in right-to-left
+ * 3.917 s. Each dot follows the Metro motion curve, mirrored in right-to-left
  * layouts and shown still with reduced motion. `paused` dims the fill and `error` hides it. A native `<progress>`
  * carries the semantics; name it with `aria-label` or `aria-labelledby`.
  */
@@ -58,43 +58,30 @@ export function ProgressBar({
   "aria-describedby": describedBy,
   ...props
 }: ProgressBarProps): ReactElement {
-  const clamped = Math.min(max, Math.max(min, value));
-  const fraction = max > min ? (clamped - min) / (max - min) : 0;
+  const low = Number.isFinite(min) ? min : 0;
+  const upper = Number.isFinite(max) ? max : 100;
+  const high = Number.isFinite(upper - low) ? Math.max(low, upper) : low;
+  const clamped = Math.min(high, Math.max(low, Number.isNaN(value) ? low : value));
+  const extent = high - low || 1;
   // Error and paused replace the running dots with the (dimmed or empty) determinate bar.
   const state = error ? "error" : paused ? "paused" : indeterminate ? "indeterminate" : "determinate";
   const running = state === "indeterminate";
-  const spoken = running ? undefined : formatValue(clamped, min, max);
+  const spoken = running ? undefined : formatValue(clamped, low, high);
   const valueText =
     state === "error" ? errorLabel : state === "paused" ? `${pausedLabel}${spoken ? `, ${spoken}` : ""}` : spoken;
 
   const bar = useRef<HTMLDivElement | null>(null);
-  const indicator = useRef<HTMLDivElement | null>(null);
-  useMotionChange(indicator, fraction, (element, next, previous) =>
-    startMotion(element, [{ inlineSize: `${previous * 100}%` }, { inlineSize: `${next * 100}%` }], {
-      duration: durations.standard,
-      easing: curves.decelerate,
-    }),
-  );
-  const opacity = state === "paused" ? 0.5 : state === "error" ? 0 : 1;
-  useMotionChange(indicator, opacity, (element, next, previous) =>
-    startMotion(element, [{ opacity: previous }, { opacity: next }], { duration: 250 }),
-  );
   const attach = useForwardedRef(ref, bar);
-  const { width } = useSize(bar);
   const reduced = usePrefersReducedMotion();
-  const { diameter, gap } = dotMetrics(width);
   const merged: MetroStyle = {
     ...style,
-    "--metro-progress-value": fraction,
-    "--metro-progress-dot": `${diameter}px`,
-    "--metro-progress-dot-gap": `${gap}px`,
+    "--metro-progress-value": (clamped - low) / extent,
   };
 
   useLayoutEffect(() => {
     const element = bar.current;
-    if (!running || reduced || !element || width <= 0) return;
-    const sign = getComputedStyle(element).direction === "rtl" ? -1 : 1;
-    const timeline = runningDotsTimeline(width, sign);
+    if (!running || reduced || !element) return;
+    const timeline = runningDotsTimeline();
     const animations: MotionPlayback[] = [];
     const group = element.querySelector(".metro-progress-bar-dots");
     if (group) animations.push(startMotion(group, timeline.group, timeline.timing));
@@ -109,7 +96,7 @@ export function ProgressBar({
     return () => {
       for (const animation of animations) animation.cancel();
     };
-  }, [running, reduced, width]);
+  }, [running, reduced]);
 
   return (
     <div
@@ -122,12 +109,12 @@ export function ProgressBar({
     >
       {/* The native element carries the semantics; the drawing beside it is presentational. */}
       <progress
-        className="metro-progress-native"
+        className="metro-visually-hidden"
         aria-label={ariaLabel}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         aria-valuetext={valueText}
-        {...(running ? {} : { value: clamped - min, max: max - min || 1 })}
+        {...(running ? {} : { value: clamped - low, max: extent })}
       />
       {running ? (
         <div className="metro-progress-bar-dots" aria-hidden="true">
@@ -138,7 +125,7 @@ export function ProgressBar({
           ))}
         </div>
       ) : (
-        <div ref={indicator} className="metro-progress-bar-indicator" aria-hidden="true" />
+        <div className="metro-progress-bar-indicator" aria-hidden="true" />
       )}
     </div>
   );

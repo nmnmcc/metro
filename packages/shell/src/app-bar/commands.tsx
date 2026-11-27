@@ -64,9 +64,19 @@ function renderCommand({
 }: RenderOptions): ReactElement {
   const toggle = checked !== undefined;
   const onClick = (event: MouseEvent<HTMLElement>): void => {
-    if (disabled) return;
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
     activate(event);
     if (!event.defaultPrevented) host.invoked(keepOpen);
+  };
+  const linkAttrs = {
+    href,
+    id: rest.id,
+    "aria-current": rest["aria-current"],
+    "aria-disabled": disabled ? true : undefined,
+    tabIndex: disabled ? -1 : rest.tabIndex,
   };
   if (host.mode === "menu") {
     const shared = {
@@ -94,7 +104,7 @@ function renderCommand({
         {content}
       </button>
     ) : (
-      <a {...shared} id={rest.id} href={href} role="menuitem">
+      <a {...linkAttrs} {...shared} role="menuitem">
         {content}
       </a>
     );
@@ -106,7 +116,7 @@ function renderCommand({
         {label}
       </button>
     ) : (
-      <a {...shared} id={rest.id} href={href}>
+      <a {...shared} {...linkAttrs}>
         {label}
       </a>
     );
@@ -125,7 +135,7 @@ function renderCommand({
   if (host.mode === "measure") return <span {...shared}>{inner}</span>;
   if (href !== undefined) {
     return (
-      <a {...shared} id={rest.id} href={href} aria-current={rest["aria-current"]} onClick={onClick}>
+      <a {...shared} {...linkAttrs} onClick={onClick}>
         {inner}
       </a>
     );

@@ -4,7 +4,6 @@
    * 20px under the mouse, 45px above a finger so the hand never covers it. It fades in and out without moving.
    */
   .metro-tooltip {
-    --metro-popup-from: 0 0;
     padding: 6px 10px 7px;
     border-color: var(--metro-muted);
     color: var(--metro-muted);
@@ -12,6 +11,9 @@
     max-inline-size: min(20rem, 100vw - 2 * var(--metro-popup-gap));
     overflow: visible;
     overflow-wrap: anywhere;
+  }
+  .metro-popup.metro-tooltip[data-placement] {
+    --metro-popup-from: 0 0;
   }
   .metro-tooltip[data-input="keyboard"] {
     --metro-popup-gap: 12px;

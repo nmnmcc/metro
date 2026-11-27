@@ -1,8 +1,9 @@
 import { Button, Text } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { expect, fn } from "storybook/test";
-import { Page } from "./page.js";
+import { Page, PageHeader } from "./page.js";
 
 /** A fixed-size app window: the page's breakpoints follow the space available to the app. */
 function Window({ width, children }: { width: number; children: ReactNode }) {
@@ -75,7 +76,10 @@ export const WithBack: Story = {
     const back = canvas.getByRole("button", { name: "Back" });
     const frame = canvasElement.querySelector("[data-window]")?.getBoundingClientRect();
     expect(back.getBoundingClientRect().right).toBeLessThanOrEqual((frame?.left ?? 0) + 120 - 20 + 1);
-    await userEvent.click(back);
+    expect(back.getBoundingClientRect().width).toBeGreaterThanOrEqual(48);
+    expect(back.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+    back.focus();
+    await userEvent.keyboard("{Enter}");
     const back$ = args.back;
     if (back$ && "onBack" in back$) await expect(back$.onBack).toHaveBeenCalledOnce();
   },
@@ -89,12 +93,28 @@ export const Medium: Story = {
       <Page {...args} />
     </Window>
   ),
-  play: async ({ canvasElement, canvas }) => {
+  play: ({ canvasElement, canvas }) => {
     expect(measure(canvasElement, ".metro-page-title").left).toBe(60);
     expect(measure(canvasElement, ".metro-page-content").top).toBe(120);
     const settings = canvas.getByRole("button", { name: "Settings" }).getBoundingClientRect();
     const frame = canvasElement.querySelector("[data-window]")?.getBoundingClientRect();
     expect(Math.round((frame?.right ?? 0) - settings.right)).toBe(60);
+  },
+};
+
+/** A page without utilities uses the full title guide at medium widths. */
+export const MediumWithoutUtilities: Story = {
+  args: { title: "Finding photos on the coast", children: body },
+  render: (args) => (
+    <Window width={1024}>
+      <Page {...args} />
+    </Window>
+  ),
+  play: async ({ canvasElement, canvas }) => {
+    await document.fonts.ready;
+    const title = canvas.getByRole("heading", { level: 1 });
+    expect(title.getBoundingClientRect().width).toBeGreaterThan(500);
+    expect(measure(canvasElement, ".metro-page-content").top).toBe(120);
   },
 };
 
@@ -106,7 +126,7 @@ export const Narrow: Story = {
       <Page {...args} />
     </Window>
   ),
-  play: async ({ canvasElement }) => {
+  play: ({ canvasElement }) => {
     expect(measure(canvasElement, ".metro-page-title").left).toBe(20 + 48 + 10);
     expect(measure(canvasElement, ".metro-page-content > *").left).toBe(20);
     const frame = canvasElement.querySelector<HTMLElement>("[data-window]");
@@ -124,8 +144,11 @@ export const RightToLeft: Story = {
       </Window>
     </div>
   ),
-  play: async ({ canvasElement }) => {
+  play: ({ canvasElement }) => {
     expect(measure(canvasElement, ".metro-page-title").right).toBe(120);
+    const glyph = canvasElement.querySelector(".metro-page-back svg");
+    if (!glyph) throw new Error("Missing Back glyph");
+    expect(getComputedStyle(glyph).scale).toBe("-1 1");
   },
 };
 
@@ -144,10 +167,113 @@ export const Phone: Story = {
   },
 };
 
+/** The phone header shares the content guide in both writing directions. */
+export const RightToLeftPhone: Story = {
+  args: {
+    appTitle: "صور كونتوسو",
+    title: "ألبومات الرحلات مع الأصدقاء والعائلة",
+    children: <Text>صور من أجهزتك والأماكن التي زرتها.</Text>,
+  },
+  globals: { locale: "ar" },
+  parameters: { platform: "phone" },
+  play: ({ canvas }) => {
+    const main = canvas.getByRole("main");
+    const app = canvas.getByText("صور كونتوسو");
+    const heading = canvas.getByRole("heading", { level: 1 });
+    const frame = main.getBoundingClientRect();
+    const appStart = frame.right - app.getBoundingClientRect().right;
+    const headingStart = frame.right - heading.getBoundingClientRect().right;
+
+    expect(appStart).toBeCloseTo((24 * frame.width) / 480, 0);
+    expect(headingStart).toBeCloseTo((21 * frame.width) / 480, 0);
+    expect(heading.getBoundingClientRect().left).toBeGreaterThanOrEqual(frame.left - 0.1);
+  },
+};
+
+/** A custom page can use the same heading and Back control without a Page wrapper. */
+export const StandaloneHeader: Story = {
+  args: { back: { label: "Back", onBack: fn() } },
+  render: ({ title, back }) => (
+    <Window width={1366}>
+      <main>
+        <PageHeader title={title} back={back} />
+      </main>
+    </Window>
+  ),
+  play: async ({ canvasElement, canvas, userEvent, args }) => {
+    await document.fonts.ready;
+    const title = measure(canvasElement, ".metro-page-title");
+    expect(title.left).toBe(120);
+    expect(title.baseline).toBeCloseTo(100, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    if (args.back && "onBack" in args.back) await expect(args.back.onBack).toHaveBeenCalledOnce();
+  },
+};
+
+const pages = ["Library", "Albums", "Photos"] as const;
+
+function PageChangeDemo({ animate = true }: { animate?: boolean | undefined }) {
+  const [index, setIndex] = useState(0);
+  const title = pages[index] ?? pages[0];
+  const next = () => setIndex((previous) => (previous + 1) % pages.length);
+  return (
+    <Page title={title} pageKey={title} animate={animate} utilities={<Button onClick={next}>Next section</Button>}>
+      <Button onClick={next}>Open next page</Button>
+    </Page>
+  );
+}
+
 /** A new page key brings the content in against the reading direction. */
 export const PageChange: Story = {
-  args: { pageKey: "one", children: body },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector("[data-metro-page-content]")).not.toBeNull();
+  render: ({ animate }) => (
+    <Window width={320}>
+      <PageChangeDemo animate={animate} />
+    </Window>
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const frame = canvasElement.querySelector("[data-window]");
+    const header = frame?.querySelector(".metro-page-header");
+    const content = frame?.querySelector(".metro-page-content");
+    if (!frame || !header || !content) throw new Error("Missing page layout");
+    expect(header.getAnimations()).toHaveLength(0);
+    expect(content.getAnimations()).toHaveLength(0);
+
+    canvas.getByRole("button", { name: "Open next page" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Albums" })).toHaveFocus();
+    expect(frame.scrollWidth).toBe(frame.clientWidth);
+
+    const running = header.getAnimations();
+    const reducesMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducesMotion) {
+      expect(running).toHaveLength(0);
+    } else {
+      expect(running.length).toBeGreaterThan(0);
+      // Interrupt a known frame without relying on how many frames rendered during the input.
+      for (const animation of running) {
+        animation.pause();
+        animation.currentTime = 220;
+      }
+    }
+
+    const next = canvas.getByRole("button", { name: "Next section" });
+    next.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Photos" })).toBeInTheDocument();
+    await expect(next).toHaveFocus();
+    expect(running.every((animation) => animation.playState === "idle")).toBe(true);
+    expect(frame.scrollWidth).toBe(frame.clientWidth);
+  },
+};
+
+/** Sites that animate the route themselves still retain a valid focus target. */
+export const WithoutMotion: Story = {
+  args: { animate: false },
+  render: ({ animate }) => <PageChangeDemo animate={animate} />,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Open next page" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Albums" })).toHaveFocus();
+    expect(canvas.getByRole("main").getAnimations({ subtree: true })).toHaveLength(0);
   },
 };

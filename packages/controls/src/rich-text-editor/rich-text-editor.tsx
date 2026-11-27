@@ -1,62 +1,22 @@
-import { HistoryExtension } from "@lexical/history";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
-import type { ContentEditableProps } from "@lexical/react/LexicalContentEditable";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
-import { RichTextExtension } from "@lexical/rich-text";
-import { mergeRegister } from "@lexical/utils";
-import { Icon, classes, useEvent, useMetroDirection } from "@nmnmcc/metro-core";
-import type { IconName } from "@nmnmcc/metro-core";
-import {
-  $addUpdateTag,
-  $createTextNode,
-  $getSelection,
-  $isElementNode,
-  $isRangeSelection,
-  COMMAND_PRIORITY_HIGH,
-  FORMAT_TEXT_COMMAND,
-  HISTORY_MERGE_TAG,
-  INSERT_LINE_BREAK_COMMAND,
-  INSERT_PARAGRAPH_COMMAND,
-  KEY_ENTER_COMMAND,
-  LineBreakNode,
-  RootNode,
-  SKIP_SELECTION_FOCUS_TAG,
-  defineExtension,
-} from "lexical";
-import type { LexicalEditor, TextFormatType } from "lexical";
+import { classes, mergeRefs, useEvent } from "@nmnmcc/metro-core";
+import type { MetroStyle } from "@nmnmcc/metro-core";
+import { CLEAR_HISTORY_COMMAND, HISTORY_MERGE_TAG } from "lexical";
+import type { LexicalEditor } from "lexical";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ComponentPropsWithRef, CSSProperties, KeyboardEvent, ReactElement, Ref } from "react";
-import { FieldFrame, useFieldIds } from "../field/field.js";
+import type { ComponentPropsWithRef, ReactElement, Ref } from "react";
+import { FieldFrame, present, useFieldIds } from "../field/field.js";
 import type { FieldProps } from "../field/field.js";
-import { ToggleButton } from "../toggle-button/toggle-button.js";
-import { emptyRichTextValue, isRichTextEmpty, richTextNodes, richTextTheme } from "./value.js";
+import { FormatCommands, defaultLabels } from "./editor-commands.js";
+import type { RichTextEditorLabels } from "./editor-commands.js";
+import { createRichTextExtension, registerSingleLine } from "./editor-setup.js";
+import { emptyRichTextValue, isRichTextEmpty } from "./value.js";
 import type { RichTextValue } from "./value.js";
 
+export type { RichTextEditorLabels, RichTextFormat } from "./editor-commands.js";
 export type { RichTextValue } from "./value.js";
-
-/** Formats the command row toggles. */
-export type RichTextFormat = "bold" | "italic" | "underline";
-
-/** Accessible names of the command row (localize them with the rest of the UI). */
-export interface RichTextEditorLabels {
-  toolbar: string;
-  bold: string;
-  italic: string;
-  underline: string;
-}
-
-const defaultLabels: RichTextEditorLabels = {
-  toolbar: "Formatting",
-  bold: "Bold",
-  italic: "Italic",
-  underline: "Underline",
-};
-const FORMATS: readonly { format: RichTextFormat; icon: IconName }[] = [
-  { format: "bold", icon: "bold" },
-  { format: "italic", icon: "italic" },
-  { format: "underline", icon: "underline" },
-];
 
 export interface RichTextEditorProps
   extends
@@ -97,7 +57,7 @@ export interface RichTextEditorProps
 }
 
 /**
- * Metro rich text editor: the text box surface (light even in the dark theme, 2px border, square corners) with a
+ * Metro rich text editor: a themed text box (2px border, square corners) with a
  * label, placeholder and inline error, for formatted text. Ctrl/Cmd+B, I and U toggle bold, italic and underline;
  * Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) undo and redo; paste keeps basic formatting. The optional command
  * row holds Bold / Italic / Underline toggle buttons that follow the selection. The editor takes part in native
@@ -110,19 +70,7 @@ export function RichTextEditor({
   disabled = false,
   ...props
 }: RichTextEditorProps): ReactElement {
-  const [extension] = useState(() => {
-    const initial = value ?? defaultValue;
-    return defineExtension({
-      name: "@nmnmcc/metro-controls/rich-text-editor",
-      namespace: "metro-rich-text-editor",
-      nodes: [...richTextNodes],
-      theme: richTextTheme,
-      dependencies: [RichTextExtension, HistoryExtension],
-      editable: !readOnly && !disabled,
-      onError: (error: Error) => reportError(error),
-      ...(initial && initial.root.children.length > 0 ? { $initialEditorState: JSON.stringify(initial) } : {}),
-    });
-  });
+  const [extension] = useState(() => createRichTextExtension(value ?? defaultValue, !readOnly && !disabled));
   return (
     <LexicalExtensionComposer extension={extension} contentEditable={null}>
       <EditorBody {...props} value={value} defaultValue={defaultValue} readOnly={readOnly} disabled={disabled} />
@@ -159,215 +107,132 @@ function EditorBody({
   className,
   fieldClassName,
   style,
+  autoCapitalize,
   editorRef,
   ref,
+  tabIndex,
   "aria-describedby": describedBy,
   "aria-invalid": ariaInvalid,
+  "aria-placeholder": ariaPlaceholder,
   ...props
 }: BodyProps): ReactElement {
   const [editor] = useLexicalComposerContext();
-  const dir = useMetroDirection();
-  const ids = useFieldIds(id, { label, description, error }, describedBy);
-  const names = { ...defaultLabels, ...labels };
   const editable = !readOnly && !disabled;
   const controlled = value !== undefined;
-  const serialized = useRef(JSON.stringify(editor.getEditorState().toJSON()));
-  const [empty, setEmpty] = useState(() => isRichTextEmpty(editor.getEditorState().toJSON()));
-  const [formats, setFormats] = useState<Record<RichTextFormat, boolean>>({
-    bold: false,
-    italic: false,
-    underline: false,
+  const [snapshot, setSnapshot] = useState(() => {
+    const initial = editor.getEditorState().toJSON();
+    return { json: JSON.stringify(initial), empty: isRichTextEmpty(initial) };
   });
-  const [invalidated, setInvalidated] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const latest = useRef(snapshot.json);
+  const [validationMessage, setValidationMessage] = useState("");
+  const fieldError = present(error) ?? (editable && required ? validationMessage : undefined);
+  const ids = useFieldIds(id, { label, description, error: fieldError }, describedBy);
   const proxy = useRef<HTMLInputElement>(null);
   const applying = useRef(false);
 
-  useLayoutEffect(() => {
-    if (!editorRef) return;
-    if (typeof editorRef === "function") return editorRef(editor) ?? undefined;
-    editorRef.current = editor;
-    return () => {
-      editorRef.current = null;
-    };
-  }, [editor, editorRef]);
+  useLayoutEffect(() => (editorRef ? mergeRefs(editorRef)(editor) : undefined), [editor, editorRef]);
 
   useLayoutEffect(() => {
     editor.setEditable(editable);
   }, [editor, editable]);
 
-  const emit = useEvent((next: RichTextValue) => {
-    onValueChange?.(next);
-    // Controlled: re-render so a parent that keeps the old value restores it.
-    if (controlled) setRevision((count) => count + 1);
+  const emit = useEvent((next: RichTextValue) => onValueChange?.(next));
+
+  const mirror = useEvent((next: RichTextValue, json: string): void => {
+    const empty = isRichTextEmpty(next);
+    latest.current = json;
+    setSnapshot({ json, empty });
+    if (!empty) setValidationMessage("");
   });
 
-  const apply = useEvent((next: RichTextValue | undefined) => {
-    const json = next ? JSON.stringify(next) : "";
-    if (json === serialized.current) return;
+  const apply = useEvent((next: RichTextValue | undefined, previous: string) => {
+    const valueToApply = next && next.root.children.length > 0 ? next : emptyRichTextValue();
+    if (JSON.stringify(valueToApply) === previous) return;
     applying.current = true;
     try {
-      const state = editor.parseEditorState(next && next.root.children.length > 0 ? next : emptyRichTextValue());
+      const state = editor.parseEditorState(valueToApply);
       editor.setEditorState(state, { tag: HISTORY_MERGE_TAG });
     } finally {
       applying.current = false;
     }
-    serialized.current = JSON.stringify(editor.getEditorState().toJSON());
-    setEmpty(isRichTextEmpty(editor.getEditorState().toJSON()));
+    const applied = editor.getEditorState().toJSON();
+    const json = JSON.stringify(applied);
+    if (json !== latest.current) mirror(applied, json);
   });
 
-  // Controlled value: bring the editor to the value the parent holds.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` re-checks after every edit.
+  // Reconcile even when the parent keeps the old value after an edit.
   useLayoutEffect(() => {
-    if (controlled) apply(value);
-  }, [controlled, value, revision, apply]);
+    if (controlled) apply(value, snapshot.json);
+  }, [controlled, value, snapshot.json, apply]);
 
   useLayoutEffect(
     () =>
-      mergeRegister(
-        editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
-          editorState.read(() => {
-            const selection = $getSelection();
-            if (!$isRangeSelection(selection)) return;
-            const next = {
-              bold: selection.hasFormat("bold"),
-              italic: selection.hasFormat("italic"),
-              underline: selection.hasFormat("underline"),
-            };
-            setFormats((previous) =>
-              previous.bold === next.bold && previous.italic === next.italic && previous.underline === next.underline
-                ? previous
-                : next,
-            );
-          });
-          if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-          const next = editorState.toJSON();
-          const json = JSON.stringify(next);
-          setEmpty(isRichTextEmpty(next));
-          if (json === serialized.current || applying.current) return;
-          serialized.current = json;
-          setInvalidated(false);
-          emit(next);
-        }),
-      ),
-    [editor, emit],
+      editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
+        if (applying.current || (dirtyElements.size === 0 && dirtyLeaves.size === 0)) return;
+        const next = editorState.toJSON();
+        const json = JSON.stringify(next);
+        if (json === latest.current) return;
+        mirror(next, json);
+        emit(next);
+      }),
+    [editor, emit, mirror],
   );
 
-  // Single-line editors: Enter does nothing, and pasted paragraphs and line breaks join with spaces.
-  useLayoutEffect(() => {
-    if (multiline) return;
-    const block = (): boolean => true;
-    return mergeRegister(
-      editor.registerCommand(
-        KEY_ENTER_COMMAND,
-        (event) => {
-          event?.preventDefault();
-          return true;
-        },
-        COMMAND_PRIORITY_HIGH,
-      ),
-      editor.registerCommand(INSERT_PARAGRAPH_COMMAND, block, COMMAND_PRIORITY_HIGH),
-      editor.registerCommand(INSERT_LINE_BREAK_COMMAND, block, COMMAND_PRIORITY_HIGH),
-      editor.registerNodeTransform(LineBreakNode, (node) => {
-        node.replace($createTextNode(" "));
-      }),
-      editor.registerNodeTransform(RootNode, (root) => {
-        const [first, ...rest] = root.getChildren();
-        if (!$isElementNode(first) || rest.length === 0) return;
-        for (const block of rest) {
-          if ($isElementNode(block)) first.append($createTextNode(" "), ...block.getChildren());
-          block.remove();
-        }
-      }),
-    );
-  }, [editor, multiline]);
+  useLayoutEffect(() => (multiline ? undefined : registerSingleLine(editor)), [editor, multiline]);
+
+  const reset = useEvent(() => {
+    // Lexical's command signature requires a payload for a void command.
+    // oxlint-disable-next-line unicorn/no-useless-undefined
+    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    apply(controlled ? value : defaultValue, latest.current);
+    setValidationMessage("");
+  });
 
   // Native forms: reset restores the initial document.
   useLayoutEffect(() => {
-    const owner = proxy.current?.form;
-    if (!owner) return;
-    const reset = (): void => {
-      apply(defaultValue);
-      setInvalidated(false);
+    const root = proxy.current?.getRootNode();
+    if (!root) return;
+    const onReset = (event: Event): void => {
+      const owner = proxy.current?.form;
+      if (!owner || event.target !== owner) return;
+      // A trusted reset can run microtasks before later handlers cancel the event.
+      setTimeout(() => {
+        if (!event.defaultPrevented && proxy.current?.form === owner) reset();
+      }, 0);
     };
-    owner.addEventListener("reset", reset);
-    return () => owner.removeEventListener("reset", reset);
-  }, [form, defaultValue, apply]);
+    root.addEventListener("reset", onReset, true);
+    return () => root.removeEventListener("reset", onReset, true);
+  }, [reset]);
 
-  const toggle = (format: TextFormatType, keyboard: boolean): void => {
-    if (!editable) return;
-    if (keyboard) {
-      // Keep focus on the command row (toolbar pattern) while formatting the editor's selection.
-      editor.update(() => {
-        $addUpdateTag(SKIP_SELECTION_FOCUS_TAG);
-        editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
-      });
-    } else {
-      editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
-      editor.focus();
-    }
+  const invalid = Boolean(fieldError) || ariaInvalid === true || ariaInvalid === "true";
+  const boxStyle: MetroStyle = {
+    "--metro-rich-text-editor-rows": multiline ? Math.min(rows, maxRows ?? rows) : 1,
+    "--metro-rich-text-editor-max-rows": multiline ? maxRows : 1,
   };
-
-  const [active, setActive] = useState(0);
-  const commands = useRef<(HTMLButtonElement | null)[]>([]);
-  const onToolbarKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
-    const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
-    let next = active;
-    if (event.key === forward) next = (active + 1) % FORMATS.length;
-    else if (event.key === back) next = (active - 1 + FORMATS.length) % FORMATS.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = FORMATS.length - 1;
-    else return;
-    event.preventDefault();
-    setActive(next);
-    commands.current[next]?.focus();
-  };
-
-  const invalid = Boolean(error) || invalidated || ariaInvalid === true || ariaInvalid === "true";
-  const proxyValue = empty ? "" : serialized.current;
+  const placeholderText = present(placeholder) === undefined ? ariaPlaceholder : placeholder;
+  const placeholderProps = placeholderText
+    ? {
+        "aria-placeholder": placeholderText,
+        placeholder: (
+          <div className="metro-rich-text-editor-placeholder" aria-hidden="true">
+            {placeholder}
+          </div>
+        ),
+      }
+    : {};
 
   return (
     <FieldFrame
       ids={ids}
       label={label}
       description={description}
-      error={error}
+      error={fieldError}
       disabled={disabled}
       labelAs="div"
       className={classes("metro-rich-text-editor", fieldClassName)}
     >
       {toolbar && (
-        <div
-          role="toolbar"
-          aria-label={names.toolbar}
-          aria-controls={ids.control}
-          className="metro-rich-text-editor-commands"
-          onKeyDown={onToolbarKey}
-        >
-          {FORMATS.map(({ format, icon }, index) => (
-            <ToggleButton
-              key={format}
-              ref={(element) => {
-                commands.current[index] = element;
-              }}
-              aria-label={names[format]}
-              tabIndex={index === active ? 0 : -1}
-              disabled={!editable}
-              pressed={formats[format]}
-              onPressedChange={() => undefined}
-              onPointerDown={(event) => event.preventDefault()}
-              onFocus={() => setActive(index)}
-              onClick={(event) => {
-                event.preventDefault();
-                toggle(format, event.detail === 0);
-              }}
-              className="metro-rich-text-editor-command"
-            >
-              <Icon name={icon} />
-            </ToggleButton>
-          ))}
-        </div>
+        <FormatCommands controls={ids.control} labels={{ ...defaultLabels, ...labels }} disabled={!editable} />
       )}
       <div
         className="metro-rich-text-editor-box"
@@ -375,14 +240,7 @@ function EditorBody({
         data-readonly={readOnly || undefined}
         data-disabled={disabled || undefined}
         data-invalid={invalid || undefined}
-        style={
-          {
-            "--metro-rich-text-editor-rows": multiline ? rows : 1,
-            ...(maxRows
-              ? { "--metro-rich-text-editor-max-height": `calc(${maxRows} * var(--metro-body-leading) + 0.625rem)` }
-              : {}),
-          } as CSSProperties
-        }
+        style={boxStyle}
         onPointerDown={(event) => {
           // A press on the padding focuses the text, like a native text box.
           if (event.target === event.currentTarget && editable) {
@@ -392,30 +250,20 @@ function EditorBody({
         }}
       >
         <ContentEditable
-          {...({
-            ...props,
-            ref,
-            id: ids.control,
-            style,
-            className: classes("metro-rich-text-editor-input", className),
-            "aria-labelledby": ids.label ?? props["aria-labelledby"],
-            "aria-describedby": ids.describedBy,
-            "aria-invalid": invalid || undefined,
-            "aria-multiline": multiline,
-            "aria-required": required || undefined,
-            "aria-disabled": disabled || undefined,
-            tabIndex: disabled ? -1 : readOnly ? 0 : undefined,
-            ...(placeholder
-              ? {
-                  "aria-placeholder": placeholder,
-                  placeholder: (
-                    <div className="metro-rich-text-editor-placeholder" aria-hidden="true">
-                      {placeholder}
-                    </div>
-                  ),
-                }
-              : {}),
-          } as ContentEditableProps & { ref?: Ref<HTMLDivElement> | undefined })}
+          {...props}
+          {...placeholderProps}
+          {...(autoCapitalize === undefined ? {} : { autoCapitalize })}
+          ref={ref}
+          id={ids.control}
+          style={style}
+          className={classes("metro-rich-text-editor-input", className)}
+          aria-labelledby={ids.label ?? props["aria-labelledby"]}
+          aria-describedby={ids.describedBy}
+          aria-invalid={invalid || ariaInvalid}
+          aria-multiline={multiline}
+          aria-required={(editable && required) || undefined}
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : (tabIndex ?? (readOnly ? 0 : undefined))}
         />
         <input
           ref={proxy}
@@ -426,11 +274,18 @@ function EditorBody({
           name={name}
           form={form}
           required={required}
+          readOnly={readOnly}
           disabled={disabled}
-          value={proxyValue}
-          onChange={() => undefined}
+          value={snapshot.empty ? "" : snapshot.json}
+          onChange={() => {
+            // The editor supplies the form value.
+          }}
           onFocus={() => editor.focus()}
-          onInvalid={() => setInvalidated(true)}
+          onInvalid={(event) => {
+            event.preventDefault();
+            setValidationMessage(event.currentTarget.validationMessage);
+            editor.focus();
+          }}
         />
       </div>
     </FieldFrame>

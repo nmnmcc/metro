@@ -1,4 +1,4 @@
-import { playbackResult, reducedMotion } from "./run.js";
+import { motionPreference, playbackResult } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
@@ -10,7 +10,8 @@ export function animatePosition(
   duration = 333,
   ease: string | readonly [number, number, number, number] | ((progress: number) => number) = curves.decelerate,
 ): MotionPlayback {
-  if (reducedMotion() || to === from || duration <= 0) {
+  const preference = motionPreference();
+  if (preference?.matches || to === from || duration <= 0) {
     update(to);
     return { finished: Promise.resolve(true), cancel() {} };
   }
@@ -25,7 +26,7 @@ export function animatePosition(
   function tick(time: number): void {
     started ??= time;
     const elapsed = time - started;
-    if (elapsed >= duration) {
+    if (preference?.matches || elapsed >= duration) {
       update(to);
       completion.resolve(true);
       return;

@@ -86,8 +86,9 @@ while Metro defines the paging thresholds, snap points and parallax distances.
 - Color comes only from the theme tokens in `@nmnmcc/metro-core/styles.css` (`--metro-canvas`, `--metro-text`,
   `--metro-muted`, `--metro-accent`, `--metro-on-accent`, `--metro-accent-text`, `--metro-pressed`,
   `--metro-on-pressed`, `--metro-input*`, `--metro-surface*`, `--metro-chrome*`, `--metro-scrim`,
-  `--metro-selected`, `--metro-focus`, state colors). Light, dark and forced colors work without per-component
-  overrides.
+  `--metro-selected`, `--metro-focus`, state colors). Components share the light, dark and forced-color palettes.
+  Root providers follow the system by default and nested providers inherit their parent's theme. CSS selects the
+  system palette before hydration, and portals inherit the palette of their owner.
 - Type: `--metro-font` is Segoe UI, falling back to self-hosted Open Sans Variable, then CJK and Arabic system
   fonts. Also available: `--metro-font-light`, `--metro-font-semilight`, and the ramp classes
   `.metro-type--{header,subheader,title,subtitle,body,caption}`.
@@ -106,16 +107,22 @@ Use `@nmnmcc/metro-motion`; it honors reduced motion. For pressed feedback use `
 Follow the WAI-ARIA Authoring Practices for roles, keyboard and focus. Focus moves into overlays and returns
 when they close. Every story runs axe (`@storybook/addon-a11y`, `test: "error"`), so a violation fails the run.
 
+## Applications
+
+`apps/todo`, `apps/notes`, `apps/blog`, and `apps/forum` are independent Vite applications. They consume the
+workspace's Metro components and keep their content and state inside their own packages. The blog renders its
+archive and each article into static HTML during production builds. `apps/storybook` hosts component stories.
+
 ## Tooling
 
 | Concern | Tool |
 | --- | --- |
 | Build | `tsdown` in workspace mode (`tsdown.config.ts`): unbundled ESM, declarations, `devExports`, publint, attw, unused-dependency check |
 | Types | TypeScript 7 (`tsc -p` per package), `isolatedDeclarations` |
-| Lint | Oxlint, type-aware (`.oxlintrc.json`): strict categories, React, a11y, imports, plus a local functional-style plugin (`tools/oxlint-plugin-functional.js`) |
+| Lint | Oxlint, type-aware (`.oxlintrc.json`): strict categories, `func-style`, React, a11y, and imports |
 | Format | Oxfmt (`.oxfmtrc.json`) |
 | Docs & component tests | Storybook 10 (`apps/storybook`); stories run as Vitest browser tests in Chromium |
-| End-to-end | Playwright (`apps/demo/e2e`) |
+| End-to-end | Playwright (`apps/<app>/e2e`) |
 
 ### Workspace source resolution
 
@@ -129,5 +136,7 @@ on publish. `pnpm build` runs tsdown for every package.
 - `pnpm lint` / `pnpm format`: Oxlint and Oxfmt
 - `pnpm test`: unit tests and story tests (`cd apps/storybook && pnpm exec vitest run --project storybook ../../packages/<pkg>` for a single package)
 - `pnpm build`: tsdown for all packages
+- `pnpm dev` starts the apps from the workspace root. Run the same command in an app directory to start just that app.
+- `pnpm build:apps` / `pnpm test:e2e`: build the apps or run their Playwright suites
 - `pnpm storybook`: interactive Storybook on port 6006
 - `pnpm verify`: everything, in CI order

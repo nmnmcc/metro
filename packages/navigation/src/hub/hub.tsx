@@ -1,5 +1,5 @@
 import { Icon, classes, composeHandlers } from "@nmnmcc/metro-core";
-import { cloneElement, isValidElement, useRef } from "react";
+import { cloneElement, isValidElement } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode, RefObject } from "react";
 import { PanRegion } from "../pan-region/pan-region.js";
 import type { PanOrientation } from "../pan-region/pan-region.js";
@@ -17,12 +17,13 @@ export interface HubProps extends ComponentPropsWithRef<"div"> {
 }
 
 const headerSelector = ".metro-hub-section-header-link";
+const panSelector = "[data-metro-pan]";
 
 /**
  * Metro hub: the top of a Hub → Section → Detail hierarchy (METRO.md §4, §11.1). Sections sit side by side with
  * 80 px between them and the page pans sideways; the wheel pans, and the keyboard moves between section headers:
- * - Left/Right (mirrored for right-to-left) on a section header move focus to the previous/next interactive
- *   header and bring it on screen; Page Up/Page Down do the same and line the header up with the start guide;
+ * - Left/Right (mirrored for right-to-left) in wide views and Up/Down in narrow views move focus between
+ *   available section headers; Page Up/Page Down also line the header up with the horizontal start guide;
  * - Home/End pan to the start/end and leave focus where it is;
  * - on the region itself, Left/Right/Page Up/Page Down/Home/End pan.
  * In narrow views the sections stack and scroll down; the focused or first visible item keeps its place.
@@ -36,64 +37,61 @@ export function Hub({
   onKeyDown,
   ...props
 }: HubProps): ReactElement {
-  const localScroll = useRef<HTMLDivElement>(null);
-  const region = scrollRef ?? localScroll;
-
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const pan = region.current;
-    if (!pan || !(event.target instanceof HTMLElement)) return;
-    const header = event.target.closest<HTMLElement>(headerSelector);
-    if (!header || !pan.contains(header)) {
-      if (
-        (event.key === "Home" || event.key === "End") &&
-        event.target !== pan &&
-        pans(pan) &&
-        !editable(event.target)
-      ) {
-        event.preventDefault();
-        const rtl = getComputedStyle(pan).direction === "rtl";
-        pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
-      }
-      return;
-    }
-    const headers = Array.from(pan.querySelectorAll<HTMLElement>(headerSelector)).filter(
-      (element) => element.closest("[hidden],[inert]") === null,
-    );
-    const index = headers.indexOf(header);
-    const rtl = getComputedStyle(pan).direction === "rtl";
-    const horizontal = pans(pan);
-    const forward = horizontal ? (rtl ? "ArrowLeft" : "ArrowRight") : "ArrowDown";
-    const backward = horizontal ? (rtl ? "ArrowRight" : "ArrowLeft") : "ArrowUp";
-    let target: HTMLElement | undefined;
-    if (event.key === forward || event.key === "PageDown") target = headers[index + 1];
-    else if (event.key === backward || event.key === "PageUp") target = headers[index - 1];
-    else if (event.key === "Home" || event.key === "End") {
-      if (!horizontal) return;
-      event.preventDefault();
-      pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
-      return;
-    } else return;
-    const align = event.key === "PageDown" || event.key === "PageUp";
-    if (!target) return;
-    event.preventDefault();
-    target.focus({ preventScroll: true });
-    const section = target.closest<HTMLElement>(".metro-hub-section") ?? target;
-    section.scrollIntoView({ block: "nearest", inline: align ? "start" : "nearest" });
-  };
-
   return (
     <PanRegion
       {...props}
       label={label}
       orientation={orientation}
-      scrollRef={region}
+      {...(scrollRef && { scrollRef })}
       className={classes("metro-hub", className)}
       contentClassName="metro-hub-sections"
-      onKeyDown={composeHandlers(onKeyDown, keyDown)}
+      onKeyDown={composeHandlers(onKeyDown, handleHubKeyDown)}
     >
       {children}
     </PanRegion>
   );
+}
+
+function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+  const pan = event.currentTarget;
+  if (!(event.target instanceof HTMLElement) || event.target.closest(panSelector) !== pan) return;
+  const header = event.target.closest<HTMLElement>(headerSelector);
+  if (!header || !pan.contains(header)) {
+    if ((event.key === "Home" || event.key === "End") && event.target !== pan && pans(pan) && !editable(event.target)) {
+      event.preventDefault();
+      const rtl = getComputedStyle(pan).direction === "rtl";
+      pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
+    }
+    return;
+  }
+  const headers = Array.from(pan.querySelectorAll<HTMLElement>(headerSelector)).filter(
+    (element) =>
+      element.closest(panSelector) === pan &&
+      !element.closest("[hidden],[inert]") &&
+      !element.matches(":disabled,[aria-disabled='true']") &&
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility === "visible",
+  );
+  const index = headers.indexOf(header);
+  if (index < 0) return;
+  const rtl = getComputedStyle(pan).direction === "rtl";
+  const horizontal = pans(pan);
+  const forward = horizontal ? (rtl ? "ArrowLeft" : "ArrowRight") : "ArrowDown";
+  const backward = horizontal ? (rtl ? "ArrowRight" : "ArrowLeft") : "ArrowUp";
+  let target: HTMLElement | undefined;
+  if (event.key === forward || event.key === "PageDown") target = headers[index + 1];
+  else if (event.key === backward || event.key === "PageUp") target = headers[index - 1];
+  else if (event.key === "Home" || event.key === "End") {
+    if (!horizontal) return;
+    event.preventDefault();
+    pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
+    return;
+  } else return;
+  const align = event.key === "PageDown" || event.key === "PageUp";
+  if (!target) return;
+  event.preventDefault();
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest", inline: align ? "start" : "nearest" });
 }
 
 function pans(element: HTMLElement): boolean {

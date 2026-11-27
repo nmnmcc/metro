@@ -1,5 +1,5 @@
 import { Icon } from "@nmnmcc/metro-core";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import { notificationPermission, requestNotificationPermission } from "../host/host.js";
 import { useNetwork } from "../status-bar/status.js";
@@ -23,30 +23,41 @@ function PaneHeader({
   title,
   appName,
   onBack,
-  backLabel,
+  close,
+  labels,
   titleId,
 }: {
   title: string;
   appName: string;
   onBack?: () => void;
-  backLabel: string;
+  close: () => void;
+  labels: ShellLabels;
   titleId: string;
 }): ReactElement {
   return (
     <header className="metro-charms-pane-header">
       {onBack && (
-        <button type="button" className="metro-target metro-charms-pane-back" aria-label={backLabel} onClick={onBack}>
+        <button
+          type="button"
+          className="metro-target metro-charms-pane-back"
+          aria-label={labels.back}
+          data-metro-charms-primary
+          onClick={onBack}
+        >
           <span className="metro-charms-pane-back-glyph">
             <Icon name="back" />
           </span>
         </button>
       )}
       <div>
-        <h2 id={titleId} className="metro-charms-pane-title">
+        <h2 id={titleId} className="metro-charms-pane-title" tabIndex={-1}>
           {title}
         </h2>
         <p className="metro-charms-pane-app">{appName}</p>
       </div>
+      <button type="button" className="metro-target metro-charms-pane-close" aria-label={labels.close} onClick={close}>
+        <Icon name="close" />
+      </button>
     </header>
   );
 }
@@ -98,7 +109,7 @@ export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: str
   };
   return (
     <>
-      <PaneHeader title={labels.search} appName={appName} backLabel={labels.back} titleId={titleId} />
+      <PaneHeader title={labels.search} appName={appName} close={close} labels={labels} titleId={titleId} />
       <search>
         <form
           className="metro-charms-search"
@@ -115,6 +126,7 @@ export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: str
             placeholder={handler?.placeholder}
             value={query}
             className="metro-charms-search-box"
+            data-metro-charms-primary
             onChange={(event) => setQuery(event.currentTarget.value)}
             onKeyDown={onSuggestionKeyDown}
           />
@@ -151,7 +163,7 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
   const clipboard = "clipboard" in navigator;
   return (
     <>
-      <PaneHeader title={labels.share} appName={appName} backLabel={labels.back} titleId={titleId} />
+      <PaneHeader title={labels.share} appName={appName} close={close} labels={labels} titleId={titleId} />
       {data ? (
         <>
           <div className="metro-charms-share-preview">
@@ -209,7 +221,7 @@ export function DevicesPane({ shell, close, titleId }: PaneProps & { titleId: st
   const devices = handler?.devices ?? [];
   return (
     <>
-      <PaneHeader title={labels.devices} appName={appName} backLabel={labels.back} titleId={titleId} />
+      <PaneHeader title={labels.devices} appName={appName} close={close} labels={labels} titleId={titleId} />
       {print || devices.length > 0 ? (
         <ul className="metro-charms-list">
           {print && (
@@ -274,13 +286,24 @@ export function SettingsPane({
   const entries = (shell.handlers().settings?.entries ?? []).slice(0, 7);
   const network = useNetwork();
   const mutedUntil = useMutedUntil(shell);
+  const notificationActions = useRef<HTMLDivElement>(null);
+  const changingMuteRef = useRef<{ until: number | null } | null>(null);
+  const setMute = (value: number | null): void => {
+    changingMuteRef.current = { until: value };
+    toasts.mute(value);
+  };
+  useLayoutEffect(() => {
+    if (changingMuteRef.current?.until !== mutedUntil) return;
+    changingMuteRef.current = null;
+    notificationActions.current?.querySelector("button")?.focus();
+  }, [changingMuteRef, mutedUntil]);
   const time = (value: number): string =>
     new Intl.DateTimeFormat(document.documentElement.lang || undefined, { hour: "numeric", minute: "2-digit" }).format(
       value,
     );
   return (
     <>
-      <PaneHeader title={labels.settings} appName={appName} backLabel={labels.back} titleId={titleId} />
+      <PaneHeader title={labels.settings} appName={appName} close={close} labels={labels} titleId={titleId} />
       <ul className="metro-charms-list">
         {entries.map((entry) => (
           <li key={entry.id}>
@@ -297,7 +320,12 @@ export function SettingsPane({
           </li>
         ))}
         <li>
-          <button type="button" className="metro-target metro-charms-entry" onClick={openPermissions}>
+          <button
+            type="button"
+            className="metro-target metro-charms-entry"
+            data-metro-charms-permissions
+            onClick={openPermissions}
+          >
             {labels.permissions}
           </button>
         </li>
@@ -319,20 +347,20 @@ export function SettingsPane({
             </span>
           </span>
         </div>
-        <div className="metro-charms-system-actions">
+        <div ref={notificationActions} className="metro-charms-system-actions">
           {mutedUntil === null ? (
             [1, 3, 8].map((hours) => (
               <button
                 key={hours}
                 type="button"
                 className="metro-target metro-charms-chip"
-                onClick={() => toasts.mute(now() + hours * 3_600_000)}
+                onClick={() => setMute(now() + hours * 3_600_000)}
               >
                 {labels.hideFor(hours)}
               </button>
             ))
           ) : (
-            <button type="button" className="metro-target metro-charms-chip" onClick={() => toasts.mute(null)}>
+            <button type="button" className="metro-target metro-charms-chip" onClick={() => setMute(null)}>
               {labels.showNotifications}
             </button>
           )}
@@ -366,6 +394,7 @@ function stateLabel(labels: ShellLabels, state: PermissionView): string {
 /** Permissions page of Settings: each browser permission the app uses, its state, and Allow where it can ask. */
 export function PermissionsPane({
   shell,
+  close,
   titleId,
   back,
 }: PaneProps & { titleId: string; back: () => void }): ReactElement {
@@ -417,7 +446,8 @@ export function PermissionsPane({
       <PaneHeader
         title={labels.permissions}
         appName={appName}
-        backLabel={labels.back}
+        close={close}
+        labels={labels}
         titleId={titleId}
         onBack={back}
       />

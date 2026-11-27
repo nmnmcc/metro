@@ -16,6 +16,7 @@ export function IconButton({
   showLabel = false,
   type = "button",
   className,
+  onClick,
   ...props
 }: IconButtonProps): ReactElement {
   return (
@@ -23,6 +24,14 @@ export function IconButton({
       {...props}
       type={type}
       aria-label={label}
+      onClick={(event) => {
+        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
       className={classes("metro-target", "metro-icon-button", showLabel && "metro-icon-button--labeled", className)}
     >
       <span className="metro-icon-button-glyph">

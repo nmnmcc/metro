@@ -2,7 +2,9 @@
   /* ── Region: a manual popover pinned to the top-end corner (desktop) or the top edge (phone) ──── */
   .metro-toast-region {
     position: fixed;
-    inset: 2.5rem 0 auto auto;
+    inset: auto;
+    inset-block-start: 2.5rem;
+    inset-inline-end: 0;
     inline-size: auto;
     max-inline-size: 100vw;
     margin: 0;
@@ -14,20 +16,18 @@
     flex-direction: column;
     gap: 0.625rem;
   }
-  .metro-toast-region:dir(rtl) {
-    inset: 2.5rem auto auto 0;
-  }
   .metro-toast-region:popover-open {
     display: flex;
   }
   .metro-toast-region[data-platform="phone"] {
-    inset: 0 0 auto;
+    inset-block-start: 0;
+    inset-inline: 0;
     inline-size: 100%;
   }
 
   /* ── Desktop toast: 364 px, accent fill, image, up to three lines, app logo, close on hover ───── */
   .metro-toast {
-    translate: var(--metro-toast-offset, none);
+    translate: var(--metro-toast-offset, 0 0);
     position: relative;
     display: flex;
     inline-size: min(22.75rem, 100vw - 1.25rem);
@@ -37,7 +37,6 @@
     border: var(--metro-border-width) solid var(--metro-accent);
     touch-action: pan-y;
     user-select: none;
-    translate: 0 0;
     opacity: 1;
   }
   .metro-toast[data-phase="leaving"] {
@@ -50,16 +49,14 @@
     gap: 0.625rem;
     min-block-size: 5.5rem;
     min-inline-size: 0;
-    padding: 0.625rem 2.5rem 0.625rem 0.625rem;
+    padding: 0.625rem;
+    padding-inline-end: var(--metro-target);
     border: 0;
     color: inherit;
     background: transparent;
     font: 400 var(--metro-body-size) / 1.375rem var(--metro-font);
     text-align: start;
     cursor: pointer;
-  }
-  .metro-toast-body:dir(rtl) {
-    padding: 0.625rem 0.625rem 0.625rem 2.5rem;
   }
   .metro-toast-body:focus-visible {
     outline: 2px dotted var(--metro-on-accent);
@@ -95,12 +92,12 @@
   }
   .metro-toast-close {
     position: absolute;
-    inset-block-start: 0.3125rem;
-    inset-inline-end: 0.3125rem;
+    inset-block-start: 0;
+    inset-inline-end: 0;
     display: grid;
     place-items: center;
-    inline-size: 2rem;
-    block-size: 2rem;
+    inline-size: var(--metro-target);
+    block-size: var(--metro-target);
     padding: 0;
     border: 0;
     color: inherit;
@@ -131,7 +128,6 @@
     inline-size: 100%;
     margin: 0;
     border: 0;
-    translate: 0 0;
   }
   .metro-toast-region[data-platform="phone"] .metro-toast-body {
     align-items: center;

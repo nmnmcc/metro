@@ -120,15 +120,19 @@ export function useLightDismiss(
   }, [open, outside, keep, surface, handler]);
 }
 
+// A single Windows shortcut may notify several app bars in the same document.
+const handledShortcuts = new WeakSet<KeyboardEvent>();
+
 /** Calls `onShortcut` for Win+`key` (see {@link isWindowsShortcut}). */
-export function useWindowsShortcut(key: string, onShortcut: () => void, enabled = true): void {
+export function useWindowsShortcut(key: string, onShortcut: (event: KeyboardEvent) => void, enabled = true): void {
   const handler = useEvent(onShortcut);
   useEffect(() => {
     if (!enabled) return;
     const down = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || !isWindowsShortcut(event, key)) return;
+      if ((event.defaultPrevented && !handledShortcuts.has(event)) || !isWindowsShortcut(event, key)) return;
+      handledShortcuts.add(event);
       event.preventDefault();
-      handler();
+      handler(event);
     };
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);

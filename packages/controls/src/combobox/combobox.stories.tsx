@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { createAgent } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
 import { Combobox } from "./combobox.js";
 
 const cities = ["Seattle", "Seoul", "Sendai", "Seville", "Sevastopol", "Shanghai", "Singapore", "Stockholm"];
@@ -42,6 +44,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ args, canvas, userEvent, step }) => {
     const input = canvas.getByRole("combobox", { name: "City" });
+    await expect(input).toHaveAttribute("aria-expanded", "false");
     await step("Typing shows the suggestions", async () => {
       await userEvent.type(input, "se");
       await expect(args.onQueryChange).toHaveBeenLastCalledWith("se", "input");
@@ -52,12 +55,25 @@ export const Default: Story = {
     });
     await step("Arrow down highlights, Enter selects and submits", async () => {
       await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-      await waitFor(() => expect(canvas.getByRole("option", { name: "Seoul" })).toHaveAttribute("data-highlighted"));
+      const option = canvas.getByRole("option", { name: "Seoul" });
+      await waitFor(() => expect(input).toHaveAttribute("aria-activedescendant", option.id));
+      await expect(input).toHaveFocus();
       await userEvent.keyboard("{Enter}");
       await expect(args.onSuggestionSelect).toHaveBeenCalledWith("Seoul");
       await expect(args.onQuerySubmit).toHaveBeenLastCalledWith("Seoul", "Seoul");
       await expect(input).toHaveValue("Seoul");
       await expect(args.onQueryChange).toHaveBeenLastCalledWith("Seoul", "suggestion");
+    });
+    await step("Dismissal keeps the query and accepts a new one", async () => {
+      await userEvent.clear(input);
+      await userEvent.type(input, "s{ArrowDown}{Escape}");
+      await expect(input).toHaveFocus();
+      await expect(input).toHaveValue("s");
+      await expect(input).toHaveAttribute("aria-expanded", "false");
+      await expect(input).not.toHaveAttribute("aria-activedescendant");
+      await userEvent.keyboard("t");
+      await waitFor(() => expect(canvas.getByRole("option", { name: "Stockholm" })).toBeVisible());
+      await expect(canvas.getAllByRole("option")).toHaveLength(1);
     });
   },
 };
@@ -89,7 +105,14 @@ export const Async: Story = {
     const [suggestions, setSuggestions] = useState<Promise<readonly string[]> | readonly string[]>([]);
     const [release, setRelease] = useState<(() => void) | null>(null);
     return (
-      <div style={{ maxInlineSize: "22rem", minBlockSize: "22rem" }}>
+      <div className="sb-metro-stack" style={{ maxInlineSize: "22rem", minBlockSize: "22rem" }}>
+        <Button
+          style={{ justifySelf: "start" }}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => release?.()}
+        >
+          Deliver results
+        </Button>
         <Combobox
           {...args}
           suggestions={suggestions}
@@ -102,9 +125,6 @@ export const Async: Story = {
             );
           }}
         />
-        <button type="button" onClick={() => release?.()}>
-          Deliver results
-        </button>
       </div>
     );
   },
@@ -127,7 +147,25 @@ export const WithSubmitIcon: Story = {
   },
 };
 
-export const Phone: Story = { parameters: { platform: "phone" } };
+export const Phone: Story = {
+  parameters: { platform: "phone" },
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "City" });
+    await userEvent.type(input, "st");
+    const list = await canvas.findByRole("listbox", { name: "Suggestions" });
+    const field = input.closest(".metro-text-field-frame");
+    if (!field) throw new Error("Combobox field frame missing");
+    await waitFor(async () => {
+      const fieldBounds = field.getBoundingClientRect();
+      const listBounds = list.getBoundingClientRect();
+      await expect(listBounds.width).toBeCloseTo(fieldBounds.width, 0);
+      await expect(listBounds.left).toBeCloseTo(fieldBounds.left, 0);
+    });
+    await userEvent.click(canvas.getByRole("option", { name: "Stockholm" }));
+    await expect(input).toHaveValue("Stockholm");
+    await expect(input).toHaveFocus();
+  },
+};
 
 export const SelectMatchingText: Story = {
   play: async ({ args, canvas, userEvent }) => {
@@ -135,5 +173,106 @@ export const SelectMatchingText: Story = {
     await userEvent.type(input, "Seattle{ArrowDown}{Enter}");
     await expect(args.onSuggestionSelect).toHaveBeenLastCalledWith("Seattle");
     await expect(args.onQuerySubmit).toHaveBeenLastCalledWith("Seattle", "Seattle");
+  },
+};
+
+export const RefreshingSuggestions: Story = {
+  render: function Render(args) {
+    const [suggestions, setSuggestions] = useState<readonly string[] | Promise<readonly string[]>>([]);
+    const [requests, setRequests] = useState<ReadonlyMap<string, () => void>>(() => new Map());
+    return (
+      <div className="sb-metro-stack" style={{ maxInlineSize: "22rem", minBlockSize: "25rem" }}>
+        <div className="sb-metro-actions">
+          <Button onPointerDown={(event) => event.preventDefault()} onClick={() => requests.get("sea")?.()}>
+            Deliver Sea results
+          </Button>
+          <Button onPointerDown={(event) => event.preventDefault()} onClick={() => requests.get("se")?.()}>
+            Deliver Se results
+          </Button>
+        </div>
+        <Combobox
+          {...args}
+          suggestions={suggestions}
+          onQueryChange={(text, reason) => {
+            if (reason !== "input") return;
+            if (text.length <= 1) {
+              setSuggestions(match(text));
+              return;
+            }
+            setSuggestions(
+              new Promise((resolve) => {
+                setRequests((pending) => new Map(pending).set(text, () => resolve(match(text))));
+              }),
+            );
+          }}
+        />
+      </div>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "City" });
+    await userEvent.type(input, "s");
+    await waitFor(() => expect(canvas.getAllByRole("option")).toHaveLength(8));
+
+    await userEvent.keyboard("ea");
+    await expect(input).toHaveValue("sea");
+    await waitFor(() => expect(canvas.getByRole("progressbar", { name: "Loading suggestions" })).toBeVisible());
+    await expect(canvas.getAllByRole("option")).toHaveLength(8);
+
+    // Requests can be completed while the suggestions remain open and the input keeps focus.
+    const deliver = canvas.getByRole("button", { name: "Deliver Sea results" });
+    const { left, top, width, height } = deliver.getBoundingClientRect();
+    await expect(deliver.contains(document.elementFromPoint(left + width / 2, top + height / 2))).toBe(true);
+    await userEvent.click(deliver);
+    await expect(input).toHaveFocus();
+    await waitFor(() => expect(canvas.getAllByRole("option")).toHaveLength(1));
+    canvas.getByRole("button", { name: "Deliver Se results" }).click();
+    await expect(canvas.getByRole("option", { name: "Seattle" })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("progressbar")).toBeNull());
+    await expect(canvas.getAllByRole("option")).toHaveLength(1);
+  },
+};
+
+const agent = createAgent();
+
+export const NativeForm: Story = {
+  render: function Render() {
+    const [submitted, setSubmitted] = useState("");
+    return (
+      <form
+        className="sb-metro-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSubmitted(String(new FormData(event.currentTarget).get("city")));
+        }}
+        aria-label="City preferences"
+      >
+        <Combobox name="city" label="City" defaultValue="Seattle" suggestions={cities} required />
+        <div className="sb-metro-actions">
+          <Button type="submit">Save city</Button>
+          <Button type="reset">Reset city</Button>
+        </div>
+        <output aria-label="Saved city">{submitted}</output>
+      </form>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "City" });
+    const result = canvas.getByRole("status", { name: "Saved city" });
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "City preferences" });
+    await expect(input).toHaveValue("Seattle");
+    await userEvent.clear(input);
+    await expect(input).toBeInvalid();
+    await userEvent.type(input, "Oslo{Enter}");
+    await expect(result).toHaveTextContent("Oslo");
+    await userEvent.click(canvas.getByRole("button", { name: "Reset city" }));
+    await waitFor(() => expect(input).toHaveValue("Seattle"));
+
+    const control = agent.snapshot().find((entry) => !entry.offPage && entry.label === "City");
+    await expect(control?.component).toBe("autocomplete");
+    await expect(control?.actions).toContain("setValue");
+    const action = await agent.act({ steps: [{ ref: "City", action: "setValue", args: ["Sendai"] }] });
+    await expect(action.ok, action.error?.message).toBe(true);
+    await expect(new FormData(form).get("city")).toBe("Sendai");
   },
 };

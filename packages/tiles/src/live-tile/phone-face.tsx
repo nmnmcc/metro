@@ -12,7 +12,15 @@ export interface PhoneFaceProps {
   formatCount: (count: number) => string;
 }
 
-function Count({ count, formatCount, className = "metro-phone-tile-count" }: { count: number; formatCount: (count: number) => string; className?: string }): ReactElement | null {
+function Count({
+  count,
+  formatCount,
+  className = "metro-phone-tile-count",
+}: {
+  count: number;
+  formatCount: (count: number) => string;
+  className?: string;
+}): ReactElement | null {
   return count > 0 ? <span className={className}>{formatCount(count)}</span> : null;
 }
 
@@ -33,11 +41,21 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
         </span>
       );
     }
-    const back = size === "wide" ? { title: tile.back?.title, body: tile.wideBack?.body ?? tile.back?.body, image: tile.wideBack?.image } : tile.back;
+    const back =
+      size === "wide"
+        ? {
+            title: tile.back?.title,
+            body: tile.wideBack?.body ?? tile.back?.body,
+            image: tile.wideBack?.image ?? tile.back?.image,
+          }
+        : tile.back;
     return (
       <span className="metro-tile-flip" data-style="flip">
         <span className="metro-tile-face metro-tile-face--front">
-          <TileImg image={size === "wide" ? (tile.wideImage ?? tile.image) : tile.image} className="metro-tile-image--fill" />
+          <TileImg
+            image={size === "wide" ? (tile.wideImage ?? tile.image) : tile.image}
+            className="metro-tile-image--fill"
+          />
           <Count count={count} formatCount={formatCount} />
           {title}
         </span>

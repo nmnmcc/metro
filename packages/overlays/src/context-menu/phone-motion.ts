@@ -1,4 +1,4 @@
-import { reducedMotion, run, startMotion } from "@nmnmcc/metro-motion";
+import { run, startMotion } from "@nmnmcc/metro-motion";
 import { providerOf, screenRect } from "../shared/dom.js";
 import { exponentialInOut } from "../shared/easing.js";
 
@@ -96,10 +96,11 @@ export function zoomOutPage(
     easing: exponentialInOut(2),
     fill: "forwards",
   };
-  const animate = !reducedMotion();
+  const document = host.ownerDocument;
+  const preference = document.defaultView?.matchMedia("(prefers-reduced-motion: reduce)");
   const provider = providerOf(owner ?? host);
   const layers =
-    zoom && animate && provider
+    zoom && !preference?.matches && provider
       ? Array.from(provider.children).filter(
           (child): child is HTMLElement =>
             child instanceof HTMLElement && !child.classList.contains("metro-portal-host"),
@@ -160,6 +161,17 @@ export function zoomOutPage(
     layer.style.transformOrigin = `${centerX - layerBox.left}px ${centerY - layerBox.top}px`;
   }
   let animations = play(true, animateEnter ? pageZoom.duration : 0);
+  const stopZoom = (): void => {
+    layers.forEach((layer, index) => {
+      animations[index]?.cancel();
+      layer.style.transformOrigin = origins[index] ?? "";
+    });
+    layers.length = 0;
+  };
+  const onPreferenceChange = (event: MediaQueryListEvent): void => {
+    if (event.matches) stopZoom();
+  };
+  if (layers.length > 0) preference?.addEventListener("change", onPreferenceChange);
 
   let revealed = false;
   let disposed = false;
@@ -172,10 +184,9 @@ export function zoomOutPage(
     if (disposed) return;
     disposed = true;
     reveal();
+    preference?.removeEventListener("change", onPreferenceChange);
+    stopZoom();
     for (const animation of animations) animation.cancel();
-    layers.forEach((layer, index) => {
-      layer.style.transformOrigin = origins[index] ?? "";
-    });
     shade.remove();
     lifted?.remove();
   };

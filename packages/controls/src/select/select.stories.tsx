@@ -2,6 +2,7 @@ import { Icon } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useActionState, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { Button } from "../button/button.js";
 import type { SelectOption } from "./select.js";
 import { Select } from "./select.js";
 
@@ -71,6 +72,18 @@ export const Dropdown: Story = {
     await expect(args.onValueChange).toHaveBeenLastCalledWith("teal");
     await waitFor(() => expect(combobox).toHaveAttribute("aria-expanded", "false"));
     await expect(combobox).toHaveTextContent("Teal");
+    await expect(combobox).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    const dropdown = listbox.closest<HTMLElement>("[popover]");
+    if (!dropdown) throw new Error("Expected the native dropdown.");
+    dropdown.hidePopover();
+    expect(dropdown.inert).toBe(true);
+    await waitFor(() => expect(combobox).toHaveAttribute("aria-expanded", "false"));
+    await userEvent.keyboard("{Enter}");
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    await expect(dropdown).not.toHaveAttribute("inert");
+    await userEvent.keyboard("{Escape}");
   },
 };
 
@@ -126,11 +139,14 @@ export const PlaceholderAndDisabledOptions: Story = {
 };
 
 export const Disabled: Story = {
-  args: { disabled: true },
+  args: { defaultOpen: true, disabled: true },
   play: async ({ args, canvas }) => {
     const combobox = field(canvas, "Accent color");
     await expect(combobox).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(canvas.getByText("Accent color"));
+    await expect(combobox).not.toHaveFocus();
     await userEvent.click(combobox);
+    await expect(combobox).not.toHaveFocus();
     await expect(combobox).toHaveAttribute("aria-expanded", "false");
     await expect(args.onValueChange).not.toHaveBeenCalled();
   },
@@ -198,18 +214,47 @@ export const PhonePage: Story = {
       name: "Accent color",
     });
     await expect(page).toHaveAttribute("open");
+    await expect(combobox).toHaveAttribute("aria-controls", page.id);
     const listbox = within(page).getByRole("listbox");
     await waitFor(() => expect(listbox).toHaveFocus());
+    const selected = within(listbox).getByRole("option", { name: "Cobalt" });
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(Number.parseFloat(getComputedStyle(selected).fontSize)).toBeGreaterThan(
+      Number.parseFloat(getComputedStyle(listbox).fontSize),
+    );
+    const frame = page.closest<HTMLElement>(".metro-provider");
+    if (!frame) throw new Error("Expected a framed phone story");
+    const inlineSize = frame.style.inlineSize;
+    try {
+      frame.style.inlineSize = `${Math.floor(frame.getBoundingClientRect().width * 0.8)}px`;
+      await waitFor(() => {
+        const view = frame.getBoundingClientRect();
+        const dialog = page.getBoundingClientRect();
+        expect(dialog.left).toBeCloseTo(view.left, 0);
+        expect(dialog.width).toBeCloseTo(view.width, 0);
+      });
+      await expect(listbox).toHaveFocus();
+    } finally {
+      frame.style.inlineSize = inlineSize;
+    }
     await userEvent.click(within(listbox).getByRole("option", { name: "Violet" }));
     await expect(args.onValueChange).toHaveBeenLastCalledWith("violet");
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(combobox).toHaveTextContent("Violet");
     await expect(combobox).toHaveFocus();
+    // Opening on a below-the-fold selection keeps the active row in view.
+    await userEvent.keyboard("{End}{Enter}");
+    const reopened = await within(document.body).findByRole("dialog");
+    const reopenedList = within(reopened).getByRole("listbox");
+    const brown = within(reopenedList).getByRole("option", { name: "Brown" });
+    await expect(reopenedList).toHaveAttribute("aria-activedescendant", brown.id);
+    await waitFor(() => {
+      expect(brown.getBoundingClientRect().bottom).toBeLessThanOrEqual(reopenedList.getBoundingClientRect().bottom + 1);
+    });
     // Escape cancels.
-    await userEvent.keyboard("{Enter}");
-    await within(document.body).findByRole("dialog");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(combobox).toHaveFocus();
   },
 };
 
@@ -235,7 +280,8 @@ export const PhoneMultiple: Story = {
   parameters: { platform: "phone" },
   play: async ({ canvas }) => {
     const combobox = field(canvas, "Repeat on");
-    await userEvent.click(combobox);
+    // A pointer activation can open the dialog without focusing its invoker in WebKit.
+    combobox.click();
     const page = await within(document.body).findByRole("dialog", {
       name: "Repeat on",
     });
@@ -246,12 +292,50 @@ export const PhoneMultiple: Story = {
     await userEvent.click(within(page).getByRole("button", { name: "done" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(combobox).toHaveTextContent("Monday, Friday");
+    await expect(combobox).toHaveFocus();
     await userEvent.click(combobox);
     const again = await within(document.body).findByRole("dialog");
     await userEvent.click(within(again).getByRole("option", { name: "Sunday" }));
     await userEvent.click(within(again).getByRole("button", { name: "cancel" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(combobox).toHaveTextContent("Monday, Friday");
+    await expect(combobox).toHaveFocus();
+  },
+};
+
+/** A controlled picker opens a fresh draft after Escape discards earlier changes. */
+export const PhoneControlledDraft: Story = {
+  render: () => {
+    const [open, setOpen] = useState(false);
+    return (
+      <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
+        <Button onClick={() => setOpen(true)}>Edit colors</Button>
+        <Select
+          label="Colors"
+          options={colors.slice(0, 4)}
+          multiple
+          defaultValue={["lime"]}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      </div>
+    );
+  },
+  parameters: { platform: "phone" },
+  play: async ({ canvas, canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const edit = canvas.getByRole("button", { name: "Edit colors" });
+    await userEvent.click(edit);
+    const dialog = await body.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("option", { name: "Green" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await userEvent.click(edit);
+    const reopened = within(await body.findByRole("dialog"));
+    await expect(reopened.getByRole("option", { name: "Lime" })).toHaveAttribute("aria-selected", "true");
+    await expect(reopened.getByRole("option", { name: "Green" })).toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
   },
 };
 
@@ -279,7 +363,7 @@ export const InAForm: Story = {
   render: () => {
     const [submitted, submit] = useActionState((_: string, data: FormData) => String(data.get("color") ?? ""), "");
     return (
-      <form action={submit} style={{ display: "grid", gap: "1rem", justifyItems: "start" }}>
+      <form action={submit} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <Select
           label="Favorite color"
           name="color"
@@ -289,9 +373,9 @@ export const InAForm: Story = {
           placeholder="None"
           locale="en"
         />
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <button type="submit">Save</button>
-          <button type="reset">Reset</button>
+        <div className="sb-metro-actions">
+          <Button type="submit">Save</Button>
+          <Button type="reset">Reset</Button>
         </div>
         <output>{submitted && `Saved ${submitted}`}</output>
       </form>
@@ -308,5 +392,38 @@ export const InAForm: Story = {
     await expect(await canvas.findByText("Saved lime")).toBeInTheDocument();
     // React resets the form after the action; the field returns to its default.
     await waitFor(() => expect(combobox).toHaveTextContent("None"));
+  },
+};
+
+/** Reset follows the native form owner, including canceled resets and reassociation at runtime. */
+export const ExternalFormReset: Story = {
+  render: () => {
+    const [owner, setOwner] = useState("first");
+    return (
+      <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
+        <Select label="Size" name="size" form={`metro-select-${owner}`} options={sizes} defaultValue="small" />
+        <div className="sb-metro-actions">
+          <form id="metro-select-first" onReset={(event) => event.preventDefault()}>
+            <Button type="reset">Reset first</Button>
+          </form>
+          <Button onClick={() => setOwner("second")}>Switch form</Button>
+          <form id="metro-select-second">
+            <Button type="reset">Reset second</Button>
+          </form>
+        </div>
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Size");
+    combobox.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(combobox).toHaveTextContent("Medium");
+    await userEvent.click(canvas.getByRole("button", { name: "Reset first" }));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await expect(combobox).toHaveTextContent("Medium");
+    await userEvent.click(canvas.getByRole("button", { name: "Switch form" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Reset second" }));
+    await waitFor(() => expect(combobox).toHaveTextContent("Small"));
   },
 };

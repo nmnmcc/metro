@@ -25,15 +25,21 @@ describe("color", () => {
 describe("accentTokens", () => {
   it.each(
     accentNames.flatMap((name) =>
-      (["light", "dark"] as const).flatMap((theme) =>
-        (["desktop", "phone"] as const).map((platform) => [name, theme, platform] as const),
+      (
+        [
+          ["light", ["#fff", "#e6e6e6", "#d4d4d4"]],
+          ["dark", ["#161616", "#282828", "#303030", "#3e3e3e"]],
+        ] as const
+      ).flatMap(([theme, surfaces]) =>
+        (["desktop", "phone"] as const).map((platform) => [name, theme, platform, surfaces] as const),
       ),
     ),
-  )("%s keeps 4.5:1 for labels in %s / %s", (name, theme, platform) => {
+  )("%s keeps 4.5:1 for labels in %s / %s", (name, theme, platform, surfaces) => {
     const tokens = accentTokens(name, theme, platform);
     expect(tokens["--metro-accent"]).toBe(accentColors[name]);
-    const canvas = parseHex(canvasColor(theme, platform));
-    expect(contrast(parseHex(tokens["--metro-accent-text"]), canvas)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of [...surfaces, canvasColor(theme, platform)]) {
+      expect(contrast(parseHex(tokens["--metro-accent-text"]), parseHex(surface))).toBeGreaterThanOrEqual(4.5);
+    }
     for (const fill of ["--metro-accent", "--metro-accent-hover", "--metro-accent-pressed"] as const) {
       expect(contrast(parseHex(tokens["--metro-on-accent"]), parseHex(tokens[fill]))).toBeGreaterThanOrEqual(4.5);
     }

@@ -3,6 +3,8 @@
     display: grid;
     gap: var(--metro-grid);
     justify-items: stretch;
+  }
+  .metro-semantic-zoom:not([data-locked]) {
     /* Native panning stays; the browser's own pinch zoom gives way to the semantic pinch. */
     touch-action: pan-x pan-y;
   }
@@ -15,6 +17,10 @@
     min-inline-size: 0;
     align-items: start;
   }
+  /* A taller or scaled view must not extend the page's scroll range while it fades. */
+  .metro-semantic-zoom-stage:has(> .metro-semantic-zoom-view[inert]:not([hidden])) {
+    overflow: clip;
+  }
   .metro-semantic-zoom-view {
     grid-area: 1 / 1;
     min-inline-size: 0;
@@ -24,6 +30,9 @@
   }
   /* The view that is leaving stays on top of the arriving one until its exit ends, and ignores input. */
   .metro-semantic-zoom-view[inert]:not([hidden]) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
     z-index: 1;
     pointer-events: none;
   }
@@ -64,10 +73,14 @@
    * area. It fades in when the mouse moves and out after it rests.
    */
   .metro-semantic-zoom-button {
-    position: absolute;
+    position: sticky;
     z-index: 2;
+    grid-area: 1 / 1;
+    align-self: end;
+    justify-self: end;
     inset-block-end: calc(21px - 0.25rem);
-    inset-inline-end: calc(4px - 0.25rem);
+    margin-block-end: calc(21px - 0.25rem);
+    margin-inline-end: calc(4px - 0.25rem);
     display: grid;
     place-items: end;
     inline-size: var(--metro-target);

@@ -1,9 +1,4 @@
 @layer metro.overlays {
-  /* A theme scope only swaps tokens; it never takes part in layout. */
-  .metro-theme-scope {
-    display: contents;
-  }
-
   /*
    * Anchored light-dismiss surfaces (flyout, menu, desktop context menu, tooltip). Native popovers in the top layer,
    * placed with CSS anchor positioning; they flip to the opposite side when there is no room.

@@ -1,36 +1,79 @@
 @layer metro.tiles {
   /* Pin to Start confirmation: a light-dismiss flyout attached to the pin button (centered without one). */
   .metro-pin-flyout {
+    --metro-pin-gap: 0.625rem;
+
     inset: auto;
     margin: 0;
-    margin-block: 0.625rem;
+    margin-block: var(--metro-pin-gap);
     padding: 1.25rem;
     inline-size: max-content;
     max-inline-size: min(calc(100vw - 2.5rem), 23.75rem);
+    max-block-size: calc(100dvh - 2 * var(--metro-pin-gap));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--metro-pin-gap);
+    gap: 1.25rem;
+    justify-items: start;
     border: var(--metro-border-width) solid var(--metro-surface-border);
     border-radius: 0;
     color: var(--metro-surface-text);
     background: var(--metro-surface);
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
     position-area: block-end span-inline-end;
+    position-try-order: most-block-size;
     position-try-fallbacks:
-      flip-block,
       flip-inline,
-      flip-block flip-inline;
+      flip-block,
+      flip-block flip-inline,
+      --metro-pin-fit-before-end,
+      --metro-pin-fit-before-start,
+      --metro-pin-fit-after-end,
+      --metro-pin-fit-after-start;
     opacity: 0;
     transition:
       display var(--metro-quick) allow-discrete,
       overlay var(--metro-quick) allow-discrete;
   }
+  @position-try --metro-pin-fit-before-end {
+    position-area: block-start span-inline-end;
+    max-block-size: calc(100% - 2 * var(--metro-pin-gap));
+  }
+  @position-try --metro-pin-fit-before-start {
+    position-area: block-start span-inline-start;
+    max-block-size: calc(100% - 2 * var(--metro-pin-gap));
+  }
+  @position-try --metro-pin-fit-after-end {
+    position-area: block-end span-inline-end;
+    max-block-size: calc(100% - 2 * var(--metro-pin-gap));
+  }
+  @position-try --metro-pin-fit-after-start {
+    position-area: block-end span-inline-start;
+    max-block-size: calc(100% - 2 * var(--metro-pin-gap));
+  }
   .metro-pin-flyout:not([data-anchored]) {
     inset: 0;
     margin: auto;
+    position-area: none;
   }
   .metro-pin-flyout:popover-open {
     display: grid;
     opacity: 1;
-    gap: 1.25rem;
-    justify-items: start;
+  }
+  .metro-pin-flyout-preview {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .metro-pin-flyout-tile {
+    max-inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 1;
+  }
+  .metro-pin-flyout-tile[data-size="wide"] {
+    aspect-ratio: 31 / 15;
+  }
+  .metro-pin-flyout-tile[data-size="wide"][data-form-factor="phone"] {
+    aspect-ratio: 72 / 35;
   }
   .metro-pin-flyout-sizes {
     display: flex;
@@ -60,6 +103,11 @@
     border-color: var(--metro-input-hover-border);
   }
   .metro-pin-flyout-input:focus-visible {
-    border-color: var(--metro-accent);
+    border-color: var(--metro-accent-text);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .metro-pin-flyout {
+      transition: none;
+    }
   }
 }

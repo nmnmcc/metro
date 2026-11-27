@@ -1,0 +1,110 @@
+body {
+  margin: 0;
+}
+
+#root {
+  overflow: clip;
+}
+
+.todo-content {
+  display: grid;
+  gap: var(--metro-row-gap);
+  max-inline-size: 40rem;
+}
+
+.todo-content :where(button, input, textarea) {
+  scroll-margin-block-end: calc(var(--metro-bar-bottom-inset, 0px) + var(--metro-target-gap));
+}
+
+.todo-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--metro-target-gap);
+  row-gap: var(--metro-subgrid);
+}
+
+.todo-form-label {
+  grid-column: 1 / -1;
+}
+
+.todo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--metro-target-gap);
+}
+
+.todo-list-section {
+  margin-block-start: var(--metro-row-gap);
+}
+
+.todo-list-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--metro-target-gap);
+}
+
+.todo-list-heading > * {
+  margin: 0;
+}
+
+.todo-list-heading > .metro-app-bar-trigger {
+  margin-inline-start: auto;
+}
+
+.todo-empty {
+  display: block;
+  margin-block-start: var(--metro-row-gap);
+}
+
+.todo-list:not([hidden]) {
+  display: grid;
+  gap: var(--metro-row-gap);
+  margin: 0;
+  margin-block-start: var(--metro-row-gap);
+  padding: 0;
+  list-style: none;
+}
+
+.todo-row-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--metro-target-gap);
+}
+
+.todo-task-title {
+  font-size: var(--metro-subtitle-size);
+  line-height: var(--metro-subtitle-leading);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.todo-checkbox:has([aria-checked="true"]) .todo-task-title {
+  color: var(--metro-muted);
+  text-decoration: line-through;
+}
+
+.todo-row-action:not(:active, :focus-visible, :hover, [aria-expanded="true"]) {
+  border-color: transparent;
+}
+
+.todo-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--metro-target-gap);
+}
+
+.todo-recovery[data-visible] {
+  margin-block: var(--metro-target-gap);
+}
+
+/* Keep the fields and their related commands together as the text or viewport changes size. */
+@container metro (width < 32em) {
+  .todo-form {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--metro-target-gap);
+  }
+}

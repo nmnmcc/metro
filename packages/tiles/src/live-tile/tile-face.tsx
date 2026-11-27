@@ -6,9 +6,17 @@ import type { FormFactor, TileImage, TileLayout, TileSize, TileText } from "../c
 type Limits = Readonly<Record<TileText["kind"], number>>;
 
 /** Decorative image: tile content is hidden from assistive technology; its alt text joins the tile's name. */
-export function TileImg({ image, className }: { image: TileImage | undefined; className?: string }): ReactElement | null {
+export function TileImg({
+  image,
+  className,
+}: {
+  image: TileImage | undefined;
+  className?: string;
+}): ReactElement | null {
   if (!image) return null;
-  return <img className={classes("metro-tile-image", className)} src={image.src} alt="" decoding="async" draggable={false} />;
+  return (
+    <img className={classes("metro-tile-image", className)} src={image.src} alt="" decoding="async" draggable={false} />
+  );
 }
 
 const clamp = (lines: number): CSSProperties => ({ "--metro-tile-lines": lines }) as CSSProperties;
@@ -67,7 +75,17 @@ export function TileTextGroup({ text, limits }: { text: TileText; limits: Limits
 }
 
 /** One large image and up to four small ones (desktop), or a mosaic of flipping blocks (phone). */
-function Collection({ images, size, formFactor, mosaic }: { images: readonly TileImage[]; size: TileSize; formFactor: FormFactor; mosaic?: readonly number[] }): ReactElement {
+function Collection({
+  images,
+  size,
+  formFactor,
+  mosaic,
+}: {
+  images: readonly TileImage[];
+  size: TileSize;
+  formFactor: FormFactor;
+  mosaic?: readonly number[];
+}): ReactElement {
   if (formFactor === "phone") {
     const cells = mosaic ?? Array.from({ length: 18 }, (_, index) => index % images.length);
     return (
@@ -126,7 +144,10 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
     case "lines":
     case "body":
     case "large-body":
-      return face(<TileTextGroup text={{ ...layout, kind: layout.layout } as TileText} limits={limits} />, "metro-tile-face--text");
+      return face(
+        <TileTextGroup text={{ ...layout, kind: layout.layout } as TileText} limits={limits} />,
+        "metro-tile-face--text",
+      );
     case "columns": {
       const template = { even: "1fr 1fr", "wide-label": "3fr 2fr", "narrow-label": "1fr 2fr" }[layout.split];
       return face(
@@ -212,7 +233,10 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
             <TileImg image={layout.image} className="metro-tile-image--fill" />
           </span>
           <span className="metro-tile-caption">
-            <TileTextGroup text={layout.caption} limits={{ ...limits, body: formFactor === "phone" ? 1 : 2, lines: 2 }} />
+            <TileTextGroup
+              text={layout.caption}
+              limits={{ ...limits, body: formFactor === "phone" ? 1 : 2, lines: 2 }}
+            />
           </span>
         </>,
       );
@@ -226,7 +250,10 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
     case "thumbnail-portrait":
       return face(
         <>
-          <TileTextGroup text={{ kind: "heading-body", heading: layout.heading, body: layout.body }} limits={textLimits.wide} />
+          <TileTextGroup
+            text={{ kind: "heading-body", heading: layout.heading, body: layout.body }}
+            limits={textLimits.wide}
+          />
           <TileImg image={layout.image} className="metro-tile-thumbnail metro-tile-thumbnail--portrait" />
         </>,
       );
@@ -249,7 +276,11 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
           <span className="metro-tile-face metro-tile-face--front" data-layout={layout.layout}>
             {front}
           </span>
-          <span className="metro-tile-face metro-tile-face--back" data-layout={layout.layout} data-thumbnail={thumbnail ? "" : undefined}>
+          <span
+            className="metro-tile-face metro-tile-face--back"
+            data-layout={layout.layout}
+            data-thumbnail={thumbnail ? "" : undefined}
+          >
             {thumbnail && <TileImg image={thumbnail} className="metro-tile-thumbnail" />}
             <TileTextGroup text={layout.back} limits={peekLimits(size)} />
           </span>
@@ -338,7 +369,13 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
             {layout.items.map((item, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: list items are positional
               <span key={index} className="metro-tile-list-item">
-                <TileImg image={item.image} className={classes("metro-tile-thumbnail", layout.placement === "end" && "metro-tile-thumbnail--portrait")} />
+                <TileImg
+                  image={item.image}
+                  className={classes(
+                    "metro-tile-thumbnail",
+                    layout.placement === "end" && "metro-tile-thumbnail--portrait",
+                  )}
+                />
                 <TileTextGroup text={item.text} limits={textLimits["thumbnail-list"]} />
               </span>
             ))}
@@ -348,14 +385,16 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
       );
     case "thumbnail-summary":
       return face(
-        <span className="metro-tile-text">
+        <>
           <TileImg image={layout.image} className="metro-tile-thumbnail" />
-          <span className="metro-tile-heading">{layout.heading}</span>
-          <span className="metro-tile-body" style={clamp(2)}>
-            {layout.body}
+          <span className="metro-tile-text">
+            <span className="metro-tile-heading">{layout.heading}</span>
+            <span className="metro-tile-body" style={clamp(2)}>
+              {layout.body}
+            </span>
+            {layout.line !== undefined && <span className="metro-tile-line">{layout.line}</span>}
           </span>
-          {layout.line !== undefined && <span className="metro-tile-line">{layout.line}</span>}
-        </span>,
+        </>,
         "metro-tile-face--text",
       );
   }

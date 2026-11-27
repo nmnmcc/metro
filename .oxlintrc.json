@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "promise", "vitest", "jsdoc"],
-  "jsPlugins": ["./tools/oxlint-plugin-functional.js"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -22,10 +21,6 @@
   ],
   "rules": {
     // ── Pragmatic functional style ────────────────────────────────────────────────────────────
-    // Module state is immutable; `let` is fine for local, contained mutation inside functions.
-    "functional/no-let": "error",
-    "functional/no-classes": "error",
-    "functional/no-this": "error",
     "no-param-reassign": "error",
     "prefer-const": "error",
     "no-var": "error",
@@ -121,7 +116,6 @@
         "max-nested-callbacks": "off",
         "typescript/no-floating-promises": "off",
         "react/no-array-index-key": "off",
-        "functional/no-let": "off",
         // Storybook `fn()` spies return a value where handlers are typed as void.
         "typescript/strict-void-return": "off"
       }

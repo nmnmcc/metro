@@ -1,3 +1,4 @@
+import { reducedMotion } from "@nmnmcc/metro-motion";
 import type { AnyRouter, RouterOptions } from "@tanstack/react-router";
 
 /** TanStack Router's view-transition option shape. */
@@ -33,7 +34,7 @@ export function pageTransitionTypes(
  * enters against the reading direction; phone: turnstile), with snapshot playback owned by Frame.
  */
 export const metroViewTransition: ViewTransitionOptions = {
-  types: ({ fromLocation, toLocation }) => pageTransitionTypes(fromLocation, toLocation),
+  types: ({ fromLocation, toLocation }) => !reducedMotion() && pageTransitionTypes(fromLocation, toLocation),
 };
 
 /** Router options that enable Metro navigation behavior. Spread into `createRouter({ routeTree, ...metroRouterDefaults })`. */

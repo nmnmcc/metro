@@ -1,8 +1,16 @@
-import { Icon, classes, useMetroDirection, useMetroPlatform, useSize } from "@nmnmcc/metro-core";
+import {
+  Icon,
+  classes,
+  mergeRefs,
+  useControllableState,
+  useMetroDirection,
+  useMetroPlatform,
+  useSize,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useTilt } from "@nmnmcc/metro-motion";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import { Announcer, SelectionCheck, SelectionCorner } from "../shared/parts.js";
 import { CollectionItem } from "../shared/collection-item.js";
@@ -14,6 +22,7 @@ import { ListCollection } from "../list-view/list-collection.js";
 import { fitLanes, layoutGrid, slotIndex } from "./layout.js";
 
 const cssLengths = ["--metro-grid-view-gap", "--metro-grid-view-group-gap", "--metro-grid-view-header"] as const;
+const emptyGroupWidth = 160;
 
 export interface GridViewProps<T> extends ListViewCommonProps<T> {
   /** Cell width in CSS px. Defaults to the measured width of the first item. */
@@ -26,6 +35,8 @@ export interface GridViewProps<T> extends ListViewCommonProps<T> {
   onGroupHeaderClick?: ((group: ItemGroup<T>) => void) | undefined;
 }
 
+type GridLayoutProps<T> = Omit<GridViewProps<T>, "defaultSelectedKeys">;
+
 /**
  * Metro GridView: a horizontally panning grid that fills each column top to bottom and wraps to the next column,
  * with groups laid out as sections side by side under their headers (optionally interactive). The mouse wheel
@@ -33,9 +44,20 @@ export interface GridViewProps<T> extends ListViewCommonProps<T> {
  * drag and Alt+arrow reorder, 2-D arrow keys, and works as either view of a SemanticZoom through
  * `data-metro-anchor` on items and group headers. Columns are virtualized.
  */
-export function GridView<T>(props: GridViewProps<T>): ReactElement {
+export function GridView<T>({
+  selectedKeys: selection,
+  defaultSelectedKeys,
+  onSelectionChange,
+  ...props
+}: GridViewProps<T>): ReactElement {
   const platform = useMetroPlatform();
-  return platform === "phone" ? <PhoneGridView {...props} /> : <DesktopGridView {...props} />;
+  const [selectedKeys, setSelectedKeys] = useControllableState<readonly string[]>({
+    value: selection,
+    defaultValue: defaultSelectedKeys ?? [],
+    onChange: onSelectionChange,
+  });
+  const View = platform === "phone" ? PhoneGridView : DesktopGridView;
+  return <View {...props} selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />;
 }
 
 /**
@@ -50,7 +72,7 @@ function PhoneGridView<T>({
   renderGroupHeader,
   className,
   ...props
-}: GridViewProps<T>): ReactElement {
+}: GridLayoutProps<T>): ReactElement {
   return (
     <ListCollection<T>
       {...props}
@@ -60,13 +82,7 @@ function PhoneGridView<T>({
       cellSize={{ width: cellWidth, height: cellHeight }}
       cellUnit="css"
       renderHeader={(group, _index, sticky) => (
-        <GroupHeader
-          group={group}
-          tabbable={!sticky}
-          sticky={sticky}
-          onClick={onGroupHeaderClick}
-          onNavigate={() => {}}
-        >
+        <GroupHeader group={group} tabbable={!sticky} sticky={sticky} onClick={onGroupHeaderClick}>
           {renderGroupHeader?.(group) ?? group.label ?? group.key}
         </GroupHeader>
       )}
@@ -83,7 +99,6 @@ function DesktopGridView<T>({
   renderGroupHeader,
   selectionMode = "single",
   selectedKeys,
-  defaultSelectedKeys,
   onSelectionChange,
   onItemClick,
   reorderable = false,
@@ -96,16 +111,18 @@ function DesktopGridView<T>({
   cellHeight: cellHeightProp,
   maxRows,
   onGroupHeaderClick,
+  ref,
   className,
   onKeyDown,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   "aria-describedby": ariaDescribedBy,
   ...props
-}: GridViewProps<T>): ReactElement {
+}: GridLayoutProps<T>): ReactElement {
   const platform = useMetroPlatform();
   const rtl = useMetroDirection() === "rtl";
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const attachRoot = useMemo(() => mergeRefs(rootRef, ref), [ref]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
   const grouped = groups !== undefined;
@@ -118,17 +135,19 @@ function DesktopGridView<T>({
   const headerSize = grouped ? (lengths.get("--metro-grid-view-header") ?? 0) : 0;
   const viewport = useSize(viewportRef);
   const probe = useSize(probeRef);
-  const cellWidth = cellWidthProp ?? probe.width;
+  const empty = flat.entries.length === 0;
+  const cellWidth = cellWidthProp ?? (empty ? emptyGroupWidth : probe.width);
   const cellHeight = cellHeightProp ?? probe.height;
-  const measured = cellWidth > 0 && cellHeight > 0;
+  const measured = cellWidth > 0 && (empty || cellHeight > 0);
   const rows = fitLanes(viewport.height - headerSize, cellHeight, gap, maxRows);
   const layout = useMemo(
     () =>
       layoutGrid(
         flat.groups.map((group) => group.entries.length),
         rows,
+        grouped,
       ),
-    [flat, rows],
+    [flat, grouped, rows],
   );
 
   // Column extents: each column is a cell plus a gap; the last column of a group adds the group gap instead.
@@ -151,7 +170,13 @@ function DesktopGridView<T>({
     return starts;
   }, [columnSizes]);
 
+  const [headerKey, setHeaderKey] = useState<string | null>(null);
+  const activeHeader = useMemo(
+    () => (headerKey === null ? -1 : flat.groups.findIndex(({ group }) => group.key === headerKey)),
+    [flat, headerKey],
+  );
   const pinned = useRef({ focus: -1, drag: -1 });
+  // oxlint-disable-next-line react/incompatible-library -- the virtualizer manages its own mutable state
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     horizontal: true,
     isRtl: rtl,
@@ -169,7 +194,13 @@ function DesktopGridView<T>({
         const cell = layout.cells[item];
         if (item >= 0 && cell) indexes.add(cell.line);
       }
-      return Array.from(indexes).sort((a, b) => a - b);
+      if (activeHeader >= 0) {
+        // Hold focus even if the header scrolls out of view, and keep its arrow-key targets mounted.
+        for (const group of layout.groups.slice(Math.max(0, activeHeader - 1), activeHeader + 2)) {
+          indexes.add(group.startColumn);
+        }
+      }
+      return Array.from(indexes).toSorted((a, b) => a - b);
     },
   });
   // Column sizes change with the measured cell, the row count and the gaps; drop cached extents.
@@ -192,7 +223,6 @@ function DesktopGridView<T>({
     rtl,
     selectionMode,
     selectedKeys,
-    defaultSelectedKeys,
     onSelectionChange,
     itemClickEnabled: onItemClick !== undefined,
     onItemClick,
@@ -239,11 +269,14 @@ function DesktopGridView<T>({
     const element = viewportRef.current;
     if (!element) return;
     const wheel = (event: WheelEvent): void => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      if (element.scrollWidth <= element.clientWidth) return;
+      if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const direction = rtl ? -1 : 1;
+      const offset = element.scrollLeft * direction;
+      const end = element.scrollWidth - element.clientWidth;
+      if (end <= 0 || (event.deltaY < 0 ? offset <= 1 : offset >= end - 1)) return;
       const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? element.clientWidth : 1;
       event.preventDefault();
-      element.scrollBy({ left: event.deltaY * unit * (rtl ? -1 : 1) });
+      element.scrollBy({ left: event.deltaY * unit * direction });
     };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
@@ -267,15 +300,22 @@ function DesktopGridView<T>({
     if (group === undefined) continue;
     visibleGroups.set(group, [...(visibleGroups.get(group) ?? []), column.index]);
   }
-  // Empty groups still show their header; keep them when a neighboring group is visible.
-  if (grouped)
-    layout.groups.forEach((group, index) => {
-      if (group.count > 0 || visibleGroups.has(index)) return;
-      if (visibleGroups.has(index - 1) || visibleGroups.has(index + 1)) visibleGroups.set(index, []);
-    });
-  const focusGroup = flat.entries[view.focusIndex]?.group ?? 0;
+  const tabGroup = activeHeader >= 0 ? activeHeader : (flat.entries[view.focusIndex]?.group ?? 0);
   const phoneCheck = platform === "phone" && (selectionMode === "multiple" || selectionMode === "extended");
   const first = flat.entries[0];
+
+  const focusHeader = (group: number): boolean => {
+    const key = flat.groups[group]?.group.key;
+    const column = layout.groups[group]?.startColumn;
+    if (key === undefined || column === undefined) return false;
+    const header = rootRef.current?.querySelector<HTMLElement>(
+      `.metro-grid-view-header[data-group="${CSS.escape(key)}"]`,
+    );
+    if (!header) return false;
+    virtualizer.scrollToIndex(column, { align: "auto" });
+    header.focus({ preventScroll: true });
+    return true;
+  };
 
   const renderGroup = (group: number, columns: number[], part: "header" | "items"): ReactNode => {
     const data = flat.groups[group];
@@ -294,18 +334,16 @@ function DesktopGridView<T>({
             key={`header:${data.group.key}`}
             group={data.group}
             style={{ insetInlineStart: start, inlineSize: width, blockSize: headerSize }}
-            tabbable={group === focusGroup}
+            tabbable={group === tabGroup}
             onClick={onGroupHeaderClick}
+            onFocus={() => setHeaderKey(data.group.key)}
             onNavigate={(direction) => {
-              const headers = rootRef.current?.querySelectorAll<HTMLElement>(".metro-grid-view-header[data-group]");
-              const list = Array.from(headers ?? []);
-              const here = list.findIndex((header) => header.dataset["group"] === data.group.key);
               if (direction === "items") {
                 const firstEntry = data.entries[0];
                 if (firstEntry) view.focusItem(firstEntry.key);
                 return;
               }
-              list[here + (direction === "next" ? 1 : -1)]?.focus();
+              focusHeader(group + (direction === "next" ? 1 : -1));
             }}
           >
             {renderGroupHeader?.(data.group) ?? data.group.label ?? data.group.key}
@@ -334,9 +372,7 @@ function DesktopGridView<T>({
           reorderable={canReorder}
           count={flat.entries.length}
           style={style}
-          shift={
-            isDragged && dragged ? `${dragged.x}px ${dragged.y}px` : shift ? `${shift.x}px ${shift.y}px` : undefined
-          }
+          shift={isDragged ? `${dragged.x}px ${dragged.y}px` : shift ? `${shift.x}px ${shift.y}px` : undefined}
           phoneSelecting={phoneCheck ? true : undefined}
           chrome={platform === "phone" ? phoneCheck ? <SelectionCheck /> : null : <SelectionCorner />}
         >
@@ -353,7 +389,7 @@ function DesktopGridView<T>({
 
   return (
     <div
-      ref={rootRef}
+      ref={attachRoot}
       {...props}
       className={classes("metro-grid-view", className)}
       data-platform={platform}
@@ -371,7 +407,9 @@ function DesktopGridView<T>({
             grouped &&
             Array.from(visibleGroups, ([group, columns]) => renderGroup(group, columns, "header"))}
           <div
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- native options cannot render virtualized rich items
             role="listbox"
+            tabIndex={-1}
             aria-orientation="horizontal"
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
@@ -379,6 +417,7 @@ function DesktopGridView<T>({
             aria-multiselectable={view.multiselectable || undefined}
             aria-busy={hasMoreItems || undefined}
             className="metro-grid-view-listbox"
+            onFocusCapture={() => setHeaderKey(null)}
             onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
               onKeyDown?.(event);
               if (event.defaultPrevented) return;
@@ -386,31 +425,27 @@ function DesktopGridView<T>({
               const entry = flat.entries[view.focusIndex];
               if (
                 event.key === "ArrowUp" &&
+                !(event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) &&
                 onGroupHeaderClick &&
                 entry &&
                 layout.cells[entry.index]?.lane === 0 &&
                 event.target instanceof HTMLElement &&
-                event.target.getAttribute("data-metro-focus") === entry.key
+                event.target.dataset["metroFocus"] === entry.key &&
+                focusHeader(entry.group)
               ) {
-                const key = flat.groups[entry.group]?.group.key ?? "";
-                const header = rootRef.current?.querySelector<HTMLElement>(
-                  `.metro-grid-view-header[data-group="${CSS.escape(key)}"]`,
-                );
-                if (header) {
-                  event.preventDefault();
-                  header.focus();
-                  return;
-                }
+                event.preventDefault();
+                return;
               }
               view.onKeyDown(event);
             }}
           >
             {measured &&
               Array.from(visibleGroups, ([group, columns]) => {
-                if (columns.length === 0) return null;
+                if (layout.groups[group]?.count === 0) return null;
                 return grouped ? (
                   <div
                     key={flat.groups[group]?.group.key ?? group}
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- groups of options inside a listbox
                     role="group"
                     aria-label={flat.groups[group]?.group.label ?? flat.groups[group]?.group.key}
                     className="metro-grid-view-group"
@@ -446,7 +481,8 @@ interface GroupHeaderProps<T> {
   /** The pinned copy of a header (hidden from assistive technology). */
   sticky?: boolean | undefined;
   onClick?: ((group: ItemGroup<T>) => void) | undefined;
-  onNavigate: (direction: "next" | "previous" | "items") => void;
+  onFocus?: (() => void) | undefined;
+  onNavigate?: ((direction: "next" | "previous" | "items") => void) | undefined;
   children: ReactNode;
 }
 
@@ -456,6 +492,7 @@ function GroupHeader<T>({
   tabbable,
   sticky = false,
   onClick,
+  onFocus,
   onNavigate,
   children,
 }: GroupHeaderProps<T>): ReactElement {
@@ -482,7 +519,9 @@ function GroupHeader<T>({
       data-metro-anchor={sticky ? undefined : group.key}
       tabIndex={tabbable ? 0 : -1}
       onClick={() => onClick(group)}
+      onFocus={onFocus}
       onKeyDown={(event) => {
+        if (!onNavigate) return;
         const next = rtl ? "ArrowLeft" : "ArrowRight";
         const previous = rtl ? "ArrowRight" : "ArrowLeft";
         if (event.key === next || event.key === previous || event.key === "ArrowDown") {

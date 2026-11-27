@@ -57,17 +57,20 @@ function minutesOf(time: Temporal.PlainTime): number {
 /** Every allowed minute of the day for the range and step, as minutes since midnight. */
 function allowedMinutes(range: TimeRange, step: number): number[] {
   const size = normalizeStep(step);
+  const min = minutesOf(range.min);
+  const max = minutesOf(range.max);
   const values: number[] = [];
-  for (let hour = 0; hour < 24; hour++) {
+  for (let hour = range.min.hour; hour <= range.max.hour; hour++) {
     for (let minute = 0; minute < 60; minute += size) {
       const total = hour * 60 + minute;
-      if (total >= minutesOf(range.min) && total <= minutesOf(range.max)) values.push(total);
+      if (total >= min && total <= max) values.push(total);
     }
   }
-  return values;
+  // A range between steps still needs one selectable time inside its bounds.
+  return values.length > 0 ? values : [min];
 }
 
-/** Nearest allowed time at or after `time` on the step grid inside the range (or the last allowed one). */
+/** Rounds down to the minute step, then picks the first available option from there or the last option. */
 export function coerceTime(time: Temporal.PlainTime, range: TimeRange, step: number): Temporal.PlainTime {
   const allowed = allowedMinutes(range, step);
   const target = minutesOf(snapToStep(clampTime(time, range), step));

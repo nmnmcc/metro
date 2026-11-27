@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEvent } from "./use-event.js";
 
 export interface PressAndHoldOptions {
   /** Called once the pointer has been held without moving. */
@@ -31,10 +32,13 @@ export function usePressAndHold({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
-  const cancel = (): void => {
+  const notifyHold = useEvent(onHold);
+  const cancel = useCallback((): void => {
     clearTimeout(timer.current);
     origin.current = null;
-  };
+  }, []);
+  useLayoutEffect(() => (disabled ? undefined : cancel), [cancel, disabled]);
+
   return {
     onPointerDown: (event) => {
       held.current = false;
@@ -45,7 +49,7 @@ export function usePressAndHold({
       timer.current = setTimeout(() => {
         held.current = true;
         origin.current = null;
-        onHold(point);
+        notifyHold(point);
       }, delay);
     },
     onPointerMove: (event) => {

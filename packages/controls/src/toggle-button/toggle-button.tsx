@@ -1,4 +1,5 @@
-import { classes, useControllableState } from "@nmnmcc/metro-core";
+import { classes } from "@nmnmcc/metro-core";
+import { Toggle } from "@ui-sdk/react/toggle";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
 export interface ToggleButtonProps extends Omit<ComponentPropsWithRef<"button">, "onChange"> {
@@ -14,19 +15,35 @@ export function ToggleButton({
   onPressedChange,
   onClick,
   className,
+  style,
+  disabled = false,
+  "aria-disabled": ariaDisabled,
   type = "button",
+  value,
   ...props
 }: ToggleButtonProps): ReactElement {
-  const [on, setOn] = useControllableState({ value: pressed, defaultValue: defaultPressed, onChange: onPressedChange });
+  const focusableWhenDisabled = !disabled && (ariaDisabled === true || ariaDisabled === "true");
   return (
-    <button
+    <Toggle
       {...props}
-      type={type}
-      aria-pressed={on}
+      {...(pressed === undefined ? { defaultPressed } : { pressed })}
+      {...(style === undefined ? {} : { style })}
+      disabled={disabled || focusableWhenDisabled}
+      focusableWhenDisabled={focusableWhenDisabled}
+      onPressedChange={(next) => onPressedChange?.(next)}
       onClick={(event) => {
+        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         onClick?.(event);
-        if (!event.defaultPrevented) setOn(!on);
       }}
+      render={({ children, ...button }) => (
+        <button {...button} type={type} value={value}>
+          {children}
+        </button>
+      )}
       className={classes("metro-target", "metro-press", "metro-button", "metro-toggle-button", className)}
     />
   );

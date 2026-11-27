@@ -4,16 +4,24 @@
    * container): narrow < 48em, medium 48–80em, wide ≥ 80em. At 1366 × 768: title x = 120, baseline y = 100,
    * content y = 140…708 (60 px bottom space).
    */
-  .metro-page {
+  .metro-page,
+  :where(.metro-page-header:not(.metro-page > .metro-page-header)) {
     --metro-page-start: 1.25rem;
     --metro-title-baseline: 4rem;
     --metro-content-top: 5.5rem;
-    --metro-page-bottom: 3.75rem;
     --metro-page-title-size: 2.375rem;
     --metro-page-title-leading: 3rem;
+  }
+  .metro-page {
+    --metro-page-bottom: 3.75rem;
     display: block;
     min-block-size: 100dvh;
-    padding-block-end: calc(var(--metro-page-bottom) + var(--metro-keyboard-offset, 0px));
+    padding-block-start: var(--metro-bar-top-inset, 0px);
+    padding-block-end: calc(
+      var(--metro-page-bottom) + var(--metro-bar-bottom-inset, 0px) + var(--metro-keyboard-offset, 0px)
+    );
+    /* The sliding page must not temporarily extend its parent's scroll range. */
+    overflow-inline: clip;
   }
   .metro-page-header {
     display: grid;
@@ -59,6 +67,7 @@
     align-self: start;
     justify-self: start;
     display: flex;
+    min-inline-size: var(--metro-target);
     margin-block-start: calc(var(--metro-title-baseline) - 2.3125rem);
     z-index: 1;
   }
@@ -80,14 +89,15 @@
   }
 
   @container metro (width >= 48em) {
-    .metro-page {
+    .metro-page,
+    :where(.metro-page-header:not(.metro-page > .metro-page-header)) {
       --metro-page-start: 3.75rem;
       --metro-title-baseline: 5.625rem;
       --metro-content-top: 7.5rem;
       --metro-page-title-size: 3rem;
       --metro-page-title-leading: 3.75rem;
     }
-    .metro-page-header {
+    .metro-page-header:has(> .metro-page-utilities) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
       column-gap: var(--metro-list-gap);
     }
@@ -100,7 +110,8 @@
     }
   }
   @container metro (width >= 80em) {
-    .metro-page {
+    .metro-page,
+    :where(.metro-page-header:not(.metro-page > .metro-page-header)) {
       --metro-page-start: 7.5rem;
       --metro-title-baseline: 6.25rem;
       --metro-content-top: 8.75rem;
@@ -132,14 +143,15 @@
     --metro-page-bottom: calc(24 * var(--metro-wp));
     min-block-size: 100%;
   }
-  .metro-page--phone .metro-page-header {
+  .metro-page-header--phone {
     display: flex;
     flex-direction: column;
     align-items: start;
-    padding: calc(17 * var(--metro-wp)) 0 calc(28 * var(--metro-wp)) calc(12 * var(--metro-wp));
+    padding-block: calc(17 * var(--metro-wp)) calc(28 * var(--metro-wp));
+    padding-inline: calc(12 * var(--metro-wp)) 0;
   }
-  .metro-page--phone .metro-page-header::before,
-  .metro-page--phone .metro-page-header::after {
+  .metro-page-header--phone::before,
+  .metro-page-header--phone::after {
     content: none;
   }
   .metro-page-app-title {
@@ -148,20 +160,16 @@
     text-transform: uppercase;
     overflow-wrap: anywhere;
   }
-  .metro-page--phone .metro-page-title {
-    margin: calc(-7 * var(--metro-wp)) 0 0 calc(9 * var(--metro-wp));
+  .metro-page-header--phone .metro-page-title {
+    margin-block-start: calc(-7 * var(--metro-wp));
+    margin-inline-start: calc(9 * var(--metro-wp));
+    max-inline-size: calc(100% - 9 * var(--metro-wp));
     padding: 0;
     font: 350 var(--metro-header-size) / var(--metro-header-leading) var(--metro-font-semilight);
     font-feature-settings: normal;
   }
-  .metro-page--phone .metro-page-utilities {
+  .metro-page-header--phone .metro-page-utilities {
     align-self: stretch;
     margin: calc(12 * var(--metro-wp)) calc(12 * var(--metro-wp)) 0;
-  }
-  .metro-page--phone .metro-page-content {
-    padding-inline: var(--metro-page-start);
-  }
-  .metro-page--phone.metro-page--responsive .metro-page-content {
-    padding-inline: 0;
   }
 }

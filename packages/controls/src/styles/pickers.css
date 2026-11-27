@@ -227,6 +227,9 @@
   .metro-select--page .metro-select-placeholder {
     color: var(--metro-muted);
   }
+  .metro-select--page .metro-select-field:active:not([aria-disabled="true"]) .metro-select-placeholder {
+    color: inherit;
+  }
   .metro-picker-field[aria-invalid="true"] {
     border-color: var(--metro-error);
   }
@@ -249,11 +252,15 @@
   .metro-select--inline .metro-select-field[data-open] {
     color: var(--metro-input-text);
     background: var(--metro-input);
-    border-color: var(--metro-accent);
+    border-color: var(--metro-accent-text);
   }
   .metro-select-inline {
     block-size: var(--metro-select-closed-height, auto);
     overflow: clip;
+  }
+  /* Keep the row height for the expansion without painting the first row under an empty field's placeholder. */
+  .metro-select-inline[inert]:has(+ .metro-select-placeholder) {
+    visibility: hidden;
   }
   .metro-select-field[data-open] .metro-select-inline {
     block-size: var(--metro-select-open-height, auto);
@@ -271,7 +278,7 @@
     overflow-wrap: anywhere;
   }
   .metro-select-field[data-open] .metro-select-option[aria-selected="true"] {
-    color: var(--metro-accent);
+    color: var(--metro-accent-text);
   }
   .metro-select-field[data-open] .metro-select-option[data-active] {
     outline: 2px dotted currentColor;
@@ -321,7 +328,8 @@
     transform-origin: 50% 50%;
   }
   .metro-picker-page:not(.metro-picker-page--commands) .metro-picker-page-title {
-    margin: calc(12 * var(--metro-wp)) calc(12 * var(--metro-wp)) calc(12 * var(--metro-wp)) calc(24 * var(--metro-wp));
+    margin-block: calc(12 * var(--metro-wp));
+    margin-inline: calc(24 * var(--metro-wp)) calc(12 * var(--metro-wp));
   }
   .metro-picker-page-content {
     min-block-size: 0;
@@ -334,6 +342,9 @@
     display: flex;
     justify-content: center;
     align-items: stretch;
+  }
+  .metro-picker-wheels > .metro-wheel-picker {
+    min-block-size: 0;
   }
   .metro-picker-page-bar {
     display: grid;
@@ -380,7 +391,7 @@
   .metro-select-page-list:focus-visible {
     outline-offset: -2px;
   }
-  .metro-select--page .metro-select-option {
+  .metro-select-page-list .metro-select-option {
     display: flex;
     align-items: center;
     gap: calc(12 * var(--metro-wp));
@@ -390,7 +401,7 @@
     cursor: pointer;
     overflow-wrap: anywhere;
   }
-  .metro-select--page .metro-select-page-list:not([aria-multiselectable]) .metro-select-option[aria-selected="true"] {
+  .metro-select-page-list:not([aria-multiselectable]) .metro-select-option[aria-selected="true"] {
     color: var(--metro-accent-text);
   }
   .metro-select-page-list:focus-visible .metro-select-option[data-active] {
@@ -454,7 +465,13 @@
   .metro-wheel-picker[data-disabled] {
     opacity: 0.5;
   }
-  .metro-wheel-picker-label,
+  .metro-wheel-picker-label {
+    max-inline-size: 100%;
+    font: 600 max(1rem, calc(30 * var(--metro-wp))) / 1.1 var(--metro-font);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .metro-wheel-picker-label[data-numeric],
   .metro-wheel-cell-number {
     font: 600 calc(54 * var(--metro-wp)) / 1 var(--metro-font);
     margin-block: calc(-8 * var(--metro-wp)) calc(2 * var(--metro-wp));

@@ -15,11 +15,23 @@
     border-inline-start: 0.25rem solid var(--metro-notice-color);
     color: var(--metro-notice-color);
     background: var(--metro-notice-surface);
-    transition: display var(--metro-quick) allow-discrete;
+    transition:
+      opacity var(--metro-motion) var(--metro-ease),
+      translate var(--metro-motion) var(--metro-ease),
+      display var(--metro-quick) allow-discrete;
   }
   .metro-notice[hidden] {
     display: none;
     opacity: 0;
+    translate: 0 -100%;
+    transition-duration: var(--metro-quick);
+    transition-timing-function: var(--metro-ease-in);
+  }
+  @starting-style {
+    .metro-notice[data-animate-enter]:not([hidden]) {
+      opacity: 0;
+      translate: 0 -100%;
+    }
   }
   .metro-notice[data-kind="error"] {
     --metro-notice-color: var(--metro-error);
@@ -50,8 +62,13 @@
     gap: var(--metro-target-gap);
   }
   .metro-notice .metro-button {
-    color: var(--metro-notice-color);
-    border-color: var(--metro-notice-color);
+    --metro-text: var(--metro-notice-color);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .metro-notice {
+      transition: none;
+    }
   }
 
   @media (forced-colors: active) {

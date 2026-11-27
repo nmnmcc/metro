@@ -1,3 +1,4 @@
+import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
@@ -75,6 +76,33 @@ export const Audio: Story = {
     await expect(region).toHaveTextContent("0:00");
     await expect(region).toHaveTextContent("\u221200:30");
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Full screen" })).not.toBeInTheDocument());
+  },
+};
+
+export const LoadingProgress: Story = {
+  args: { src: tone, mediaType: "audio", label: "Harbor sounds" },
+  play: async ({ canvas, canvasElement }) => {
+    const region = await opened(canvasElement);
+    const media = region.querySelector("audio");
+    const surface = region.querySelector<HTMLElement>(".metro-media-player-surface");
+    if (!media || !surface) throw new Error("Expected the audio surface.");
+    surface.style.inlineSize = "12rem";
+    await fireEvent.loadStart(media);
+    const progress = await canvas.findByRole("progressbar", { name: "Opening media" });
+    const dot = progress.parentElement?.querySelector("span");
+    if (!dot) throw new Error("Expected a running progress dot.");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      await expect(dot.getAnimations()).toHaveLength(0);
+      return;
+    }
+    const playback = dot.getAnimations().at(0);
+    if (!playback) throw new Error("Expected progress playback.");
+    playback.pause();
+    playback.currentTime = 3499;
+    const margin = Number(getComputedStyle(document.documentElement).fontSize.replace(/px$/u, ""));
+    await expect(dot.getBoundingClientRect().left).toBeCloseTo(surface.getBoundingClientRect().right + margin, 0);
+    region.dir = "rtl";
+    await expect(dot.getBoundingClientRect().right).toBeCloseTo(surface.getBoundingClientRect().left - margin, 0);
   },
 };
 
@@ -245,6 +273,12 @@ export const LiveStream: Story = {
     await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
     await expect(canvas.getByRole("slider", { name: "Seek" })).toBeDisabled();
     await expect(region).toHaveTextContent("Live");
+    const video = canvasElement.querySelector("video");
+    if (!video) throw new Error("Expected the native video element");
+    await fireEvent(video, new Event("enterpictureinpicture"));
+    await expect(canvas.getByText("Picture in picture")).toBeVisible();
+    await fireEvent(video, new Event("leavepictureinpicture"));
+    await expect(canvas.queryByText("Picture in picture")).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
     await waitFor(() => expect(region).toHaveAttribute("data-state", "paused"));
   },
@@ -305,6 +339,48 @@ export const PlaybackError: Story = {
   },
 };
 
+/** A retry and every transport command stay reachable with a phone-width video player. */
+export const CompactVideo: Story = {
+  args: {
+    src: broken,
+    poster,
+    label: "Harbor sounds",
+    tracks: [
+      { src: englishCaptions, srcLang: "en", label: "English" },
+      { src: spanishCaptions, srcLang: "es", label: "Español" },
+    ],
+  },
+  parameters: { platform: "phone" },
+  render: (args) => (
+    <div dir="rtl" style={{ inlineSize: "min(100%, 18rem)" }}>
+      <MediaPlayer {...args} />
+    </div>
+  ),
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region");
+    const alert = await canvas.findByRole("alert", {}, { timeout: 5000 });
+    await waitFor(() => expect(getComputedStyle(alert).opacity).toBe("1"));
+    const retry = within(alert).getByRole("button", { name: "Try again" });
+    const bounds = region.getBoundingClientRect();
+    for (const button of within(region).getAllByRole("button")) {
+      const target = button.getBoundingClientRect();
+      await expect(target.width).toBeGreaterThanOrEqual(48);
+      await expect(target.height).toBeGreaterThanOrEqual(48);
+      await expect(target.left).toBeGreaterThanOrEqual(bounds.left);
+      await expect(target.right).toBeLessThanOrEqual(bounds.right);
+      await expect(
+        button.contains(
+          button.ownerDocument.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2),
+        ),
+      ).toBe(true);
+    }
+    retry.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(region).toHaveFocus();
+    await waitFor(() => expect(args.onError).toHaveBeenCalledTimes(2));
+  },
+};
+
 /** No source yet: the poster shows and playback commands are unavailable. */
 export const Empty: Story = {
   args: { poster, label: "Nothing selected" },
@@ -312,6 +388,51 @@ export const Empty: Story = {
     const region = within(canvasElement).getByRole("region", { name: "Nothing selected" });
     await expect(region).toHaveAttribute("data-state", "empty");
     await expect(canvas.getByRole("button", { name: "Play" })).toBeDisabled();
+  },
+};
+
+/** The same player can release a source or load new candidates without carrying position into them. */
+export const SourceChanges: Story = {
+  args: { mediaType: "audio", label: "Harbor sounds" },
+  render: function SourceSelection(args) {
+    const [selection, setSelection] = useState<"direct" | "candidates" | "empty">("direct");
+    return (
+      <div className="sb-metro-stack">
+        <MediaPlayer
+          {...args}
+          {...(selection === "direct"
+            ? { src: tone }
+            : selection === "candidates"
+              ? { sources: [{ src: tone, type: "audio/wav" }] }
+              : {})}
+        />
+        <div className="sb-metro-actions">
+          <Button onClick={() => setSelection("empty")}>Clear source</Button>
+          <Button onClick={() => setSelection("candidates")}>Load candidates</Button>
+        </div>
+      </div>
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const region = await opened(canvasElement);
+    const seek = canvas.getByRole("slider", { name: "Seek" });
+    for (const name of ["Clear source", "Load candidates", "Clear source"]) {
+      if (name === "Clear source") {
+        seek.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        await expect(seek).toHaveValue("5");
+      }
+      await userEvent.click(canvas.getByRole("button", { name }));
+      if (name === "Clear source") {
+        await waitFor(() => expect(region).toHaveAttribute("data-state", "empty"));
+        await expect(seek).toBeDisabled();
+        await expect(seek).toHaveValue("0");
+      } else {
+        await opened(canvasElement);
+        await expect(seek).toBeEnabled();
+        await expect(seek).toHaveValue("0");
+      }
+    }
   },
 };
 
@@ -331,9 +452,25 @@ export const Phone: Story = {
   args: { src: tone, mediaType: "audio", poster, label: "Harbor sounds" },
   parameters: { platform: "phone" },
   play: async ({ canvas, canvasElement }) => {
-    await opened(canvasElement);
+    const player = await opened(canvasElement);
     const seek = canvas.getByRole("slider", { name: "Seek" });
-    await userEvent.click(canvas.getByRole("button", { name: "Skip forward 10 seconds" }));
+    const skipForward = canvas.getByRole("button", { name: "Skip forward 10 seconds" });
+    const volume = canvas.getByRole("button", { name: "Volume" });
+    const width = player.style.inlineSize;
+    player.style.inlineSize = "min(100%, 18rem)";
+    try {
+      const seekTarget = seek.getBoundingClientRect();
+      const skipTarget = skipForward.getBoundingClientRect();
+      const volumeTarget = volume.getBoundingClientRect();
+      expect(seekTarget.height).toBeGreaterThanOrEqual(48);
+      expect(skipTarget.height).toBeGreaterThanOrEqual(48);
+      expect(volumeTarget.height).toBeGreaterThanOrEqual(48);
+      expect(skipTarget.top - seekTarget.bottom).toBeGreaterThanOrEqual(10);
+      expect(volumeTarget.left - skipTarget.right).toBeGreaterThanOrEqual(10);
+    } finally {
+      player.style.inlineSize = width;
+    }
+    await userEvent.click(skipForward);
     await waitFor(() => expect(seek).toHaveValue("10"));
     await userEvent.click(canvas.getByRole("button", { name: "Skip back 10 seconds" }));
     await waitFor(() => expect(seek).toHaveValue("0"));
@@ -353,5 +490,29 @@ export const Scrub: Story = {
     await fireEvent.change(seek, { target: { value: "15" } });
     await expect(args.onCurrentTimeChange).toHaveBeenLastCalledWith(15);
     await waitFor(() => expect(canvasElement.querySelector("audio")?.currentTime).toBe(15));
+  },
+};
+
+/** Releasing the native seek thumb still ends the gesture when no input or change event fired. */
+export const UnchangedScrub: Story = {
+  args: { src: tone, defaultMuted: true, label: "Harbor sounds", onSeeked: fn() },
+  play: async ({ args, canvas, canvasElement }) => {
+    const region = await opened(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"));
+    const seek = canvas.getByRole("slider", { name: "Seek" });
+    const active = canvasElement.ownerDocument.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+
+    await fireEvent.pointerDown(seek, { pointerId: 1, pointerType: "mouse", button: 0 });
+    await fireEvent.pointerUp(canvasElement.ownerDocument.body, { pointerId: 1, pointerType: "mouse" });
+    await waitFor(() => expect(region).toHaveAttribute("data-controls", "hidden"), { timeout: 5000 });
+    await expect(args.onSeeked).not.toHaveBeenCalled();
+
+    await fireEvent.pointerMove(region, { pointerType: "mouse" });
+    await expect(region).toHaveAttribute("data-controls", "visible");
+    await fireEvent.pointerDown(seek, { pointerId: 2, pointerType: "touch", button: 0 });
+    await fireEvent.pointerCancel(seek, { pointerId: 2, pointerType: "touch" });
+    await waitFor(() => expect(region).toHaveAttribute("data-controls", "hidden"), { timeout: 5000 });
   },
 };

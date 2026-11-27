@@ -15,26 +15,36 @@ export interface OverflowState {
 export interface OverflowRegion {
   readonly root: HTMLElement;
   readonly content: HTMLElement;
-  readonly maxLines: number;
+  maxLines: number;
   report(state: OverflowState): void;
 }
 
-const regions = new Map<HTMLElement, OverflowRegion>();
+const regions = new Map<HTMLElement, OverflowRegion & { id: string }>();
 const listeners = new Set<() => void>();
 
-/** Tells every `RichText` to re-resolve its regions (a region mounted or unmounted). */
+/** Tells each `RichText` to re-resolve its regions after a registration or layout option changes. */
 function regionsChanged(): void {
   for (const listener of listeners) listener();
 }
 
 /** Registers a mounted `RichTextOverflow`. Returns the unregister function. */
-export function registerRegion(region: OverflowRegion): () => void {
+export function registerRegion(box: Omit<OverflowRegion, "maxLines">): () => void {
+  const region = { ...box, id: box.root.id, maxLines: 0 };
   regions.set(region.root, region);
   regionsChanged();
   return () => {
     if (regions.get(region.root) === region) regions.delete(region.root);
     regionsChanged();
   };
+}
+
+/** Refreshes layout and reading order without releasing a mounted region. */
+export function updateRegion(root: HTMLElement, id: string, maxLines: number): void {
+  const region = regions.get(root);
+  if (!region || (region.id === id && region.maxLines === maxLines)) return;
+  region.id = id;
+  region.maxLines = maxLines;
+  regionsChanged();
 }
 
 /** Subscribes to region registration changes. */

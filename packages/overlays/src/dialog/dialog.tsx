@@ -1,9 +1,18 @@
 import { Button } from "@nmnmcc/metro-controls";
-import { MetroPortal, classes, mergeRefs, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
+import {
+  MetroPortal,
+  MetroPortalScope,
+  classes,
+  mergeRefs,
+  useControllableState,
+  useEvent,
+  useMetroPlatform,
+} from "@nmnmcc/metro-core";
 import { durations, groupMotion, startMotion, startSwivelMotion } from "@nmnmcc/metro-motion";
 import { useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
-import { domId, screenRect } from "../shared/dom.js";
+import { domId } from "../shared/dom.js";
+import { useDialogScreen } from "../shared/use-dialog-screen.js";
 import { useModalMotion } from "../shared/use-modal-motion.js";
 
 /** A button at the foot of a dialog. */
@@ -111,43 +120,49 @@ export function Dialog({
   const [open, setOpen] = useControllableState({ value: openProp, defaultValue: defaultOpen, onChange: onOpenChange });
   const [element, setElement] = useState<HTMLDialogElement | null>(null);
   const origin = useRef<HTMLElement | null>(null);
+  const message = useRef<HTMLDivElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const mergedRef = useMemo(() => mergeRefs<HTMLDialogElement>(ref, setElement), [ref]);
   const titleId = domId(reactId, "title");
   const messageId = domId(reactId, "message");
-  const safeAction = cancelAction ?? defaultAction;
+  const safeAction = cancelAction ?? (role === "alertdialog" ? undefined : defaultAction);
+  const focusMessage = safeAction === undefined || actions[safeAction]?.disabled === true;
 
+  const openFromTrigger = useEvent((event?: MouseEvent<HTMLElement>) => {
+    if (event && !open) origin.current = event.currentTarget;
+    setOpen(true);
+  });
   const invoke = useEvent((index: number) => {
     const action = actions[index];
-    if (!action || action.disabled) return;
+    if (!open || !action || action.disabled) return;
     action.onAction?.();
     setOpen(false);
   });
 
+  useDialogScreen(element, true, open);
   const modal = useModalMotion(element, {
     open,
     onDismiss: () => setOpen(false),
     beforeOpen(dialog) {
-      const screen = screenRect(dialog.parentElement);
-      dialog.style.setProperty("--metro-screen-left", `${screen.left}px`);
-      dialog.style.setProperty("--metro-screen-top", `${screen.top}px`);
-      dialog.style.setProperty("--metro-screen-width", `${screen.width}px`);
-      dialog.style.setProperty("--metro-screen-height", `${screen.height}px`);
       const active = dialog.ownerDocument.activeElement;
       if (origin.current === null && active instanceof HTMLElement) origin.current = active;
     },
     onOpened() {
-      buttons.current[safeAction]?.focus();
+      const target = focusMessage ? message.current : buttons.current[safeAction];
+      target?.focus();
     },
     onExited(dialog) {
-      dialog.removeAttribute("data-metro-closing");
-      origin.current?.focus({ preventScroll: true });
+      delete dialog.dataset["metroClosing"];
+      if (origin.current?.isConnected) origin.current.focus({ preventScroll: true });
       origin.current = null;
     },
     play(dialog, opening) {
       dialog.toggleAttribute("data-metro-closing", !opening);
       const frames = [{ opacity: opening ? 0 : 1 }, { opacity: opening ? 1 : 0 }];
-      const timing = { duration: opening ? durations.standard : durations.quick, fill: opening ? "none" : "forwards" } as const;
+      const timing = {
+        duration: opening ? durations.standard : durations.quick,
+        fill: opening ? "none" : "forwards",
+      } as const;
       return groupMotion([
         startMotion(dialog, frames, timing, { pseudoElement: "::backdrop" }),
         phone ? startSwivelMotion(dialog, opening) : startMotion(dialog, frames, timing),
@@ -157,13 +172,14 @@ export function Dialog({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>): void => {
     onKeyDown?.(event);
+    modal.onKeyDown?.(event);
     if (event.defaultPrevented) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (open && cancelAction !== undefined) invoke(cancelAction);
       return;
     }
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.target === message.current || event.nativeEvent.isComposing) return;
     if (
       event.target instanceof Element &&
       event.target.closest("button, a, input, select, textarea, [contenteditable]")
@@ -178,10 +194,7 @@ export function Dialog({
       {trigger?.({
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        onClick: (event) => {
-          if (event) origin.current = event.currentTarget;
-          setOpen(true);
-        },
+        onClick: openFromTrigger,
       })}
       <MetroPortal>
         <dialog
@@ -191,6 +204,7 @@ export function Dialog({
           ref={mergedRef}
           id={id}
           role={role}
+          aria-modal="true"
           closedby={cancelAction === undefined ? "none" : "closerequest"}
           onCancel={(event) => {
             if (event.target !== event.currentTarget) return;
@@ -198,6 +212,7 @@ export function Dialog({
             if (open && cancelAction !== undefined) invoke(cancelAction);
           }}
           onClose={(event) => {
+            if (event.target !== event.currentTarget) return;
             onClose?.(event);
             modal.onClose?.(event);
           }}
@@ -212,8 +227,8 @@ export function Dialog({
                 {title}
               </h2>
             )}
-            <div id={messageId} className="metro-dialog-message">
-              {children}
+            <div ref={message} id={messageId} className="metro-dialog-message" tabIndex={-1}>
+              <MetroPortalScope>{children}</MetroPortalScope>
             </div>
             <div className="metro-dialog-actions" data-count={actions.length}>
               {actions.map((action, index) => (

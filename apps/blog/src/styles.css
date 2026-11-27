@@ -1,0 +1,351 @@
+body {
+  margin: 0;
+}
+
+.blog-page {
+  overflow-wrap: anywhere;
+}
+
+.blog-canvas {
+  max-inline-size: 72rem;
+}
+
+.blog-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--metro-target-gap) var(--metro-grid);
+}
+
+.blog-navigation a,
+.blog-reading-nav a,
+.blog-article-index a {
+  min-inline-size: var(--metro-target);
+}
+
+.blog-navigation a,
+.blog-feature-title,
+.blog-archive-entry a {
+  color: var(--metro-text);
+}
+
+.blog-page :is(a, summary, [tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--metro-focus);
+  outline-offset: 3px;
+}
+
+.blog-strapline {
+  max-inline-size: 55ch;
+  margin: 0 0 var(--metro-grid);
+  color: var(--metro-muted);
+}
+
+.blog-feature {
+  display: grid;
+  gap: var(--metro-grid);
+  align-items: center;
+}
+
+.blog-feature-copy {
+  min-inline-size: 0;
+}
+
+.blog-feature-label {
+  margin: 0 0 var(--metro-target-gap);
+  color: var(--metro-accent-text);
+  font-weight: 600;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.blog-feature h2 {
+  margin: 0;
+  font: 300 var(--metro-subheader-size) / 1.12 var(--metro-font-light);
+  font-feature-settings: "ss20" 1;
+}
+
+.blog-feature-title {
+  max-inline-size: 18ch;
+  text-wrap: balance;
+}
+
+.blog-feature-title:hover,
+.blog-feature-title:focus-visible,
+.blog-archive-entry a:hover,
+.blog-archive-entry a:focus-visible {
+  color: var(--metro-accent-text);
+}
+
+.blog-feature-title:active,
+.blog-archive-entry a:active,
+.blog-navigation a:active {
+  color: var(--metro-muted);
+}
+
+.blog-feature-summary {
+  max-inline-size: 42ch;
+  margin: var(--metro-grid) 0;
+  color: var(--metro-muted);
+}
+
+.blog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--metro-subgrid) var(--metro-grid);
+  margin: 0;
+  color: var(--metro-muted);
+}
+
+.blog-topic-name {
+  color: var(--metro-accent-text);
+  font-weight: 600;
+}
+
+.blog-feature-image {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: var(--metro-surface);
+}
+
+.blog-archive {
+  margin-block-start: var(--metro-list-gap);
+  padding-block-start: var(--metro-grid);
+  border-block-start: 1px solid var(--metro-rule);
+}
+
+.blog-archive-controls {
+  display: grid;
+  gap: var(--metro-grid);
+  align-items: end;
+  margin-block-end: var(--metro-target-gap);
+}
+
+.blog-archive h2,
+.blog-archive-entry h3,
+.blog-article-lead > p,
+.blog-article-section h2,
+.blog-reading-nav p {
+  margin: 0;
+}
+
+.blog-archive h2 {
+  inline-size: fit-content;
+  margin-block-end: var(--metro-grid);
+  scroll-margin-block-start: var(--metro-grid);
+}
+
+.blog-archive-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--metro-target-gap);
+  margin-block: var(--metro-target-gap);
+  min-block-size: var(--metro-target);
+  color: var(--metro-muted);
+}
+
+.blog-archive-feedback .metro-button {
+  min-block-size: var(--metro-target);
+}
+
+.blog-archive-feedback output {
+  margin-block: var(--metro-target-gap);
+}
+
+.blog-archive-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blog-archive-entry {
+  display: grid;
+  align-items: start;
+  gap: var(--metro-subgrid) var(--metro-grid);
+  padding-block: var(--metro-target-gap) var(--metro-grid);
+  border-block-start: 1px solid var(--metro-rule);
+}
+
+.blog-archive-summary {
+  max-inline-size: 68ch;
+  margin: var(--metro-subgrid) 0 0;
+  color: var(--metro-muted);
+}
+
+.blog-article {
+  display: grid;
+  gap: var(--metro-row-gap);
+  align-items: start;
+}
+
+.blog-article-aside {
+  display: grid;
+  gap: var(--metro-target-gap);
+  max-inline-size: 40rem;
+}
+
+.blog-article-index summary {
+  display: list-item;
+  align-content: center;
+  inline-size: fit-content;
+  min-inline-size: var(--metro-target);
+  cursor: pointer;
+  color: var(--metro-accent-text);
+}
+
+.blog-article-index summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.blog-article-index summary:active {
+  color: var(--metro-muted);
+}
+
+.blog-article-index ul {
+  display: grid;
+  justify-items: start;
+  gap: var(--metro-target-gap);
+  margin: var(--metro-target-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blog-article-lead,
+.blog-article-body {
+  max-inline-size: 64ch;
+}
+
+.blog-article-lead {
+  display: grid;
+  gap: var(--metro-target-gap);
+}
+
+.blog-article-body {
+  display: grid;
+  gap: var(--metro-row-gap);
+}
+
+.blog-article-section h2 {
+  scroll-margin-block-start: var(--metro-grid);
+}
+
+.blog-article-section {
+  display: grid;
+  gap: var(--metro-target-gap);
+}
+
+.blog-article-section p {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.blog-reading-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--metro-target-gap);
+  margin-block-start: var(--metro-grid);
+  padding-block-start: var(--metro-grid);
+  border-block-start: 1px solid var(--metro-rule);
+}
+
+.blog-reading-nav p {
+  color: var(--metro-muted);
+}
+
+@container metro (width >= 48em) {
+  .blog-page > .metro-page-header:not(.metro-page-header--phone) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .blog-feature {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    column-gap: var(--metro-list-gap);
+  }
+
+  .blog-archive-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .blog-archive-entry .blog-meta {
+    justify-content: end;
+    padding-block-start: var(--metro-target-gap);
+  }
+}
+
+@container metro (width >= 60em) {
+  .blog-archive-controls {
+    grid-template-columns: minmax(13rem, 20rem) minmax(0, 1fr);
+    gap: var(--metro-list-gap);
+  }
+
+  .blog-article {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--metro-list-gap);
+  }
+
+  .blog-article-aside {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+
+/* These are native document navigations, so the root snapshot plays Metro's
+ * 100px entrance and quick exit with the same curve as metro-motion's enterPage. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  :root {
+    --blog-enter-offset: 100px;
+  }
+
+  :root:dir(rtl) {
+    --blog-enter-offset: -100px;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(root) {
+    animation: none;
+  }
+
+  ::view-transition-old(root) {
+    animation: blog-page-exit 167ms linear both;
+  }
+
+  ::view-transition-new(root) {
+    animation: blog-page-enter 1000ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
+  }
+}
+
+@keyframes blog-page-enter {
+  from {
+    opacity: 0;
+    translate: var(--blog-enter-offset) 0;
+  }
+}
+
+@keyframes blog-page-exit {
+  to {
+    opacity: 0;
+  }
+}
+
+@container metro (width >= 80em) {
+  .blog-feature h2 {
+    font-size: var(--metro-header-size);
+  }
+
+  .blog-archive {
+    margin-block-start: var(--metro-group-gap);
+  }
+}

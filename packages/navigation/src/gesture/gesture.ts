@@ -113,6 +113,8 @@ export interface PanoramaGeometry {
   readonly sections: readonly PanoramaSection[];
   /** Sum of the item widths: one full turn when the items wrap. */
   readonly total: number;
+  /** Minimum spacing that keeps both appearances of each section out of the same viewport. */
+  readonly gap: number;
   /** Viewport width (px). */
   readonly viewport: number;
   /** Whether the items wrap from the last to the first (and back). */
@@ -125,15 +127,17 @@ export function panoramaGeometry(
   viewport: number,
   wrap = true,
 ): PanoramaGeometry {
+  const contentWidth = items.reduce((sum, item) => sum + item.width, 0);
+  const canWrap = wrap && items.length > 1 && contentWidth > viewport;
+  const widest = Math.max(0, ...items.map(({ width }) => width));
+  const gap = canWrap ? Math.max(0, (viewport + widest - contentWidth) / items.length) : 0;
   let start = 0;
   const sections = items.map(({ width, horizontal }) => {
     const section = { start, width, wide: horizontal && width > viewport };
-    start += width;
+    start += width + gap;
     return section;
   });
-  // Wrapping needs more content than one screen; otherwise the same item would fill both edges at once.
-  const canWrap = wrap && items.length > 1 && start > viewport;
-  return { sections, total: start, viewport, wrap: canWrap };
+  return { sections, total: start, gap, viewport, wrap: canWrap };
 }
 
 /** Last position the items layer can rest at (the start of the last item, or the far edge without wrap). */

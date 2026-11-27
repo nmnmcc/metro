@@ -9,9 +9,12 @@ import {
   AutocompleteList,
   createAutocompleteController,
 } from "@ui-sdk/react/autocomplete";
-import { Fragment, useMemo, useState } from "react";
+import type { AutocompleteController, AutocompleteSubmitDetails } from "@ui-sdk/react/autocomplete";
+import { Fragment, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode, Ref } from "react";
 import { FieldFrame, useFieldIds } from "../field/field.js";
+import { useFormReset } from "../field/form.js";
+import { useForwardedRef } from "../field/use-ref-callback.js";
 import { ProgressBar } from "../progress-bar/progress-bar.js";
 import type { FieldProps } from "../field/field.js";
 
@@ -20,6 +23,8 @@ export interface SuggestEntry {
   value: string;
   /** Text written into the box when the entry is selected. */
   text: string;
+  /** Use the visible option contents as its accessible name while filling the field with `text`. */
+  labelFromContent?: boolean;
   disabled?: boolean;
   content: ReactNode;
 }
@@ -42,15 +47,17 @@ export interface SuggestFieldProps extends FieldProps {
   inputProps: SuggestInputProps;
   className: string;
   text: string;
-  onTextChange: (text: string) => void;
+  defaultValue: string | undefined;
+  controller?: AutocompleteController;
+  onTextChange: (text: string, reason: "input" | "reset") => void;
   groups: readonly SuggestGroup[];
   /** Keyboard highlight writes the entry's text into the box (desktop search box). */
   autocomplete: boolean;
   /** Enter with no highlighted entry selects the first one. */
   enterSelectsFirst?: boolean;
   onSelect: (entry: SuggestEntry) => void;
-  onSubmit: (text: string) => void;
-  endContent?: ReactNode;
+  onSubmit?: ((text: string, details: AutocompleteSubmitDetails) => void) | undefined;
+  renderEndContent?: ((close: () => void) => ReactNode) | undefined;
   listLabel: string;
   /** Suggestions are on their way: show a loading row. */
   loading?: boolean;
@@ -70,13 +77,15 @@ export function SuggestField({
   description,
   error,
   text,
+  defaultValue,
+  controller: externalController,
   onTextChange,
   groups,
   autocomplete,
   enterSelectsFirst = false,
   onSelect,
   onSubmit,
-  endContent,
+  renderEndContent,
   listLabel,
   loading = false,
   loadingLabel = "Loading",
@@ -86,17 +95,27 @@ export function SuggestField({
   const ids = useFieldIds(id, { label, description, error }, inputProps["aria-describedby"]);
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
   const byValue = useMemo(() => new Map(entries.map((entry) => [entry.value, entry])), [entries]);
-  const [controller] = useState(createAutocompleteController);
+  const [internalController] = useState(createAutocompleteController);
+  const controller = externalController ?? internalController;
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [requestedOpen, setRequestedOpen] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const attachInput = useForwardedRef(inputRef, field);
   const open = requestedOpen && (entries.length > 0 || loading);
   const preview = autocomplete && open && highlight !== null ? byValue.get(highlight)?.text : undefined;
   const { name, form, required, readOnly, style, className: inputClass, ...input } = inputProps;
-
-  const choose = (entry: SuggestEntry): void => {
+  const close = (): void => {
     setRequestedOpen(false);
     setHighlight(null);
+  };
+  useFormReset(field, () => {
+    close();
+    if (defaultValue !== undefined && text !== defaultValue) onTextChange(defaultValue, "reset");
+  });
+
+  const choose = (entry: SuggestEntry): void => {
+    close();
     onSelect(entry);
   };
 
@@ -120,21 +139,28 @@ export function SuggestField({
             if (entry) choose(entry);
           } else {
             setHighlight(null);
-            onTextChange(next);
+            // The UI SDK agent resolves an option's label to its value before requesting a change.
+            const option = details.source === "agent" ? byValue.get(next) : undefined;
+            onTextChange(option?.text ?? next, "input");
           }
         }}
         open={open}
-        onOpenChange={(next) => {
-          setRequestedOpen(next);
-          if (!next) setHighlight(null);
+        onOpenChange={(next, details) => {
+          // A field action belongs to the anchor and may read the current suggestion before it submits.
+          if (!next && details.reason === "outside-press" && anchor && details.event?.composedPath().includes(anchor)) {
+            details.cancel();
+            return;
+          }
+          if (next) setRequestedOpen(true);
+          else close();
         }}
         onHighlight={setHighlight}
         status={loading ? "loading" : "idle"}
         filter={false}
         loop
-        onSubmit={(value, details) => {
-          details.event?.preventDefault();
-          onSubmit(value);
+        onSubmit={(queryText, details) => {
+          close();
+          onSubmit?.(queryText, details);
         }}
         {...(name !== undefined && { name })}
         {...(form !== undefined && { form })}
@@ -146,7 +172,7 @@ export function SuggestField({
           <AutocompleteInput
             {...input}
             {...(style !== undefined && { style })}
-            ref={inputRef}
+            ref={attachInput}
             id={ids.control}
             type="search"
             enterKeyHint="search"
@@ -159,12 +185,12 @@ export function SuggestField({
             )}
             onBlur={(event) => {
               input.onBlur?.(event);
-              if (!open) setRequestedOpen(false);
+              if (!open) close();
             }}
             onKeyDown={(event) => {
               input.onKeyDown?.(event);
               if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-              if (event.key === "Escape" && !open && requestedOpen) setRequestedOpen(false);
+              if (event.key === "Escape" && !open && requestedOpen) close();
               if (event.key !== "Enter" || !open) return;
               const key = controller.getHighlighted();
               const entry =
@@ -179,7 +205,7 @@ export function SuggestField({
               choose(entry);
             }}
           />
-          {endContent}
+          {renderEndContent?.(close)}
         </div>
         <AutocompleteContent anchor={anchor} align="start" sideOffset={0} className="metro-suggest-popover">
           {loading && (
@@ -221,13 +247,13 @@ function suggestItems(
       key={entry.value}
       value={entry.value}
       label={entry.text}
-      aria-label={entry.text}
       className="metro-suggest-item"
       onClick={(event) => {
         if (entry.disabled || entry.text !== text) return;
         event.preventDefault();
         choose(entry);
       }}
+      render={(props) => <div {...props} aria-label={entry.labelFromContent ? undefined : entry.text} />}
       {...(entry.disabled !== undefined && { disabled: entry.disabled })}
     >
       {entry.content}

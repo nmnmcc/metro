@@ -7,9 +7,9 @@
     --metro-media-thumb-width: 0.5rem;
     --metro-media-thumb-height: 1.25rem;
     --metro-media-track: 0.25rem;
-    --metro-media-track-rest: color-mix(in srgb, currentColor 35%, transparent);
+    --metro-media-track-rest: color-mix(in srgb, currentColor 45%, transparent);
     --metro-media-track-buffered: color-mix(in srgb, currentColor 60%, transparent);
-    --metro-media-fill: var(--metro-accent);
+    --metro-media-fill: var(--metro-accent-text);
     --metro-media-thumb: currentColor;
     --metro-media-direction: to right;
     appearance: none;
@@ -26,13 +26,13 @@
   .metro-media-slider:dir(rtl) {
     --metro-media-direction: to left;
   }
-  .metro-media-element--phone .metro-media-slider {
+  .metro-media-player--phone .metro-media-slider {
     --metro-media-thumb-width: calc(12 * var(--metro-wp));
     --metro-media-thumb-height: calc(28 * var(--metro-wp));
     --metro-media-track: calc(6 * var(--metro-wp));
   }
   .metro-media-slider:active {
-    --metro-media-thumb: var(--metro-accent);
+    --metro-media-thumb: var(--metro-accent-text);
   }
   .metro-media-slider:disabled {
     --metro-media-fill: var(--metro-disabled);

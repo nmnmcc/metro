@@ -1,9 +1,18 @@
 import { IconButton } from "@nmnmcc/metro-controls";
-import { MetroPortal, classes, mergeRefs, useControllableState, useMetroPlatform } from "@nmnmcc/metro-core";
+import {
+  MetroPortal,
+  MetroPortalScope,
+  classes,
+  mergeRefs,
+  useControllableState,
+  useEvent,
+  useMetroPlatform,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
-import { domId, screenRect } from "../shared/dom.js";
+import { domId } from "../shared/dom.js";
+import { useDialogScreen } from "../shared/use-dialog-screen.js";
 import { useSlidingDialog } from "../shared/use-sliding-dialog.js";
 
 /** Props the optional trigger receives. Spread them on a `<button>`. */
@@ -74,17 +83,17 @@ export function SettingsPane({
   const [element, setElement] = useState<HTMLDialogElement | null>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
   const mergedRef = useMemo(() => mergeRefs<HTMLDialogElement>(ref, setElement), [ref]);
+  const openFromTrigger = useEvent((event?: MouseEvent<HTMLElement>) => {
+    if (event && !open) focusReturn.current = event.currentTarget;
+    setOpen(true);
+  });
+  useDialogScreen(element, platform === "phone", open);
   const dialog = useSlidingDialog(element, {
     open,
     onDismiss: () => setOpen(false),
     beforeOpen(pane) {
       const active = pane.ownerDocument.activeElement;
       if (!focusReturn.current && active instanceof HTMLElement) focusReturn.current = active;
-      const screen = screenRect(pane.parentElement);
-      pane.style.setProperty("--metro-screen-left", `${screen.left}px`);
-      pane.style.setProperty("--metro-screen-top", `${screen.top}px`);
-      pane.style.setProperty("--metro-screen-width", `${screen.width}px`);
-      pane.style.setProperty("--metro-screen-height", `${screen.height}px`);
     },
     onExited() {
       const destination = focusReturn.current;
@@ -104,10 +113,7 @@ export function SettingsPane({
       {trigger?.({
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        onClick(event) {
-          if (event && !open) focusReturn.current = event.currentTarget;
-          setOpen(true);
-        },
+        onClick: openFromTrigger,
       })}
       <MetroPortal>
         <dialog
@@ -152,7 +158,9 @@ export function SettingsPane({
               </span>
             )}
           </header>
-          <div className="metro-settings-pane-content">{children}</div>
+          <div className="metro-settings-pane-content">
+            <MetroPortalScope>{children}</MetroPortalScope>
+          </div>
         </dialog>
       </MetroPortal>
     </>

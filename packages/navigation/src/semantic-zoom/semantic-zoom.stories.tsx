@@ -1,7 +1,8 @@
-import { Text } from "@nmnmcc/metro-controls";
+import { Button, Text } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import type { CSSProperties } from "react";
-import { expect, fireEvent, fn, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, spyOn, waitFor } from "storybook/test";
 import { Hub, HubSection } from "../hub/hub.js";
 import { SemanticZoom } from "./semantic-zoom.js";
 
@@ -40,7 +41,7 @@ const items = (
 /** Waits for the view switch so the accessibility check sees the resting views. */
 async function animationsDone(): Promise<void> {
   const timed = document.getAnimations().filter((animation) => animation.timeline === document.timeline);
-  await Promise.all(timed.map((animation) => animation.finished.catch(() => undefined)));
+  await Promise.all(timed.map((animation) => animation.finished.catch(() => null)));
 }
 
 const meta = {
@@ -65,12 +66,12 @@ export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Show groups" }));
     await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true);
-    const march = canvas.getByRole("button", { name: /March 2026/ });
+    const march = canvas.getByRole("button", { name: /March 2026/u });
     await waitFor(() => expect(march).toBeVisible());
     await userEvent.click(march);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "March 2026" })).toHaveFocus());
     await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(false);
-    await waitFor(() => expect(canvas.getByRole("button", { name: /March 2026/, hidden: true })).not.toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: /March 2026/u, hidden: true })).not.toBeVisible());
     await animationsDone();
   },
 };
@@ -80,7 +81,7 @@ export const Keyboard: Story = {
   play: async ({ args, canvas, userEvent }) => {
     canvas.getAllByRole("link", { name: "Photo 1" })[0]?.focus();
     await userEvent.keyboard("{Control>}-{/Control}");
-    await waitFor(() => expect(canvas.getByRole("button", { name: /January 2026/ })).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole("button", { name: /January 2026/u })).toHaveFocus());
     await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true);
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{Control>}={/Control}");
@@ -92,12 +93,45 @@ export const Keyboard: Story = {
 
 /** Ctrl + wheel: down zooms out, up zooms in. */
 export const ControlWheel: Story = {
-  play: async ({ args, canvas }) => {
+  play: async ({ args, canvas, canvasElement }) => {
     const stage = canvas.getByRole("heading", { name: "January 2026" });
     fireEvent.wheel(stage, { deltaY: 100, ctrlKey: true });
     await waitFor(() => expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true));
-    fireEvent.wheel(canvas.getByRole("button", { name: /January 2026/ }), { deltaY: -100, ctrlKey: true });
+    const overview = canvasElement.querySelector(".metro-semantic-zoom-overview");
+    const scale = overview
+      ?.getAnimations()
+      .find(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.getKeyframes().some((frame) => "scale" in frame),
+      );
+    if (scale) scale.pause();
+    const group = canvas.getByRole("button", { name: /January 2026/u });
+    fireEvent.wheel(group, { deltaY: 100, ctrlKey: true });
+    if (scale) await expect(overview?.getAnimations()).toContain(scale);
+    fireEvent.wheel(group, { deltaY: -100, ctrlKey: true });
     await waitFor(() => expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(stage).toHaveFocus());
+    await expect(args.onZoomedOutChange).toHaveBeenCalledTimes(2);
+    await animationsDone();
+  },
+};
+
+/** Zooming with the pointer preserves the group under it even if a different group has keyboard focus. */
+export const PointerAnchor: Story = {
+  play: async ({ canvas }) => {
+    const january = canvas.getByRole("heading", { name: "January 2026" });
+    const april = canvas.getByRole("heading", { name: "April 2026" });
+    january.focus({ preventScroll: true });
+    april.scrollIntoView({ block: "center", behavior: "instant" });
+    const bounds = april.getBoundingClientRect();
+    fireEvent.wheel(april, {
+      deltaY: 100,
+      ctrlKey: true,
+      clientX: bounds.left + bounds.width / 2,
+      clientY: bounds.top + bounds.height / 2,
+    });
+    await waitFor(() => expect(canvas.getByRole("button", { name: /April 2026/u })).toHaveFocus());
     await animationsDone();
   },
 };
@@ -112,8 +146,56 @@ export const ZoomOutButton: Story = {
     fireEvent.pointerMove(target, { pointerType: "mouse", clientX: 10, clientY: 10 });
     fireEvent.pointerMove(target, { pointerType: "mouse", clientX: 40, clientY: 40 });
     await waitFor(() => expect(button).toHaveAttribute("data-state", "visible"));
+    await expect(button?.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     button?.click();
     await waitFor(() => expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true));
+    await animationsDone();
+  },
+};
+
+/** The keyboard shortcut has a focusable entry point even when the item view contains only text. */
+export const KeyboardWithoutSwitch: Story = {
+  render: ({ showOverviewLabel: _overview, showItemsLabel: _items, ...args }) => (
+    <SemanticZoom {...args}>
+      <section data-metro-anchor="m1">
+        <h2>January 2026</h2>
+        <p>Four photos in the archive.</p>
+      </section>
+    </SemanticZoom>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const collection = canvas.getByRole("group", { name: "Months" });
+    await userEvent.tab();
+    await expect(collection).toHaveFocus();
+    await userEvent.keyboard("{Control>}-{/Control}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: /January 2026/u })).toHaveFocus());
+    await userEvent.keyboard("{Control>}={/Control}");
+    await waitFor(() => expect(collection).toHaveFocus());
+    await animationsDone();
+  },
+};
+
+/** The app can change the view while the user is working in a group. */
+export const Controlled: Story = {
+  render: function ControlledZoom(args) {
+    const [zoomedOut, setZoomedOut] = useState(false);
+    return (
+      <div className="sb-metro-stack">
+        <div className="sb-metro-actions">
+          <Button onClick={() => setZoomedOut(!zoomedOut)}>Change app view</Button>
+        </div>
+        <SemanticZoom {...args} zoomedOut={zoomedOut} onZoomedOutChange={setZoomedOut} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const changer = canvas.getByRole("button", { name: "Change app view" });
+    const april = canvas.getByRole("heading", { name: "April 2026" });
+    april.focus();
+    fireEvent.click(changer);
+    await waitFor(() => expect(canvas.getByRole("button", { name: /April 2026/u })).toHaveFocus());
+    fireEvent.click(changer);
+    await waitFor(() => expect(april).toHaveFocus());
     await animationsDone();
   },
 };
@@ -152,8 +234,11 @@ export const Locked: Story = {
   args: { locked: true },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByRole("button", { name: "Show groups" })).toBeDisabled();
-    canvas.getAllByRole("link", { name: "Photo 1" })[0]?.focus();
+    const heading = canvas.getByRole("heading", { name: "January 2026" });
+    heading.focus();
     await userEvent.keyboard("{Control>}-{/Control}");
+    const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 100 });
+    await expect(heading.dispatchEvent(wheel)).toBe(true);
     await expect(args.onZoomedOutChange).not.toHaveBeenCalled();
   },
 };
@@ -190,7 +275,83 @@ export const Phone: Story = {
   play: async ({ canvasElement, canvas, userEvent }) => {
     await expect(canvasElement.querySelector(".metro-semantic-zoom-button")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Show groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: /February 2026/ })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: /February 2026/u })).toBeVisible());
     await animationsDone();
+  },
+};
+
+async function checkFadeHandoff(stage: HTMLElement, outgoing: HTMLElement, trigger: HTMLElement): Promise<void> {
+  fireEvent.click(trigger);
+  const fade = outgoing
+    .getAnimations()
+    .find(
+      ({ effect }) => effect instanceof KeyframeEffect && effect.getKeyframes().some((frame) => "opacity" in frame),
+    );
+  if (!fade) throw new Error("Expected an outgoing fade");
+  const hiddenOnRelease: boolean[] = [];
+  const cancel = fade.cancel.bind(fade);
+  const release = spyOn(fade, "cancel").mockImplementation(() => {
+    cancel();
+    hiddenOnRelease.push(outgoing.hasAttribute("hidden") || getComputedStyle(outgoing).opacity === "0");
+  });
+  try {
+    for (const animation of stage.getAnimations({ subtree: true })) animation.finish();
+    await waitFor(() => expect(outgoing).toHaveAttribute("hidden"));
+    expect(hiddenOnRelease).toEqual([true]);
+  } finally {
+    release.mockRestore();
+  }
+}
+
+/** The faded view stays transparent until it is hidden, in either direction. */
+export const FadeHandoff: Story = {
+  play: async ({ canvasElement, canvas }) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const stage = canvasElement.querySelector<HTMLElement>(".metro-semantic-zoom-stage");
+    const itemView = stage?.querySelector<HTMLElement>(".metro-semantic-zoom-items");
+    const overview = stage?.querySelector<HTMLElement>(".metro-semantic-zoom-overview");
+    if (!stage || !itemView || !overview) throw new Error("Expected both Semantic Zoom views");
+
+    await checkFadeHandoff(stage, itemView, canvas.getByRole("button", { name: "Show groups" }));
+    await checkFadeHandoff(stage, overview, canvas.getByRole("button", { name: /March 2026/u }));
+    await expect(canvas.getByRole("heading", { name: "March 2026" })).toHaveFocus();
+  },
+};
+
+export const PhoneFadeHandoff: Story = { ...FadeHandoff, parameters: { platform: "phone" } };
+
+/** Removing the outgoing view after the fade preserves the stage and scroll position. */
+export const DifferentViewHeights: Story = {
+  render: (args) => (
+    <div style={{ blockSize: 320, overflowY: "auto" }}>
+      <SemanticZoom {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement, canvas }) => {
+    const stage = canvasElement.querySelector<HTMLElement>(".metro-semantic-zoom-stage");
+    const overview = stage?.querySelector<HTMLElement>(".metro-semantic-zoom-overview");
+    const scroller = stage?.parentElement?.parentElement;
+    if (!stage || !overview || !scroller) throw new Error("Expected both Semantic Zoom views and their scroller");
+    const itemHeight = stage.offsetHeight;
+    const june = canvas.getByRole("heading", { name: "June 2026" });
+    june.focus({ preventScroll: true });
+    scroller.scrollTop = scroller.scrollHeight;
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+
+    fireEvent.click(canvas.getByRole("button", { name: "Show groups" }));
+    const running = stage.getAnimations({ subtree: true });
+    for (const animation of running) animation.pause();
+    await expect(canvas.getByRole("button", { name: "Show photos" })).toHaveAttribute("aria-pressed", "true");
+    const overviewHeight = overview.offsetHeight;
+    const scrollHeight = scroller.scrollHeight;
+    const scrollTop = scroller.scrollTop;
+    await expect(overviewHeight).toBeLessThan(itemHeight);
+    await expect(stage.offsetHeight).toBe(overviewHeight);
+
+    for (const animation of running) animation.finish();
+    await waitFor(() => expect(stage.querySelector(".metro-semantic-zoom-items")).toHaveAttribute("hidden"));
+    await expect(stage.offsetHeight).toBe(overviewHeight);
+    expect(scroller.scrollHeight).toBe(scrollHeight);
+    expect(scroller.scrollTop).toBe(scrollTop);
   },
 };

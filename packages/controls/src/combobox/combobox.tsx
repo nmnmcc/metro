@@ -60,7 +60,7 @@ export function Combobox<T = string>({
   description,
   error,
   value,
-  defaultValue = "",
+  defaultValue,
   onValueChange,
   suggestions,
   getSuggestionText = String,
@@ -78,7 +78,11 @@ export function Combobox<T = string>({
   className,
   ...inputProps
 }: ComboboxProps<T>): ReactElement {
-  const [text, setInnerText] = useControllableState({ value, defaultValue, onChange: onValueChange });
+  const [text, setInnerText] = useControllableState({
+    value,
+    defaultValue: defaultValue ?? "",
+    onChange: onValueChange,
+  });
   // Text this control produced itself; any other change of a controlled `value` is a programmatic change.
   const produced = useRef(text);
   const setText = (next: string): void => {
@@ -127,9 +131,10 @@ export function Combobox<T = string>({
       error={error}
       disabled={disabled}
       text={text}
-      onTextChange={(next) => {
+      defaultValue={value === undefined ? (defaultValue ?? "") : defaultValue}
+      onTextChange={(next, reason) => {
         setText(next);
-        onQueryChange?.(next, "input");
+        onQueryChange?.(next, reason === "reset" ? "programmatic" : "input");
       }}
       groups={groups}
       autocomplete={false}
@@ -147,21 +152,33 @@ export function Combobox<T = string>({
         }
         submit(queryText, suggestion);
       }}
-      onSubmit={(queryText) => submit(queryText, null)}
-      endContent={
-        submitIcon && (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={submitLabel}
-            disabled={disabled}
-            className="metro-text-field-button metro-combobox-submit"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => submit(text, null)}
-          >
-            <Icon name={submitIcon} />
-          </button>
-        )
+      onSubmit={
+        onQuerySubmit &&
+        ((queryText, { event }) => {
+          event?.preventDefault();
+          submit(queryText, null);
+        })
+      }
+      renderEndContent={
+        submitIcon
+          ? (close) => (
+              <button
+                type={onQuerySubmit ? "button" : "submit"}
+                form={inputProps.form}
+                tabIndex={-1}
+                aria-label={submitLabel}
+                disabled={disabled}
+                className="metro-text-field-button metro-combobox-submit"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  close();
+                  submit(text, null);
+                }}
+              >
+                <Icon name={submitIcon} />
+              </button>
+            )
+          : undefined
       }
     />
   );
@@ -169,12 +186,14 @@ export function Combobox<T = string>({
 
 /** The latest settled suggestions: an array as is, or what a promise resolved to (the previous items meanwhile). */
 function useSettled<T>(source: readonly T[] | Promise<readonly T[]>): { items: readonly T[]; loading: boolean } {
-  const [settled, setSettled] = useState<{ source: Promise<readonly T[]> | null; items: readonly T[] }>({
-    source: null,
-    items: [],
-  });
+  const pending = !isSuggestionArray(source);
+  const [settled, setSettled] = useState<{ source: typeof source | null; items: readonly T[] }>(() => ({
+    source: pending ? null : source,
+    items: pending ? [] : source,
+  }));
+  if (!pending && source !== settled.source) setSettled({ source, items: source });
   useEffect(() => {
-    if (!(source instanceof Promise)) return;
+    if (!pending) return;
     let current = true;
     const settle = async (): Promise<void> => {
       const items = await source.catch(() => []);
@@ -184,7 +203,10 @@ function useSettled<T>(source: readonly T[] | Promise<readonly T[]>): { items: r
     return () => {
       current = false;
     };
-  }, [source]);
-  if (!(source instanceof Promise)) return { items: source, loading: false };
-  return { items: settled.items, loading: settled.source !== source };
+  }, [pending, source]);
+  return pending ? { items: settled.items, loading: settled.source !== source } : { items: source, loading: false };
+}
+
+function isSuggestionArray<T>(source: readonly T[] | Promise<readonly T[]>): source is readonly T[] {
+  return Array.isArray(source);
 }

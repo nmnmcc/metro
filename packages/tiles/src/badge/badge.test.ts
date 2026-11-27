@@ -31,6 +31,7 @@ describe("badge content", () => {
     expect(badgeDisplay(countBadge(99))).toMatchObject({ text: "99" });
     expect(badgeDisplay(countBadge(1000))).toMatchObject({ text: "99+", count: 1000 });
     expect(badgeDisplay(countBadge(12), "desktop", "ar-EG")).toMatchObject({ text: "١٢" });
+    expect(badgeDisplay(countBadge(12), "desktop", "")).toEqual(badgeDisplay(countBadge(12)));
     expect(badgeDisplay(null)).toBeNull();
   });
 
@@ -71,6 +72,21 @@ describe("createBadgeStore", () => {
     store.suspend();
     scheduler.advance(2000);
     expect(store.get()).not.toBeNull();
+    store.resume();
+    expect(store.get()).toBeNull();
+  });
+
+  it("keeps a replacement visible until a suspended badge resumes", () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const store = createBadgeStore({ scheduler });
+
+    store.set(countBadge(2), { expires: 1000 });
+    store.suspend();
+    store.set(countBadge(7), { expires: 1500 });
+    scheduler.advance(2000);
+
+    expect(store.get()).toEqual(countBadge(7));
+    expect(scheduler.pending()).toBe(0);
     store.resume();
     expect(store.get()).toBeNull();
   });

@@ -82,8 +82,12 @@
     backface-visibility: hidden;
   }
 
-  /* Faces and text. Branding takes the bottom band, hiding the last line of text that would run into it. */
-  .metro-live-tile:is([data-branding="logo"], [data-branding="name"]) > * {
+  /* Leave room for the branding or badge that actually occupies the bottom band. */
+  .metro-live-tile:has(> .metro-live-tile-name) > * {
+    --metro-tile-brand: calc(30 * var(--metro-tile-u));
+  }
+  .metro-live-tile:has(> .metro-live-tile-brand-logo) > *,
+  .metro-live-tile[data-form-factor="desktop"]:has(> .metro-live-tile-badge) > * {
     --metro-tile-brand: calc(40 * var(--metro-tile-u));
   }
   .metro-tile-face {
@@ -181,10 +185,21 @@
   }
 
   /* Columns: equal, or label/value pairs. */
+  .metro-tile-face[data-layout="columns"] > .metro-tile-text {
+    flex-wrap: nowrap;
+  }
   .metro-tile-columns {
     display: grid;
+    flex: none;
     column-gap: calc(10 * var(--metro-tile-u));
+    --metro-tile-row-size: calc(20 * var(--metro-tile-u));
+    grid-auto-rows: var(--metro-tile-row-size);
+    max-block-size: round(down, 100cqb - var(--metro-tile-before, 0px), var(--metro-tile-row-size));
     min-block-size: 0;
+    overflow: clip;
+  }
+  .metro-tile-heading + .metro-tile-columns {
+    --metro-tile-before: calc(32 * var(--metro-tile-u));
   }
 
   /* Block: a large number over a short label (phone: number at the bottom end beside its label). */
@@ -234,7 +249,9 @@
     grid-row: 1 / span 2;
   }
   .metro-tile-collection--large {
-    grid-template-columns: calc(80 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(80 * var(--metro-tile-u));
+    grid-template-columns: calc(80 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u)) calc(
+        75 * var(--metro-tile-u)
+      ) calc(80 * var(--metro-tile-u));
     grid-template-rows: calc(235 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
   }
   .metro-tile-collection--large .metro-tile-collection-item[data-slot="0"] {
@@ -246,7 +263,9 @@
     inline-size: 100%;
     block-size: 100%;
   }
-  .metro-live-tile[data-size="large"] .metro-tile-face[data-layout="image-collection"]:has(.metro-tile-caption) .metro-tile-collection--large {
+  .metro-live-tile[data-size="large"]
+    .metro-tile-face[data-layout="image-collection"]:has(.metro-tile-caption)
+    .metro-tile-collection--large {
     grid-template-rows: calc(185 * var(--metro-tile-u)) calc(75 * var(--metro-tile-u));
     inset-block-end: auto;
   }
@@ -292,7 +311,7 @@
     padding-inline: calc(10 * var(--metro-tile-u));
     background: var(--metro-tile-background, var(--metro-accent));
   }
-  .metro-live-tile[data-branding="logo"] .metro-tile-caption {
+  .metro-live-tile:has(> .metro-live-tile-brand-logo) .metro-tile-caption {
     padding-inline-start: calc(48 * var(--metro-tile-u));
   }
   .metro-live-tile[data-size="large"] .metro-tile-caption {
@@ -322,7 +341,9 @@
     inline-size: calc(45 * var(--metro-tile-u));
     block-size: calc(65 * var(--metro-tile-u));
   }
-  .metro-live-tile[data-form-factor="phone"] :is(.metro-tile-face[data-layout^="thumbnail"], .metro-tile-face--back) > .metro-tile-thumbnail {
+  .metro-live-tile[data-form-factor="phone"]
+    :is(.metro-tile-face[data-layout^="thumbnail"], .metro-tile-face--back)
+    > .metro-tile-thumbnail {
     display: none;
   }
 
@@ -342,7 +363,7 @@
   .metro-tile-face--front {
     padding: 0;
   }
-  .metro-live-tile[data-side="back"] .metro-tile-peek {
+  .metro-live-tile-layer[data-side="back"] .metro-tile-peek {
     translate: 0 -50%;
   }
   .metro-live-tile[data-form-factor="phone"] .metro-tile-peek,
@@ -363,8 +384,8 @@
   .metro-tile-flip > .metro-tile-face--back {
     transform: rotateX(180deg);
   }
-  .metro-live-tile[data-form-factor="phone"][data-side="back"] .metro-tile-peek,
-  .metro-live-tile[data-side="back"] .metro-tile-flip {
+  .metro-live-tile[data-form-factor="phone"] .metro-live-tile-layer[data-side="back"] .metro-tile-peek,
+  .metro-live-tile-layer[data-side="back"] .metro-tile-flip {
     translate: none;
     transform: rotateX(180deg);
   }
@@ -436,7 +457,9 @@
     flex-direction: column;
     padding-block: calc(6 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
     padding-inline: calc(10 * var(--metro-tile-u));
-    background: rgb(from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6);
+    background: rgb(
+      from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6
+    );
   }
   .metro-tile-scrim--top {
     inset-block-end: auto;
@@ -518,8 +541,12 @@
     font: 400 calc(18 * var(--metro-tile-u)) / calc(24 * var(--metro-tile-u)) var(--metro-font);
     overflow-wrap: anywhere;
   }
-  .metro-tile-face:is([data-style="flip"], [data-style="cycle"]) > .metro-tile-image--fill ~ :is(.metro-phone-tile-title, .metro-phone-tile-count),
-  .metro-tile-flip .metro-tile-image--fill ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
+  .metro-tile-face:is([data-style="flip"], [data-style="cycle"])
+    > .metro-tile-image--fill
+    ~ :is(.metro-phone-tile-title, .metro-phone-tile-count),
+  .metro-tile-flip
+    .metro-tile-image--fill
+    ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
     z-index: 1;
   }
   .metro-tile-face[data-style="cycle"] {
@@ -538,9 +565,12 @@
   }
 
   /* Branding over a photo sits on a scrim, like text over images. */
-  .metro-live-tile[data-over-image] :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
+  .metro-live-tile[data-over-image]
+    :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
     padding-inline: calc(4 * var(--metro-tile-u));
-    background: rgb(from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6);
+    background: rgb(
+      from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6
+    );
   }
   .metro-live-tile[data-over-image] .metro-phone-tile-title {
     inset-inline-end: auto;
@@ -603,7 +633,9 @@
     .metro-tile-flip > .metro-tile-face {
       background: Highlight;
     }
-    .metro-tile-scrim {
+    .metro-tile-scrim,
+    .metro-live-tile[data-over-image]
+      :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
       background: Canvas;
       color: CanvasText;
     }

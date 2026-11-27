@@ -1,5 +1,5 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
-import { Link, Text } from "@nmnmcc/metro-controls";
+import { Button, Link, Text } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { CSSProperties } from "react";
 import { useState } from "react";
@@ -67,6 +67,47 @@ function translateX(element: Element | null): number {
   return value === "none" ? 0 : Number.parseFloat(value);
 }
 
+/** Short Panoramas keep the next section peeking in and draw the same live section through either seam. */
+export const ShortLoop: Story = {
+  args: { onValueChange: fn() },
+  render: (args) => (
+    <div style={{ inlineSize: "min(100%, 400px)" }}>
+      <Panorama {...args} style={{ blockSize: "35rem" }}>
+        {sections.slice(0, 2)}
+      </Panorama>
+    </div>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const collection = canvas.getByRole("group", { name: "collection" });
+    const history = canvas.getByRole("group", { name: "history" });
+    const bounds = region.getBoundingClientRect();
+    const y = bounds.bottom - 32;
+    const point = (portion: number) => ({ clientX: bounds.left + portion * bounds.width, clientY: y });
+    const visible = (section: HTMLElement) => {
+      const box = section.getBoundingClientRect();
+      return Math.min(box.right, bounds.right) - Math.max(box.left, bounds.left);
+    };
+
+    await waitFor(() => expect(visible(history)).toBeGreaterThan(1));
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: region, coords: point(0.15) },
+      { target: region, coords: point(0.85) },
+    ]);
+    await waitFor(() => expect(visible(history)).toBeGreaterThan(bounds.width / 2));
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: region, coords: point(0.85) });
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: region, coords: point(0.85) },
+      { target: region, coords: point(0.15) },
+    ]);
+    await waitFor(() => expect(visible(collection)).toBeGreaterThan(bounds.width / 2));
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: region, coords: point(0.15) });
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("collection"));
+  },
+};
+
 /** Sections peek in from the end; the arrow keys move one section and wrap from the last to the first. */
 export const Default: Story = {
   args: { onValueChange: fn() },
@@ -79,6 +120,8 @@ export const Default: Story = {
     // The next section peeks in: 48 of 480 logical px.
     expect(history.left).toBeLessThan(view.right);
     expect(Math.round(((view.right - history.left) / view.width) * 480)).toBe(48);
+    expect(args.onValueChange).not.toHaveBeenCalled();
+    expect(region).not.toHaveAttribute("data-metro-settling");
 
     const title = canvasElement.querySelector(".metro-panorama-title");
     const before = translateX(title);
@@ -134,6 +177,58 @@ export const InterruptedScroll: Story = {
   },
 };
 
+/** The new section receives focus when a keyboard pan moves the focused link out of view. */
+export const KeyboardFocusFollowsSection: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const artists = canvas.getByRole("link", { name: "artists" });
+    const history = canvas.getByRole("group", { name: "history" });
+    artists.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(history).toHaveFocus());
+    await userEvent.tab();
+    await expect(canvas.getByRole("link", { name: "Coast" })).toHaveFocus();
+  },
+};
+
+/** The last section remains active where the browser clamps scrolling at the non-wrapping end. */
+export const EndWithoutWrapping: Story = {
+  args: { loop: false, onValueChange: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    region.focus();
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(region).not.toHaveAttribute("data-metro-settling"));
+    fireEvent(region, new Event("scrollend"));
+    await expect(await canvas.findByText("apps 4 of 4")).toBeInTheDocument();
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
+    expect(args.onValueChange).toHaveBeenLastCalledWith("apps");
+  },
+};
+
+/** A takeover that ends between snap points must finish aligning before announcing that section. */
+export const NativeScrollBetweenSnapPoints: Story = {
+  args: { onValueChange: fn() },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const history = canvas.getByRole("group", { name: "history" });
+    const distance = history.getBoundingClientRect().left - region.getBoundingClientRect().left;
+    fireEvent.keyDown(region, { key: "End" });
+    fireEvent.wheel(region, { deltaX: distance });
+    // Emulate the fractional position a browser can retain after applying the wheel's default action.
+    region.style.scrollSnapType = "none";
+    try {
+      region.scrollBy({ left: distance * 0.7, behavior: "instant" });
+      fireEvent(region, new Event("scrollend"));
+      await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
+      expect(args.onValueChange).toHaveBeenCalledTimes(1);
+      expect(region).not.toHaveAttribute("data-metro-settling");
+      expect(history.getBoundingClientRect().left).toBeCloseTo(region.getBoundingClientRect().left, 0);
+    } finally {
+      region.style.removeProperty("scroll-snap-type");
+    }
+  },
+};
+
 /** A second mouse swipe takes over the first settling scroll from its rendered position. */
 export const ConsecutiveSwipes: Story = {
   args: { onValueChange: fn() },
@@ -163,12 +258,10 @@ export const ReversedControlledScroll: Story = {
     const [value, setValue] = useState("collection");
     return (
       <>
-        <button type="button" onClick={() => setValue("history")}>
-          Show history
-        </button>
-        <button type="button" onClick={() => setValue("collection")}>
-          Show collection
-        </button>
+        <div className="sb-metro-actions sb-metro-gutter">
+          <Button onClick={() => setValue("history")}>Show history</Button>
+          <Button onClick={() => setValue("collection")}>Show collection</Button>
+        </div>
         <Panorama {...args} value={value} style={{ blockSize: "40rem" }}>
           {sections}
         </Panorama>
@@ -184,6 +277,56 @@ export const ReversedControlledScroll: Story = {
     const section = canvas.getByRole("group", { name: "collection" });
     expect(section.getBoundingClientRect().left).toBeCloseTo(region.getBoundingClientRect().left, 0);
     expect(args.onValueChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    await expect(await canvas.findByText("history 2 of 4")).toBeInTheDocument();
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
+    expect(args.onValueChange).toHaveBeenLastCalledWith("history");
+  },
+};
+
+/** Tapping the canvas during a transition does not cancel the pending section change. */
+export const TapDuringScroll: Story = {
+  args: { onValueChange: fn() },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    region.focus();
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    expect(region).toHaveAttribute("data-metro-settling");
+    const pointer = { pointerType: "touch", pointerId: 1, isPrimary: true, clientX: 140, clientY: 110 };
+    fireEvent.pointerDown(region, pointer);
+    fireEvent.pointerMove(region, { ...pointer, clientX: 138 });
+    fireEvent.pointerUp(region, pointer);
+    fireEvent.pointerDown(region, pointer);
+    fireEvent.pointerMove(region, { ...pointer, clientY: 150 });
+    fireEvent.pointerCancel(region, pointer);
+    expect(region).toHaveAttribute("data-metro-settling");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
+    expect(region).not.toHaveAttribute("data-metro-settling");
+  },
+};
+
+/** A horizontal touch pan takes over an unfinished programmatic scroll. */
+export const TouchPanInterruptsScroll: Story = {
+  args: { onValueChange: fn() },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const history = canvas.getByRole("group", { name: "history" });
+    const pointer = { pointerType: "touch", pointerId: 1, isPrimary: true, clientX: 170, clientY: 110 };
+    const distance = history.getBoundingClientRect().left - region.getBoundingClientRect().left;
+    fireEvent.keyDown(region, { key: "End" });
+    expect(region).toHaveAttribute("data-metro-settling");
+    fireEvent.pointerDown(region, pointer);
+    expect(region).toHaveAttribute("data-metro-settling");
+    fireEvent.pointerMove(region, { ...pointer, clientX: 130 });
+    fireEvent.pointerCancel(region, pointer);
+    expect(region).not.toHaveAttribute("data-metro-settling");
+    region.scrollBy({ left: distance, behavior: "instant" });
+    fireEvent(region, new Event("scrollend"));
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
+    expect(history.getBoundingClientRect().left).toBeCloseTo(region.getBoundingClientRect().left, 0);
   },
 };
 
@@ -196,8 +339,27 @@ export const Wheel: Story = {
   },
 };
 
+/** A keyboard command can reverse an unfinished wheel step without announcing the abandoned section. */
+export const WheelInterruptedByKeyboard: Story = {
+  args: { onValueChange: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const collection = canvas.getByRole("group", { name: "collection" });
+    region.focus();
+    fireEvent.wheel(region, { deltaY: 100 });
+    expect(region).toHaveAttribute("data-metro-settling");
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(region).not.toHaveAttribute("data-metro-settling"));
+    expect(collection.getBoundingClientRect().left).toBeCloseTo(region.getBoundingClientRect().left, 0);
+    expect(region).toHaveFocus();
+    expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
 /** A wide section pans freely inside; its header drifts at half speed. */
 export const WideSection: Story = {
+  args: { onValueChange: fn() },
   render: (args) => (
     <Panorama {...args} style={{ blockSize: "44rem" }}>
       <PanoramaSection value="featured" header="featured">
@@ -224,11 +386,25 @@ export const WideSection: Story = {
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("photos"));
     const wide = canvas.getByRole("group", { name: "all photos" });
     expect(wide.getBoundingClientRect().width).toBeGreaterThan(region.getBoundingClientRect().width);
-    // The next key stops at the wide section's far edge before moving on.
-    await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() =>
-      expect(Math.round(wide.getBoundingClientRect().right)).toBe(Math.round(region.getBoundingClientRect().right)),
-    );
+    // The pending step must still reach the wide section's far edge after the canvas narrows.
+    const panorama = region.parentElement;
+    if (!panorama) throw new Error("Expected the panorama container");
+    const previousWidth = region.clientWidth;
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    panorama.style.inlineSize = `${Math.floor(previousWidth * 0.8)}px`;
+    try {
+      await waitFor(() => {
+        expect(region.clientWidth).toBeLessThan(previousWidth);
+        expect(Math.round(wide.getBoundingClientRect().right)).toBe(Math.round(region.getBoundingClientRect().right));
+      });
+    } finally {
+      panorama.style.removeProperty("inline-size");
+    }
+    await waitFor(() => {
+      expect(region.clientWidth).toBe(previousWidth);
+      expect(Math.round(wide.getBoundingClientRect().right)).toBe(Math.round(region.getBoundingClientRect().right));
+    });
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("albums"));
   },

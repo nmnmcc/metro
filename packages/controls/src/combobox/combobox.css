@@ -1,7 +1,11 @@
 @layer metro.controls {
   /* Combobox and SearchField suggestion list: a flat surface directly below the field, as wide as it. */
   .metro-suggest-popover {
-    width: var(--anchor-width);
+    inline-size: var(--anchor-width);
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
     --metro-suggest-height: var(--available-height);
     opacity: 1;
     translate: 0 0;

@@ -21,4 +21,8 @@
     min-block-size: 0;
     overflow: hidden;
   }
+  /* A tile-filling button or link needs its keyboard outline inside the clipped tile. */
+  .metro-tile-grid-item :focus-visible {
+    outline-offset: calc(-2 * var(--metro-border-width));
+  }
 }

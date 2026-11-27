@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { Icon } from "./icon.js";
 import { iconNames } from "./paths.js";
 
@@ -13,7 +13,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Semantic Metro glyph names mapped to [Remix Icon](https://remixicon.com). Directional glyphs mirror in RTL; icons are decorative unless `label` is set.",
+          "Semantic Metro glyph names mapped to [Remix Icon](https://remixicon.com). Directional glyphs mirror in RTL. Icons are decorative by default and can be named with `label`, `aria-label`, or `aria-labelledby`.",
       },
     },
   },
@@ -22,12 +22,55 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const glyph = canvasElement.querySelector(".metro-icon");
+    await expect(glyph).toBeVisible();
+    await expect(glyph).toHaveAttribute("aria-hidden", "true");
+    await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
+    await expect(glyph?.getAnimations()).toHaveLength(0);
+  },
+};
 
 export const Labelled: Story = {
   args: { name: "warning", label: "Warning" },
+  render: (args) => (
+    <div>
+      <Icon {...args} />
+      <Icon name="image" aria-label="Photo" />
+      <span id="icon-location-label">Current location</span>
+      <Icon name="location" aria-labelledby="icon-location-label" />
+    </div>
+  ),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("img", { name: "Warning" })).toBeVisible();
+    await expect(canvas.getByRole("img", { name: "Photo" })).toBeVisible();
+    await expect(canvas.getByRole("img", { name: "Current location" })).toBeVisible();
+  },
+};
+
+export const Directionality: Story = {
+  render: () => (
+    <div dir="rtl">
+      <section aria-label="Left to right" dir="ltr">
+        <Icon name="back" label="Back" />
+      </section>
+      <section aria-label="Right to left" dir="rtl">
+        <Icon name="back" label="Back" />
+        <Icon name="camera" label="Camera" />
+      </section>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const ltr = canvas.getByRole("region", { name: "Left to right" });
+    const rtl = canvas.getByRole("region", { name: "Right to left" });
+    const ltrBack = within(ltr).getByRole("img", { name: "Back" });
+    const rtlBack = within(rtl).getByRole("img", { name: "Back" });
+    const rtlCamera = within(rtl).getByRole("img", { name: "Camera" });
+
+    await expect(getComputedStyle(ltrBack).scale).toBe("none");
+    await expect(getComputedStyle(rtlBack).scale).toBe("-1 1");
+    await expect(getComputedStyle(rtlCamera).scale).toBe("none");
   },
 };
 

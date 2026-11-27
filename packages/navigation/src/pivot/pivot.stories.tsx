@@ -1,6 +1,8 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
-import { Link, Text } from "@nmnmcc/metro-controls";
+import { Link, Text, TextField } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useCallback, useEffect, useState } from "react";
+import type { ReactElement } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import { Pivot, PivotTab } from "./pivot.js";
 
@@ -33,6 +35,12 @@ const tabs = [
   </PivotTab>,
 ];
 
+function scrollerFor(canvasElement: HTMLElement): HTMLElement {
+  const scroller = canvasElement.querySelector<HTMLElement>(".metro-pivot-scroller");
+  if (!scroller) throw new Error("Pivot scroller did not render");
+  return scroller;
+}
+
 const meta = {
   title: "Navigation/Pivot",
   component: Pivot,
@@ -47,7 +55,7 @@ type Story = StoryObj<typeof meta>;
 /** Waits for running animations so the accessibility check sees the resting colors. */
 async function animationsDone(): Promise<void> {
   const timed = document.getAnimations().filter((animation) => animation.timeline === document.timeline);
-  await Promise.all(timed.map((animation) => animation.finished.catch(() => undefined)));
+  await Promise.allSettled(timed.map((animation) => animation.finished));
 }
 
 function order(tab: HTMLElement): number {
@@ -56,7 +64,7 @@ function order(tab: HTMLElement): number {
 
 /** The selected header is first and in the text color; the others follow, muted. */
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText("Mail")).toHaveStyle({ textTransform: "uppercase" });
     const all = canvas.getByRole("tab", { name: "all" });
     const unread = canvas.getByRole("tab", { name: "unread" });
@@ -64,6 +72,7 @@ export const Default: Story = {
     await expect(canvas.getByRole("tabpanel", { name: "all" })).toBeVisible();
     expect(getComputedStyle(all).color).not.toBe(getComputedStyle(unread).color);
     expect(all.getBoundingClientRect().left).toBeLessThan(unread.getBoundingClientRect().left);
+    expect(canvasElement.querySelector(".metro-pivot")?.getAnimations({ subtree: true })).toHaveLength(0);
   },
 };
 
@@ -100,6 +109,31 @@ export const Keyboard: Story = {
   },
 };
 
+/** Rapid keyboard input activates the incoming panel before Tab advances into it. */
+export const RapidKeyboard: Story = {
+  args: {
+    children: [
+      <PivotTab key="all" value="all" header="all">
+        <Text as="p">All messages.</Text>
+      </PivotTab>,
+      tabs[1],
+      tabs[2],
+      tabs[3],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const all = canvas.getByRole("tab", { name: "all" });
+    const unread = canvas.getByRole("tab", { name: "unread" });
+    all.focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowRight}{Tab}");
+    await expect(unread).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("tabpanel", { name: "unread" })).toHaveFocus();
+    await userEvent.keyboard("{Tab}");
+    await expect(canvas.getByRole("tabpanel", { name: "unread" }).querySelector("a")).toHaveFocus();
+    await animationsDone();
+  },
+};
+
 /** A mouse drag moves the content with the pointer; releasing past half a page switches and loops. */
 export const SwipeLoop: Story = {
   play: async ({ args, canvas, userEvent }) => {
@@ -114,6 +148,147 @@ export const SwipeLoop: Story = {
     ]);
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("urgent"));
     await waitFor(() => expect(canvas.getByRole("tab", { name: "urgent" })).toHaveAttribute("aria-selected", "true"));
+  },
+};
+
+/** With two tabs, dragging forward settles on the next real slot without reversing through the wrap copy. */
+export const TwoTabSwipe: Story = {
+  args: { children: tabs.slice(0, 2) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const scroller = scrollerFor(canvasElement);
+    const panel = canvas.getByRole("tabpanel", { name: "all" });
+    const box = scroller.getBoundingClientRect();
+    const start = scroller.scrollLeft;
+    const x = box.left + box.width * 0.85;
+    const y = box.top + 100;
+    const positions: number[] = [];
+    const remember = () => positions.push(scroller.scrollLeft);
+    scroller.addEventListener("scroll", remember);
+    try {
+      await userEvent.pointer([
+        { keys: "[MouseLeft>]", target: panel, coords: { clientX: x, clientY: y } },
+        { target: panel, coords: { clientX: x - box.width * 0.3, clientY: y } },
+        { target: panel, coords: { clientX: x - box.width * 0.6, clientY: y } },
+        { keys: "[/MouseLeft]", target: panel, coords: { clientX: x - box.width * 0.6, clientY: y } },
+      ]);
+      await waitFor(() => expect(canvas.getByRole("tab", { name: "unread" })).toHaveAttribute("aria-selected", "true"));
+      expect(positions.length).toBeGreaterThan(0);
+      expect(Math.min(...positions)).toBeGreaterThanOrEqual(start - 1);
+      await waitFor(() => expect(Math.abs(scroller.scrollLeft - start - box.width)).toBeLessThanOrEqual(1));
+    } finally {
+      scroller.removeEventListener("scroll", remember);
+    }
+  },
+};
+
+/** A controlled Pivot restores the selected panel and keeps focus when a navigation request is declined. */
+export const Controlled: Story = {
+  args: { value: "all", onValueChange: fn() },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const all = canvas.getByRole("tab", { name: "all" });
+    all.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("unread");
+    await expect(all).toHaveAttribute("aria-selected", "true");
+    await expect(all).toHaveFocus();
+
+    const scroller = scrollerFor(canvasElement);
+    const start = scroller.scrollLeft;
+    scroller.scrollBy({ left: scroller.clientWidth, behavior: "instant" });
+    await waitFor(() => expect(args.onValueChange).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(Math.abs(scroller.scrollLeft - start)).toBeLessThanOrEqual(1));
+    await expect(canvas.getByRole("tabpanel", { name: "all" })).not.toHaveAttribute("inert");
+    await expect(all).toHaveFocus();
+  },
+};
+
+/** Long labels and scrollable content stay reachable on a narrow phone without a visual title. */
+export const NarrowUntitled: Story = {
+  args: {
+    title: undefined,
+    label: "Mail",
+    defaultValue: "removed-tab",
+    children: [
+      <PivotTab value="inbox" key="inbox" header="Alle eingegangenen Nachrichten">
+        {list(Array.from({ length: 20 }, (_, index) => `Message ${index + 1}`))}
+      </PivotTab>,
+      <PivotTab value="sent" key="sent" header="Gesendet">
+        <Text as="p">No sent messages.</Text>
+      </PivotTab>,
+    ],
+  },
+  render: (args) => (
+    <div style={{ inlineSize: "min(100%, 320px)" }}>
+      <Pivot {...args} style={{ blockSize: "20rem" }} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const inbox = canvas.getByRole("tab", { name: "Alle eingegangenen Nachrichten" });
+    const panel = canvas.getByRole("tabpanel", { name: "Alle eingegangenen Nachrichten" });
+    const scroller = scrollerFor(canvasElement);
+    await expect(canvas.getByRole("tablist", { name: "Mail" })).toBeVisible();
+    await expect(inbox).toHaveAttribute("aria-selected", "true");
+    await expect(panel).not.toHaveAttribute("inert");
+    expect(scroller.clientWidth).toBeLessThanOrEqual(320);
+    expect(inbox.getBoundingClientRect().width).toBeLessThanOrEqual(scroller.clientWidth);
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    panel.scrollTop = panel.scrollHeight;
+    expect(panel.scrollTop).toBeGreaterThan(0);
+  },
+};
+
+interface BillingFieldProps {
+  readonly name: string;
+  readonly label: string;
+  readonly initialValue: string;
+  readonly onMount: () => void;
+}
+
+function BillingField({ name, label, initialValue, onMount }: BillingFieldProps): ReactElement {
+  useEffect(onMount, [onMount]);
+  return <TextField id={`billing-${name}`} name={name} label={label} defaultValue={initialValue} />;
+}
+
+function BillingForm(): ReactElement {
+  const [count, setCount] = useState(0);
+  const onMount = useCallback(() => setCount((current) => current + 1), []);
+  return (
+    <form aria-label="Billing details">
+      <Pivot title="Billing" defaultValue="address" style={{ blockSize: "24rem" }}>
+        <PivotTab value="customer" header="customer">
+          <BillingField name="name" label="Full name" initialValue="Ada Lovelace" onMount={onMount} />
+        </PivotTab>
+        <PivotTab value="address" header="address">
+          <BillingField name="postalCode" label="Postcode" initialValue="WC2" onMount={onMount} />
+        </PivotTab>
+      </Pivot>
+      <output aria-label="Loaded billing fields">{count}</output>
+    </form>
+  );
+}
+
+/** Wrapping a form preserves one mount, one authored ID, one submitted value and the native label target. */
+export const FormInLoop: Story = {
+  render: () => <BillingForm />,
+  play: async ({ canvas, userEvent }) => {
+    const form = canvas.getByRole("form", { name: "Billing details" });
+    if (!(form instanceof HTMLFormElement)) throw new TypeError("Billing form did not render");
+    const postcode = canvas.getByRole("textbox", { name: "Postcode" });
+    await expect(canvas.getByLabelText("Loaded billing fields")).toHaveTextContent("2");
+    expect(form.querySelectorAll("#billing-postalCode")).toHaveLength(1);
+    await userEvent.click(canvas.getByText("Postcode"));
+    await expect(postcode).toHaveFocus();
+    await userEvent.clear(postcode);
+    await userEvent.type(postcode, "WC1");
+    expect(Array.from(new FormData(form).entries())).toEqual([
+      ["name", "Ada Lovelace"],
+      ["postalCode", "WC1"],
+    ]);
+    await userEvent.click(canvas.getByRole("tab", { name: "address" }));
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
+    await expect(postcode).toHaveValue("WC1");
+    await expect(canvas.getByLabelText("Loaded billing fields")).toHaveTextContent("2");
+    await animationsDone();
   },
 };
 

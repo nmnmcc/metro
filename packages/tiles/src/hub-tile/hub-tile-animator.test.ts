@@ -85,9 +85,36 @@ describe("createHubTileAnimator", () => {
     const a = tile("g", { frozen: true });
     const unregister = service.register(a);
     expect(service.isFrozen(a)).toBe(true);
+    expect(scheduler.pending()).toBe(0);
     scheduler.runNext();
     expect(a.history).toEqual([]);
+    service.unfreeze(a);
+    expect(scheduler.pending()).toBe(1);
+    service.freeze(a);
+    expect(scheduler.pending()).toBe(0);
+    service.unfreeze(a);
     unregister();
     expect(scheduler.pending()).toBe(0);
+  });
+
+  it("chooses only active, animated tiles and leaves inactive tiles ready", () => {
+    const scheduler = createManualScheduler();
+    const service = createHubTileAnimator({ scheduler: { ...scheduler, random: () => 0 } });
+    let focused = true;
+    const small = tile("g", { small: true });
+    const focusedTile = { ...tile("g"), active: () => !focused };
+    const active = tile("g");
+    service.register(small);
+    service.register(focusedTile);
+    service.register(active);
+    scheduler.runNext();
+    expect(active.history).toEqual(["semiexpanded"]);
+    expect(focusedTile.history).toEqual([]);
+    expect(small.history).toEqual([]);
+
+    focused = false;
+    scheduler.runNext();
+    expect(focusedTile.history).toEqual(["semiexpanded"]);
+    expect(active.history).toHaveLength(1);
   });
 });

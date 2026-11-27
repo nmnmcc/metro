@@ -1,23 +1,34 @@
-import { curves, durations, reducedMotion, startMotion } from "@nmnmcc/metro-motion";
+import { curves, durations, groupMotion, reducedMotion, startMotion } from "@nmnmcc/metro-motion";
+import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef } from "react";
+import type { RefObject } from "react";
 
 const outgoing = "::view-transition-old(metro-frame)";
-const incoming = "::view-transition-new(metro-frame)";
 const continuum = "::view-transition-group(metro-continuum)";
 
-function animateSnapshots(
+function animatePage(
+  view: HTMLElement,
   root: HTMLElement,
   phone: boolean,
   back: boolean,
   dir: "ltr" | "rtl",
   signal: AbortSignal,
-): void {
-  const play = (pseudoElement: string, frames: Keyframe[], timing: KeyframeAnimationOptions): void => {
+): MotionPlayback {
+  const playSnapshot = (pseudoElement: string, frames: Keyframe[], timing: KeyframeAnimationOptions): void => {
     startMotion(root, frames, { ...timing, fill: "both" }, { signal, pseudoElement });
   };
+  const incoming: MotionPlayback[] = [];
+  const playLive = (frames: Keyframe[], timing: KeyframeAnimationOptions): void => {
+    incoming.push(startMotion(view, frames, { ...timing, fill: "backwards" }, { signal }));
+  };
   const sign = dir === "rtl" ? -1 : 1;
+  const { opacity, pointerEvents } = getComputedStyle(view);
+  const delay = phone ? durations.turnstileOut : durations.quick;
+  // The live content is only a pointer target once it starts appearing.
+  playLive([{ pointerEvents: "none" }, { pointerEvents }], { duration: 1, delay });
+
   if (phone) {
-    play(
+    playSnapshot(
       outgoing,
       [
         { transform: "rotateY(0deg)", opacity: 1 },
@@ -28,46 +39,71 @@ function animateSnapshots(
         easing: curves.accelerate,
       },
     );
-    play(incoming, [{ transform: `rotateY(${sign * (back ? 50 : -80)}deg)` }, { transform: "rotateY(0deg)" }], {
-      duration: durations.turnstileIn,
-      delay: durations.turnstileOut,
-      easing: curves.exponentialOut,
-    });
-    // The incoming snapshot must stay behind the outgoing page until the hinge opens.
-    play(incoming, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: durations.turnstileOut });
+    const transformOrigin = dir === "rtl" ? "right center" : "left center";
+    playLive([{ transformOrigin }, { transformOrigin }], { duration: durations.turnstileIn, delay });
+    playLive(
+      [
+        { transform: `perspective(1000px) rotateY(${sign * (back ? 50 : -80)}deg)` },
+        { transform: "perspective(1000px) rotateY(0deg)" },
+      ],
+      { composite: "add", duration: durations.turnstileIn, delay, easing: curves.exponentialOut },
+    );
+    playLive([{ opacity: 0 }, { opacity }], { duration: 1, delay });
   } else {
-    play(outgoing, [{ opacity: 1 }, { opacity: 0 }], { duration: durations.quick });
-    play(incoming, [{ opacity: 0 }, { opacity: 1 }], { duration: durations.standard, delay: durations.quick });
-    play(incoming, [{ translate: `${sign * 100}px 0` }, { translate: "0 0" }], {
+    playSnapshot(outgoing, [{ opacity: 1 }, { opacity: 0 }], { duration: durations.quick });
+    playLive([{ opacity: 0 }, { opacity }], { duration: durations.standard, delay });
+    playLive([{ translate: `${sign * 100}px 0` }, { translate: "0 0" }], {
+      composite: "add",
       duration: durations.enter,
-      delay: durations.quick,
+      delay,
       easing: curves.decelerate,
     });
   }
 
-  // The browser provides the captured geometry. Motion owns its duration and interruption.
+  // The browser provides the captured geometry. Keep only the geometry tracks and apply Metro timing.
   const geometry = root.ownerDocument
     .getAnimations()
     .find((animation) => animation.effect instanceof KeyframeEffect && animation.effect.pseudoElement === continuum);
   if (geometry?.effect instanceof KeyframeEffect) {
-    play(continuum, geometry.effect.getKeyframes(), { duration: 450, easing: curves.exponentialOut });
+    const frames = geometry.effect.getKeyframes().map(({ offset, transform, width, height }) => ({
+      offset,
+      transform,
+      width,
+      height,
+    }));
+    const duration = 450;
+    // Keep the title at its landing point until the live frame reaches the same position.
+    const endDelay = delay + (phone ? durations.turnstileIn : durations.enter) - duration;
+    playSnapshot(continuum, frames, { duration, endDelay, easing: curves.exponentialOut });
     geometry.cancel();
   }
+  return groupMotion(incoming);
 }
 
-export function usePageMotion(pathname: string, platform: "desktop" | "phone", dir: "ltr" | "rtl"): void {
+export function usePageMotion(
+  viewRef: RefObject<HTMLElement | null>,
+  pathname: string,
+  platform: "desktop" | "phone",
+  dir: "ltr" | "rtl",
+): void {
   const previous = useRef(pathname);
   const active = useRef<{ transition: ViewTransition; controller: AbortController } | null>(null);
   useLayoutEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
-    const transition = document.activeViewTransition;
+    const view = viewRef.current;
+    const transition = view?.ownerDocument.activeViewTransition;
     if (active.current?.transition === transition) return;
     active.current?.controller.abort();
     active.current?.transition.skipTransition();
     active.current = null;
-    if (!transition) return;
+    if (!view || !transition) return;
+    const root = view.ownerDocument.documentElement;
+    const back = transition.types.has("metro-back");
+    if (!back && !transition.types.has("metro-forward")) return;
 
+    // The previous page has been captured. Keep the incoming page live and hit-testable.
+    transition.types.add("metro-frame-updated");
     const controller = new AbortController();
     const session = { transition, controller };
     active.current = session;
@@ -79,26 +115,20 @@ export function usePageMotion(pathname: string, platform: "desktop" | "phone", d
       try {
         await transition.ready;
         if (controller.signal.aborted) return;
-        const root = document.documentElement;
-        if (!root.matches(":active-view-transition-type(metro-forward, metro-back)")) return;
         if (reducedMotion()) {
           transition.skipTransition();
-          return;
+        } else {
+          const playback = animatePage(view, root, platform === "phone", back, dir, controller.signal);
+          await playback.finished;
         }
-        animateSnapshots(
-          root,
-          platform === "phone",
-          root.matches(":active-view-transition-type(metro-back)"),
-          dir,
-          controller.signal,
-        );
+        await transition.finished;
       } catch {
-        finish();
         transition.skipTransition();
+      } finally {
+        finish();
       }
     })();
-    void transition.finished.then(finish, finish);
-  }, [pathname, platform, dir]);
+  }, [viewRef, pathname, platform, dir]);
   useLayoutEffect(
     () => () => {
       active.current?.controller.abort();

@@ -1,5 +1,5 @@
 import { classes, useControllableState, useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
-import { clearMotion, curves, enterContent, run } from "@nmnmcc/metro-motion";
+import { curves, enterContent, run } from "@nmnmcc/metro-motion";
 import {
   Children,
   createContext,
@@ -8,6 +8,7 @@ import {
   useContext,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -16,6 +17,7 @@ import { linearKeyframes, settlePage, wrapIndex } from "../gesture/gesture.js";
 import { forwardScroll, isRtl, linkToScroll, scrollToForward } from "../gesture/scroller.js";
 import { useDrag } from "../gesture/use-drag.js";
 import { useScrollMotion } from "../gesture/use-scroll-motion.js";
+import { bindWrapLayers, refreshWrapLayers } from "../gesture/wrap-layers.js";
 
 interface PivotContextValue {
   readonly ids: (value: string) => { tab: string; panel: string };
@@ -23,9 +25,13 @@ interface PivotContextValue {
   readonly rendered: (value: string) => boolean;
 }
 
+interface SelectionRequest {
+  readonly index: number;
+  readonly focus: boolean;
+  readonly headers?: ReadonlyMap<string, DOMRect>;
+}
+
 const PivotContext = createContext<PivotContextValue | null>(null);
-/** `true` inside the copies drawn before the first and after the last tab for cyclic swiping. */
-const CopyContext = createContext(false);
 
 export interface PivotTabProps extends Omit<ComponentPropsWithRef<"div">, "title"> {
   /** Identifies the tab for the pivot's `value` / `onValueChange`. */
@@ -40,22 +46,17 @@ export interface PivotTabProps extends Omit<ComponentPropsWithRef<"div">, "title
  */
 export function PivotTab({ value, header: _header, className, children, ...props }: PivotTabProps): ReactElement {
   const context = useContext(PivotContext);
-  const copy = useContext(CopyContext);
   const ids = context?.ids(value);
   const selected = context?.selected === value;
   const show = context ? context.rendered(value) : true;
   return (
     <div
       {...props}
-      {...(copy
-        ? {}
-        : {
-            role: "tabpanel",
-            id: ids?.panel,
-            "aria-labelledby": ids?.tab,
-            tabIndex: selected ? 0 : -1,
-          })}
-      inert={!selected || copy}
+      role="tabpanel"
+      id={ids?.panel}
+      aria-labelledby={ids?.tab}
+      tabIndex={selected ? 0 : -1}
+      inert={!selected}
       className={classes("metro-pivot-panel", className)}
     >
       {show ? children : null}
@@ -83,6 +84,27 @@ export interface PivotProps extends Omit<ComponentPropsWithRef<"div">, "title" |
 /** Tab strip motion when a header is tapped (strip slides to put the selected header first). */
 const stripDuration = 333;
 
+/** Headers slide to their new places; a header that wraps to the other end fades in there. */
+function animateHeaders(strip: HTMLElement, previous: ReadonlyMap<string, DOMRect>, signal: AbortSignal): void {
+  const width = strip.clientWidth;
+  for (const tab of strip.querySelectorAll<HTMLElement>("[role=tab]")) {
+    const before = previous.get(tab.id);
+    if (!before) continue;
+    const dx = before.left - tab.getBoundingClientRect().left;
+    if (Math.abs(dx) < 1) continue;
+    if (Math.abs(dx) > width / 2) {
+      void run(tab, [{ opacity: 0 }, { opacity: 1 }], { duration: stripDuration, easing: "linear" }, { signal });
+    } else {
+      void run(
+        tab,
+        [{ transform: `translateX(${dx}px)` }, { transform: "none" }],
+        { duration: stripDuration, easing: curves.exponentialOut },
+        { signal },
+      );
+    }
+  }
+}
+
 /**
  * Metro pivot: a few peer views behind a header strip (METRO.md §4 flat navigation). The selected header is
  * always first at the start edge in the text color; the others follow in order, muted, and the ones before the
@@ -103,21 +125,30 @@ export function Pivot({
   className,
   ...props
 }: PivotProps): ReactElement {
-  const tabs = Children.toArray(children).filter(isValidElement) as ReactElement<PivotTabProps>[];
-  const values = tabs.map((tab) => tab.props.value);
+  const { tabs, values } = useMemo(() => {
+    const items = Children.toArray(children).filter(
+      (child): child is ReactElement<PivotTabProps> =>
+        isValidElement<PivotTabProps>(child) && typeof child.props.value === "string",
+    );
+    return { tabs: items, values: items.map((tab) => tab.props.value) };
+  }, [children]);
   const count = values.length;
-  const [selected, setSelected] = useControllableState({
+  const [selection, setSelected] = useControllableState({
     value,
     defaultValue: defaultValue ?? values[0] ?? "",
     onChange: onValueChange,
   });
-  const selectedIndex = Math.max(0, values.indexOf(selected));
+  const selectedIndex = Math.max(0, values.indexOf(selection));
+  const selected = values[selectedIndex] ?? "";
   const base = useId();
   const titleId = `${base}-title`;
-  const ids = (tabValue: string): { tab: string; panel: string } => {
-    const index = Math.max(0, values.indexOf(tabValue));
-    return { tab: `${base}-tab-${index}`, panel: `${base}-panel-${index}` };
-  };
+  const ids = useCallback(
+    (tabValue: string): { tab: string; panel: string } => {
+      const index = Math.max(0, values.indexOf(tabValue));
+      return { tab: `${base}-tab-${index}`, panel: `${base}-panel-${index}` };
+    },
+    [base, values],
+  );
   const reduced = usePrefersReducedMotion();
   const loop = count > 1;
   const lead = loop ? 1 : 0;
@@ -128,33 +159,60 @@ export function Pivot({
   const [viewport, setViewport] = useState(0);
   const settling = useRef(false);
   const { target: scrollTarget, cancel: cancelSlide, play: playSlide } = useScrollMotion(scroller, "x");
-  const shownIndex = useRef(selectedIndex);
-  const jump = useRef<{ rects: Map<string, DOMRect>; panel: boolean } | null>(null);
-  const latest = useRef({ selectedIndex, values });
-  useLayoutEffect(() => {
-    latest.current = { selectedIndex, values };
-  });
+  const [request, setRequest] = useState<SelectionRequest | null>(null);
+  const handledRequest = useRef<SelectionRequest | null>(null);
+  const directMotion = useRef<AbortController | null>(null);
 
   if (!visited.has(selected)) setVisited(new Set([...visited, selected]));
 
-  const rendered = (tabValue: string): boolean => {
-    if (!lazy || visited.has(tabValue)) return true;
-    const index = values.indexOf(tabValue);
-    return Math.min(wrapIndex(index - selectedIndex, count), wrapIndex(selectedIndex - index, count)) <= 1;
+  const rendered = useCallback(
+    (tabValue: string): boolean => {
+      if (!lazy || visited.has(tabValue)) return true;
+      const index = values.indexOf(tabValue);
+      return Math.min(wrapIndex(index - selectedIndex, count), wrapIndex(selectedIndex - index, count)) <= 1;
+    },
+    [count, lazy, selectedIndex, values, visited],
+  );
+
+  const select = (nextRequest: SelectionRequest): void => {
+    const next = values[nextRequest.index];
+    if (next === undefined || nextRequest.index === selectedIndex) return;
+    // Realign even if a controlled owner declines the request and leaves its value unchanged.
+    setRequest(nextRequest);
+    setSelected(next);
   };
 
-  const select = useEvent((index: number) => {
-    const next = latest.current.values[index];
-    shownIndex.current = index;
-    if (next !== undefined && index !== latest.current.selectedIndex) setSelected(next);
+  const slotPosition = useCallback((index: number, size: number): number => (index + lead) * size, [lead]);
+  const stopDirectMotion = useCallback((): void => {
+    directMotion.current?.abort();
+    directMotion.current = null;
+  }, []);
+  const alignPanel = useCallback(
+    (element: HTMLElement, index: number): void => {
+      const target = slotPosition(index, viewport);
+      if (viewport === 0 || Math.abs(forwardScroll(element, "x") - target) <= 1) return;
+      const snapDisabled = Object.hasOwn(element.dataset, "metroSettling");
+      element.dataset["metroSettling"] = "";
+      scrollToForward(element, "x", target);
+      refreshWrapLayers(element);
+      if (!snapDisabled) delete element.dataset["metroSettling"];
+    },
+    [slotPosition, viewport],
+  );
+
+  const focusHeader = useEvent((index: number): void => {
+    const tabValue = values[index];
+    const element = strip.current;
+    if (element && tabValue !== undefined) {
+      element.ownerDocument.getElementById(ids(tabValue).tab)?.focus({ preventScroll: true });
+    }
   });
 
-  const slotPosition = useCallback((index: number, size: number): number => (index + lead) * size, [lead]);
   const finishScroll = useEvent((element: HTMLElement, position: number): void => {
     const slot = Math.round(position / viewport) - lead;
     const index = wrapIndex(slot, count);
-    if (slot !== index) scrollToForward(element, "x", slotPosition(index, viewport));
-    select(index);
+    if (slot !== index) alignPanel(element, index);
+    select({ index, focus: element.contains(element.ownerDocument.activeElement) });
   });
 
   // Track the viewport width (each panel is one viewport wide).
@@ -167,67 +225,56 @@ export function Pivot({
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(
-    () => () => {
-      cancelSlide();
-      settling.current = false;
-    },
-    [cancelSlide, viewport, count],
-  );
-
-  // Keep the selected panel in view; a value from outside, a header tap or Home/End jumps there.
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (!element || viewport === 0) return;
-    const target = slotPosition(selectedIndex, viewport);
-    if (shownIndex.current !== selectedIndex) cancelSlide();
-    if (shownIndex.current !== selectedIndex || Math.abs(forwardScroll(element, "x") - target) > 1) {
-      if (!settling.current && scrollTarget.current === null) scrollToForward(element, "x", target);
-      shownIndex.current = selectedIndex;
-    }
-    const pending = jump.current;
-    jump.current = null;
-    if (!pending || reduced) return;
-    // Headers slide to their new places; a header that wrapped to the other end fades in there.
+    if (!element || viewport === 0 || tabs.length < 2) return;
+    return bindWrapLayers(element);
+  }, [tabs, viewport]);
+
+  // Realign before paint when selection, controlled input or the scroller's measurements change.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || viewport === 0 || count === 0) return;
+    alignPanel(element, selectedIndex);
+    const pending = request === handledRequest.current ? null : request;
+    handledRequest.current = request;
+    if (pending?.focus) focusHeader(selectedIndex);
     const stripElement = strip.current;
-    if (stripElement) {
-      const width = stripElement.clientWidth;
-      for (const tab of stripElement.querySelectorAll<HTMLElement>("[role=tab]")) {
-        const before = pending.rects.get(tab.id);
-        if (!before) continue;
-        clearMotion(tab);
-        const after = tab.getBoundingClientRect();
-        const dx = before.left - after.left;
-        if (Math.abs(dx) < 1) continue;
-        if (Math.abs(dx) > width / 2) {
-          void run(tab, [{ opacity: 0 }, { opacity: 1 }], { duration: stripDuration, easing: "linear" });
-        } else {
-          void run(tab, [{ transform: `translateX(${dx}px)` }, { transform: "none" }], {
-            duration: stripDuration,
-            easing: curves.exponentialOut,
-          });
-        }
-      }
+    if (pending?.headers && pending.index === selectedIndex && stripElement && !reduced) {
+      const motion = new AbortController();
+      directMotion.current = motion;
+      const panel = element.querySelector<HTMLElement>(
+        `[data-metro-slot="${selectedIndex}"]:not([inert]) .metro-pivot-panel`,
+      );
+      animateHeaders(stripElement, pending.headers, motion.signal);
+      if (panel) void enterContent([panel], { signal: motion.signal });
     }
-    if (pending.panel) {
-      const panel = element.querySelector<HTMLElement>(`[data-metro-slot="${selectedIndex}"]:not([inert])`);
-      if (panel) void enterContent([panel]);
-    }
-  }, [cancelSlide, selectedIndex, viewport, reduced, scrollTarget, slotPosition]);
+    return () => {
+      cancelSlide();
+      stopDirectMotion();
+      settling.current = false;
+    };
+  }, [alignPanel, cancelSlide, count, focusHeader, reduced, request, selectedIndex, stopDirectMotion, viewport]);
 
   // Selection follows the snap target; resting on a copy jumps by one turn to the real panel.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || viewport === 0) return;
     // The snap target is read from the resting position, so events from before the first layout are harmless.
-    const scrollEnd = (): void => {
+    const scrollEnd = (event: Event): void => {
+      if (event.target !== element) return;
       if (!settling.current && scrollTarget.current === null) finishScroll(element, forwardScroll(element, "x"));
     };
+    const scroll = (): void => {
+      if (Math.abs(forwardScroll(element, "x") - slotPosition(selectedIndex, viewport)) > 1) stopDirectMotion();
+    };
+    element.addEventListener("scroll", scroll, { passive: true });
     element.addEventListener("scrollend", scrollEnd);
     return () => {
+      element.removeEventListener("scroll", scroll);
       element.removeEventListener("scrollend", scrollEnd);
     };
-  });
+  }, [finishScroll, scrollTarget, selectedIndex, slotPosition, stopDirectMotion, viewport]);
 
   // The header strip travels with the content: one panel of swipe moves it by one header.
   useLayoutEffect(() => {
@@ -252,28 +299,26 @@ export function Pivot({
   }, [selectedIndex, viewport, reduced, count, lead, slotPosition]);
 
   /** Starts a direct switch: remember the header positions for the strip slide. */
-  const jumpTo = (index: number): void => {
+  const jumpTo = (index: number, keyboard = false): void => {
     const target = wrapIndex(index, count);
-    if (target === selectedIndex && scrollTarget.current === null) return;
-    cancelSlide();
+    const element = scroller.current;
     if (target === selectedIndex) {
-      playSlide(slotPosition(target, viewport), finishScroll);
+      if (element) {
+        cancelSlide();
+        alignPanel(element, target);
+      }
+      if (keyboard) focusHeader(target);
       return;
     }
-    const rects = new Map<string, DOMRect>();
+    const headers = new Map<string, DOMRect>();
     for (const tab of strip.current?.querySelectorAll<HTMLElement>("[role=tab]") ?? [])
-      rects.set(tab.id, tab.getBoundingClientRect());
-    jump.current = { rects, panel: true };
-    select(target);
-  };
-
-  /** Moves to the next or previous view with the same slide as a swipe. */
-  const swipeTo = (direction: 1 | -1): void => {
-    const element = scroller.current;
-    if (!element || viewport === 0 || count < 2 || settling.current) return;
-    const target = (scrollTarget.current ?? slotPosition(selectedIndex, viewport)) / viewport - lead + direction;
-    const next = target < -1 || target > count ? wrapIndex(target, count) : target;
-    playSlide(slotPosition(next, viewport), finishScroll);
+      headers.set(tab.id, tab.getBoundingClientRect());
+    cancelSlide();
+    select({
+      index: target,
+      headers,
+      focus: keyboard || !!element?.contains(element.ownerDocument.activeElement),
+    });
   };
 
   const dragStart = useRef(0);
@@ -284,6 +329,7 @@ export function Pivot({
       const element = scroller.current;
       if (!element) return false;
       cancelSlide(false);
+      stopDirectMotion();
       dragStart.current = forwardScroll(element, "x");
       element.dataset["metroSettling"] = "";
       settling.current = true;
@@ -291,52 +337,44 @@ export function Pivot({
     },
     onMove: (delta) => {
       const element = scroller.current;
-      if (element) scrollToForward(element, "x", dragStart.current + (isRtl(element) ? delta : -delta));
+      if (element && settling.current)
+        scrollToForward(element, "x", dragStart.current + (isRtl(element) ? delta : -delta));
     },
     onEnd: (delta, velocity) => {
       const element = scroller.current;
+      if (!settling.current) return;
       settling.current = false;
       if (!element || viewport === 0) return;
       const rtl = isRtl(element);
-      const offset = rtl ? delta : -delta;
-      const target = settlePage({
-        index: latest.current.selectedIndex,
-        count,
-        offset,
+      // The edge copies are real snap slots. Using their indices preserves the exit direction with exactly two tabs.
+      const firstSlot = Math.round(dragStart.current / viewport);
+      const targetSlot = settlePage({
+        index: firstSlot,
+        count: count + 2 * lead,
+        offset: dragStart.current - firstSlot * viewport + (rtl ? delta : -delta),
         velocity: rtl ? velocity : -velocity,
         size: viewport,
-        loop,
+        loop: false,
       });
-      const step = wrapIndex(target - latest.current.selectedIndex + 1, count) - 1;
-      const destination = slotPosition(latest.current.selectedIndex + step, viewport);
-      playSlide(destination, finishScroll);
+      playSlide(targetSlot * viewport, finishScroll);
     },
   });
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const rtl = isRtl(event.currentTarget);
-    let index: number | null = null;
-    let adjacent: 1 | -1 | null = null;
-    if (event.key === (rtl ? "ArrowLeft" : "ArrowRight")) adjacent = 1;
-    else if (event.key === (rtl ? "ArrowRight" : "ArrowLeft")) adjacent = -1;
+    let index: number;
+    if (event.key === (rtl ? "ArrowLeft" : "ArrowRight")) index = selectedIndex + 1;
+    else if (event.key === (rtl ? "ArrowRight" : "ArrowLeft")) index = selectedIndex - 1;
     else if (event.key === "Home") index = 0;
     else if (event.key === "End") index = count - 1;
     else return;
     event.preventDefault();
-    if (adjacent) {
-      const intended =
-        scrollTarget.current === null || viewport === 0 ? selectedIndex : scrollTarget.current / viewport - lead;
-      index = wrapIndex(intended + adjacent, count);
-      if (reduced) jumpTo(index);
-      else swipeTo(adjacent);
-    } else if (index !== null) jumpTo(index);
-    const tabValue = values[index ?? 0];
-    if (tabValue !== undefined) document.getElementById(ids(tabValue).tab)?.focus();
+    jumpTo(index, true);
   };
 
   const previousTab = tabs[wrapIndex(selectedIndex - 1, count)];
-  const context: PivotContextValue = { ids, selected, rendered };
+  const context = useMemo<PivotContextValue>(() => ({ ids, selected, rendered }), [ids, rendered, selected]);
 
   return (
     <PivotContext value={context}>
@@ -350,6 +388,7 @@ export function Pivot({
           <div
             ref={strip}
             role="tablist"
+            tabIndex={-1}
             aria-orientation="horizontal"
             {...(label ? { "aria-label": label } : title ? { "aria-labelledby": titleId } : {})}
             className="metro-pivot-strip"
@@ -384,20 +423,16 @@ export function Pivot({
         </div>
         <div ref={scroller} className="metro-pivot-scroller">
           {loop && tabs[count - 1] && (
-            <div className="metro-pivot-slot" data-metro-slot={count - 1} inert aria-hidden="true">
-              <CopyContext value>{tabs[count - 1]}</CopyContext>
-            </div>
+            <div className="metro-pivot-slot" data-metro-slot={count - 1} inert aria-hidden="true" />
           )}
           {tabs.map((tab, index) => (
             <div key={tab.props.value} className="metro-pivot-slot" data-metro-slot={index}>
-              {tab}
+              <div className="metro-pivot-slide" data-metro-wrap-layer="">
+                {tab}
+              </div>
             </div>
           ))}
-          {loop && tabs[0] && (
-            <div className="metro-pivot-slot" data-metro-slot={0} inert aria-hidden="true">
-              <CopyContext value>{tabs[0]}</CopyContext>
-            </div>
-          )}
+          {loop && tabs[0] && <div className="metro-pivot-slot" data-metro-slot={0} inert aria-hidden="true" />}
         </div>
       </div>
     </PivotContext>

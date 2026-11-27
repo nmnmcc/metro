@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Context, ReactElement, ReactNode } from "react";
+import type { Context, ReactElement, ReactNode, RefObject } from "react";
 import { createToastQueue } from "../toast/queue.js";
 import type { ToastQueue } from "../toast/queue.js";
 import type { CharmsPointerState } from "./charms-pointer.js";
@@ -204,6 +204,7 @@ export interface ShellContextValue {
   readonly labels: ShellLabels;
   readonly toasts: ToastQueue;
   readonly state: ShellState;
+  readonly returnFocusRef: RefObject<HTMLElement | null>;
   readonly setState: (update: (state: ShellState) => ShellState) => void;
   readonly handlers: () => CharmHandlers;
   readonly register: (entry: { current: CharmHandlers }) => () => void;
@@ -239,6 +240,7 @@ export function ShellProvider({
 }: ShellProviderProps): ReactElement {
   const [state, setStateValue] = useState<ShellState>({ bar: { mode: "hidden" }, pane: null });
   const [queue] = useState(() => toasts ?? createToastQueue());
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const stack = useRef<{ current: CharmHandlers }[]>([]);
   const base = useRef(charms ?? {});
   useInsertionEffect(() => {
@@ -274,6 +276,7 @@ export function ShellProvider({
       labels: merged,
       toasts: toasts ?? queue,
       state,
+      returnFocusRef,
       setState,
       handlers,
       register,
@@ -289,12 +292,12 @@ export interface CharmsController {
   readonly open: boolean;
   /** The open pane, if any. */
   readonly pane: ShellPane | null;
-  /** Opens the charms bar with the clock (like Win+C). */
-  readonly show: () => void;
+  /** Opens the charms bar with the clock (like Win+C). Pass the trigger or its event to restore focus. */
+  readonly show: (invoker?: HTMLElement | { currentTarget: EventTarget | null }) => void;
   /** Closes the bar and any pane. */
   readonly close: () => void;
-  /** Runs a charm directly (like Win+Q, Win+H, Win+K, Win+I). */
-  readonly invoke: (charm: CharmName) => void;
+  /** Runs a charm directly (like Win+Q, Win+H, Win+K, Win+I). Pass the trigger to restore focus. */
+  readonly invoke: (charm: CharmName, invoker?: HTMLElement) => void;
 }
 
 const fallbackQueue = createToastQueue();
@@ -327,14 +330,29 @@ export function charmsController(shell: ShellContextValue): CharmsController {
   return {
     open: shell.state.bar.mode === "open",
     pane: shell.state.pane,
-    show: () => shell.setState((state) => ({ ...state, bar: { mode: "open", pointer: false } })),
+    show: (invoker) => showCharms(shell, invoker instanceof HTMLElement ? invoker : invoker?.currentTarget),
     close: () => shell.setState(() => ({ bar: { mode: "hidden" }, pane: null })),
-    invoke: (charm) => invokeCharm(shell, charm),
+    invoke: (charm, invoker) => invokeCharm(shell, charm, invoker),
   };
 }
 
+/** Records the page control that should receive focus when the shell surfaces close. */
+export function rememberCharmsFocus(shell: ShellContextValue, invoker?: EventTarget | null): void {
+  const target = invoker ?? document.activeElement;
+  if (!(target instanceof HTMLElement) || target === document.body || target.closest(".metro-shell-surfaces")) return;
+  shell.returnFocusRef.current = target;
+  if (invoker && target.isConnected) target.focus({ preventScroll: true });
+}
+
+/** Opens the toolbar and dismisses any active pane. */
+export function showCharms(shell: ShellContextValue, invoker?: EventTarget | null): void {
+  rememberCharmsFocus(shell, invoker);
+  shell.setState(() => ({ bar: { mode: "open", pointer: false }, pane: null }));
+}
+
 /** Runs a charm: Start calls the app; Share uses the system share sheet when it can; the rest open a pane. */
-export function invokeCharm(shell: ShellContextValue, charm: CharmName): void {
+export function invokeCharm(shell: ShellContextValue, charm: CharmName, invoker?: HTMLElement): void {
+  rememberCharmsFocus(shell, invoker);
   const handlers = shell.handlers();
   if (charm === "start") {
     shell.setState(() => ({ bar: { mode: "hidden" }, pane: null }));

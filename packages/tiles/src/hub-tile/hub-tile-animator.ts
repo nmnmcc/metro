@@ -26,8 +26,6 @@ export interface HubTileRegistration {
 
 /** Ticks a tile rests after animating before it can be picked again. */
 const waitingPipelineSteps = 3;
-/** Tiles animated per tick. */
-const simultaneousAnimations = 1;
 
 /**
  * Animates mounted hub tiles at random, so a hub feels alive without moving in step. The first tick comes 2.5 s
@@ -79,26 +77,30 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
     pools.cancelTimer?.();
     pools.cancelTimer = undefined;
   };
+  const hasWork = (): boolean => pools.enabled.length > 0 || pools.stalled.length > 0;
+  const ready = (tile: HubTileRegistration): boolean =>
+    !tile.isSmall() &&
+    tile.active?.() !== false &&
+    (tile.getState() !== "expanded" || tile.canDrop() || tile.canFlip());
 
   /** Moves one ready tile a step along its animation. */
   const animate = (tile: HubTileRegistration): void => {
-    const inactive = tile.active?.() === false;
     switch (tile.getState()) {
       case "expanded": {
         const canDrop = tile.canDrop();
         const canFlip = tile.canFlip();
-        if ((!canDrop && !canFlip) || tile.isSmall() || inactive) break;
+        if (!canDrop && !canFlip) break;
         if (!canDrop) tile.setState("flipped");
-        else if (!canFlip) tile.setState("semiexpanded");
-        else tile.setState(Math.floor(scheduler.random() * 2) === 0 ? "semiexpanded" : "flipped");
+        else if (canFlip) tile.setState(Math.floor(scheduler.random() * 2) === 0 ? "semiexpanded" : "flipped");
+        else tile.setState("semiexpanded");
         break;
       }
       case "semiexpanded":
-        if (!inactive) tile.setState("collapsed");
+        tile.setState("collapsed");
         break;
       case "collapsed":
       case "flipped":
-        if (!inactive) tile.setState("expanded");
+        tile.setState("expanded");
         break;
     }
   };
@@ -110,49 +112,46 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
       add(pools.enabled, entry.tile);
       return [];
     });
-    if (pools.enabled.length > 0) {
-      for (let step = 0; step < simultaneousAnimations; step++) {
-        const tile = pools.enabled[Math.floor(scheduler.random() * pools.enabled.length)];
-        if (!tile) break;
-        animate(tile);
-        pools.stalled.push({ tile, counter: waitingPipelineSteps });
-        remove(pools.enabled, tile);
-      }
-    } else if (pools.stalled.length === 0) {
-      return;
+    const candidates = pools.enabled.filter(ready);
+    const tile = candidates.length > 0 ? candidates[Math.floor(scheduler.random() * candidates.length)] : undefined;
+    if (tile) {
+      pools.stalled.push({ tile, counter: waitingPipelineSteps });
+      remove(pools.enabled, tile);
+      animate(tile);
     }
-    pools.cancelTimer = scheduler.schedule(tick, (1 + Math.floor(scheduler.random() * 30)) * 100);
+    arm((1 + Math.floor(scheduler.random() * 30)) * 100);
   };
-  const restartTimer = (): void => {
-    if (!pools.cancelTimer) pools.cancelTimer = scheduler.schedule(tick, 2500);
+  const arm = (delay: number): void => {
+    if (hasWork() && !pools.cancelTimer) pools.cancelTimer = scheduler.schedule(tick, delay);
   };
 
   const freeze = (tile: HubTileRegistration): void => {
+    if (pools.frozen.includes(tile)) return;
     add(pools.frozen, tile);
     remove(pools.enabled, tile);
     unstall(tile);
+    if (!hasWork()) stop();
     emit();
   };
   const unfreeze = (tile: HubTileRegistration): void => {
-    const known = pools.frozen.includes(tile) || pools.enabled.includes(tile) || pools.stalled.some((entry) => entry.tile === tile);
-    if (!known) return;
+    if (!pools.frozen.includes(tile)) return;
     add(pools.enabled, tile);
     remove(pools.frozen, tile);
     unstall(tile);
-    restartTimer();
+    arm(2500);
     emit();
   };
 
   return {
     register: (tile) => {
       add(tile.frozen ? pools.frozen : pools.enabled, tile);
-      restartTimer();
+      arm(2500);
       emit();
       return () => {
         remove(pools.enabled, tile);
         remove(pools.frozen, tile);
         unstall(tile);
-        if (pools.enabled.length === 0 && pools.stalled.length === 0) stop();
+        if (!hasWork()) stop();
         emit();
       };
     },
@@ -165,14 +164,15 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
       }
     },
     unfreezeGroup: (group) => {
-      for (const tile of [...pools.frozen]) {
+      for (const tile of pools.frozen.slice()) {
         if (tile.group === group) unfreeze(tile);
       }
-      restartTimer();
     },
     subscribe: (listener) => {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

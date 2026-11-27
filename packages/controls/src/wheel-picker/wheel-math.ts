@@ -149,12 +149,12 @@ export function restingPosition(position: number, travel: number, count: number,
  */
 export function releaseVelocity(
   samples: readonly { readonly time: number; readonly value: number }[],
+  releasedAt: number = samples.at(-1)?.time ?? 0,
   window = 100,
 ): number {
   const last = samples.at(-1);
-  if (!last) return 0;
-  const recent = samples.filter((sample) => last.time - sample.time <= window);
-  const first = recent[0];
+  if (!last || releasedAt - last.time > window) return 0;
+  const first = samples.find((sample) => last.time - sample.time <= window);
   if (!first || last.time - first.time < 8) return 0;
   return ((last.value - first.value) / (last.time - first.time)) * 1000;
 }

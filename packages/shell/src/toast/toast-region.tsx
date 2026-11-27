@@ -1,8 +1,8 @@
-import { Icon, classes, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
+import { Icon, classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, PointerEvent, ReactElement } from "react";
 import { ShellContext, useToasts } from "../charms-bar/shell-provider.js";
 import { phoneToastText, toastAnnouncement, toastLines } from "./model.js";
@@ -37,50 +37,79 @@ interface ToastViewProps {
   animateEnter: boolean;
 }
 
+interface Swipe {
+  id: number;
+  x: number;
+  dx: number;
+  origin: number;
+  top: number;
+  swiping: boolean;
+}
+
 function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateEnter }: ToastViewProps): ReactElement {
   const { toast, phase } = entry;
   const { content } = toast;
   const element = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; dx: number; origin: number; swiping: boolean } | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const drag = useRef<Swipe | null>(null);
+  const [offset, setOffset] = useState<string | null>(null);
+  const dragging = offset !== null;
   const [swiped, setSwiped] = useState(false);
   const suppressClick = useRef(false);
+  const interaction = useRef({ hovering: false, focused: false });
   const animation = useRef<MotionPlayback | null>(null);
-  const restOffset = useRef(0);
+  const restOffset = useRef<string | null>(null);
   const entered = useRef(false);
 
+  const updateTimeout = (): void => {
+    if (interaction.current.hovering || interaction.current.focused || drag.current?.swiping) queue.pause(toast);
+    else queue.resume(toast);
+  };
+
   const sign = useMetroDirection() === "rtl" ? -1 : 1;
-  useLayoutEffect(() => () => animation.current?.cancel(), []);
+  const swipeOffset = (swipe: Swipe): string => `${(swipe.dx + swipe.origin) * sign}px ${swipe.top}px`;
+  useLayoutEffect(
+    () => () => {
+      animation.current?.cancel();
+      if (interaction.current.hovering || interaction.current.focused || drag.current?.swiping) queue.resume(toast);
+    },
+    [queue, toast],
+  );
   useLayoutEffect(() => {
     const node = element.current;
-    if (!node || dragging) return;
+    if (!node || (dragging && phase === "visible")) return;
     const leaving = phase === "leaving";
     const entering = !entered.current && animateEnter;
-    entered.current = true;
+    if (!animateEnter && !entered.current) {
+      entered.current = true;
+      if (leaving) {
+        queue.finishExit?.(toast);
+        return;
+      }
+    }
     if (!leaving && !entering && !restOffset.current) return;
     const desktopEdge = sign === 1 ? "calc(100% + 1.25rem) 0" : "calc(-100% - 1.25rem) 0";
     const offscreen = phone ? (swiped ? `${100 * sign}% 0` : "0 -100%") : desktopEdge;
-    const resting = `${restOffset.current * sign}px 0`;
+    const resting = dragging ? getComputedStyle(node).translate : (restOffset.current ?? "0 0");
     const initial = entering && !leaving ? offscreen : resting;
     const playback = startMotion(node, [{ translate: initial }, { translate: leaving ? offscreen : "0 0" }], {
       duration: leaving ? EXIT : durations.standard,
       easing: leaving ? curves.accelerate : curves.decelerate,
       fill: leaving ? "forwards" : "none",
     });
-    restOffset.current = 0;
-    animation.current?.cancel();
+    restOffset.current = null;
     animation.current = playback;
-    if (leaving)
-      void (async () => {
-        if ((await playback.finished) && animation.current === playback) queue.finishExit?.(toast);
-      })();
+    if (leaving) drag.current = null;
+    void (async () => {
+      if (!(await playback.finished) || animation.current !== playback) return;
+      if (leaving) queue.finishExit?.(toast);
+      else entered.current = true;
+    })();
   }, [animateEnter, dragging, phase, phone, queue, sign, swiped, toast]);
 
   const down = (event: PointerEvent<HTMLDivElement>): void => {
     if (!event.isPrimary || event.button !== 0 || phase === "leaving") return;
     suppressClick.current = false;
-    drag.current = { id: event.pointerId, x: event.clientX, dx: 0, origin: 0, swiping: false };
+    drag.current = { id: event.pointerId, x: event.clientX, dx: 0, origin: 0, top: 0, swiping: false };
   };
   const move = (event: PointerEvent<HTMLDivElement>): void => {
     const current = drag.current;
@@ -88,34 +117,33 @@ function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateE
     current.dx = Math.max(0, (event.clientX - current.x) * sign);
     if (!current.swiping && current.dx > SWIPE_SLOP) {
       current.swiping = true;
-      const left = event.currentTarget.getBoundingClientRect().left;
+      const moving = event.currentTarget.getBoundingClientRect();
       animation.current?.cancel();
-      current.origin = Math.max(0, (left - event.currentTarget.getBoundingClientRect().left) * sign);
-      setDragging(true);
+      entered.current = true;
+      const base = event.currentTarget.getBoundingClientRect();
+      current.origin = Math.max(0, (moving.left - base.left) * sign);
+      current.top = moving.top - base.top;
       event.currentTarget.setPointerCapture(event.pointerId);
-      queue.pause(toast);
+      updateTimeout();
     }
-    if (current.swiping) setOffset(current.dx + current.origin);
+    if (current.swiping) setOffset(swipeOffset(current));
   };
-  const up = (event: PointerEvent<HTMLDivElement>): void => {
+  const endSwipe = (event: PointerEvent<HTMLDivElement>, commit: boolean): void => {
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
     drag.current = null;
     if (!current.swiping) return;
     suppressClick.current = true;
-    restOffset.current = current.dx + current.origin;
-    setDragging(false);
-    setOffset(0);
-    if (current.dx >= SWIPE_DISMISS) {
+    restOffset.current = swipeOffset(current);
+    setOffset(null);
+    if (commit && current.dx >= SWIPE_DISMISS) {
       setSwiped(true);
       queue.dismiss(toast);
-    } else {
-      queue.resume(toast);
-    }
+    } else updateTimeout();
   };
   const lines = toastLines(content);
   const phoneText = phoneToastText(content);
-  const dragStyle: MetroStyle | undefined = offset > 0 ? { "--metro-toast-offset": `${offset * sign}px 0` } : undefined;
+  const dragStyle: MetroStyle | undefined = offset ? { "--metro-toast-offset": offset } : undefined;
 
   return (
     <div
@@ -127,30 +155,41 @@ function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateE
       className="metro-toast"
       onPointerDown={down}
       onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={() => {
-        if (drag.current?.swiping) {
-          restOffset.current = drag.current.dx + drag.current.origin;
-          queue.resume(toast);
-        }
-        drag.current = null;
-        setDragging(false);
-        setOffset(0);
+      onPointerUp={(event) => endSwipe(event, true)}
+      onPointerCancel={(event) => endSwipe(event, false)}
+      onLostPointerCapture={(event) => endSwipe(event, false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch") return;
+        interaction.current.hovering = true;
+        updateTimeout();
       }}
-      onPointerEnter={() => queue.pause(toast)}
       onPointerLeave={(event) => {
-        if (!drag.current && event.pointerType === "mouse") queue.resume(toast);
+        if (event.pointerType === "touch") return;
+        if (drag.current?.id === event.pointerId && !drag.current.swiping) drag.current = null;
+        interaction.current.hovering = false;
+        updateTimeout();
       }}
-      onFocus={() => queue.pause(toast)}
+      onFocus={() => {
+        interaction.current.focused = true;
+        updateTimeout();
+      }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) queue.resume(toast);
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        interaction.current.focused = false;
+        updateTimeout();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        queue.dismiss(toast);
       }}
     >
       <button
         type="button"
         className="metro-toast-body"
         onClick={(event) => {
-          if (suppressClick.current) {
+          if (suppressClick.current && event.detail !== 0) {
             suppressClick.current = false;
             event.preventDefault();
             return;
@@ -211,6 +250,9 @@ export function ToastRegion({
   appName,
   appIcon,
   className,
+  ref,
+  onFocus,
+  onBlur,
   ...props
 }: ToastRegionProps): ReactElement {
   const shell = useContext(ShellContext);
@@ -220,8 +262,10 @@ export function ToastRegion({
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
   const [initialToasts] = useState(() => new Set(snapshot.entries.map(({ toast }) => toast.id)));
   const region = useRef<HTMLElement>(null);
-  const [announcement, setAnnouncement] = useState("");
-  const announced = useRef<string | null>(null);
+  const regionRef = useCallback((node: HTMLElement | null) => mergeRefs(region, ref)(node), [ref]);
+  const focus = useRef<{ current: HTMLElement; previous: HTMLElement | null } | null>(null);
+  const [announcement, setAnnouncement] = useState<readonly ToastEntry[]>([]);
+  const previousEntries = useRef(new Set<string>());
 
   useEffect(() => {
     queue.configure({
@@ -231,38 +275,75 @@ export function ToastRegion({
     });
   }, [queue, phone]);
 
-  const visible = snapshot.entries.filter((entry) => entry.phase === "visible");
-  const newest = visible.at(-1);
+  const { entries } = snapshot;
   useEffect(() => {
-    if (!newest || announced.current === newest.toast.id) return;
-    announced.current = newest.toast.id;
-    setAnnouncement(toastAnnouncement(newest.toast.content));
-  }, [newest]);
+    const visible = entries.filter((entry) => entry.phase === "visible");
+    const additions = visible.filter(({ toast }) => !previousEntries.current.has(toast.id));
+    previousEntries.current = new Set(visible.map(({ toast }) => toast.id));
+    if (additions.length > 0) setAnnouncement(additions);
+  }, [entries]);
 
   // The region is a manual popover in the top layer; a toast that arrives while a modal dialog is open
   // brings it back to the front.
-  const count = snapshot.entries.length;
-  const newestId = newest?.toast.id;
+  const count = entries.length;
+  const newestId = entries.findLast(({ phase }) => phase === "visible")?.toast.id;
   useLayoutEffect(() => {
     const element = region.current;
     if (!element) return;
     const shown = element.matches(":popover-open");
     if (count > 0) {
-      if (shown && newestId && document.querySelector("dialog:modal")) element.hidePopover();
+      if (shown && newestId && element.ownerDocument.querySelector("dialog:modal")) element.hidePopover();
       if (!element.matches(":popover-open")) element.showPopover();
     } else if (shown) element.hidePopover();
   }, [count, newestId]);
 
+  useLayoutEffect(() => {
+    const tracked = focus.current;
+    const element = region.current;
+    if (!tracked || !element) return;
+    const document = element.ownerDocument;
+    const active = document.activeElement;
+    if (element.contains(tracked.current) && !tracked.current.closest("[inert]")) return;
+    focus.current = null;
+    if (active !== document.body && active !== tracked.current) return;
+    tracked.previous?.focus({ preventScroll: true });
+  });
+
   return (
     <>
-      <output className="metro-visually-hidden">{announcement}</output>
+      <output className="metro-visually-hidden">
+        {announcement.map(({ toast }, index) => (
+          <span key={toast.id} lang={toast.content.lang}>
+            {index > 0 && ". "}
+            {toastAnnouncement(toast.content)}
+          </span>
+        ))}
+      </output>
       <section
         {...props}
-        ref={region}
+        ref={regionRef}
         popover="manual"
         aria-label={label}
         data-platform={phone ? "phone" : "desktop"}
         className={classes("metro-toast-region", className)}
+        onFocus={(event) => {
+          if (event.target instanceof HTMLElement) {
+            const previous = event.relatedTarget;
+            const origin = event.currentTarget.contains(previous) ? focus.current?.previous : previous;
+            focus.current = { current: event.target, previous: origin instanceof HTMLElement ? origin : null };
+          }
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          if (
+            !event.currentTarget.contains(event.relatedTarget) &&
+            !event.target.closest("[inert]") &&
+            event.currentTarget.contains(event.target)
+          ) {
+            focus.current = null;
+          }
+          onBlur?.(event);
+        }}
       >
         {snapshot.entries.map((entry) => (
           <ToastView

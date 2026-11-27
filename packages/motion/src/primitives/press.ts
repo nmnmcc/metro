@@ -31,7 +31,8 @@ export function bindPressMotion(root: HTMLElement): () => void {
   const down = (event: PointerEvent): void => {
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return;
     const element = event.target.closest<HTMLElement>(targetSelector);
-    if (!element || element.closest(".metro-provider") !== root || element.closest(disabledSelector)) return;
+    if (!element || element.dataset["metroPress"] === "managed") return;
+    if (element.closest(".metro-provider") !== root || element.closest(disabledSelector)) return;
     presses.set(event.pointerId, element);
     play(element, true);
   };

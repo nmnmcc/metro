@@ -1,7 +1,6 @@
 import { classes, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { curves, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { useFormReset } from "../field/form.js";
 import { capturePointer } from "../field/pointer.js";
@@ -44,6 +43,7 @@ export function Switch({
   onLabel = "On",
   offLabel = "Off",
   disabled,
+  readOnly,
   className,
   fieldClassName,
   ref,
@@ -66,29 +66,21 @@ export function Switch({
     moved: boolean;
   } | null>(null);
   const suppressClick = useRef(false);
-  const [drag, setDragState] = useState<number | null>(null);
-  const position = useMemo(() => ({ on, drag }), [on, drag]);
-  useMotionChange(track, position, (element, next, previous) => {
-    if (next.drag !== null) return;
-    const rest = (enabled: boolean): string => (enabled ? "var(--metro-switch-travel)" : "0px");
-    const duration = Number.parseFloat(getComputedStyle(element).getPropertyValue("--metro-switch-duration")) || 100;
-    return startMotion(
-      element,
-      [
-        { "--metro-switch-offset": previous.drag === null ? rest(previous.on) : `${previous.drag}px` },
-        { "--metro-switch-offset": rest(next.on) },
-      ],
-      { duration, easing: curves.decelerate },
-    );
-  });
-  const dragOffset = useRef<number | null>(null);
-  const setDrag = (offset: number | null): void => {
-    dragOffset.current = offset;
-    setDragState(offset);
+  const [drag, setDrag] = useState<number | null>(null);
+
+  const endPress = (pointer: number): void => {
+    if (press.current?.pointer !== pointer) return;
+    press.current = null;
+    setDrag(null);
   };
 
+  useLayoutEffect(() => {
+    // Form reset must keep the owner's current value on a controlled checkbox.
+    if (checked !== undefined && input.current) input.current.defaultChecked = checked;
+  }, [checked]);
+
   useFormReset(input, (field) => {
-    if (field instanceof HTMLInputElement) setInner(field.checked);
+    if (!controlled && field instanceof HTMLInputElement) setInner(field.checked);
   });
 
   const style: MetroStyle | undefined = drag === null ? undefined : { "--metro-switch-drag": `${drag}px` };
@@ -101,14 +93,20 @@ export function Switch({
       data-dragging={drag === null ? undefined : true}
       data-disabled={disabled ? true : undefined}
       onClickCapture={(event) => {
+        if (event.target === input.current) {
+          // Native checkboxes ignore readOnly, so undo the activation without discarding focus.
+          if (readOnly) event.preventDefault();
+          return;
+        }
         // A drag commits on release; the click that follows it must not toggle again.
-        if (!suppressClick.current || event.target === input.current) return;
+        if (!suppressClick.current || event.detail === 0) return;
         suppressClick.current = false;
         event.preventDefault();
       }}
       onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary || press.current) return;
         suppressClick.current = false;
-        if (disabled || event.button !== 0 || !event.isPrimary) return;
+        if (readOnly || input.current?.matches(":disabled")) return;
         const trackElement = track.current;
         const thumbElement = thumb.current;
         if (!trackElement || !thumbElement) return;
@@ -128,11 +126,15 @@ export function Switch({
       onPointerMove={(event) => {
         const current = press.current;
         if (!current || current.pointer !== event.pointerId) return;
+        if (readOnly || input.current?.matches(":disabled")) {
+          endPress(event.pointerId);
+          return;
+        }
         const delta = (event.clientX - current.x) * current.sign;
         if (!current.moved && Math.abs(delta) < dragThreshold) return;
         if (!current.moved && track.current) {
-          const offset = Number.parseFloat(getComputedStyle(track.current).getPropertyValue("--metro-switch-offset"));
-          if (Number.isFinite(offset)) current.offset = offset;
+          const offset = getComputedStyle(track.current).getPropertyValue("--metro-switch-offset").trim();
+          if (offset.endsWith("px")) current.offset = Number(offset.slice(0, -2));
         }
         current.moved = true;
         // The thumb follows the finger from where it was (METRO.md §7.2: direct manipulation).
@@ -140,19 +142,19 @@ export function Switch({
       }}
       onPointerUp={(event) => {
         const current = press.current;
-        press.current = null;
-        if (!current?.moved || current.pointer !== event.pointerId) return;
-        const offset = dragOffset.current ?? (on ? current.travel : 0);
-        setDrag(null);
-        const next = offset > current.travel / 2;
-        if (next !== on) input.current?.click();
+        if (!current || current.pointer !== event.pointerId) return;
+        endPress(event.pointerId);
+        if (!current.moved) return;
         suppressClick.current = true;
-        input.current?.focus({ preventScroll: true });
+        const field = input.current;
+        if (!field || readOnly || field.matches(":disabled")) return;
+        const offset = current.offset + (event.clientX - current.x) * current.sign;
+        const next = offset > current.travel / 2;
+        if (next !== field.checked) field.click();
+        field.focus({ preventScroll: true });
       }}
-      onPointerCancel={() => {
-        press.current = null;
-        setDrag(null);
-      }}
+      onPointerCancel={(event) => endPress(event.pointerId)}
+      onLostPointerCapture={(event) => endPress(event.pointerId)}
     >
       <input
         {...props}
@@ -160,8 +162,11 @@ export function Switch({
         type="checkbox"
         role="switch"
         disabled={disabled}
+        readOnly={readOnly}
+        aria-readonly={readOnly ?? props["aria-readonly"]}
         {...(controlled ? { checked } : { defaultChecked })}
         onChange={(event) => {
+          if (readOnly) return;
           onChange?.(event);
           if (!controlled) setInner(event.target.checked);
           onCheckedChange?.(event.target.checked);

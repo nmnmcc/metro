@@ -32,7 +32,11 @@ export const Default: Story = {
     await step("Typing shows it", async () => {
       await userEvent.type(field, "Coast");
       await expect(args.onValueChange).toHaveBeenLastCalledWith("Coast");
-      await expect(canvas.getByRole("button", { name: "Clear text" })).toBeVisible();
+      const clear = canvas.getByRole("button", { name: "Clear text" });
+      await expect(clear).toBeVisible();
+      const { width, height } = clear.getBoundingClientRect();
+      await expect(width).toBeGreaterThanOrEqual(48);
+      await expect(height).toBeGreaterThanOrEqual(48);
     });
     await step("Clear empties the field and keeps focus", async () => {
       await userEvent.click(canvas.getByRole("button", { name: "Clear text" }));
@@ -83,10 +87,7 @@ export const WithError: Story = {
 export const Required: Story = {
   args: { required: true, name: "album" },
   render: (args) => (
-    <form
-      onSubmit={(event) => event.preventDefault()}
-      style={{ display: "grid", gap: "1.25rem", justifyItems: "start" }}
-    >
+    <form className="sb-metro-stack" onSubmit={(event) => event.preventDefault()} style={{ justifyItems: "start" }}>
       <TextField {...args} />
       <Button type="submit">Create album</Button>
     </form>
@@ -102,12 +103,49 @@ export const Required: Story = {
   },
 };
 
+/** Required fields receive focus in form order, including fields associated with the form by id. */
+export const ExternalForm: Story = {
+  args: { label: "Album name", required: true, name: "album" },
+  render: (args) => (
+    <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
+      <TextField {...args} form="album-details" />
+      <form
+        id="album-details"
+        className="sb-metro-stack"
+        style={{ justifyItems: "start" }}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <fieldset>
+          <legend>Details</legend>
+          <TextField label="Location" name="location" required />
+        </fieldset>
+        <Button type="submit">Create album</Button>
+      </form>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const album = canvas.getByRole("textbox", { name: "Album name" });
+    const location = canvas.getByRole("textbox", { name: "Location" });
+    const submit = canvas.getByRole("button", { name: "Create album" });
+    await userEvent.click(submit);
+    await expect(album).toHaveFocus();
+    await expect(album).toHaveAttribute("aria-invalid", "true");
+    await userEvent.type(album, "Coast");
+    await userEvent.click(submit);
+    await expect(location).toHaveFocus();
+    await expect(location).toHaveAttribute("aria-invalid", "true");
+  },
+};
+
 /** A multi-line field grows with its text; Enter adds a line. */
 export const Multiline: Story = {
   args: { label: "Description", multiline: true, rows: 2, placeholder: "What is this album about?" },
   play: async ({ canvas }) => {
     const field = canvas.getByRole("textbox", { name: "Description" });
     const before = field.getBoundingClientRect().height;
+    const lineHeight = Number(getComputedStyle(field).lineHeight.slice(0, -2));
+    await expect(before).toBeGreaterThanOrEqual(2 * lineHeight);
+    await expect(before).toBeLessThan(3 * lineHeight);
     await userEvent.type(field, "One{Enter}Two{Enter}Three{Enter}Four");
     await expect(field).toHaveValue("One\nTwo\nThree\nFour");
     await waitFor(() => expect(field.getBoundingClientRect().height).toBeGreaterThan(before));
@@ -118,6 +156,12 @@ export const Multiline: Story = {
 /** A length counter ("12/140") marks text over the limit; the field then reports itself invalid. */
 export const Counter: Story = {
   args: { label: "Status", counter: { limit: 10 }, placeholder: "What's new?", clearButton: false },
+  render: (args) => (
+    <form className="sb-metro-stack" style={{ justifyItems: "start" }} onSubmit={(event) => event.preventDefault()}>
+      <TextField {...args} />
+      <Button type="submit">Post status</Button>
+    </form>
+  ),
   play: async ({ canvas }) => {
     const field = canvas.getByRole("textbox", { name: "Status" });
     await expect(canvas.getByText("0/10")).toBeVisible();
@@ -128,6 +172,14 @@ export const Counter: Story = {
     await expect(canvas.getByText("12/10")).toBeVisible();
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toBeInvalid();
+    await userEvent.click(canvas.getByRole("button", { name: "Post status" }));
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveAccessibleDescription("12 of 10 characters");
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await expect(field).toHaveValue("Hello worl");
+    await expect(field).toBeValid();
+    await expect(field).not.toHaveAttribute("aria-invalid");
+    await expect(field).toHaveAccessibleDescription("10 of 10 characters");
   },
 };
 
@@ -135,10 +187,16 @@ const send = fn();
 
 /** An action glyph button inside the field (hidden while empty). */
 export const Action: Story = {
-  args: { label: "Message", action: { icon: "send", label: "Send", onClick: send, hideWhenEmpty: true } },
+  args: {
+    label: "Message",
+    "aria-invalid": "false",
+    action: { icon: "send", label: "Send", onClick: send, hideWhenEmpty: true },
+  },
   play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Message" });
+    await expect(field.closest(".metro-text-field-frame")).not.toHaveAttribute("data-invalid");
     await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "On my way");
+    await userEvent.type(field, "On my way");
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await expect(send).toHaveBeenCalledOnce();
   },
@@ -160,7 +218,7 @@ export const Phone: Story = {
 export const FormReset: Story = {
   args: { label: "Caption", defaultValue: "Sunset", counter: { limit: 20 }, name: "caption" },
   render: (args) => (
-    <form style={{ display: "grid", gap: "1.25rem", justifyItems: "start" }}>
+    <form className="sb-metro-stack" style={{ justifyItems: "start" }}>
       <TextField {...args} />
       <Button type="reset">Reset</Button>
     </form>

@@ -7,6 +7,7 @@
   .metro-pivot {
     --metro-pivot-inset: calc(24 * var(--metro-wp));
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
     min-inline-size: 0;
     overflow: clip;
@@ -21,6 +22,8 @@
     overflow-wrap: anywhere;
   }
   .metro-pivot-headers {
+    grid-row: 2;
+    container-type: inline-size;
     overflow: clip;
     margin-block-start: calc(-7 * var(--metro-wp));
   }
@@ -33,13 +36,16 @@
   }
   .metro-pivot-header {
     flex: none;
+    min-block-size: var(--metro-target);
+    inline-size: max-content;
+    max-inline-size: 100cqi;
     margin: 0;
     padding: 0 calc(1 * var(--metro-wp)) 0 calc(21 * var(--metro-wp));
     border: 0;
     color: var(--metro-muted);
     background: none;
     font: 350 var(--metro-header-size) / var(--metro-header-leading) var(--metro-font-semilight);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     cursor: pointer;
     outline-offset: -2px;
   }
@@ -58,6 +64,7 @@
   }
 
   .metro-pivot-scroller {
+    grid-row: 3;
     display: flex;
     min-block-size: 0;
     overflow-x: auto;
@@ -80,6 +87,12 @@
     inline-size: 100%;
     scroll-snap-align: start;
     scroll-snap-stop: always;
+  }
+  .metro-pivot-slide {
+    display: flex;
+    flex: 1;
+    min-inline-size: 0;
+    translate: var(--metro-wrap-shift, none);
   }
   .metro-pivot-panel {
     flex: 1;

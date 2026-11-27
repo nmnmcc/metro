@@ -21,16 +21,6 @@
   .metro-pan--horizontal:focus-visible {
     outline-offset: -3px;
   }
-  /*
-   * End space: overflowing flex items do not carry the row's end padding into the scroll range, so a spacer leaves
-   * one start margin after the last group (the 80 px group gap plus the rest of the margin).
-   */
-  .metro-pan--horizontal > .metro-pan-content::after {
-    content: "";
-    flex: none;
-    inline-size: max(1px, var(--metro-page-start, 1.25rem) - var(--metro-group-gap));
-    block-size: 1px;
-  }
   .metro-pan--horizontal > .metro-pan-content {
     display: flex;
     gap: var(--metro-group-gap);
@@ -49,12 +39,6 @@
     }
     .metro-pan--responsive:focus-visible {
       outline-offset: -3px;
-    }
-    .metro-pan--responsive > .metro-pan-content::after {
-      content: "";
-      flex: none;
-      inline-size: max(1px, var(--metro-page-start, 1.25rem) - var(--metro-group-gap));
-      block-size: 1px;
     }
     .metro-pan--responsive > .metro-pan-content {
       display: flex;

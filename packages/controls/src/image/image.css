@@ -17,6 +17,10 @@
     object-fit: contain;
     opacity: 0;
   }
+  .metro-image-element[hidden] {
+    /* Keep the frame's layout while removing the failed picture from the accessibility tree. */
+    visibility: hidden;
+  }
   .metro-image[data-state="loaded"] .metro-image-element {
     opacity: 1;
   }
@@ -38,6 +42,7 @@
     color: var(--metro-chrome-text);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-align: center;
+    overflow-wrap: anywhere;
     --metro-icon-size: 2rem;
   }
   .metro-image[data-state="failed"]:has(.metro-image-fallback) {

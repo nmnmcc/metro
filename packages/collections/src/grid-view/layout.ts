@@ -23,7 +23,7 @@ export interface GridLayout {
  * Desktop GridView layout: items fill each column
  * top to bottom with `rows` cells, then wrap to the next column; each group starts a new column.
  */
-export function layoutGrid(counts: readonly number[], rows: number): GridLayout {
+export function layoutGrid(counts: readonly number[], rows: number, showEmptyGroups = false): GridLayout {
   const lanes = Math.max(1, Math.floor(rows));
   const groups: GridGroupLayout[] = [];
   const columnGroups: number[] = [];
@@ -31,7 +31,7 @@ export function layoutGrid(counts: readonly number[], rows: number): GridLayout 
   let column = 0;
   let item = 0;
   counts.forEach((count, group) => {
-    const columns = Math.ceil(count / lanes);
+    const columns = Math.max(showEmptyGroups ? 1 : 0, Math.ceil(count / lanes));
     groups.push({ startColumn: column, columns, firstItem: item, count });
     for (let c = 0; c < columns; c += 1) columnGroups.push(group);
     for (let i = 0; i < count; i += 1) cells.push({ line: column + Math.floor(i / lanes), lane: i % lanes });
@@ -44,7 +44,7 @@ export function layoutGrid(counts: readonly number[], rows: number): GridLayout 
 /** Number of rows that fit in `available` px for cells of `size` px separated by `gap` px (at least one). */
 export function fitLanes(available: number, size: number, gap: number, maximum?: number): number {
   const fit = size > 0 ? Math.floor((available + gap) / (size + gap)) : 1;
-  const limit = maximum !== undefined && maximum > 0 ? maximum : Number.POSITIVE_INFINITY;
+  const limit = maximum !== undefined && maximum > 0 ? Math.floor(maximum) : Number.POSITIVE_INFINITY;
   return Math.max(1, Math.min(limit, Number.isFinite(fit) ? fit : 1));
 }
 

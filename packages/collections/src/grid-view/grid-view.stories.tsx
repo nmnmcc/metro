@@ -1,3 +1,4 @@
+import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -57,12 +58,12 @@ const base: GridViewProps<Photo> = {
 function Controlled(props: Partial<GridViewProps<Photo>>): ReactElement {
   const [selected, setSelected] = useState<readonly string[]>(props.defaultSelectedKeys ?? []);
   return (
-    <>
+    <div className="sb-metro-stack">
       <GridView<Photo> {...base} {...props} selectedKeys={selected} onSelectionChange={setSelected} />
       <output className="metro-type--caption" data-testid="selection">
         {selected.join(",") || "none"}
       </output>
-    </>
+    </div>
   );
 }
 
@@ -86,13 +87,13 @@ type Story = StoryObj<typeof meta>;
 const posinset = (): number => Number(document.activeElement?.getAttribute("aria-posinset"));
 
 export const Photos: Story = {
-  args: { selectionMode: "multiple" },
-  play: async ({ canvas, userEvent }) => {
+  args: { selectionMode: "multiple", ref: fn() },
+  play: async ({ args, canvas, userEvent }) => {
     const listbox = canvas.getByRole("listbox", { name: "Photos" });
     await expect(listbox).toHaveAttribute("aria-orientation", "horizontal");
-    await waitFor(() => expect(canvas.getAllByRole("option").length).toBeGreaterThan(0));
-    const first = canvas.getAllByRole("option")[0] as HTMLElement;
-    const second = canvas.getAllByRole("option")[1] as HTMLElement;
+    await expect(args.ref).toHaveBeenCalledWith(listbox.closest(".metro-grid-view"));
+    const first = await canvas.findByRole("option", { name: "Coast 1" });
+    const second = canvas.getByRole("option", { name: "Harbor 1" });
     // Columns fill top to bottom: the second item sits under the first.
     await expect(second.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().top);
     await expect(Math.round(second.getBoundingClientRect().left)).toBe(Math.round(first.getBoundingClientRect().left));
@@ -115,13 +116,22 @@ export const Photos: Story = {
 export const WheelPansHorizontally: Story = {
   args: { items: photos(200), "aria-label": "Camera roll" },
   play: async ({ canvas }) => {
-    const listbox = canvas.getByRole("listbox").closest(".metro-grid-view-viewport") as HTMLElement;
-    await waitFor(() => expect(listbox.scrollWidth).toBeGreaterThan(listbox.clientWidth));
-    listbox.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true, cancelable: true }));
-    await waitFor(() => expect(Math.abs(listbox.scrollLeft)).toBeGreaterThan(0));
+    const viewport = canvas.getByRole("listbox").closest<HTMLElement>(".metro-grid-view-viewport");
+    if (!viewport) throw new Error("Expected a scrolling grid");
+    await waitFor(() => expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth));
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, bubbles: true, cancelable: true }));
+    await waitFor(() => expect(viewport.scrollLeft).toBeGreaterThan(0));
     // Columns are virtualized.
     await expect(canvas.getAllByRole("option").length).toBeLessThan(120);
     await expect(canvas.getAllByRole("option")[0]).toHaveAttribute("aria-setsize", "200");
+
+    viewport.scrollLeft = viewport.scrollWidth;
+    const atEnd = new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true });
+    viewport.dispatchEvent(atEnd);
+    await expect(atEnd.defaultPrevented).toBe(false);
+    const towardStart = new WheelEvent("wheel", { deltaY: -40, bubbles: true, cancelable: true });
+    viewport.dispatchEvent(towardStart);
+    await expect(towardStart.defaultPrevented).toBe(true);
   },
 };
 
@@ -142,6 +152,10 @@ export const GroupedSections: Story = {
     await expect(canvas.getAllByRole("group")[0]).toHaveAccessibleName("Summer");
     const header = canvas.getByRole("button", { name: "Summer" });
     await expect(header).toHaveAttribute("data-metro-anchor", "Summer");
+    const bounds = header.getBoundingClientRect();
+    await expect(header.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + 12))).toBe(
+      true,
+    );
     await userEvent.click(header);
     await expect(args.onGroupHeaderClick).toHaveBeenCalledWith(expect.objectContaining({ key: "Summer" }));
     // Arrow down from the header reaches the group's first item; up goes back to the header.
@@ -151,21 +165,68 @@ export const GroupedSections: Story = {
     await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(document.activeElement).toBe(header));
     // Groups are 80 px apart.
-    const groups = canvas.getAllByRole("button");
-    const second = groups[1] as HTMLElement;
+    const second = canvas.getByRole("button", { name: "Winter" });
     const firstGroupItems = canvas
       .getAllByRole("option")
       .filter((option) => canvas.getByRole("group", { name: "Summer" }).contains(option));
     const rightEdge = Math.max(...firstGroupItems.map((option) => option.getBoundingClientRect().right));
     await expect(Math.round(second.getBoundingClientRect().left - rightEdge)).toBe(80);
     // Item click opens; Ctrl+click selects.
-    const item = canvas.getAllByRole("option")[0] as HTMLElement;
+    const item = canvas.getByRole("option", { name: "Coast 1" });
     await userEvent.click(item);
     await expect(args.onItemClick).toHaveBeenCalledOnce();
     await userEvent.keyboard("{Control>}");
     await userEvent.click(item);
     await userEvent.keyboard("{/Control}");
     await waitFor(() => expect(item).toHaveAttribute("aria-selected", "true"));
+  },
+};
+
+export const VirtualizedHeaders: Story = {
+  globals: { locale: "ar" },
+  args: {
+    groups: [
+      { key: "Saved", items: [] },
+      { key: "Recent", items: [] },
+      ...library.map((photo) => ({ key: photo.title, items: [photo] })),
+    ],
+    onGroupHeaderClick: fn(),
+    style: { inlineSize: "min(100%, 480px)", blockSize: 360 },
+  },
+  play: async ({ canvas, userEvent }) => {
+    const saved = await canvas.findByRole("button", { name: "Saved" });
+    const recent = canvas.getByRole("button", { name: "Recent" });
+    const viewport = saved.closest<HTMLElement>(".metro-grid-view-viewport");
+    if (!viewport) throw new Error("Expected a scrolling grid");
+    await waitFor(() => expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth));
+    await expect(saved.getBoundingClientRect().left - recent.getBoundingClientRect().right).toBeGreaterThanOrEqual(79);
+    saved.focus({ preventScroll: true });
+    viewport.scrollLeft = -viewport.scrollWidth;
+    await waitFor(() => expect(canvas.getByRole("option", { name: "Meadow 3" })).toBeInTheDocument());
+    await expect(saved).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(recent).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(canvas.getByRole("button", { name: "Coast 1" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("option", { name: "Coast 1" })).toHaveFocus();
+  },
+};
+
+export const EmptySections: Story = {
+  args: {
+    groups: [
+      { key: "Saved", items: [] },
+      { key: "Recent", items: [] },
+    ],
+    onGroupHeaderClick: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const saved = await canvas.findByRole("button", { name: "Saved" });
+    saved.focus();
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await expect(canvas.getByRole("button", { name: "Recent" })).toHaveFocus();
+    await expect(args.onGroupHeaderClick).toHaveBeenCalledWith(expect.objectContaining({ key: "Recent" }));
   },
 };
 
@@ -186,10 +247,34 @@ export const Reorder: Story = {
   render: () => <Reorderable />,
   play: async ({ canvas, userEvent }) => {
     await waitFor(() => expect(canvas.getAllByRole("option").length).toBe(9));
-    (canvas.getAllByRole("option")[0] as HTMLElement).focus();
+    canvas.getByRole("option", { name: "Coast 1" }).focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Coast 1 moved to position 2 of 9."));
     await waitFor(() => expect(canvas.getAllByRole("option")[1]).toHaveTextContent("Coast 1"));
+  },
+};
+
+export const ReorderRtl: Story = {
+  globals: { locale: "ar" },
+  render: () => <Reorderable />,
+  play: async ({ canvas }) => {
+    const source = await canvas.findByRole("option", { name: "Coast 1" });
+    const target = await canvas.findByRole("option", { name: "Canyon 1" });
+    const from = source.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    await expect(to.right).toBeLessThan(from.left);
+    const pointer = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true, buttons: 1 };
+    const x = from.left + from.width / 2;
+    const y = from.top + from.height / 2;
+    source.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: x, clientY: y }));
+    window.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x - 10, clientY: y }));
+    const drop = { ...pointer, clientX: to.left + to.width / 2, clientY: to.top + to.height / 2 };
+    window.dispatchEvent(new PointerEvent("pointermove", drop));
+    await waitFor(() => expect(source).toHaveAttribute("data-dragging", "true"));
+    window.dispatchEvent(new PointerEvent("pointerup", { ...drop, buttons: 0 }));
+    await waitFor(() => expect(source).toHaveAttribute("aria-posinset", "5"));
+    await expect(canvas.getByRole("status")).toHaveTextContent("Coast 1 moved to position 5 of 9.");
+    await expect(source).toHaveFocus();
   },
 };
 
@@ -208,18 +293,55 @@ export const SemanticZoomOverview: Story = {
 };
 
 export const Phone: Story = {
-  args: { selectionMode: "multiple", cellWidth: 110, cellHeight: 110, renderItem: (photo) => <PhotoTile photo={photo} size={110} /> },
+  args: {
+    selectionMode: "multiple",
+    cellWidth: 110,
+    cellHeight: 110,
+    renderItem: (photo) => <PhotoTile photo={photo} size={110} />,
+  },
   parameters: { platform: "phone" },
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(canvas.getAllByRole("option").length).toBeGreaterThan(2));
+    const first = await canvas.findByRole("option", { name: "Coast 1" });
     // Phone grids scroll vertically and fill rows along the inline axis.
     await waitFor(() => {
-      const [first, second] = canvas.getAllByRole("option");
-      expect(Math.round(second?.getBoundingClientRect().top ?? 0)).toBe(Math.round(first?.getBoundingClientRect().top ?? 1));
+      const second = canvas.getByRole("option", { name: "Harbor 1" });
+      expect(Math.round(second.getBoundingClientRect().top)).toBe(Math.round(first.getBoundingClientRect().top));
     });
-    const [a] = canvas.getAllByRole("option") as HTMLElement[];
-    await userEvent.click(a as HTMLElement);
-    await waitFor(() => expect(a).toHaveAttribute("aria-selected", "true"));
-    await expect(a?.querySelector(".metro-selection-check")).not.toBeNull();
+    await userEvent.click(first);
+    await waitFor(() => expect(first).toHaveAttribute("aria-selected", "true"));
+    await expect(first.querySelector(".metro-selection-check")).not.toBeNull();
+  },
+};
+
+function AdaptiveGrid(): ReactElement {
+  const [phone, setPhone] = useState(false);
+  return (
+    <MetroProvider platform={phone ? "phone" : "desktop"} style={{ inlineSize: "min(100%, 380px)" }}>
+      <div className="sb-metro-stack">
+        <button
+          type="button"
+          className="metro-button metro-target"
+          style={{ justifySelf: "start" }}
+          onClick={() => setPhone((previous) => !previous)}
+        >
+          Change layout
+        </button>
+        <GridView<Photo> {...base} selectionMode="multiple" />
+      </div>
+    </MetroProvider>
+  );
+}
+
+export const ReflowKeepsSelection: Story = {
+  render: () => <AdaptiveGrid />,
+  play: async ({ canvas, userEvent }) => {
+    const findTile = (): Promise<HTMLElement> => canvas.findByRole("option", { name: "Coast 1" });
+    await userEvent.click(await findTile());
+    await expect(await findTile()).toHaveAttribute("aria-selected", "true");
+    const switchLayout = canvas.getByRole("button", { name: "Change layout" });
+    await userEvent.click(switchLayout);
+    await expect(await findTile()).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(switchLayout);
+    await expect(await findTile()).toHaveAttribute("aria-selected", "true");
   },
 };

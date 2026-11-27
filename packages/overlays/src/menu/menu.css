@@ -4,12 +4,15 @@
     padding-block: 5px;
     min-inline-size: 70px;
     max-inline-size: min(450px, 100vw - 2 * var(--metro-popup-gap));
-    max-block-size: min(718px, 100dvh - 2 * var(--metro-popup-gap));
+    max-block-size: min(718px, 100% - 2 * var(--metro-popup-gap));
+    flex-direction: column;
     overflow-x: hidden;
+  }
+  .metro-menu:is([data-placement="top"], [data-placement="bottom"]) {
+    min-block-size: calc(var(--metro-target) + 10px + 2 * var(--metro-border-width));
   }
   .metro-menu:popover-open {
     display: flex;
-    flex-direction: column;
   }
   .metro-menu:focus-visible {
     outline-offset: -4px;
@@ -30,14 +33,13 @@
     background: transparent;
     font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-align: start;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     cursor: pointer;
     user-select: none;
   }
   .metro-menu-item-label {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .metro-menu-item:focus-visible {
     background: var(--metro-hover);
@@ -55,6 +57,7 @@
   /* Check mark: a 16px glyph and 10px gap; when any item can be checked, every label keeps that indent. */
   .metro-menu-item-check {
     --metro-icon-size: 16px;
+    flex: none;
     visibility: hidden;
   }
   .metro-menu-item--checkbox[aria-checked="true"] .metro-menu-item-check {

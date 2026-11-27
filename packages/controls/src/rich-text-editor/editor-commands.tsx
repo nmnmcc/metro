@@ -1,7 +1,7 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { Icon, useMetroDirection } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
-import { $addUpdateTag, $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, SKIP_SELECTION_FOCUS_TAG } from "lexical";
+import { $getRoot, $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, SKIP_DOM_SELECTION_TAG } from "lexical";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import { ToggleButton } from "../toggle-button/toggle-button.js";
@@ -74,15 +74,14 @@ export function FormatCommands({
   );
 
   const toggle = (format: RichTextFormat, keyboard: boolean): void => {
-    if (keyboard) {
-      editor.update(() => {
-        $addUpdateTag(SKIP_SELECTION_FOCUS_TAG);
+    editor.update(
+      () => {
+        if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
         editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
-      });
-      return;
-    }
-    editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
-    editor.focus();
+      },
+      keyboard ? { tag: SKIP_DOM_SELECTION_TAG } : undefined,
+    );
+    if (!keyboard && editor.getRootElement()?.ownerDocument.activeElement !== editor.getRootElement()) editor.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {

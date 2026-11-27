@@ -7,11 +7,25 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 }
 
 /** Standard rectangular Metro button: square corners, 2px border, inverted when pressed, shrinks on press. */
-export function Button({ variant = "default", type = "button", className, ...props }: ButtonProps): ReactElement {
+export function Button({
+  variant = "default",
+  type = "button",
+  className,
+  onClick,
+  ...props
+}: ButtonProps): ReactElement {
   return (
     <button
       {...props}
       type={type}
+      onClick={(event) => {
+        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
       className={classes(
         "metro-target",
         "metro-press",

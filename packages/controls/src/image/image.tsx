@@ -1,6 +1,6 @@
 import { classes } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
@@ -15,10 +15,16 @@ export interface ImageProps extends Omit<ComponentPropsWithRef<"img">, "alt" | "
    * and crops, `fill` stretches, `none` keeps its natural size.
    */
   fit?: "contain" | "cover" | "fill" | "none";
-  /** Shown on the placeholder surface when the image fails to load (for example a glyph). */
+  /** Shown on the placeholder surface when loading fails. Defaults to the image description. */
   fallback?: ReactNode;
   /** Class name for the outer box. `className` applies to the `<img>`. */
   frameClassName?: string;
+}
+
+function imageDimension(value: string | number | undefined): number | undefined {
+  const dimension = Number(value);
+  if (value === "" || !Number.isFinite(dimension) || dimension < 0) return undefined;
+  return dimension;
 }
 
 /**
@@ -39,7 +45,7 @@ export function Image({
   ref,
   ...props
 }: ImageProps): ReactElement {
-  const hasSource = Boolean(src || srcSet);
+  const hasSource = Boolean(src) || Boolean(srcSet);
   const [state, setState] = useState<"loading" | "loaded" | "failed">(hasSource ? "loading" : "failed");
   const [shownSource, setShownSource] = useState({ src, srcSet });
   // A new source starts over (state adjusted during render, so the old picture never shows as the new one).
@@ -49,6 +55,11 @@ export function Image({
   }
   const image = useRef<HTMLImageElement>(null);
   const attach = useForwardedRef(ref, image);
+  useLayoutEffect(() => {
+    // An image in server-rendered markup can settle before React attaches its native events.
+    const element = image.current;
+    if (element?.complete && element.currentSrc) setState(element.naturalWidth > 0 ? "loaded" : "failed");
+  }, []);
   useMotionChange(image, state, (element, next) => {
     if (next !== "loaded") return;
     return startMotion(element, [{ opacity: 0 }, { opacity: 1 }], {
@@ -57,15 +68,20 @@ export function Image({
     });
   });
 
-  const showFallback = state === "failed" && fallback !== undefined;
+  const showFallback = state === "failed" && (fallback !== undefined || alt !== "");
+  const frameStyle = {
+    inlineSize: imageDimension(props.width),
+    blockSize: imageDimension(props.height),
+    ...style,
+  };
   return (
-    <span className={classes("metro-image", frameClassName)} data-fit={fit} data-state={state} style={style}>
+    <span className={classes("metro-image", frameClassName)} data-fit={fit} data-state={state} style={frameStyle}>
       {showFallback && (
         <span
           className="metro-image-fallback"
           {...(alt === "" ? { "aria-hidden": true } : { role: "img", "aria-label": alt })}
         >
-          {fallback}
+          {fallback === undefined ? alt : fallback}
         </span>
       )}
       <img

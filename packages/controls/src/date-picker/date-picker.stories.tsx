@@ -1,8 +1,10 @@
+import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useActionState } from "react";
 import type { Mock } from "storybook/test";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
+import { Button } from "../button/button.js";
 import { DatePicker } from "./date-picker.js";
 
 const date = (value: string): Temporal.PlainDate => Temporal.PlainDate.from(value);
@@ -50,6 +52,7 @@ export const Dropdowns: Story = {
     await expect(within(days).getAllByRole("option")).toHaveLength(29);
     await userEvent.click(within(days).getByRole("option", { name: "14" }));
     await expect(lastValue(args.onValueChange)).toBe("2024-02-14");
+    await expect(day).toHaveFocus();
   },
 };
 
@@ -208,9 +211,9 @@ export const InAForm: Story = {
   render: () => {
     const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("birthday") ?? ""), "");
     return (
-      <form action={save} style={{ display: "grid", gap: "1rem", justifyItems: "start" }}>
+      <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <DatePicker label="Birthday" name="birthday" required defaultValue={date("1990-07-04")} locale="en-US" />
-        <button type="submit">Save</button>
+        <Button type="submit">Save</Button>
         <output>{saved && `Saved ${saved}`}</output>
       </form>
     );
@@ -222,5 +225,73 @@ export const InAForm: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText("Saved 1990-08-04")).toBeInTheDocument();
     await waitFor(() => expect(month).toHaveTextContent("July"));
+  },
+};
+
+/** A required empty field takes focus on validation and clears the error after a valid selection. */
+export const RequiredCorrection: Story = {
+  render: () => (
+    <form className="sb-metro-stack" style={{ justifyItems: "start" }} onSubmit={(event) => event.preventDefault()}>
+      <DatePicker label="Birthday" name="birthday" required defaultValue={null} locale="en-US" />
+      <Button type="submit">Save</Button>
+    </form>
+  ),
+  play: async ({ canvas }) => {
+    const month = within(canvas.getByRole("group", { name: "Birthday" })).getByRole("combobox", { name: "month" });
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(month).toHaveFocus();
+    await expect(month).toHaveAttribute("aria-invalid", "true");
+    await userEvent.keyboard("{Home}");
+    await expect(month).toHaveTextContent("January");
+    await waitFor(() => expect(month).not.toHaveAttribute("aria-invalid"));
+  },
+};
+
+/** An external label names both the empty and the populated phone field. */
+export const PhoneExternalLabel: Story = {
+  parameters: { platform: "phone" },
+  render: () => (
+    <>
+      <p id="delivery-date-label">Delivery date</p>
+      <DatePicker
+        aria-labelledby="delivery-date-label"
+        defaultValue={null}
+        locale="en-US"
+        min={date("2024-02-29")}
+        max={date("2024-02-29")}
+      />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("button", { name: "Delivery date" });
+    // A pointer can activate a button without focusing it in WebKit.
+    field.click();
+    const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
+    await expect(within(dialog).getByRole("listbox", { name: "month" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "done" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(field).toHaveAccessibleName("Delivery date 2/29/2024");
+    await expect(field).toHaveFocus();
+  },
+};
+
+/** In a short phone viewport, each wheel fits between the title and the action bar. */
+export const PhoneLandscape: Story = {
+  parameters: { platform: "phone" },
+  render: (args) => (
+    <MetroProvider platform="phone" style={{ inlineSize: "100%", blockSize: 240 }}>
+      <DatePicker {...args} />
+    </MetroProvider>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Date of birth/ }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
+    const done = within(dialog).getByRole("button", { name: "done" });
+    const wheels = within(dialog).getAllByRole("listbox");
+    for (const wheel of wheels) {
+      await expect(wheel.getBoundingClientRect().bottom).toBeLessThanOrEqual(done.getBoundingClientRect().top);
+    }
+    await userEvent.click(done);
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };

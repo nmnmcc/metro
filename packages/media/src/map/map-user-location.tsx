@@ -3,6 +3,7 @@ import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { cameraDestination } from "./camera-motion.js";
 import { useMapContext } from "./context.js";
 import { areaFeature, circleRing, insideBox } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
@@ -64,10 +65,11 @@ export function MapUserLocation({
   const markerRef = useRef<HTMLDivElement>(null);
   const [status, setStatusState] = useState<UserLocationStatus>("idle");
   const statusRef = useRef<UserLocationStatus>("idle");
-  const [position, setPosition] = useState<UserPosition | null>(null);
-  const [requested, setRequested] = useState(false);
+  const [lastPosition, setPosition] = useState<UserPosition | null>(null);
+  const [request, setRequest] = useState(0);
   const centerNext = useRef(false);
   const layerId = useLayerId(undefined);
+  const position = active && status === "active" ? lastPosition : null;
 
   const setStatus = useEvent((next: UserLocationStatus) => {
     if (statusRef.current === next) return;
@@ -78,12 +80,27 @@ export function MapUserLocation({
   const reportLocation = useEvent((next: UserPosition) => onLocationChange?.(next));
   const reportError = useEvent((error: GeolocationPositionError) => onError?.(error));
   const centerOn = useEvent((target: UserPosition) => {
-    if (map) flyTo({ center: target.location, zoom: Math.max(map.getZoom(), 15) });
+    if (map) flyTo({ center: target.location, zoom: Math.max(cameraDestination(map).zoom, 15) });
+  });
+  const receivePosition = useEvent((result: GeolocationPosition) => {
+    const next: UserPosition = {
+      location: { latitude: result.coords.latitude, longitude: result.coords.longitude },
+      accuracy: result.coords.accuracy,
+      heading: Number.isFinite(result.coords.heading) ? result.coords.heading : null,
+    };
+    setPosition(next);
+    setStatus("active");
+    reportLocation(next);
+    if (centerNext.current) {
+      centerNext.current = false;
+      if (!follow) centerOn(next);
+    }
   });
 
   // Decide whether to watch: right away when permission was given before, otherwise after the button.
   useEffect(() => {
     if (!active) {
+      centerNext.current = false;
       setStatus("idle");
       return;
     }
@@ -94,7 +111,7 @@ export function MapUserLocation({
     let disposed = false;
     void geolocationPermission().then((state) => {
       if (disposed) return;
-      if (state === "granted") setRequested(true);
+      if (state === "granted") setRequest((current) => current || 1);
       else if (state === "denied") setStatus("denied");
     });
     return () => {
@@ -104,31 +121,30 @@ export function MapUserLocation({
 
   // Watch the position.
   useEffect(() => {
-    if (!active || !requested || typeof navigator === "undefined" || !navigator.geolocation) return;
+    const geolocation = typeof navigator === "undefined" ? null : navigator.geolocation;
+    if (!active || !request || !geolocation) return;
+    let disposed = false;
     setStatus("locating");
-    const watch = navigator.geolocation.watchPosition(
+    const watch = geolocation.watchPosition(
       (result) => {
-        const next: UserPosition = {
-          location: { latitude: result.coords.latitude, longitude: result.coords.longitude },
-          accuracy: result.coords.accuracy,
-          heading: Number.isFinite(result.coords.heading) ? result.coords.heading : null,
-        };
-        setPosition(next);
-        setStatus("active");
-        reportLocation(next);
-        if (centerNext.current || follow) {
-          centerNext.current = false;
-          centerOn(next);
-        }
+        if (!disposed) receivePosition(result);
       },
       (error) => {
+        if (disposed) return;
         setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable");
         reportError(error);
       },
       { enableHighAccuracy: highAccuracy, maximumAge: 10_000, timeout: 30_000 },
     );
-    return () => navigator.geolocation.clearWatch(watch);
-  }, [active, requested, highAccuracy, follow, setStatus, centerOn, reportLocation, reportError]);
+    return () => {
+      disposed = true;
+      geolocation.clearWatch(watch);
+    };
+  }, [active, request, highAccuracy, setStatus, receivePosition, reportError]);
+
+  useEffect(() => {
+    if (active && follow && position) centerOn(position);
+  }, [active, follow, position, centerOn]);
 
   // Accuracy circle.
   const accuracyColor = context.resolveColor("var(--metro-accent)");
@@ -194,7 +210,7 @@ export function MapUserLocation({
       {position && (
         <div ref={markerRef} className="metro-map-user-location" role="img" aria-label={labels.yourLocation} />
       )}
-      <p className="metro-map-location-status" role="status">
+      <p className="metro-map-location-status" role="status" dir="auto">
         {message}
       </p>
       {button &&
@@ -210,7 +226,7 @@ export function MapUserLocation({
               if (position) centerOn(position);
               else {
                 centerNext.current = true;
-                setRequested(true);
+                if (status !== "locating") setRequest((current) => current + 1);
               }
             }}
           />,

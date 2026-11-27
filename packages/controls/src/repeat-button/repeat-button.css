@@ -1,8 +1,20 @@
 @layer metro.controls {
-  /* A held repeat button stays inverted for the whole press (pointer or keyboard). */
-  .metro-repeat-button[data-pressed]:not(:disabled) {
+  /* The hold owns feedback, including pauses when a captured pointer leaves. */
+  .metro-repeat-button[data-pressed]:not(:disabled, [aria-disabled="true"]) {
     color: var(--metro-on-pressed);
     background: var(--metro-pressed);
     border-color: var(--metro-pressed);
+    forced-color-adjust: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .metro-repeat-button {
+      scale: 1;
+      transition: scale var(--metro-quick) var(--metro-ease);
+    }
+
+    .metro-repeat-button[data-pressed]:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.975;
+    }
   }
 }

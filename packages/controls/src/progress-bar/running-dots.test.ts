@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dotMetrics, loopMs, runningDotsTimeline } from "./running-dots.js";
-
-describe("dotMetrics", () => {
-  it("grows the dots with the bar", () => {
-    expect(dotMetrics(150)).toEqual({ diameter: 4, gap: 4 });
-    expect(dotMetrics(250)).toEqual({ diameter: 5, gap: 7 });
-    expect(dotMetrics(600)).toEqual({ diameter: 6, gap: 9 });
-  });
-});
+import { loopMs, runningDotsTimeline } from "./running-dots.js";
 
 /** The keyframes at `index`, failing loudly when missing. */
 function frames(list: readonly Keyframe[][], index: number): Keyframe[] {
@@ -17,7 +9,7 @@ function frames(list: readonly Keyframe[][], index: number): Keyframe[] {
 }
 
 describe("runningDotsTimeline", () => {
-  const timeline = runningDotsTimeline(600, 1);
+  const timeline = runningDotsTimeline();
 
   it("loops five dots forever", () => {
     expect(timeline.timing).toEqual({ duration: loopMs, iterations: Number.POSITIVE_INFINITY });
@@ -28,12 +20,12 @@ describe("runningDotsTimeline", () => {
   it("rushes each dot to a third, holds, then rushes to two thirds and hides it", () => {
     const first = frames(timeline.dots, 0);
     expect(first.map((frame) => frame["translate"])).toEqual([
-      "0px 0",
-      "200px 0",
-      "200px 0",
-      "400px 0",
-      "400px 0",
-      "400px 0",
+      "0px",
+      "calc(var(--metro-progress-direction) * (100cqi / 3))",
+      "calc(var(--metro-progress-direction) * (100cqi / 3))",
+      "calc(var(--metro-progress-direction) * (200cqi / 3))",
+      "calc(var(--metro-progress-direction) * (200cqi / 3))",
+      "calc(var(--metro-progress-direction) * (200cqi / 3))",
     ]);
     expect(first.at(-2)?.["opacity"]).toBe(0);
     expect(first[0]?.easing).toBe("cubic-bezier(0.4, 0, 0.6, 1)");
@@ -52,11 +44,5 @@ describe("runningDotsTimeline", () => {
       const offsets = list.map((frame) => frame.offset);
       expect(offsets).toEqual(offsets.toSorted((a, b) => Number(a) - Number(b)));
     }
-  });
-
-  it("mirrors right to left", () => {
-    const rtl = runningDotsTimeline(600, -1);
-    expect(frames(rtl.dots, 0).at(1)?.["translate"]).toBe("-200px 0");
-    expect(rtl.group.at(0)?.["translate"]).toBe("66px 0");
   });
 });

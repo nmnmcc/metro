@@ -13,9 +13,17 @@ export interface RepeatButtonProps extends Omit<ButtonProps, "onClick"> {
   onRepeat: (count: number) => void;
 }
 
+// Start handlers honor preventDefault. Release handlers still need to end an existing hold.
+function withRepeat<E>(consumer: ((event: E) => void) | undefined, repeat: (event: E) => void): (event: E) => void {
+  return (event) => {
+    consumer?.(event);
+    repeat(event);
+  };
+}
+
 /**
  * A `Button` that acts on press and keeps acting while held (`usePressRepeat`): for steppers and other controls
- * where the user holds a button to keep going. Shows the pressed (inverted) state for the whole hold.
+ * where the user holds a button to keep going. Shows the pressed (inverted) state while it is acting.
  */
 export function RepeatButton({
   delay,
@@ -25,17 +33,27 @@ export function RepeatButton({
   className,
   ...props
 }: RepeatButtonProps): ReactElement {
+  const ariaDisabled = props["aria-disabled"];
   const { pressed, handlers } = usePressRepeat({
     onRepeat,
     ...(delay !== undefined && { delay }),
     ...(interval !== undefined && { interval }),
-    ...(disabled !== undefined && { disabled }),
+    disabled: disabled === true || ariaDisabled === true || ariaDisabled === "true",
   });
   return (
     <Button
       {...props}
       {...handlers}
+      onPointerDown={withRepeat(props.onPointerDown, handlers.onPointerDown)}
+      onPointerMove={withRepeat(props.onPointerMove, handlers.onPointerMove)}
+      onPointerUp={withRepeat(props.onPointerUp, handlers.onPointerUp)}
+      onPointerCancel={withRepeat(props.onPointerCancel, handlers.onPointerCancel)}
+      onLostPointerCapture={withRepeat(props.onLostPointerCapture, handlers.onLostPointerCapture)}
+      onKeyDown={withRepeat(props.onKeyDown, handlers.onKeyDown)}
+      onKeyUp={withRepeat(props.onKeyUp, handlers.onKeyUp)}
+      onBlur={withRepeat(props.onBlur, handlers.onBlur)}
       disabled={disabled}
+      data-metro-press="managed"
       data-pressed={pressed || undefined}
       className={classes("metro-repeat-button", className)}
     />

@@ -1,7 +1,14 @@
 import { useControllableState, useEvent } from "@nmnmcc/metro-core";
-import { animateCollectionChange, cancelCollectionMotion, run, scheduleMotionFrame } from "@nmnmcc/metro-motion";
+import {
+  animateCollectionChange,
+  cancelCollectionMotion,
+  clearMotion,
+  run,
+  scheduleMotionFrame,
+} from "@nmnmcc/metro-motion";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useAnnouncer } from "./parts.js";
 import { keyToMove, moveFocus, typeahead } from "./navigation.js";
 import type { Cell } from "./navigation.js";
@@ -65,6 +72,8 @@ export interface ItemsView<T> {
   readonly tabKey: string | null;
   readonly focusIndex: number;
   readonly drag: DragState | null;
+  /** The collection animation owns item positions during a reorder commit. */
+  readonly reordering: RefObject<boolean>;
   readonly announcement: string;
   readonly multiselectable: boolean;
   onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
@@ -129,6 +138,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
   const focusIndex = tabKey === null ? -1 : (indexOf.get(tabKey) ?? -1);
 
   const [drag, setDrag] = useState<DragState | null>(null);
+  const reordering = useRef(false);
   const [announcement, announce] = useAnnouncer();
   const search = useRef({ text: "", time: 0 });
 
@@ -199,7 +209,12 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
   const reorder = useEvent((from: number, to: number) => {
     const entry = entries[from];
     if (!entry || !reorderable || from === to || to < 0 || to >= entries.length) return;
-    animateCollectionChange(root.current, () => options.onReorder?.(from, to));
+    reordering.current = true;
+    try {
+      animateCollectionChange(root.current, () => options.onReorder?.(from, to));
+    } finally {
+      reordering.current = false;
+    }
     announce(messages.moved(entry.label, to + 1, entries.length));
   });
 
@@ -220,6 +235,15 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
 
   const beginDrag = useEvent((entry: Entry<T>, event: PointerStart, origin: { x: number; y: number }) => {
     if (!reorderable || dragRef.current) return;
+    const source = element(entry.key);
+    const dragOrigin = { ...origin };
+    if (source) {
+      const visible = source.getBoundingClientRect();
+      clearMotion(source);
+      const slot = source.getBoundingClientRect();
+      dragOrigin.x += slot.left - visible.left;
+      dragOrigin.y += slot.top - visible.top;
+    }
     const pane = scroller.current;
     const scrollStart = { x: pane?.scrollLeft ?? 0, y: pane?.scrollTop ?? 0 };
     let pointer = { x: event.clientX, y: event.clientY };
@@ -230,7 +254,9 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       const current = dragRef.current;
       if (!current) return;
       const scroll = { x: pane?.scrollLeft ?? 0, y: pane?.scrollTop ?? 0 };
-      const to = options.dropIndexAt?.(pointer.x, pointer.y, current.state.from) ?? current.state.from;
+      const to = options.dropIndexAt
+        ? options.dropIndexAt(pointer.x, pointer.y, current.state.from)
+        : current.state.from;
       const next: DragState = {
         ...current.state,
         to,
@@ -288,7 +314,11 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       focusItem(key, false);
     };
     const up = (next: PointerEvent): void => {
-      if (next.pointerId === pointerId) finish(true);
+      if (next.pointerId !== pointerId) return;
+      pointer = { x: next.clientX, y: next.clientY };
+      // Pointerup can carry a final position that the drop's first measurement must include.
+      flushSync(update);
+      finish(true);
     };
     const cancel = (next: PointerEvent): void => {
       if (next.pointerId === pointerId) finish(false);
@@ -316,7 +346,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     };
 
     const state: DragState = { key: entry.key, from: entry.index, to: entry.index, x: 0, y: 0 };
-    dragRef.current = { state, origin, scroll: scrollStart };
+    dragRef.current = { state, origin: dragOrigin, scroll: scrollStart };
     stopDrag.current = cleanup;
     setDrag(state);
     announce(messages.grabbed(entry.label));
@@ -406,6 +436,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     tabKey,
     focusIndex,
     drag,
+    reordering,
     announcement,
     multiselectable: selectionMode === "multiple" || selectionMode === "extended",
     onKeyDown,

@@ -4,8 +4,9 @@
     padding: 17px 20px 20px;
     min-inline-size: 70px;
     min-block-size: 54px;
-    max-inline-size: min(450px, 100vw - 2 * var(--metro-popup-gap));
-    max-block-size: min(718px, 100dvh - 2 * var(--metro-popup-gap));
+    /* Percentages measure the available space on the chosen side of the trigger. */
+    max-inline-size: min(450px, 100% - 2 * var(--metro-popup-gap));
+    max-block-size: min(718px, 100% - 2 * var(--metro-popup-gap));
   }
   .metro-flyout:focus-visible {
     outline-offset: -4px;

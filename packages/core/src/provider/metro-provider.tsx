@@ -1,5 +1,5 @@
 import { bindPressMotion } from "@nmnmcc/metro-motion";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { useMediaQuery } from "../hooks/use-media-query.js";
 import { accentTokens } from "../theme/palette.js";
@@ -11,7 +11,7 @@ import { MetroContext } from "./environment.js";
 export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "dir"> {
   /** Writing direction. Mirrors layout, navigation and directional motion. */
   dir?: Direction;
-  /** Light or dark theme. `system` follows `prefers-color-scheme`. Defaults to `light`. */
+  /** Light or dark theme. `system` follows `prefers-color-scheme`. Inherits the parent theme, or follows the system at the root. */
   theme?: ThemePreference;
   /** A Metro accent name or hex color. Text-bearing variants are adjusted to 4.5:1. Defaults to `cobalt`. */
   accent?: Accent;
@@ -28,7 +28,7 @@ export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "
  */
 export function MetroProvider({
   dir = "ltr",
-  theme: themePreference = "light",
+  theme: themePreference,
   accent = "cobalt",
   platform: platformPreference = "desktop",
   className,
@@ -39,9 +39,16 @@ export function MetroProvider({
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const narrowTouch = useMediaQuery("(pointer: coarse) and (max-width: 39.99em)");
-  const theme = themePreference === "system" ? (prefersDark ? "dark" : "light") : themePreference;
+  const parent = useContext(MetroContext);
+  const preference = themePreference ?? (parent ? undefined : "system");
+  const systemTheme = prefersDark ? "dark" : "light";
+  const theme = preference === "system" ? systemTheme : (preference ?? parent?.theme ?? systemTheme);
   const platform = platformPreference === "auto" ? (narrowTouch ? "phone" : "desktop") : platformPreference;
-  const tokens = useMemo(() => accentTokens(accent, theme, platform), [accent, theme, platform]);
+  const tokens = useMemo<MetroStyle>(() => {
+    const { "--metro-accent-text": light, ...shared } = accentTokens(accent, "light", platform);
+    const { "--metro-accent-text": dark } = accentTokens(accent, "dark", platform);
+    return { ...shared, "--metro-accent-text-light": light, "--metro-accent-text-dark": dark };
+  }, [accent, platform]);
   const environment = useMemo(() => ({ dir, theme, platform, portal }), [dir, theme, platform, portal]);
 
   useKeyboardOffset(portal);
@@ -57,6 +64,7 @@ export function MetroProvider({
         {...props}
         dir={dir}
         data-metro-theme={theme}
+        data-metro-theme-preference={preference}
         data-metro-platform={platform}
         style={merged}
         className={classes("metro-provider", className)}

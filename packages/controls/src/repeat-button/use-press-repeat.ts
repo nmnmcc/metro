@@ -1,5 +1,5 @@
 import { useEvent } from "@nmnmcc/metro-core";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { capturePointer } from "../field/pointer.js";
 
@@ -29,9 +29,24 @@ export interface PressRepeat {
   };
 }
 
+type ActivationKey = " " | "Enter";
+type Input = { source: "pointer"; id: number } | { source: "keyboard"; key: ActivationKey };
+
+interface Hold {
+  input: Input;
+  count: number;
+  inside: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+  removeBlurListener: () => void;
+}
+
 /** Space and Enter press a button. */
-function isActivation(event: KeyboardEvent<HTMLElement>): boolean {
-  return event.key === " " || event.key === "Enter";
+function isActivation(key: string): key is ActivationKey {
+  return key === " " || key === "Enter";
+}
+
+function unavailable(target: HTMLElement): boolean {
+  return !target.isConnected || target.matches(':disabled, [aria-disabled="true"]');
 }
 
 /**
@@ -46,98 +61,102 @@ export function usePressRepeat({
   interval = 250,
   disabled = false,
 }: PressRepeatOptions): PressRepeat {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const hold = useRef<{ source: "pointer" | "keyboard"; count: number; inside: boolean; pointer: number } | null>(null);
+  const hold = useRef<Hold | null>(null);
   const [pressed, setPressed] = useState(false);
   const repeat = useEvent(onRepeat);
 
-  const fire = useEvent((): void => {
+  const cancel = useEvent((): void => {
     const current = hold.current;
     if (!current) return;
-    if (!current.inside) return;
-    current.count += 1;
-    repeat(current.count);
+    hold.current = null;
+    clearTimeout(current.timer);
+    current.removeBlurListener();
   });
   const stop = (): void => {
-    clearTimeout(timer.current);
-    hold.current = null;
+    cancel();
     setPressed(false);
   };
-  const start = (source: "pointer" | "keyboard", pointer = -1): void => {
-    clearTimeout(timer.current);
-    hold.current = { source, count: 0, inside: true, pointer };
-    setPressed(true);
-    fire();
-    const tick = (): void => {
-      fire();
-      timer.current = setTimeout(tick, interval);
+  const start = (input: Input, target: HTMLElement): void => {
+    const view = target.ownerDocument.defaultView;
+    const current: Hold = {
+      input,
+      count: 0,
+      inside: true,
+      removeBlurListener: () => view?.removeEventListener("blur", stop),
     };
-    timer.current = setTimeout(tick, delay);
+    hold.current = current;
+    view?.addEventListener("blur", stop);
+    setPressed(true);
+    const tick = (wait: number): void => {
+      if (hold.current !== current) return;
+      if (unavailable(target)) {
+        stop();
+        return;
+      }
+      // Schedule before the callback, which can synchronously disable or remove the button.
+      current.timer = setTimeout(() => tick(interval), wait);
+      if (current.inside) repeat(++current.count);
+    };
+    tick(delay);
   };
 
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      hold.current = null;
-    },
-    [],
-  );
+  useLayoutEffect(() => (disabled ? undefined : cancel), [cancel, disabled]);
   // Disabling the button ends a press in progress (state adjusted during render; the timer stops in the effect).
   const [wasDisabled, setWasDisabled] = useState(disabled);
   if (wasDisabled !== disabled) {
     setWasDisabled(disabled);
     if (disabled) setPressed(false);
   }
-  useEffect(() => {
-    if (!disabled) return;
-    clearTimeout(timer.current);
-    hold.current = null;
-  }, [disabled]);
+  const stopPointer = (event: PointerEvent<HTMLElement>): void => {
+    const input = hold.current?.input;
+    if (input?.source === "pointer" && input.id === event.pointerId) stop();
+  };
 
   return {
     pressed: pressed && !disabled,
     handlers: {
       onPointerDown: (event) => {
-        if (disabled || event.button !== 0 || !event.isPrimary) return;
+        if (disabled || event.defaultPrevented || hold.current || event.button !== 0 || !event.isPrimary) return;
+        if (unavailable(event.currentTarget)) return;
         // Capture so a release anywhere ends the press; `onPointerMove` tracks whether it is still on the button.
         capturePointer(event.currentTarget, event.pointerId);
-        start("pointer", event.pointerId);
+        start({ source: "pointer", id: event.pointerId }, event.currentTarget);
       },
       onPointerMove: (event) => {
         const current = hold.current;
-        if (!current || current.pointer !== event.pointerId) return;
+        if (current?.input.source !== "pointer" || current.input.id !== event.pointerId) return;
         const rect = event.currentTarget.getBoundingClientRect();
-        current.inside =
+        const inside =
           event.clientX >= rect.left &&
           event.clientX <= rect.right &&
           event.clientY >= rect.top &&
           event.clientY <= rect.bottom;
+        if (inside === current.inside) return;
+        current.inside = inside;
+        setPressed(inside);
       },
-      onPointerUp: () => {
-        if (hold.current?.source === "pointer") stop();
-      },
-      onPointerCancel: () => {
-        if (hold.current?.source === "pointer") stop();
-      },
-      onLostPointerCapture: () => {
-        if (hold.current?.source === "pointer") stop();
-      },
+      onPointerUp: stopPointer,
+      onPointerCancel: stopPointer,
+      onLostPointerCapture: stopPointer,
       onKeyDown: (event) => {
-        if (disabled || !isActivation(event)) return;
+        const { key } = event;
+        if (disabled || event.defaultPrevented || !isActivation(key) || unavailable(event.currentTarget)) return;
         // Suppress the native click; repeats come from the timer, not from keyboard auto-repeat.
         event.preventDefault();
-        if (!event.repeat && hold.current?.source !== "keyboard") start("keyboard");
+        if (!event.repeat && !hold.current) start({ source: "keyboard", key }, event.currentTarget);
       },
       onKeyUp: (event) => {
-        if (!isActivation(event)) return;
+        const input = hold.current?.input;
+        if (input?.source !== "keyboard" || input.key !== event.key) return;
         event.preventDefault();
-        if (hold.current?.source === "keyboard") stop();
+        stop();
       },
       onBlur: () => {
         if (hold.current) stop();
       },
       onClick: (event) => {
-        if (disabled || hold.current || event.detail !== 0) return;
+        if (disabled || event.defaultPrevented || hold.current || event.detail !== 0) return;
+        if (unavailable(event.currentTarget)) return;
         repeat(1);
       },
     },

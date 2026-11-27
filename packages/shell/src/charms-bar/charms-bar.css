@@ -1,40 +1,35 @@
 @layer metro.shell {
-  /* The charms surfaces are always dark; their nested provider only supplies tokens. */
-  .metro-provider.metro-shell-dark {
+  .metro-shell-surfaces {
     display: contents;
   }
 
-  /* ── Charms bar: 86 px wide at the end edge, full height, black ───────────────────────────────── */
+  /* ── Charms bar: 86 px wide at the end edge, full height ───────────────────────────────── */
   .metro-charms {
     position: fixed;
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline: auto 0;
     inline-size: 5.375rem;
     block-size: 100dvh;
     max-block-size: none;
     margin: 0;
     padding: 0;
     border: 0;
-    overflow: visible;
+    overflow: auto;
     display: none;
     flex-direction: column;
-    justify-content: center;
+    justify-content: safe center;
     gap: 0;
     color: var(--metro-surface-text);
     background: transparent;
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
-    transition:
-      display 167ms allow-discrete,
-      overlay 167ms allow-discrete;
-  }
-  .metro-charms:dir(rtl) {
-    inset: 0 auto 0 0;
   }
   .metro-charms:popover-open {
     display: flex;
   }
   /* Hint: the glyphs alone over the page; the open bar slides in from the end edge. */
   .metro-charms[data-mode="open"] {
-    background: var(--metro-surface);
+    background: var(--metro-chrome);
+    border-inline-start: 1px solid var(--metro-input-border);
   }
   .metro-charm {
     display: flex;
@@ -55,10 +50,10 @@
   .metro-charm-label {
     font: 400 0.875rem / 1.25rem var(--metro-font);
   }
-  .metro-charms[data-mode="hint"] .metro-charm-label {
+  .metro-charms:is([data-mode="hint"], [data-exiting-hint]) .metro-charm-label {
     visibility: hidden;
   }
-  .metro-charms[data-mode="hint"] .metro-charm-glyph {
+  .metro-charms:is([data-mode="hint"], [data-exiting-hint]) .metro-charm-glyph {
     filter: drop-shadow(0 0 2px var(--metro-canvas));
   }
   .metro-charm:hover:not(:disabled),
@@ -80,21 +75,20 @@
   /* ── Date and time panel at the bottom of the start edge ──────────────────────────────────────── */
   .metro-charms-clock {
     position: fixed;
-    inset: auto auto 3.125rem 3.125rem;
+    inset-block: auto 3.125rem;
+    inset-inline: 3.125rem auto;
     margin: 0;
-    padding: 1.25rem 2.5rem 1.25rem 1.25rem;
+    padding-block: 1.25rem;
+    padding-inline: 1.25rem 2.5rem;
     border: 0;
     display: none;
-    color: var(--metro-surface-text);
-    background: color-mix(in srgb, var(--metro-surface) 88%, transparent);
+    color: var(--metro-chrome-text);
+    background: color-mix(in srgb, var(--metro-chrome) 88%, transparent);
     pointer-events: none;
     opacity: 0;
     transition:
       display 167ms allow-discrete,
       overlay 167ms allow-discrete;
-  }
-  .metro-charms-clock:dir(rtl) {
-    inset: auto 3.125rem 3.125rem auto;
   }
   .metro-charms-clock:popover-open {
     display: block;
@@ -125,26 +119,49 @@
     padding-block-end: 0.5rem;
     font: 300 1.75rem / 2.125rem var(--metro-font-light);
   }
+  @media (max-width: 40rem), (max-height: 30rem) {
+    .metro-charms-clock {
+      inset-block-end: 1.25rem;
+      inset-inline-start: 1.25rem;
+      max-inline-size: calc(100vw - 7.875rem);
+      padding: 0.625rem;
+    }
+    .metro-charms-clock-content {
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.625rem;
+    }
+    .metro-charms-clock-status,
+    .metro-charms-clock-date {
+      padding-block-end: 0;
+    }
+    .metro-charms-clock-time {
+      font-size: clamp(2.5rem, 10vw, 4rem);
+    }
+    .metro-charms-clock-date {
+      font-size: 1rem;
+      line-height: 1.25;
+    }
+  }
 
   /* ── Panes: 346 px wide, full height, from the end edge ───────────────────────────────────────── */
   .metro-charms-pane {
     position: fixed;
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline: auto 0;
     inline-size: min(21.625rem, 100vw);
     max-inline-size: none;
     block-size: 100dvh;
     max-block-size: none;
     margin: 0;
-    padding: 2.5rem 1.5rem 1.5rem 2.5rem;
+    padding-block: 2.5rem 1.5rem;
+    padding-inline: 2.5rem 1.5rem;
     border: 0;
+    border-inline-start: 1px solid var(--metro-input-border);
     overflow: auto;
-    color: var(--metro-text);
-    background: var(--metro-canvas);
+    color: var(--metro-chrome-text);
+    background: var(--metro-chrome);
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
-  }
-  .metro-charms-pane:dir(rtl) {
-    inset: 0 auto 0 0;
-    padding: 2.5rem 2.5rem 1.5rem 1.5rem;
   }
   .metro-charms-pane[open] {
     display: flex;
@@ -159,15 +176,20 @@
     align-items: start;
     gap: 0.625rem;
   }
-  .metro-charms-pane-back {
+  :is(.metro-charms-pane-back, .metro-charms-pane-close) {
     display: grid;
     place-items: center;
-    margin-inline-start: -0.5rem;
     padding: 0;
     border: 0;
     color: inherit;
     background: transparent;
     cursor: pointer;
+  }
+  .metro-charms-pane-back {
+    margin-inline-start: -0.5rem;
+  }
+  .metro-charms-pane-close {
+    margin-inline-start: auto;
   }
   .metro-charms-pane-back-glyph {
     display: grid;
@@ -276,7 +298,12 @@
   .metro-charms-suggestion {
     display: grid;
     align-content: center;
+    inline-size: 100%;
     padding: 0.25rem 0.625rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    text-align: start;
     cursor: pointer;
   }
   .metro-charms-suggestion:hover,
@@ -329,6 +356,12 @@
     gap: 0.625rem;
     min-block-size: var(--metro-target);
     font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font-semilight);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .metro-charms-clock {
+      transition: none;
+    }
   }
 
   @media (forced-colors: active) {

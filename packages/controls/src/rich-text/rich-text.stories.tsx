@@ -232,6 +232,71 @@ export const InlineUIWhileFlowing: Story = {
   },
 };
 
+export const InlineUIAfterTextLimit: Story = {
+  args: { trimming: "word-ellipsis" },
+  render: ({ trimming }) => {
+    const [expanded, setExpanded] = useState(false);
+    const [count, setCount] = useState(0);
+    return (
+      <div className="sb-metro-stack" style={{ maxInlineSize: "14rem", justifyItems: "start" }}>
+        <Button onClick={() => setExpanded((value) => !value)}>{expanded ? "Show preview" : "Read full route"}</Button>
+        <RichText maxLines={expanded ? 0 : 1} trimming={trimming ?? "none"}>
+          <p>Riders can use the shuttle service whenever the central station is closed for maintenance.</p>
+          <p>
+            <RichTextInlineUI>
+              <Button onClick={() => setCount((value) => value + 1)}>Add stop</Button>
+            </RichTextInlineUI>
+          </p>
+        </RichText>
+        <Button>Continue reading</Button>
+        <span data-testid="count">{count}</span>
+      </div>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const read = canvas.getByRole("button", { name: "Read full route" });
+    const text = canvasElement.querySelector(".metro-rich-text");
+    await waitFor(() => expect(text).toHaveAttribute("data-trimmed"));
+    await userEvent.click(read);
+    canvas.getByRole("button", { name: "Show preview" }).focus();
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Add stop" })).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await expect(canvas.getByTestId("count")).toHaveTextContent("1");
+    await userEvent.click(canvas.getByRole("button", { name: "Show preview" }));
+    await waitFor(() => expect(text).toHaveAttribute("data-trimmed"));
+    const cutButton = text?.querySelector("button");
+    if (!cutButton) throw new Error("Missing inline control");
+    read.focus();
+    cutButton.focus();
+    await expect(read).toHaveFocus();
+  },
+};
+
+export const InlineUIAfterClipping: Story = {
+  ...InlineUIAfterTextLimit,
+  args: { trimming: "clip" },
+};
+
+export const SelectionSurvivesReflow: Story = {
+  args: { onOverflowChange: fn() },
+  play: async ({ canvasElement }) => {
+    const rich = canvasElement.querySelector<HTMLElement>(".metro-rich-text");
+    const bold = rich?.querySelector("strong");
+    const text = bold?.firstChild;
+    const selection = canvasElement.ownerDocument.getSelection();
+    if (!rich || !bold || !(text instanceof Text) || !selection) throw new Error("Missing article or selection");
+    selection.setBaseAndExtent(text, 11, text, 0);
+    await expect(selection.toString()).toBe("nothing was");
+    rich.style.inlineSize = "14rem";
+    await waitFor(() => expect(bold.isConnected).toBe(false));
+    await expect(selection.toString()).toBe("nothing was");
+    await expect(selection.anchorOffset).toBe(11);
+    await expect(selection.focusOffset).toBe(0);
+    selection.removeAllRanges();
+  },
+};
+
 export const Phone: Story = {
   parameters: { platform: "phone" },
   args: { maxLines: 4, trimming: "word-ellipsis" },

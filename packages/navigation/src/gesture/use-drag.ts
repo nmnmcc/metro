@@ -24,6 +24,11 @@ export interface DragHandlers {
 const ownGestures =
   "input:not([type='button'],[type='submit'],[type='reset'],[type='checkbox'],[type='radio']),textarea,select,[contenteditable]:not([contenteditable='false']),[data-metro-no-swipe]";
 
+function swallowClick(event: MouseEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 /**
  * Direct manipulation along one axis for Panorama, Pivot and FlipView: pans follow the pointer 1:1 after the pan
  * slop, report a release velocity, and swallow the click that ends a pan so a pan that starts on a link does not
@@ -54,13 +59,11 @@ export function useDrag(ref: RefObject<HTMLElement | null>, handlers: DragHandle
     };
 
     const suppressClick = (): void => {
-      const swallow = (event: MouseEvent): void => {
-        event.preventDefault();
-        event.stopPropagation();
-      };
-      window.addEventListener("click", swallow, { capture: true, once: true });
+      const { defaultView } = element.ownerDocument;
+      if (!defaultView) return;
+      defaultView.addEventListener("click", swallowClick, { capture: true, once: true });
       // A pan on an element that does not fire click must not swallow the next real click.
-      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+      setTimeout(() => defaultView.removeEventListener("click", swallowClick, { capture: true }), 0);
     };
 
     const down = (event: PointerEvent): void => {
@@ -117,7 +120,8 @@ export function useDrag(ref: RefObject<HTMLElement | null>, handlers: DragHandle
       if (event.pointerId !== pointer) return;
       const wasPanning = panning;
       release();
-      if (wasPanning) end(delta, 0);
+      // Cancel springs back from the rendered position without committing the unfinished gesture.
+      if (wasPanning) end(0, 0);
     };
 
     // Links and images start a native drag on mouse pans; the control pans instead.

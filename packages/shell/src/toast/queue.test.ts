@@ -107,6 +107,19 @@ describe("createToastQueue", () => {
     expect(queue.getSnapshot().entries).toEqual([]);
   });
 
+  it("reuses a slot after the renderer finishes its exit", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock, capacity: 1, exitDuration: 300 });
+    const first = queue.show({ title: "First" });
+    const second = queue.show({ title: "Second" });
+    queue.dismiss(first);
+    expect(queue.getSnapshot().entries).toEqual([{ toast: first, phase: "leaving" }]);
+    expect(queue.getSnapshot().queued).toBe(1);
+    queue.finishExit?.(first);
+    expect(queue.getSnapshot().entries).toEqual([{ toast: second, phase: "visible" }]);
+    expect(queue.getSnapshot().queued).toBe(0);
+  });
+
   it("pauses the timeout while the user is on the toast", () => {
     const clock = fakeClock();
     const queue = createToastQueue({ clock });

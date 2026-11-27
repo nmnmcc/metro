@@ -1,0 +1,31 @@
+{
+  "name": "@nmnmcc/metro-forum",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "tsc -p tsconfig.json",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@nmnmcc/metro-controls": "workspace:*",
+    "@nmnmcc/metro-core": "workspace:*",
+    "@nmnmcc/metro-motion": "workspace:*",
+    "@nmnmcc/metro-navigation": "workspace:*",
+    "@nmnmcc/metro-router": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

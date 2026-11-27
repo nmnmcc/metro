@@ -20,9 +20,9 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 
 | Export | Use it for | Desktop | Phone |
 | --- | --- | --- | --- |
-| `Flyout` | Options, more information, short input, or a confirmation the user just asked for (METRO.md §5, §6.2) | Anchored light surface | Same, in the theme colors |
-| `Menu`, `MenuItem`, `MenuCheckboxItem`, `MenuSeparator` | Related commands that do not fit on the canvas ("Sort") | Anchored white list | Same, in the theme colors |
-| `ContextMenu` | Local commands for an object or a selection, at most five | White list above the pointer or finger | Full-width band, page zooms out |
+| `Flyout` | Options, more information, short input, or a confirmation the user just asked for (METRO.md §5, §6.2) | Anchored surface | Anchored surface |
+| `Menu`, `MenuItem`, `MenuCheckboxItem`, `MenuSeparator` | Related commands that do not fit on the canvas ("Sort") | Anchored list | Anchored list |
+| `ContextMenu` | Local commands for an object or a selection, at most five | List above the pointer or finger | Full-width band, page zooms out |
 | `Dialog`, `AlertDialog` | The app cannot go on until the user decides | Full-width band, centered | Top band with swivel |
 | `SettingsPane` | Settings, account, help, about | End-edge panel, 346 or 646 px | Full screen |
 | `Tooltip` | A short hint for a control | 400 ms hover, keyboard focus, press-and-hold | Same, in the theme colors |
@@ -37,9 +37,8 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
   Modal dialogs make the page inert (`showModal()`).
 - **Placement.** `top` (the default for anchored surfaces), `bottom`, `start` and `end`; `start` and `end` follow the
   writing direction. Surfaces flip to the opposite side when there is no room and stay 4 px from the anchor.
-- **Desktop surfaces are white.** On desktop, flyouts, menus, the context menu and tooltips are drawn white with a
-  black 2 px border in both themes, so they read as a layer above the canvas. A `display: contents` scope reuses the
-  light theme tokens and recomputes the accent text color against white (4.5:1). On phones they follow the theme.
+- **Theme.** Anchored surfaces inherit the nearest Metro theme through the portal host. The surface fill and outline
+  distinguish the overlay from the canvas in either palette.
 - **Motion** (METRO.md §8). Anchored surfaces slide 0.75 rem away from the anchor and fade in over 333 ms
   (`--metro-ease`) and fade out over 167 ms. Dialogs fade with their scrim on desktop and swivel on phones. The
   settings pane enters through the end edge over 550 ms and leaves through it over 333 ms. With reduced motion every
@@ -99,8 +98,8 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 - **Desktop:** the menu (menu metrics above) sits just above the pointer or finger, centered on it, so the hand never
   covers it, and flips below when there is no room. For a selection or a keyboard request it opens on the preferred
   side of the rectangle.
-- **Phone:** a full-width band in the text color with canvas-colored items (semilight 32 phone px, padding 25 / 10,
-  list padding 18 above and 28 below, a 2 px canvas rule plus a 2 px band on each side). Portrait placement: directly
+- **Phone:** a full-width band in the theme’s surface colors (semilight 32 phone px, padding 25 / 10,
+  list padding 18 above and 28 below, a 2 px surface rule plus a 2 px band on each side). Portrait placement: directly
   below the owner if it fits, else directly above it, else at the finger, else pinned to the bottom (or to the top
   when taller than the screen). Landscape: a full-height column 480 phone px wide on the half away from the finger.
   It unfolds: a thin bar grows across the screen from the start edge (0–300 ms, linear), then the items open downward

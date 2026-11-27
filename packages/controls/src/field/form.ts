@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import type { RefObject } from "react";
 import { useEvent } from "@nmnmcc/metro-core";
+import { useEffect, useLayoutEffect, useState } from "react";
+import type { RefObject } from "react";
 
 /** Calls `onReset` after the element's form is reset, once the browser has restored the default values. */
 export function useFormReset(
@@ -9,22 +9,24 @@ export function useFormReset(
 ): void {
   const handler = useEvent(onReset);
   useEffect(() => {
-    const form = ref.current?.form;
-    if (!form) return;
+    const root = ref.current?.getRootNode();
+    if (!root) return;
     let frame = 0;
-    const reset = (): void => {
-      // The reset event fires before the fields change; read them on the next frame.
+    const reset = (event: Event): void => {
+      const field = ref.current;
+      if (!field || field.form !== event.target) return;
       cancelAnimationFrame(frame);
+      // The reset event fires before the browser restores the fields, and may be canceled.
       frame = requestAnimationFrame(() => {
-        if (ref.current) handler(ref.current);
+        if (!event.defaultPrevented && ref.current === field) handler(field);
       });
     };
-    form.addEventListener("reset", reset);
+    root.addEventListener("reset", reset, true);
     return () => {
       cancelAnimationFrame(frame);
-      form.removeEventListener("reset", reset);
+      root.removeEventListener("reset", reset, true);
     };
-  });
+  }, [handler, ref]);
 }
 
 /**
@@ -32,29 +34,41 @@ export function useFormReset(
  * error text instead of the browser bubble (METRO.md §6.2). The message appears when the form is submitted or
  * `reportValidity()` runs, and goes away as soon as the value is valid again.
  */
-export function useConstraintError(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>): string {
+export function useConstraintError(
+  ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>,
+  multiline = false,
+): string {
   const [message, setMessage] = useState("");
-  useEffect(() => {
+  const refresh = useEvent(() => {
     const element = ref.current;
-    if (!element) return;
+    setMessage((current) => (current && element?.willValidate ? element.validationMessage : ""));
+  });
+  useFormReset(ref, () => setMessage(""));
+  // Controlled values or custom constraints can change between input events.
+  useLayoutEffect(() => {
+    if (message) refresh();
+  });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || (element.localName === "textarea") !== multiline) return;
     const invalid = (event: Event): void => {
       event.preventDefault();
       setMessage(element.validationMessage);
-      // Without the browser bubble, move focus to the first field that needs fixing.
-      if (element.form?.querySelector(":invalid") === element) element.focus();
+      // The collection follows form order and includes associated controls outside the form.
+      const form = element.form;
+      const first =
+        form &&
+        Array.from(form.elements).find(
+          (control) => "willValidate" in control && control.willValidate && control.matches(":invalid"),
+        );
+      if (!form || first === element) element.focus();
     };
-    const input = (): void =>
-      setMessage((current) => (current && !element.validity.valid ? element.validationMessage : ""));
-    const reset = (): void => setMessage("");
-    const form = element.form;
     element.addEventListener("invalid", invalid);
-    element.addEventListener("input", input);
-    form?.addEventListener("reset", reset);
+    element.addEventListener("input", refresh);
     return () => {
       element.removeEventListener("invalid", invalid);
-      element.removeEventListener("input", input);
-      form?.removeEventListener("reset", reset);
+      element.removeEventListener("input", refresh);
     };
-  }, [ref]);
+  }, [multiline, ref, refresh]);
   return message;
 }

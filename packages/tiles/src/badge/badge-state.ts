@@ -40,6 +40,7 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
     badge: null as BadgeContent | null,
     expires: undefined as number | undefined,
     cancel: undefined as (() => void) | undefined,
+    suspended: false,
   };
   const commit = (badge: BadgeContent | null): void => {
     if (same(badge, runtime.badge)) return;
@@ -47,19 +48,19 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
     void options.adapter?.set(badge).catch(() => undefined);
     for (const listener of listeners) listener();
   };
-  const suspend = (): void => {
+  const cancelExpiry = (): void => {
     runtime.cancel?.();
     runtime.cancel = undefined;
   };
   const clear = (): void => {
     runtime.expires = undefined;
-    suspend();
+    cancelExpiry();
     commit(null);
   };
-  const resume = (): void => {
-    suspend();
+  const armExpiry = (): void => {
+    cancelExpiry();
     const { expires } = runtime;
-    if (expires === undefined) return;
+    if (runtime.suspended || expires === undefined) return;
     const delay = expires - scheduler.now();
     if (delay <= 0) clear();
     else runtime.cancel = scheduler.schedule(clear, delay);
@@ -74,11 +75,17 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
       }
       runtime.expires = normalized ? setOptions.expires : undefined;
       commit(normalized);
-      resume();
+      armExpiry();
     },
     clear,
-    suspend,
-    resume,
+    suspend() {
+      runtime.suspended = true;
+      cancelExpiry();
+    },
+    resume() {
+      runtime.suspended = false;
+      armExpiry();
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -1,6 +1,6 @@
 import { classes, mergeRefs, useSize } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { createContext, use, useRef } from "react";
+import { createContext, use, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { fitLanes } from "../grid-view/layout.js";
 import { useCssLengths } from "../shared/hooks.js";
@@ -36,6 +36,14 @@ const LanesContext = createContext<{ lanes: number; orientation: "vertical" | "h
   orientation: "vertical",
 });
 
+function cell(value: number): string {
+  return `calc(${value} * var(--metro-wp))`;
+}
+
+function whole(value: number): number {
+  return Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1);
+}
+
 /**
  * Metro TileGrid: a panel of mixed-size tiles on a uniform cell grid, like the tiles on Start. Tiles declare how
  * many rows and columns they span; each goes into the first free slot where it fits, so smaller tiles fill the
@@ -55,21 +63,21 @@ export function TileGrid({
   const element = useRef<HTMLDivElement | null>(null);
   const size = useSize(element);
   const lengths = useCssLengths(element, cssLengths);
-  const wp = lengths.get("--metro-wp") || 1;
+  const wp = lengths.get("--metro-wp") ?? 1;
   const gap = lengths.get("--metro-tile-grid-gap") ?? 0;
   const vertical = orientation === "vertical";
   const available = vertical ? size.height : size.width;
   const lanes =
-    lanesProp !== undefined && lanesProp > 0
-      ? Math.floor(lanesProp)
+    lanesProp !== undefined && Number.isFinite(lanesProp) && lanesProp > 0
+      ? whole(lanesProp)
       : fitLanes(available, (vertical ? cellHeight : cellWidth) * wp, gap);
-  const cell = (value: number): string => `calc(${value} * var(--metro-wp))`;
   const tracks = `repeat(${lanes}, ${cell(vertical ? cellHeight : cellWidth)})`;
+  const layout = useMemo(() => ({ lanes, orientation }), [lanes, orientation]);
   const merged: MetroStyle = vertical
     ? { gridTemplateRows: tracks, gridAutoColumns: cell(cellWidth), ...style }
     : { gridTemplateColumns: tracks, gridAutoRows: cell(cellHeight), ...style };
   return (
-    <LanesContext value={{ lanes, orientation }}>
+    <LanesContext value={layout}>
       <div
         ref={mergeRefs(element, ref)}
         {...props}
@@ -84,9 +92,14 @@ export function TileGrid({
 }
 
 /** A tile in a TileGrid, spanning `rowSpan` × `colSpan` cells. */
-export function TileGridItem({ rowSpan = 1, colSpan = 1, className, style, ...props }: TileGridItemProps): ReactElement {
+export function TileGridItem({
+  rowSpan = 1,
+  colSpan = 1,
+  className,
+  style,
+  ...props
+}: TileGridItemProps): ReactElement {
   const { lanes, orientation } = use(LanesContext);
-  const whole = (value: number): number => Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1);
   const rows = orientation === "vertical" ? Math.min(lanes, whole(rowSpan)) : whole(rowSpan);
   const columns = orientation === "horizontal" ? Math.min(lanes, whole(colSpan)) : whole(colSpan);
   return (

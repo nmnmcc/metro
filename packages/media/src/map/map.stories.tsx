@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { StyleSpecification } from "maplibre-gl";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Button } from "@nmnmcc/metro-controls";
 import { Map } from "./map.js";
@@ -197,13 +197,40 @@ export const ZoomAndPan: Story = {
     const surface = canvas.getByRole("region", { name: "Harbor map" });
     surface.focus();
     await expect(surface).toHaveAccessibleDescription(/Arrow keys pan the map/);
-    // The map engine reads `keyCode`, which script-created events leave at 0; real keyboards send 39.
-    const arrow = new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true });
-    Object.defineProperty(arrow, "keyCode", { value: 39 });
-    surface.dispatchEvent(arrow);
+    await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(args.onCenterChange).toHaveBeenCalled(), { timeout: 5000 });
     const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [{ longitude: number }];
     await expect(center.longitude).toBeGreaterThan(-122.336);
+  },
+};
+
+/** Repeated keyboard actions keep their destination while the camera is in motion. */
+export const RapidCameraCommands: Story = {
+  play: async ({ args, canvas, canvasElement }) => {
+    await ready(canvasElement);
+    const surface = canvas.getByRole("region", { name: "Harbor map" });
+    const pin = canvas.getByRole("button", { name: "Market" });
+    const position = () => Number.parseFloat(pin.style.translate);
+    const start = position();
+    surface.focus();
+    const press = (key: string, shiftKey = false) =>
+      surface.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
+
+    press("ArrowLeft");
+    press("ArrowLeft");
+    press("ArrowLeft");
+    await waitFor(() => expect(position() - start).toBeCloseTo(300, 0), { timeout: 5000 });
+
+    press("+");
+    press("ArrowRight", true);
+    press("ArrowRight", true);
+    await waitFor(
+      () => {
+        expect(args.onZoomChange).toHaveBeenLastCalledWith(14.5);
+        expect(args.onBearingChange).toHaveBeenLastCalledWith(30);
+      },
+      { timeout: 5000 },
+    );
   },
 };
 
@@ -213,22 +240,25 @@ export const Rotated: Story = {
   play: async ({ args, canvas, canvasElement }) => {
     await ready(canvasElement);
     const north = canvas.getByRole("button", { name: "Reset rotation to north" });
-    await userEvent.click(north);
+    north.focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(args.onBearingChange).toHaveBeenLastCalledWith(0), { timeout: 5000 });
     await waitFor(() =>
       expect(canvas.queryByRole("button", { name: "Reset rotation to north" })).not.toBeInTheDocument(),
     );
+    await expect(canvas.getByRole("region", { name: "Harbor map" })).toHaveFocus();
   },
 };
 
 function ControlledDemo(props: MapProps) {
   const map = useRef<MapHandle>(null);
   return (
-    <div style={{ display: "grid", gap: "0.625rem" }}>
+    <div className="sb-metro-stack" style={{ maxInlineSize: "50rem" }}>
       <Map {...props} ref={map}>
+        <MapPin location={market} title="Market" />
         <MapPin location={station} title="Station" />
       </Map>
-      <div>
+      <div className="sb-metro-actions">
         <Button onClick={() => map.current?.flyTo({ center: station, zoom: 15 })}>Go to the station</Button>
       </div>
     </div>
@@ -240,13 +270,44 @@ export const Camera: Story = {
   render: (args) => <ControlledDemo {...args} />,
   play: async ({ args, canvas, canvasElement }) => {
     await ready(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Go to the station" }));
+    const marketPin = canvas.getByRole("button", { name: "Market" });
+    marketPin.focus();
+    // Programmatic movement can take a focused pin out of view while the user stays on the map.
+    canvas.getByRole("button", { name: "Go to the station" }).click();
     await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(15), { timeout: 5000 });
     const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [
       { latitude: number; longitude: number },
     ];
     await expect(center.latitude).toBeCloseTo(station.latitude, 4);
     await expect(center.longitude).toBeCloseTo(station.longitude, 4);
+    await expect(marketPin).toHaveAttribute("inert");
+    await expect(canvas.getByRole("region", { name: "Harbor map" })).toHaveFocus();
+  },
+};
+
+function ControlledLimitsDemo(args: MapProps) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="sb-metro-stack">
+      <Map {...args} minZoom={expanded ? 16 : 12} maxZoom={expanded ? 20 : 14} />
+      <div className="sb-metro-actions">
+        <Button onClick={() => setExpanded(true)}>Expand the zoom range</Button>
+      </div>
+    </div>
+  );
+}
+
+/** A controlled zoom remains within the current limits and takes effect if the range changes. */
+export const ControlledZoomLimits: Story = {
+  args: { zoom: 18 },
+  render: (args) => <ControlledLimitsDemo {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    await ready(canvasElement);
+    const zoomIn = canvas.getByRole("button", { name: "Zoom in" });
+    await expect(zoomIn).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Expand the zoom range" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(18));
+    await expect(zoomIn).toBeEnabled();
   },
 };
 
@@ -277,6 +338,30 @@ export const Unsupported: Story = {
     await expect(canvas.getByRole("alert")).toHaveTextContent("The map can't be shown");
     const places = canvas.getByRole("list", { name: "Places on this map" });
     await expect(within(places).getByRole("button", { name: /Market/ })).toBeInTheDocument();
+    const placeButtons = within(places).getAllByRole("button");
+    const targets = placeButtons.map((button) => button.getBoundingClientRect());
+    const [marketTarget, ferryTarget] = targets;
+    if (!marketTarget || !ferryTarget) throw new Error("Expected separate market and ferry targets");
+    expect(targets.every((box) => box.height >= 48)).toBe(true);
+    expect(ferryTarget.top - marketTarget.bottom).toBeGreaterThanOrEqual(10);
+    const lastPlace = placeButtons.at(-1);
+    if (!lastPlace) throw new Error("Expected the end of the places list");
+    const mapHeight = map.style.blockSize;
+    const minimumHeight = map.style.minBlockSize;
+    map.style.minBlockSize = "0";
+    map.style.blockSize = "12rem";
+    try {
+      expect(map.scrollHeight).toBeGreaterThan(map.clientHeight);
+      expect(getComputedStyle(map).overflowY).toBe("auto");
+      lastPlace.focus();
+      expect(lastPlace).toHaveFocus();
+      await waitFor(() => expect(map.scrollTop).toBeGreaterThan(0));
+    } finally {
+      map.style.blockSize = mapHeight;
+      map.style.minBlockSize = minimumHeight;
+      lastPlace.blur();
+      map.scrollTop = 0;
+    }
     await expect(places).toHaveTextContent("Walking route from the market to the station");
     await expect(canvas.queryByRole("button", { name: "Zoom in" })).not.toBeInTheDocument();
   },
@@ -298,34 +383,30 @@ export const StyleError: Story = {
   },
 };
 
-function installGeolocation(state: PermissionState): () => void {
-  const geolocation = {
-    watchPosition: (success: PositionCallback, failure?: PositionErrorCallback | null): number => {
-      setTimeout(() => {
-        if (state === "denied")
-          failure?.({
-            code: 1,
-            message: "Denied",
-            PERMISSION_DENIED: 1,
-            POSITION_UNAVAILABLE: 2,
-            TIMEOUT: 3,
-          } as GeolocationPositionError);
-        else
-          success({
-            coords: {
-              latitude: ferry.latitude,
-              longitude: ferry.longitude,
-              accuracy: 120,
-              heading: null,
-            } as GeolocationCoordinates,
-            timestamp: 0,
-          } as GeolocationPosition);
-      }, 10);
-      return 1;
-    },
-    clearWatch: () => undefined,
-    getCurrentPosition: () => undefined,
-  };
+const locationFix = {
+  coords: { latitude: ferry.latitude, longitude: ferry.longitude, accuracy: 120, heading: null },
+  timestamp: 0,
+} as GeolocationPosition;
+const locationDenied = {
+  code: 1,
+  message: "Denied",
+  PERMISSION_DENIED: 1,
+  POSITION_UNAVAILABLE: 2,
+  TIMEOUT: 3,
+} as GeolocationPositionError;
+
+function installGeolocation(
+  state: PermissionState,
+  watchPosition: Geolocation["watchPosition"] = (success, failure) => {
+    setTimeout(() => {
+      if (state === "denied") failure?.(locationDenied);
+      else success(locationFix);
+    }, 10);
+    return 1;
+  },
+  clearWatch: Geolocation["clearWatch"] = () => undefined,
+): () => void {
+  const geolocation = { watchPosition, clearWatch, getCurrentPosition: () => undefined };
   Object.defineProperty(navigator, "geolocation", { value: geolocation, configurable: true });
   Object.defineProperty(navigator, "permissions", {
     value: { query: async () => ({ state, addEventListener: () => undefined, removeEventListener: () => undefined }) },
@@ -364,6 +445,63 @@ export const UserLocationDenied: Story = {
     await ready(canvasElement);
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Location access is off"));
     await expect(canvas.queryByRole("img", { name: "Your location" })).not.toBeInTheDocument();
+  },
+};
+
+const watchPosition = fn<Geolocation["watchPosition"]>();
+const clearWatch = fn<Geolocation["clearWatch"]>();
+const reportPosition = fn();
+
+function LocationLifecycleDemo(args: MapProps) {
+  const [active, setActive] = useState(true);
+  return (
+    <div className="sb-metro-stack">
+      <Map {...args}>
+        <MapUserLocation active={active} onLocationChange={reportPosition} />
+      </Map>
+      <div className="sb-metro-actions">
+        <Button onClick={() => setActive((enabled) => !enabled)}>
+          {active ? "Pause tracking" : "Resume tracking"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A user can retry after denial; stopping tracking clears both the marker and the previous watch. */
+export const UserLocationLifecycle: Story = {
+  beforeEach: () => {
+    let nextWatch = 0;
+    watchPosition.mockReset().mockImplementation(() => ++nextWatch);
+    clearWatch.mockClear();
+    reportPosition.mockClear();
+    return installGeolocation("prompt", watchPosition, clearWatch);
+  },
+  render: (args) => <LocationLifecycleDemo {...args} />,
+  play: async ({ canvas, canvasElement }) => {
+    await ready(canvasElement);
+    const locate = canvas.getByRole("button", { name: "Show my location" });
+    const marker = () => canvas.queryByRole("img", { name: "Your location" });
+    await expect(watchPosition).not.toHaveBeenCalled();
+
+    await userEvent.click(locate);
+    await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(1));
+    watchPosition.mock.calls[0]?.[1]?.(locationDenied);
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Location access is off"));
+    await expect(marker()).not.toBeInTheDocument();
+
+    await userEvent.click(locate);
+    await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(2));
+    await expect(clearWatch).toHaveBeenCalledWith(1);
+    watchPosition.mock.calls[1]?.[0](locationFix);
+    await expect(await canvas.findByRole("img", { name: "Your location" })).toBeVisible();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Pause tracking" }));
+    await waitFor(() => expect(clearWatch).toHaveBeenLastCalledWith(2));
+    await expect(locate).toBeDisabled();
+    watchPosition.mock.calls[1]?.[0](locationFix);
+    await expect(reportPosition).toHaveBeenCalledTimes(1);
+    await expect(marker()).not.toBeInTheDocument();
   },
 };
 

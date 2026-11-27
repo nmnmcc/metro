@@ -34,7 +34,7 @@ function orbitFrames(index: number): Keyframe[] {
 /**
  * Metro progress ring, for work of unknown length that blocks input (METRO.md §6.3): dots that chase each other
  * around a circle — crawling over the top, racing through the bottom — twice per loop, 167 ms apart. Five dots,
- * six from the large size. An indeterminate native `<progress>` carries the semantics; name it with `aria-label`.
+ * six from the large size. Name the indeterminate native `<progress>` with `aria-label` or `aria-labelledby`.
  */
 export function ProgressRing({
   active = true,
@@ -50,13 +50,26 @@ export function ProgressRing({
   const diameter = typeof size === "number" ? size : sizes[size];
   const count = diameter >= sizes.large ? 6 : 5;
   const element = useRef<HTMLDivElement>(null);
+  const startedAt = useRef<number | null>(null);
   const attach = useForwardedRef(ref, element);
   const reduced = usePrefersReducedMotion();
   useLayoutEffect(() => {
-    if (!active || reduced || !element.current) return;
-    const orbits = Array.from(element.current.querySelectorAll(".metro-progress-ring-orbit"));
-    const playbacks = orbits.map((orbit, index) =>
-      startMotion(orbit, orbitFrames(index), { duration: 4305, delay: index * 167, iterations: Infinity }),
+    const ring = element.current;
+    if (!active || reduced || !ring) {
+      startedAt.current = null;
+      return;
+    }
+    // The number of dots can change with the size. Keep their phase on the same clock.
+    const time = ring.ownerDocument.timeline.currentTime;
+    const now = typeof time === "number" ? time : 0;
+    const elapsed = now - (startedAt.current ??= now);
+    const orbits = ring.querySelectorAll(".metro-progress-ring-orbit");
+    const playbacks = Array.from({ length: count }, (_, index) =>
+      startMotion(orbits.item(index), orbitFrames(index), {
+        duration: 4305,
+        delay: index * 167 - elapsed,
+        iterations: Infinity,
+      }),
     );
     return () => {
       for (const playback of playbacks) playback.cancel();
@@ -79,7 +92,7 @@ export function ProgressRing({
     >
       {active && (
         <progress
-          className="metro-progress-native"
+          className="metro-visually-hidden"
           aria-label={ariaLabel}
           aria-labelledby={labelledBy}
           aria-describedby={describedBy}

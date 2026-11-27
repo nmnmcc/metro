@@ -1,10 +1,13 @@
 import { Icon } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+import { Button } from "../button/button.js";
 import { storyPicture } from "../field/story-image.js";
 import { Image } from "./image.js";
 
 const landscape = storyPicture(320, 180);
+const brokenImage = "data:image/png;base64,broken";
 
 const meta = {
   title: "Controls/Media/Image",
@@ -46,11 +49,14 @@ export const NaturalSize: Story = { args: { fit: "none" } };
 
 /** A failed image keeps its surface, shows the fallback and still carries its description. */
 export const Failed: Story = {
-  args: { src: "data:image/png;base64,broken", fallback: <Icon name="image" /> },
+  args: { src: brokenImage, fallback: <Icon name="image" /> },
   play: async ({ args, canvas, canvasElement }) => {
     await waitFor(() => expect(args.onError).toHaveBeenCalled());
     await expect(canvasElement.querySelector(".metro-image")).toHaveAttribute("data-state", "failed");
     await expect(canvas.getByRole("img", { name: "Hills under an evening sun" })).toHaveClass("metro-image-fallback");
+    const failedImage = canvasElement.querySelector("img");
+    if (!failedImage) throw new Error("Expected the native image for retries");
+    await expect(getComputedStyle(failedImage).visibility).toBe("hidden");
   },
 };
 
@@ -59,5 +65,67 @@ export const Decorative: Story = {
   args: { alt: "" },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("img")).toBeNull();
+  },
+};
+
+/** The frame and image description stay available if a request fails and is retried. */
+export const RecoveringSource: Story = {
+  args: { src: brokenImage, width: 180, height: 100, style: undefined },
+  render: function Render(args) {
+    const [src, setSource] = useState(args.src);
+    return (
+      <div style={{ display: "grid", justifyItems: "start", gap: "var(--metro-target-gap)" }}>
+        <Image {...args} src={src} />
+        <Button onClick={() => setSource(landscape)}>Retry image</Button>
+        <Button onClick={() => setSource(brokenImage)}>Load broken image</Button>
+      </div>
+    );
+  },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const frame = canvasElement.querySelector(".metro-image");
+    if (!frame) throw new Error("Expected the image frame");
+    const name = "Hills under an evening sun";
+    await waitFor(() => expect(frame).toHaveAttribute("data-state", "failed"));
+    await expect(canvas.getByRole("img", { name })).toHaveTextContent(name);
+    await expect(canvas.getByText(name)).toBeVisible();
+    await expect(frame.getBoundingClientRect()).toMatchObject({ width: 180, height: 100 });
+
+    await userEvent.click(canvas.getByRole("button", { name: "Retry image" }));
+    await waitFor(() => expect(frame).toHaveAttribute("data-state", "loaded"));
+    await expect(canvas.getByRole("img", { name })).toHaveClass("metro-image-element");
+    await expect(frame.getBoundingClientRect()).toMatchObject({ width: 180, height: 100 });
+    await expect(args.onLoad).toHaveBeenCalledTimes(1);
+
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(frame).toHaveAttribute("data-state", "failed"));
+    await expect(canvas.getByText(name)).toBeVisible();
+    await expect(args.onError).toHaveBeenCalledTimes(2);
+  },
+};
+
+/** An image that settled before hydration becomes visible without a new native load event. */
+export const LoadedBeforeHydration: Story = {
+  tags: ["!dev", "!autodocs"],
+  render: () => <div data-testid="server-image" />,
+  play: async ({ args, canvas }) => {
+    const [{ hydrateRoot }, { renderToString }] = await Promise.all([
+      import("react-dom/client"),
+      import("react-dom/server"),
+    ]);
+    const host = canvas.getByTestId("server-image");
+    const image = <Image {...args} />;
+    host.innerHTML = renderToString(image);
+    const serverImage = host.querySelector("img");
+    if (!serverImage) throw new Error("Expected a server-rendered image");
+    await serverImage.decode();
+    await expect(serverImage.complete).toBe(true);
+    const root = hydrateRoot(host, image);
+    try {
+      await waitFor(() => expect(serverImage.parentElement).toHaveAttribute("data-state", "loaded"));
+      await expect(canvas.getByRole("img", { name: args.alt })).toBe(serverImage);
+    } finally {
+      root.unmount();
+    }
   },
 };

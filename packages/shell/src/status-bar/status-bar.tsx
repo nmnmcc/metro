@@ -1,7 +1,7 @@
 import { Icon, MetroPortal, classes, mergeRefs } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { BatteryGlyph, SignalGlyph, WifiGlyph } from "./indicators.js";
 import { ProgressIndicator } from "./progress-indicator.js";
@@ -52,8 +52,9 @@ export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "
   /** Progress shown in the bar: status text with running dots, or a thin bar for a known value. */
   progress?: StatusBarProgress;
   /**
-   * Shows only the clock until the user taps the bar, then every indicator for `revealDuration` ms. Defaults
-   * to `true`; set `false` to keep every indicator in view.
+   * Shows the clock and active progress until the user taps the bar. For `revealDuration` ms, the system
+   * indicators take the place of the progress text while its track stays visible. Defaults to `true`.
+   * Set `false` to keep every indicator in view.
    */
   collapsed?: boolean;
   /** How long tapped indicators stay in view. Phones show them for about eight seconds. */
@@ -119,11 +120,14 @@ export function StatusBar({
   const wifiBars = wifi ?? (kind === "wifi" ? signalBars(network) : false);
   const data = dataConnection ?? (kind === "cellular" ? (dataConnectionLabel(network) ?? false) : false);
   const power = battery ?? liveBattery;
+  const showProgress = progress !== undefined && progress.visible !== false;
   const showAll = !collapsed || revealed;
+  const reserveSpace = opacity >= 1;
+  const indicatorsId = useId();
   const indicators = useRef<HTMLSpanElement>(null);
   useOpenMotion(indicators, showAll, (node, showing) => {
     const shown = { translate: "0 0" };
-    const hidden = { translate: "0 -150%" };
+    const hidden = { translate: "0 var(--metro-status-bar-offscreen)" };
     return startMotion(node, showing ? [hidden, shown] : [shown, hidden], {
       duration: showing ? durations.standard : 250,
       easing: showing ? curves.decelerate : curves.accelerate,
@@ -138,8 +142,9 @@ export function StatusBar({
 
   useLayoutEffect(() => {
     const provider = element?.closest<HTMLElement>(".metro-provider");
-    if (!element || !provider || opacity < 1) return;
-    const resize = (): void => provider.style.setProperty("--metro-status-bar-inset", `${element.offsetHeight}px`);
+    if (!element || !provider || !reserveSpace) return;
+    const resize = (): void =>
+      provider.style.setProperty("--metro-status-bar-inset", `${element.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     resize();
@@ -147,17 +152,16 @@ export function StatusBar({
       observer.disconnect();
       provider.style.removeProperty("--metro-status-bar-inset");
     };
-  }, [element, opacity]);
+  }, [element, reserveSpace]);
 
   if (!visible) return null;
-  const language = locale ?? (document.documentElement.lang || undefined);
+  const language = locale ?? (typeof document === "undefined" ? undefined : document.documentElement.lang || undefined);
   const merged: MetroStyle = {
     ...(backgroundColor === undefined ? {} : { "--metro-status-bar-background": backgroundColor }),
     ...(foregroundColor === undefined ? {} : { "--metro-status-bar-foreground": foregroundColor }),
-    "--metro-status-bar-opacity": `${Math.round(Math.min(1, Math.max(0, opacity)) * 100)}%`,
+    "--metro-status-bar-opacity": `${Math.min(1, Math.max(0, opacity)) * 100}%`,
     ...style,
   };
-  const showProgress = progress !== undefined && progress.visible !== false;
 
   return (
     <MetroPortal>
@@ -165,6 +169,8 @@ export function StatusBar({
         {...props}
         ref={mergeRefs(ref, setElement)}
         aria-label={labels.bar}
+        data-collapsible={collapsed || undefined}
+        data-reserves-space={reserveSpace || undefined}
         data-revealed={showAll || undefined}
         style={merged}
         className={classes("metro-status-bar", className)}
@@ -175,11 +181,17 @@ export function StatusBar({
             type="button"
             className="metro-status-bar-reveal"
             aria-label={labels.reveal}
-            aria-expanded={revealed}
+            aria-controls={indicatorsId}
+            aria-expanded={showAll}
             onClick={() => setReveal(performance.now() || 1)}
           />
         )}
-        <span ref={indicators} className="metro-status-bar-indicators" aria-hidden={!showAll || undefined}>
+        <span
+          id={indicatorsId}
+          ref={indicators}
+          className="metro-status-bar-indicators"
+          aria-hidden={!showAll || undefined}
+        >
           {bars !== false && (
             <span className="metro-status-bar-item">
               <SignalGlyph bars={bars} />

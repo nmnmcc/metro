@@ -188,7 +188,7 @@
   .metro-map[data-status="unsupported"],
   .metro-map[data-status="error"] {
     block-size: auto;
-    overflow: visible;
+    overflow: auto;
   }
   .metro-map-message {
     display: flex;
@@ -204,6 +204,7 @@
   .metro-map-places {
     display: flex;
     flex-direction: column;
+    gap: var(--metro-target-gap);
     padding-inline: var(--metro-grid);
     padding-block-end: var(--metro-grid);
   }
@@ -218,6 +219,7 @@
     color: inherit;
     background: transparent;
     text-align: start;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .metro-map-place-title {

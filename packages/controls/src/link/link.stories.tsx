@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, fireEvent, fn } from "storybook/test";
+import { Button } from "../button/button.js";
 import { Link } from "./link.js";
 
 const meta = {
@@ -19,7 +20,20 @@ export const Default: Story = {
     await expect(link).toHaveAttribute("href", "#albums");
     await userEvent.tab();
     await expect(link).toHaveFocus();
-    await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+    await expect(getComputedStyle(link).outlineStyle).toBe("dotted");
+    const { width, height } = link.getBoundingClientRect();
+    await expect(width).toBeGreaterThanOrEqual(48);
+    await expect(height).toBeGreaterThanOrEqual(48);
+    const activation = fn((event: MouseEvent) => event.preventDefault());
+    link.addEventListener("click", activation);
+    try {
+      await userEvent.keyboard("[Space]");
+      await expect(activation).not.toHaveBeenCalled();
+      await userEvent.keyboard("[Enter]");
+      await expect(activation).toHaveBeenCalledTimes(1);
+    } finally {
+      link.removeEventListener("click", activation);
+    }
   },
 };
 
@@ -38,8 +52,26 @@ export const External: Story = {
 };
 
 export const Disabled: Story = {
-  args: { "aria-disabled": true, href: undefined, children: "Unavailable" },
-  play: async ({ canvas }) => {
-    await expect(getComputedStyle(canvas.getByText("Unavailable")).pointerEvents).toBe("none");
+  args: { "aria-disabled": "true", href: "#unavailable", children: "Unavailable", onClick: fn(), onAuxClick: fn() },
+  render: (args) => (
+    <div className="sb-metro-actions">
+      <Button>Before</Button>
+      <Link {...args} />
+      <Button>After</Button>
+    </div>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const link = canvas.getByRole("link", { name: "Unavailable" });
+    await expect(link).toHaveAttribute("aria-disabled", "true");
+    await expect(link).not.toHaveAttribute("href");
+    await expect(getComputedStyle(link).pointerEvents).toBe("none");
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Before" })).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "After" })).toHaveFocus();
+    await fireEvent.click(link);
+    await expect(args.onClick).not.toHaveBeenCalled();
+    await fireEvent(link, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    await expect(args.onAuxClick).not.toHaveBeenCalled();
   },
 };

@@ -26,7 +26,8 @@
     color: var(--metro-muted);
   }
   .metro-field-error:empty {
-    display: none;
+    /* Keep the empty live region available without taking up a row. */
+    position: absolute;
   }
   .metro-field-error-text {
     display: flex;

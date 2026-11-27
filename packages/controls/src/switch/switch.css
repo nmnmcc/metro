@@ -51,6 +51,7 @@
   }
   .metro-switch-label {
     grid-area: label;
+    overflow-wrap: anywhere;
   }
   .metro-switch-content {
     grid-area: content;
@@ -67,10 +68,20 @@
     background: color-mix(in srgb, var(--metro-text) 35%, transparent);
     background-clip: content-box;
     padding: var(--metro-switch-gap);
-    --metro-switch-offset: var(--metro-switch-drag, 0px);
+    --metro-switch-offset: 0px;
+    transition: --metro-switch-offset var(--metro-switch-duration) var(--metro-ease);
   }
   .metro-switch[data-state="checked"] .metro-switch-track {
-    --metro-switch-offset: var(--metro-switch-drag, var(--metro-switch-travel));
+    --metro-switch-offset: var(--metro-switch-travel);
+  }
+  .metro-switch[data-dragging]:not(:has(.metro-switch-input:is(:disabled, [readonly]))) .metro-switch-track {
+    --metro-switch-offset: var(--metro-switch-drag);
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .metro-switch-track {
+      transition: none;
+    }
   }
   .metro-switch-fill {
     position: absolute;
@@ -86,19 +97,19 @@
     inline-size: var(--metro-switch-thumb-inline);
     background: var(--metro-text);
   }
-  .metro-switch[data-disabled] .metro-switch-control {
+  .metro-switch:has(.metro-switch-input:disabled) .metro-switch-control {
     color: var(--metro-disabled);
     cursor: default;
   }
-  .metro-switch[data-disabled] .metro-switch-track {
+  .metro-switch:has(.metro-switch-input:disabled) .metro-switch-track {
     border-color: var(--metro-disabled);
     background: transparent;
   }
-  .metro-switch[data-disabled] :is(.metro-switch-thumb, .metro-switch-fill) {
+  .metro-switch:has(.metro-switch-input:disabled) :is(.metro-switch-thumb, .metro-switch-fill) {
     background: var(--metro-disabled);
   }
   @media (hover: hover) {
-    .metro-switch:not([data-disabled]):hover .metro-switch-track {
+    .metro-switch:not(:has(.metro-switch-input:is(:disabled, [readonly]))):hover .metro-switch-track {
       border-color: var(--metro-text);
     }
   }

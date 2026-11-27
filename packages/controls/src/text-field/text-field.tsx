@@ -1,5 +1,5 @@
 import { Icon, classes, useMetroPlatform } from "@nmnmcc/metro-core";
-import type { IconName } from "@nmnmcc/metro-core";
+import type { IconName, MetroStyle } from "@nmnmcc/metro-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import type {
   ChangeEvent,
@@ -70,7 +70,7 @@ export interface TextFieldProps
 }
 
 /**
- * Metro text field: a light input surface with a 2px border (3 px on phone), a label above it, a placeholder and
+ * Metro text field: a themed input surface with a 2px border (3 px on phone), a label above it, a placeholder and
  * inline error text (METRO.md §6.2) — including the browser's own validation messages for `required`, `type`,
  * `pattern` and so on. On desktop a clear button (×) appears at the inline end while a single-line field is
  * focused and has text; it clears the text and keeps focus. On phone the placeholder is a hint that hides while
@@ -120,9 +120,21 @@ export function TextField({
   const over = counterOptions !== undefined && limit !== undefined && length > limit;
   const counterLabel = counterOptions?.label ?? ((count, max) => `${count} of ${max} characters`);
 
-  const constraintError = useConstraintError(element);
-  const shownError = present(error) ?? present(constraintError);
-  const hasDescription = description !== undefined || showCounter;
+  // Set the soft limit before checking the constraint message. Preserve custom validity supplied by the caller.
+  const counterError = over ? counterLabel(length, limit) : "";
+  useLayoutEffect(() => {
+    const input = element.current;
+    if (!input || !counterError) return;
+    const previous = input.validity.customError ? input.validationMessage : "";
+    input.setCustomValidity(counterError);
+    return () => {
+      if (input.validationMessage === counterError) input.setCustomValidity(previous);
+    };
+  });
+  const constraintError = useConstraintError(element, multiline);
+  // The visible and described counter already explains this error.
+  const shownError = present(error) ?? present(constraintError === counterError ? "" : constraintError);
+  const hasDescription = present(description) !== undefined || showCounter;
   const ids = useFieldIds(id, { label, description: hasDescription, error: shownError }, describedBy);
 
   // Without `field-sizing`, a multi-line field is fitted to its text after every render.
@@ -131,10 +143,6 @@ export function TextField({
     if (multiline && !fieldSizing && textarea instanceof HTMLTextAreaElement) fitToContent(textarea);
   });
   useFormReset(element, (field) => setInnerLength(field.value.length));
-  // A soft limit is a constraint too: forms will not submit while the text is over it.
-  useLayoutEffect(() => {
-    element.current?.setCustomValidity(over && limit !== undefined ? counterLabel(length, limit) : "");
-  });
 
   const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     setInnerLength(event.target.value.length);
@@ -145,6 +153,10 @@ export function TextField({
   const showClear =
     clearButton && platform === "desktop" && !multiline && focused && length > 0 && !readOnly && !disabled;
   const showAction = action !== undefined && !(action.hideWhenEmpty && length === 0);
+  const invalid = shownError !== undefined || over ? true : ariaInvalid;
+  const multilineRows: MetroStyle | undefined = multiline
+    ? { "--metro-text-field-rows": rows > 0 ? Math.floor(rows) : 3 }
+    : undefined;
 
   const shared = {
     ...props,
@@ -154,7 +166,7 @@ export function TextField({
     disabled,
     readOnly,
     maxLength,
-    "aria-invalid": shownError !== undefined || over ? true : ariaInvalid,
+    "aria-invalid": invalid,
     "aria-describedby": ids.describedBy,
     onChange: handleChange,
     onFocus: (event: FocusEvent<HTMLInputElement & HTMLTextAreaElement>) => {
@@ -194,7 +206,8 @@ export function TextField({
     >
       <div
         className="metro-text-field-frame"
-        data-invalid={shownError !== undefined || over || ariaInvalid ? true : undefined}
+        data-invalid={invalid && invalid !== "false" ? true : undefined}
+        style={multilineRows}
       >
         {multiline ? (
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same text-entry attributes, typed for <input>

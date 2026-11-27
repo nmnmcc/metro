@@ -44,7 +44,9 @@ type Text<K extends TileText["kind"]> = Extract<TileText, { kind: K }>;
 type Flat<K extends TileText["kind"], L extends string> = { readonly layout: L } & Omit<Text<K>, "kind">;
 
 /** Phone small tile layouts (the desktop small tile shows only its logo and badge). */
-export type SmallTileLayout = { readonly layout: "image"; readonly image: TileImage } | { readonly layout: "icon"; readonly icon: TileImage };
+export type SmallTileLayout =
+  | { readonly layout: "image"; readonly image: TileImage }
+  | { readonly layout: "icon"; readonly icon: TileImage };
 
 export type MediumTileLayout =
   | Flat<"heading-lines", "heading-lines">
@@ -67,7 +69,12 @@ export type WideTileLayout =
   | Flat<"large-body", "large-body">
   | ColumnsLayout
   /** Lines at the start, a large number and short label at the end. */
-  | { readonly layout: "block-lines"; readonly block: string; readonly label: string; readonly lines: readonly string[] }
+  | {
+      readonly layout: "block-lines";
+      readonly block: string;
+      readonly label: string;
+      readonly lines: readonly string[];
+    }
   /** A wrapping body at the start, a large number and short label at the end. */
   | { readonly layout: "block-body"; readonly block: string; readonly label: string; readonly body: string }
   | { readonly layout: "image"; readonly image: TileImage }
@@ -78,13 +85,33 @@ export type WideTileLayout =
   /** A small square image at the start beside text. */
   | { readonly layout: "thumbnail"; readonly image: TileImage; readonly text: TileText }
   /** A small portrait image at the end beside a heading and body. */
-  | { readonly layout: "thumbnail-portrait"; readonly image: TileImage; readonly heading: string; readonly body: string }
-  | { readonly layout: "peek-image"; readonly image: TileImage; readonly back: TileText; readonly thumbnail?: TileImage }
-  | { readonly layout: "peek-collection"; readonly images: readonly TileImage[]; readonly back: TileText; readonly thumbnail?: TileImage }
+  | {
+      readonly layout: "thumbnail-portrait";
+      readonly image: TileImage;
+      readonly heading: string;
+      readonly body: string;
+    }
+  | {
+      readonly layout: "peek-image";
+      readonly image: TileImage;
+      readonly back: TileText;
+      readonly thumbnail?: TileImage;
+    }
+  | {
+      readonly layout: "peek-collection";
+      readonly images: readonly TileImage[];
+      readonly back: TileText;
+      readonly thumbnail?: TileImage;
+    }
   /** A banner image that slides away to reveal text. */
   | { readonly layout: "peek-banner"; readonly image: TileImage; readonly back: Text<"body"> | Text<"lines"> }
   /** Phone: heading and two lines with the icon and badge in the corner. */
-  | { readonly layout: "icon-text"; readonly icon: TileImage; readonly heading?: string; readonly lines?: readonly string[] };
+  | {
+      readonly layout: "icon-text";
+      readonly icon: TileImage;
+      readonly heading?: string;
+      readonly lines?: readonly string[];
+    };
 
 export type LargeTileLayout =
   | Flat<"heading-lines", "heading-lines">
@@ -118,10 +145,19 @@ export type LargeTileLayout =
     }
   | { readonly layout: "image"; readonly image: TileImage }
   /** One large image over a row of four small images, with an optional caption band. */
-  | { readonly layout: "image-collection"; readonly images: readonly TileImage[]; readonly caption?: Text<"body"> | Text<"lines"> }
+  | {
+      readonly layout: "image-collection";
+      readonly images: readonly TileImage[];
+      readonly caption?: Text<"body"> | Text<"lines">;
+    }
   | { readonly layout: "banner"; readonly image: TileImage; readonly caption: Text<"body"> | Text<"lines"> }
   /** Text over a full-tile image (a scrim keeps it legible). */
-  | { readonly layout: "overlay"; readonly image: TileImage; readonly heading?: string; readonly text?: Text<"body"> | Text<"lines"> }
+  | {
+      readonly layout: "overlay";
+      readonly image: TileImage;
+      readonly heading?: string;
+      readonly text?: Text<"body"> | Text<"lines">;
+    }
   /** Up to three rows of a small image beside text, optionally under a heading. */
   | {
       readonly layout: "thumbnail-list";
@@ -130,7 +166,13 @@ export type LargeTileLayout =
       readonly items: readonly { readonly image: TileImage; readonly text: TileText }[];
     }
   /** A small image over a heading, a wrapping body and a line. */
-  | { readonly layout: "thumbnail-summary"; readonly image: TileImage; readonly heading: string; readonly body: string; readonly line?: string };
+  | {
+      readonly layout: "thumbnail-summary";
+      readonly image: TileImage;
+      readonly heading: string;
+      readonly body: string;
+      readonly line?: string;
+    };
 
 /** How a tile shows the app's brand in its lower corner. */
 export type TileBranding = "none" | "logo" | "name";
@@ -162,11 +204,20 @@ export function tileContentError(message: string, path: string): TileContentErro
 
 /** `true` for errors from content validation. */
 export function isTileContentError(error: unknown): error is TileContentError {
-  return error instanceof Error && error.name === "TileContentError" && typeof (error as { path?: unknown }).path === "string";
+  return (
+    error instanceof Error &&
+    error.name === "TileContentError" &&
+    typeof (error as { path?: unknown }).path === "string"
+  );
 }
 
 /** Line limits per text kind and size; wrapping kinds give their maximum wrapped lines. */
-export const textLimits: Readonly<Record<"medium" | "wide" | "large" | "list" | "thumbnail-list" | "peek-wide", Readonly<Record<TileText["kind"], number>>>> = {
+export const textLimits: Readonly<
+  Record<
+    "medium" | "wide" | "large" | "list" | "thumbnail-list" | "peek-wide",
+    Readonly<Record<TileText["kind"], number>>
+  >
+> = {
   medium: { "heading-lines": 3, "heading-body": 3, lines: 4, body: 4, "large-body": 0 },
   wide: { "heading-lines": 4, "heading-body": 4, lines: 5, body: 5, "large-body": 3 },
   "peek-wide": { "heading-lines": 4, "heading-body": 4, lines: 5, body: 5, "large-body": 3 },
@@ -190,18 +241,26 @@ function assertString(value: unknown, path: string, { optional = false } = {}): 
 function assertImage(value: unknown, path: string): void {
   if (typeof value !== "object" || value === null) throw tileContentError("Expected an image { src, alt? }", path);
   const image = value as Record<string, unknown>;
-  if (typeof image["src"] !== "string" || image["src"].trim() === "") throw tileContentError("An image needs a src", `${path}.src`);
+  if (typeof image["src"] !== "string" || image["src"].trim() === "")
+    throw tileContentError("An image needs a src", `${path}.src`);
   assertString(image["alt"], `${path}.alt`, { optional: true });
 }
 
 function assertList(value: unknown, path: string, max: number, min = 0): readonly unknown[] {
   if (!Array.isArray(value)) throw tileContentError("Expected a list", path);
-  if (value.length > max) throw tileContentError(`At most ${max} ${max === 1 ? "entry" : "entries"} fit, not ${value.length}`, path);
-  if (value.length < min) throw tileContentError(`At least ${min} ${min === 1 ? "entry is" : "entries are"} needed`, path);
+  if (value.length > max)
+    throw tileContentError(`At most ${max} ${max === 1 ? "entry" : "entries"} fit, not ${value.length}`, path);
+  if (value.length < min)
+    throw tileContentError(`At least ${min} ${min === 1 ? "entry is" : "entries are"} needed`, path);
   return value;
 }
 
-function assertText(value: unknown, path: string, limits: Readonly<Record<TileText["kind"], number>>, allowed?: readonly TileText["kind"][]): void {
+function assertText(
+  value: unknown,
+  path: string,
+  limits: Readonly<Record<TileText["kind"], number>>,
+  allowed?: readonly TileText["kind"][],
+): void {
   if (typeof value !== "object" || value === null) throw tileContentError("Expected a text group", path);
   const text = value as Record<string, unknown>;
   const kind = text["kind"] as TileText["kind"];
@@ -211,20 +270,32 @@ function assertText(value: unknown, path: string, limits: Readonly<Record<TileTe
   }
   if (kind === "heading-lines" || kind === "heading-body") assertString(text["heading"], `${path}.heading`);
   if (kind === "heading-lines" || kind === "lines") {
-    assertList(text["lines"], `${path}.lines`, limits[kind]).forEach((line, index) => assertString(line, `${path}.lines[${index}]`));
+    assertList(text["lines"], `${path}.lines`, limits[kind]).forEach((line, index) =>
+      assertString(line, `${path}.lines[${index}]`),
+    );
   }
   if (kind === "heading-body" || kind === "body" || kind === "large-body") assertString(text["body"], `${path}.body`);
 }
 
-function assertFlat(layout: Record<string, unknown>, path: string, limits: Readonly<Record<TileText["kind"], number>>): void {
+function assertFlat(
+  layout: Record<string, unknown>,
+  path: string,
+  limits: Readonly<Record<TileText["kind"], number>>,
+): void {
   assertText({ ...layout, kind: layout["layout"] }, path, limits);
 }
 
-function assertColumns(layout: Record<string, unknown>, path: string, rowsWithHeading: number, rowsWithout: number): void {
+function assertColumns(
+  layout: Record<string, unknown>,
+  path: string,
+  rowsWithHeading: number,
+  rowsWithout: number,
+): void {
   assertString(layout["heading"], `${path}.heading`, { optional: true });
   const max = layout["heading"] === undefined ? rowsWithout : rowsWithHeading;
   assertList(layout["rows"], `${path}.rows`, max, 1).forEach((row, index) => {
-    if (!Array.isArray(row) || row.length !== 2) throw tileContentError("A row is a [label, value] pair", `${path}.rows[${index}]`);
+    if (!Array.isArray(row) || row.length !== 2)
+      throw tileContentError("A row is a [label, value] pair", `${path}.rows[${index}]`);
     assertString(row[0], `${path}.rows[${index}][0]`);
     assertString(row[1], `${path}.rows[${index}][1]`);
   });
@@ -279,7 +350,9 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
         case "columns":
           return assertColumns(layout, path, 4, 5);
         case "block-lines":
-          assertList(layout["lines"], `${path}.lines`, 4).forEach((line, index) => assertString(line, `${path}.lines[${index}]`));
+          assertList(layout["lines"], `${path}.lines`, 4).forEach((line, index) =>
+            assertString(line, `${path}.lines[${index}]`),
+          );
           assertString(layout["block"], `${path}.block`);
           return assertString(layout["label"], `${path}.label`);
         case "block-body":
@@ -289,7 +362,9 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
         case "image":
           return assertImage(layout["image"], `${path}.image`);
         case "image-collection":
-          assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) => assertImage(image, `${path}.images[${index}]`));
+          assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) =>
+            assertImage(image, `${path}.images[${index}]`),
+          );
           return;
         case "banner":
           assertImage(layout["image"], `${path}.image`);
@@ -304,7 +379,10 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
         case "peek-image":
         case "peek-collection":
           if (name === "peek-image") assertImage(layout["image"], `${path}.image`);
-          else assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) => assertImage(image, `${path}.images[${index}]`));
+          else
+            assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) =>
+              assertImage(image, `${path}.images[${index}]`),
+            );
           if (layout["thumbnail"] !== undefined) {
             assertImage(layout["thumbnail"], `${path}.thumbnail`);
             return assertText(layout["back"], `${path}.back`, textLimits.wide, ["heading-body", "large-body"]);
@@ -317,7 +395,9 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
           assertImage(layout["icon"], `${path}.icon`);
           assertString(layout["heading"], `${path}.heading`, { optional: true });
           if (layout["lines"] !== undefined) {
-            assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) => assertString(line, `${path}.lines[${index}]`));
+            assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) =>
+              assertString(line, `${path}.lines[${index}]`),
+            );
           }
           return;
         default:
@@ -332,28 +412,44 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
           return assertColumns(layout, path, 9, 11);
         case "headline":
           assertString(layout["heading"], `${path}.heading`);
-          assertList(layout["subheadings"], `${path}.subheadings`, 2).forEach((line, index) => assertString(line, `${path}.subheadings[${index}]`));
-          assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) => assertString(line, `${path}.lines[${index}]`));
+          assertList(layout["subheadings"], `${path}.subheadings`, 2).forEach((line, index) =>
+            assertString(line, `${path}.subheadings[${index}]`),
+          );
+          assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) =>
+            assertString(line, `${path}.lines[${index}]`),
+          );
           return;
         case "list":
-          assertList(layout["items"], `${path}.items`, 3, 1).forEach((item, index) => assertText(item, `${path}.items[${index}]`, textLimits.list));
+          assertList(layout["items"], `${path}.items`, 3, 1).forEach((item, index) =>
+            assertText(item, `${path}.items[${index}]`, textLimits.list),
+          );
           return;
         case "block-summary":
           assertString(layout["heading"], `${path}.heading`);
-          assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) => assertString(line, `${path}.lines[${index}]`));
-          assertList(layout["details"], `${path}.details`, 4).forEach((line, index) => assertString(line, `${path}.details[${index}]`));
+          assertList(layout["lines"], `${path}.lines`, 2).forEach((line, index) =>
+            assertString(line, `${path}.lines[${index}]`),
+          );
+          assertList(layout["details"], `${path}.details`, 4).forEach((line, index) =>
+            assertString(line, `${path}.details[${index}]`),
+          );
           assertString(layout["block"], `${path}.block`);
           return assertString(layout["label"], `${path}.label`);
         case "block-image":
           assertImage(layout["image"], `${path}.image`);
           assertString(layout["block"], `${path}.block`);
-          assertList(layout["headings"], `${path}.headings`, 2).forEach((line, index) => assertString(line, `${path}.headings[${index}]`));
-          assertList(layout["details"], `${path}.details`, 4).forEach((line, index) => assertString(line, `${path}.details[${index}]`));
+          assertList(layout["headings"], `${path}.headings`, 2).forEach((line, index) =>
+            assertString(line, `${path}.headings[${index}]`),
+          );
+          assertList(layout["details"], `${path}.details`, 4).forEach((line, index) =>
+            assertString(line, `${path}.details[${index}]`),
+          );
           return;
         case "image":
           return assertImage(layout["image"], `${path}.image`);
         case "image-collection":
-          assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) => assertImage(image, `${path}.images[${index}]`));
+          assertList(layout["images"], `${path}.images`, 5, 1).forEach((image, index) =>
+            assertImage(image, `${path}.images[${index}]`),
+          );
           if (layout["caption"] !== undefined) assertText(layout["caption"], `${path}.caption`, captionLimits, caption);
           return;
         case "banner":
@@ -362,8 +458,10 @@ function assertLayout(size: TileSize, value: unknown, path: string): void {
         case "overlay":
           assertImage(layout["image"], `${path}.image`);
           assertString(layout["heading"], `${path}.heading`, { optional: true });
-          if (layout["text"] !== undefined) assertText(layout["text"], `${path}.text`, { ...captionLimits, lines: 3, body: 3 }, caption);
-          if (layout["heading"] === undefined && layout["text"] === undefined) throw tileContentError("An overlay needs a heading or text", path);
+          if (layout["text"] !== undefined)
+            assertText(layout["text"], `${path}.text`, { ...captionLimits, lines: 3, body: 3 }, caption);
+          if (layout["heading"] === undefined && layout["text"] === undefined)
+            throw tileContentError("An overlay needs a heading or text", path);
           return;
         case "thumbnail-list": {
           assertString(layout["heading"], `${path}.heading`, { optional: true });
@@ -397,14 +495,16 @@ const brandings: readonly TileBranding[] = ["none", "logo", "name"];
  * throws a {@link TileContentError} that names the field.
  */
 export function validateTileContent(value: unknown): TileContent {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw tileContentError("Expected tile content", "content");
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw tileContentError("Expected tile content", "content");
   const content = value as Record<string, unknown>;
   for (const key of Object.keys(content)) {
     if (!(sizes as readonly string[]).includes(key) && key !== "branding" && key !== "lang") {
       throw tileContentError(`Unknown field "${key}"`, "content");
     }
   }
-  if (!sizes.some((size) => content[size] !== undefined)) throw tileContentError("Give content for at least one size", "content");
+  if (!sizes.some((size) => content[size] !== undefined))
+    throw tileContentError("Give content for at least one size", "content");
   for (const size of sizes) if (content[size] !== undefined) assertLayout(size, content[size], size);
   if (content["branding"] !== undefined && !brandings.includes(content["branding"] as TileBranding)) {
     throw tileContentError('"branding" must be none, logo or name', "branding");
@@ -463,11 +563,15 @@ function textSummary(text: TileText): string[] {
   }
 }
 
-/** The visible text of a layout in reading order (then image descriptions), for the tile's accessible name. */
-export function layoutSummary(layout: TileLayout): string {
+/**
+ * The text and image descriptions of a tile face, in reading order. A peek uses its content side by default.
+ */
+export function layoutSummary(
+  layout: TileLayout,
+  { side = "back", formFactor = "desktop" }: { side?: "front" | "back"; formFactor?: FormFactor } = {},
+): string {
   const parts: string[] = [];
   const images: (TileImage | undefined)[] = [];
-  const record = layout as unknown as Record<string, unknown>;
   switch (layout.layout) {
     case "heading-lines":
     case "heading-body":
@@ -501,6 +605,30 @@ export function layoutSummary(layout: TileLayout): string {
       parts.push(`${clean(layout.block)}`, ...layout.headings, ...layout.details);
       images.push(layout.image);
       break;
+    case "image":
+      images.push(layout.image);
+      break;
+    case "image-collection":
+      if ("caption" in layout && layout.caption) parts.push(...textSummary(layout.caption));
+      images.push(...layout.images);
+      break;
+    case "banner":
+      parts.push(...textSummary(layout.caption));
+      images.push(layout.image);
+      break;
+    case "overlay":
+      parts.push(layout.heading ?? "");
+      if (layout.text) parts.push(...textSummary(layout.text));
+      images.push(layout.image);
+      break;
+    case "thumbnail":
+      parts.push(...textSummary(layout.text));
+      if (formFactor === "desktop") images.push(layout.image);
+      break;
+    case "thumbnail-portrait":
+      parts.push(layout.heading, layout.body);
+      if (formFactor === "desktop") images.push(layout.image);
+      break;
     case "thumbnail-list":
       parts.push(layout.heading ?? "");
       for (const item of layout.items) {
@@ -510,25 +638,27 @@ export function layoutSummary(layout: TileLayout): string {
       break;
     case "thumbnail-summary":
       parts.push(layout.heading, layout.body, layout.line ?? "");
+      images.push(layout.image);
+      break;
+    case "icon":
+      images.push(layout.icon);
       break;
     case "icon-text":
       parts.push(layout.heading ?? "", ...(layout.lines ?? []));
+      images.push(layout.icon);
       break;
-    default:
+    case "peek-image":
+    case "peek-collection":
+    case "peek-banner":
+      if (side === "back") {
+        parts.push(...textSummary(layout.back));
+        if (formFactor === "desktop" && "thumbnail" in layout) images.push(layout.thumbnail);
+      } else if (layout.layout === "peek-collection") {
+        images.push(...layout.images);
+      } else {
+        images.push(layout.image);
+      }
       break;
   }
-  for (const key of ["back", "text", "caption"] as const) {
-    const text = record[key] as TileText | undefined;
-    if (text) parts.push(...textSummary(text));
-  }
-  if ("heading" in layout && layout.layout === "overlay") parts.unshift(layout.heading ?? "");
-  if ("thumbnail-portrait" === layout.layout) parts.push(layout.heading, layout.body);
-  const summary = parts.map(clean).filter(Boolean);
-  if (summary.length) return summary.join(", ");
-  if ("image" in layout) images.push(layout.image);
-  if ("images" in layout) images.push(...layout.images);
-  return images
-    .map((image) => clean(image?.alt))
-    .filter(Boolean)
-    .join(", ");
+  return [...parts, ...images.map((image) => image?.alt)].map(clean).filter(Boolean).join(", ");
 }

@@ -41,12 +41,12 @@ export interface TimePickerProps extends Omit<
   /** Defaults to the current time. Pass `null` to start empty. */
   defaultValue?: Temporal.PlainTime | null | undefined;
   onValueChange?: ((value: Temporal.PlainTime | null) => void) | undefined;
-  /** Earliest and latest times offered (within one day). */
+  /** Earliest and latest times offered, at minute precision and within one day. */
   min?: Temporal.PlainTime | undefined;
   max?: Temporal.PlainTime | undefined;
   /** `h12` shows hours 12, 1 … 11 and a day-period field; `h23` shows 0 … 23. Defaults to the locale's clock. */
   hourCycle?: HourCycle | undefined;
-  /** Minutes offered, in steps (15 offers 00, 15, 30, 45). Times are moved down onto the step. Default 1. */
+  /** Minutes offered within each hour (15 offers 00, 15, 30, 45). An off-grid range with no step offers its start. Default 1. */
   minuteStep?: number | undefined;
   label?: ReactNode;
   /** Phone page title. Defaults to the localized "CHOOSE TIME". */
@@ -98,6 +98,7 @@ export function TimePicker({
 }: TimePickerProps): ReactElement {
   const contextPlatform = useMetroPlatform();
   const presentation = forcedPresentation ?? ((forcedPlatform ?? contextPlatform) === "phone" ? "page" : "dropdown");
+  const showPage = presentation === "page";
   const locale = resolveLocale(localeProp);
   const strings = pickerStrings(locale);
   const cycle = hourCycle ?? localeHourCycle(locale);
@@ -111,16 +112,17 @@ export function TimePicker({
     return Temporal.PlainTime.compare(lower, upper) <= 0 ? { min: lower, max: upper } : { min: upper, max: lower };
   }, [min, max]);
 
-  const initial = useRef(
+  const [initial] = useState(() =>
     defaultValue === undefined
       ? coerceTime(currentTime(), range, step)
       : defaultValue && coerceTime(defaultValue, range, step),
   );
-  const [time, setTime] = useControllableState<Temporal.PlainTime | null>({
+  const [selected, setTime] = useControllableState<Temporal.PlainTime | null>({
     value,
-    defaultValue: initial.current,
+    defaultValue: initial,
     onChange: onValueChange,
   });
+  const time = useMemo(() => selected && coerceTime(selected, range, step), [selected, range, step]);
   const commit = (next: Temporal.PlainTime | null): void => {
     if (next === time || (next && time && next.equals(time))) return;
     setTime(next);
@@ -128,24 +130,27 @@ export function TimePicker({
   const order = timeFieldOrder(locale, cycle);
 
   const [invalidState, setInvalidState] = useState(false);
-  const invalid = invalidProp ?? invalidState;
+  const invalid = invalidProp ?? (invalidState && required && !disabled && time === null);
   const nativeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
   useFormParticipation(nativeRef, {
     onReset: () => {
       setInvalidState(false);
-      commit(initial.current);
+      commit(initial && coerceTime(initial, range, step));
     },
     onInvalid: () => {
       setInvalidState(true);
-      if (presentation === "page") fieldRef.current?.focus();
+      if (showPage) fieldRef.current?.focus();
       else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
     },
   });
 
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Temporal.PlainTime>(() => coerceTime(time ?? currentTime(), range, step));
+  const [pageRequested, setOpen] = useState(false);
+  const open = pageRequested && showPage && !disabled;
+  if (pageRequested && !open) setOpen(false);
+  const [draftTime, setDraft] = useState<Temporal.PlainTime>(() => time ?? currentTime());
+  const draft = useMemo(() => coerceTime(draftTime, range, step), [draftTime, range, step]);
   const [expandedField, setExpandedField] = useState<TimeField | null>(null);
   const firstWheelRef = useRef<HTMLDivElement>(null);
 
@@ -156,13 +161,13 @@ export function TimePicker({
     return periodValues(range, step);
   };
   const labelFor = (field: TimeField, item: number | DayPeriod): string => {
-    if (field === "period") return formatPeriod(item as DayPeriod, locale);
-    if (field === "hour") return formatHour(item as number, cycle, locale);
-    return formatMinute(item as number, locale);
+    if (typeof item === "string") return formatPeriod(item, locale);
+    return field === "hour" ? formatHour(item, cycle, locale) : formatMinute(item, locale);
   };
   const fieldValue = (field: TimeField, at: Temporal.PlainTime): number | DayPeriod =>
     field === "hour" ? at.hour : field === "minute" ? at.minute : periodOf(at);
 
+  // The picker restarts its minute grid every hour; native step instead counts from the range minimum.
   const native = (
     <input
       ref={nativeRef}
@@ -176,60 +181,56 @@ export function TimePicker({
       disabled={disabled}
       min={timeValue(range.min)}
       max={timeValue(range.max)}
-      step={step * 60}
+      step="any"
       value={time ? timeValue(time) : ""}
       onChange={() => {}}
     />
   );
 
-  if (presentation === "dropdown") {
-    return (
-      <div {...props} className={classes("metro-time-picker", className)} data-disabled={disabled ? "" : undefined}>
-        {label && (
-          <span id={labelId} className="metro-time-picker-label">
-            {label}
-          </span>
-        )}
-        <div
-          ref={groupRef}
-          role="group"
-          aria-labelledby={ariaLabelledBy ?? (label ? labelId : undefined)}
-          aria-label={ariaLabelledBy || label ? undefined : ariaLabel}
-          aria-describedby={ariaDescribedBy}
-          className="metro-time-picker-fields"
-        >
-          {order.map((field) => {
-            const options: SelectOption[] = valuesFor(field, base).map((item) => ({
-              value: String(item),
-              label: labelFor(field, item),
-            }));
-            return (
-              <Select
-                key={field}
-                className={`metro-time-picker-field metro-time-picker-field--${field}`}
-                platform="desktop"
-                presentation="dropdown"
-                aria-label={timeFieldName(field, locale)}
-                placeholder={timeFieldName(field, locale)}
-                options={options}
-                value={time ? String(fieldValue(field, time)) : null}
-                onValueChange={(next) => {
-                  if (next === null) return;
-                  commit(
-                    withTimeField(base, field, field === "period" ? (next as DayPeriod) : Number(next), range, step),
-                  );
-                }}
-                disabled={disabled}
-                invalid={invalid}
-                locale={locale}
-              />
-            );
-          })}
-        </div>
-        {native}
+  const dropdowns = !showPage && (
+    <>
+      {label && (
+        <span id={labelId} className="metro-time-picker-label">
+          {label}
+        </span>
+      )}
+      <div
+        ref={groupRef}
+        role="group"
+        aria-labelledby={ariaLabelledBy ?? (label ? labelId : undefined)}
+        aria-label={ariaLabelledBy || label ? undefined : ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        className="metro-time-picker-fields"
+      >
+        {order.map((field) => {
+          const choices = valuesFor(field, base);
+          const options: SelectOption[] = choices.map((item) => ({
+            value: String(item),
+            label: labelFor(field, item),
+          }));
+          return (
+            <Select
+              key={field}
+              className={`metro-time-picker-field metro-time-picker-field--${field}`}
+              platform="desktop"
+              presentation="dropdown"
+              aria-label={timeFieldName(field, locale)}
+              placeholder={timeFieldName(field, locale)}
+              options={options}
+              value={time ? String(fieldValue(field, time)) : null}
+              onValueChange={(next) => {
+                const item = choices.find((choice) => String(choice) === next);
+                if (item !== undefined) commit(withTimeField(base, field, item, range, step));
+              }}
+              disabled={disabled}
+              invalid={invalid}
+              locale={locale}
+            />
+          );
+        })}
       </div>
-    );
-  }
+    </>
+  );
 
   const openPage = (): void => {
     setDraft(coerceTime(time ?? currentTime(), range, step));
@@ -237,20 +238,18 @@ export function TimePicker({
     setOpen(true);
   };
 
-  return (
-    <div
-      {...props}
-      className={classes("metro-time-picker", "metro-time-picker--page", className)}
-      data-disabled={disabled ? "" : undefined}
-    >
+  const page = showPage && (
+    <>
       <PickerField
         id={baseId}
         label={label}
         text={time ? formatTime(time, locale, cycle) : ""}
+        placeholder={pageTitle ?? strings.chooseTime}
         open={open}
         disabled={disabled}
         invalid={invalid}
-        ariaLabel={ariaLabel}
+        ariaLabel={ariaLabel ?? strings.chooseTime}
+        ariaLabelledBy={ariaLabelledBy}
         ariaDescribedBy={ariaDescribedBy}
         buttonRef={fieldRef}
         onOpen={openPage}
@@ -261,6 +260,7 @@ export function TimePicker({
         strings={strings}
         motion="tilt"
         initialFocus={firstWheelRef}
+        returnFocus={fieldRef}
         onCancel={() => setOpen(false)}
         onDone={() => {
           commit(draft);
@@ -283,7 +283,9 @@ export function TimePicker({
               }
               getLabel={(item) => labelFor(field, item)}
               getKey={(item) => item}
-              onValueChange={(item) => setDraft((previous) => withTimeField(previous, field, item, range, step))}
+              onValueChange={(item) =>
+                setDraft((previous) => withTimeField(coerceTime(previous, range, step), field, item, range, step))
+              }
               renderItem={(item) => (
                 <span className="metro-wheel-cell">
                   <span className="metro-wheel-cell-number">{labelFor(field, item)}</span>
@@ -293,6 +295,18 @@ export function TimePicker({
           ))}
         </div>
       </PickerPage>
+    </>
+  );
+
+  return (
+    <div
+      {...props}
+      id={id}
+      className={classes("metro-time-picker", showPage && "metro-time-picker--page", className)}
+      data-disabled={disabled ? "" : undefined}
+    >
+      {dropdowns}
+      {page}
       {native}
     </div>
   );

@@ -1,4 +1,6 @@
+import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, waitFor } from "storybook/test";
 import { packTileGrid } from "./pack.js";
@@ -26,28 +28,48 @@ const tiles: Tile[] = [
   { name: "News", rowSpan: 2, colSpan: 2, hue: 340 },
 ];
 
-function Start({ lanes, orientation }: { lanes: number; orientation: "vertical" | "horizontal" }): ReactElement {
+function Start({
+  lanes,
+  orientation,
+}: {
+  lanes?: number | undefined;
+  orientation: "vertical" | "horizontal";
+}): ReactElement {
+  const pans = orientation === "vertical";
   return (
-    <TileGrid aria-label="Start" role="group" orientation={orientation} cellWidth={70} cellHeight={70} lanes={lanes}>
-      {tiles.map((tile) => (
-        <TileGridItem
-          key={tile.name}
-          rowSpan={tile.rowSpan}
-          colSpan={tile.colSpan}
-          data-tile={tile.name}
-          style={{ display: "flex", alignItems: "flex-end", padding: 8, color: "#fff", background: `oklch(0.42 0.12 ${tile.hue})` }}
-        >
-          <span className="metro-type--caption">{tile.name}</span>
-        </TileGridItem>
-      ))}
-    </TileGrid>
+    <div
+      role={pans ? "region" : undefined}
+      aria-label={pans ? "Start" : undefined}
+      tabIndex={pans ? 0 : undefined}
+      style={pans ? { overflowX: "auto" } : { maxInlineSize: 630 }}
+    >
+      <TileGrid data-testid="tile-grid" orientation={orientation} cellWidth={70} cellHeight={70} lanes={lanes}>
+        {tiles.map((tile) => (
+          <TileGridItem
+            key={tile.name}
+            rowSpan={tile.rowSpan}
+            colSpan={tile.colSpan}
+            data-tile={tile.name}
+            style={{
+              display: "flex",
+              alignItems: "flex-end",
+              padding: 8,
+              color: "#fff",
+              background: `oklch(0.42 0.12 ${tile.hue})`,
+            }}
+          >
+            <span className="metro-type--caption">{tile.name}</span>
+          </TileGridItem>
+        ))}
+      </TileGrid>
+    </div>
   );
 }
 
 const meta = {
   title: "Collections/TileGrid",
   component: Start,
-  args: { lanes: 6, orientation: "vertical" },
+  args: { orientation: "vertical" },
   argTypes: { orientation: { control: "inline-radio", options: ["vertical", "horizontal"] } },
   parameters: {
     layout: "padded",
@@ -65,14 +87,18 @@ type Story = StoryObj<typeof meta>;
 
 function placements(root: HTMLElement): { row: number; column: number }[] {
   const grid = root.querySelector<HTMLElement>(".metro-tile-grid");
-  const origin = grid?.getBoundingClientRect() ?? new DOMRect();
+  if (!grid) return [];
+  const origin = grid.getBoundingClientRect();
+  const rtl = getComputedStyle(grid).direction === "rtl";
   return Array.from(root.querySelectorAll<HTMLElement>("[data-tile]"), (tile) => {
     const rect = tile.getBoundingClientRect();
-    return { row: Math.round((rect.top - origin.top) / 80), column: Math.round((rect.left - origin.left) / 80) };
+    const inlineStart = rtl ? origin.right - rect.right : rect.left - origin.left;
+    return { row: Math.round((rect.top - origin.top) / 80), column: Math.round(inlineStart / 80) };
   });
 }
 
 export const StartTiles: Story = {
+  args: { lanes: 6 },
   play: async ({ canvasElement }) => {
     const model = packTileGrid(tiles, 6);
     await waitFor(() =>
@@ -85,16 +111,101 @@ export const StartTiles: Story = {
 };
 
 export const Horizontal: Story = {
-  args: { orientation: "horizontal", lanes: 8 },
-  play: async ({ canvasElement }) => {
-    const model = packTileGrid(tiles, 8, "horizontal");
+  args: { orientation: "horizontal" },
+  play: async ({ canvas, canvasElement }) => {
+    const grid = canvas.getByTestId("tile-grid");
+    const lanes = Math.max(1, Math.floor((grid.clientWidth + 10) / 80));
+    const model = packTileGrid(tiles, lanes, "horizontal");
     await waitFor(() =>
       expect(placements(canvasElement)).toEqual(model.placements.map(({ row, column }) => ({ row, column }))),
     );
+    await expect(grid.scrollWidth).toBe(grid.clientWidth);
   },
 };
 
 export const Phone: Story = {
   args: { lanes: 4, orientation: "horizontal" },
   parameters: { platform: "phone" },
+  play: async ({ canvas }) => {
+    const grid = canvas.getByTestId("tile-grid");
+    const mail = canvas.getByText("Mail").parentElement;
+    const styles = getComputedStyle(grid);
+    const unit = Number(styles.getPropertyValue("--metro-wp").trim().replace(/px$/u, ""));
+    await expect(Number(styles.columnGap.replace(/px$/u, ""))).toBeCloseTo(10 * unit, 2);
+    await expect(mail?.getBoundingClientRect().width).toBeCloseTo(310 * unit, 0);
+    await expect(grid.getAnimations({ subtree: true })).toHaveLength(0);
+
+    const frame = grid.closest<HTMLElement>(".sb-metro");
+    if (!frame) throw new Error("Expected a framed phone story.");
+    const frameStart = frame.getBoundingClientRect().left + frame.clientLeft;
+    const bounds = grid.getBoundingClientRect();
+    await expect(bounds.left - frameStart).toBeCloseTo(24 * unit, 0);
+    await expect(frameStart + frame.clientWidth - bounds.right).toBeCloseTo(24 * unit, 0);
+    await expect(frame.scrollHeight).toBeGreaterThan(frame.clientHeight);
+    await expect(frame).toHaveAttribute("tabindex", "0");
+    try {
+      frame.scrollTop = frame.scrollHeight;
+      await expect(grid.getBoundingClientRect().bottom).toBeLessThanOrEqual(frame.getBoundingClientRect().bottom + 1);
+    } finally {
+      frame.scrollTop = 0;
+    }
+  },
+};
+
+export const FractionalLanes: Story = {
+  args: { orientation: "horizontal", lanes: 0.5 },
+  play: async ({ canvas }) => {
+    const grid = canvas.getByTestId("tile-grid");
+    const mail = canvas.getByText("Mail").parentElement;
+    await expect(getComputedStyle(grid).gridTemplateColumns).toBe("70px");
+    await expect(mail?.getBoundingClientRect().width).toBe(70);
+  },
+};
+
+function ReflowTiles(): ReactElement {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <TileGrid
+      data-testid="tile-grid"
+      dir="rtl"
+      orientation="horizontal"
+      cellWidth={70}
+      cellHeight={70}
+      style={{ inlineSize: expanded ? 310 : 150, maxInlineSize: "100%" }}
+    >
+      <TileGridItem colSpan={4}>
+        <Button
+          aria-pressed={expanded}
+          onClick={() => setExpanded((previous) => !previous)}
+          style={{ inlineSize: "100%", blockSize: "100%" }}
+        >
+          Wide layout
+        </Button>
+      </TileGridItem>
+      <TileGridItem>Weather</TileGridItem>
+    </TileGrid>
+  );
+}
+
+export const Reflow: Story = {
+  render: () => <ReflowTiles />,
+  play: async ({ canvas, userEvent }) => {
+    const grid = canvas.getByTestId("tile-grid");
+    const button = canvas.getByRole("button", { name: "Wide layout" });
+    const tile = button.parentElement;
+    await userEvent.tab();
+    await expect(button).toHaveFocus();
+    await expect(getComputedStyle(button).outlineOffset).toBe("-4px");
+    await userEvent.keyboard(" ");
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await expect(button).toHaveFocus();
+    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(150));
+    await expect(tile?.getBoundingClientRect().right).toBe(grid.getBoundingClientRect().right);
+    await expect(grid.scrollWidth).toBe(grid.clientWidth);
+    await userEvent.keyboard("{Enter}");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button).toHaveFocus();
+    const columns = Math.max(1, Math.floor((grid.clientWidth + 10) / 80));
+    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(columns * 80 - 10));
+  },
 };

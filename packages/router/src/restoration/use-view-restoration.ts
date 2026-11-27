@@ -1,17 +1,16 @@
 import { readView, restoreView, savedView } from "@nmnmcc/metro-core";
 import type { ViewSnapshot } from "@nmnmcc/metro-core";
 import { useRouter } from "@tanstack/react-router";
+import type { ParsedLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { clearContinuum, continuumSession } from "../continuum/continuum.js";
 
 const storageKey = (key: string): string => `metro-view:${key}`;
 
-interface KeyedLocation {
-  readonly state: { readonly __TSR_key?: string };
-}
+type RestorableLocation = Pick<ParsedLocation, "hash" | "state">;
 
-const entryKey = (location: KeyedLocation | undefined): string | undefined => location?.state.__TSR_key;
+const entryKey = (location: RestorableLocation | undefined): string | undefined => location?.state["__TSR_key"];
 
 function persist(key: string, snapshot: ViewSnapshot): void {
   try {
@@ -34,7 +33,7 @@ export function useViewRestoration(viewRef: RefObject<HTMLElement | null>): void
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
 
-    const capture = (location: KeyedLocation | undefined): void => {
+    const capture = (location: RestorableLocation | undefined): void => {
       const key = entryKey(location);
       const view = viewRef.current;
       if (!key || !view) return;
@@ -43,42 +42,61 @@ export function useViewRestoration(viewRef: RefObject<HTMLElement | null>): void
       persist(key, snapshot);
     };
 
-    const restore = (location: KeyedLocation, navigated: boolean): void => {
+    const restore = (location: RestorableLocation, pathChanged = false, hashChanged = false): void => {
       const view = viewRef.current;
       const key = entryKey(location);
       if (!view || !key) return;
       const snapshot = snapshots.current.get(key) ?? savedView(storageKey(key));
       if (snapshot) {
         restoreView(view, snapshot);
-      } else if (navigated) {
-        window.scrollTo(0, 0);
-        view.querySelector<HTMLElement>("[data-metro-page-heading]")?.focus({ preventScroll: true });
+        return;
       }
+      if (!pathChanged && !hashChanged) return;
+      const { ownerDocument } = view;
+      // TanStack Router has already scrolled to the fragment by the time this listener runs.
+      const fragment =
+        location.hash && location.state["__hashScrollIntoViewOptions"] !== false
+          ? ownerDocument.getElementById(location.hash)
+          : null;
+      if (fragment && view.contains(fragment)) {
+        fragment.focus({ preventScroll: true });
+        if (ownerDocument.activeElement === fragment) return;
+      }
+      if (!pathChanged) return;
+      if (!fragment) window.scrollTo(0, 0);
+      view.querySelector<HTMLElement>("[data-metro-page-heading]")?.focus({ preventScroll: true });
     };
 
-    const unsubscribeBefore = router.subscribe("onBeforeNavigate", ({ fromLocation, pathChanged }) => {
+    const unsubscribeBefore = router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation, pathChanged }) => {
+      if (pathChanged || entryKey(fromLocation) !== entryKey(toLocation)) capture(fromLocation);
       if (!pathChanged) return;
-      capture(fromLocation);
       // A navigation that was not started by a continuum link must not morph headings.
       if (!document.querySelector("[data-metro-continuum-source]")) clearContinuum();
     });
-    const unsubscribeRendered = router.subscribe("onRendered", ({ toLocation, pathChanged }) => {
-      if (!pathChanged) return;
-      restore(toLocation, true);
-      const source = continuumSession();
-      if (source !== undefined) {
-        const transition = document.activeViewTransition;
-        if (transition) {
-          const clear = (): void => {
-            if (continuumSession() === source) clearContinuum();
-          };
-          void transition.finished.then(clear, clear);
-        } else clearContinuum();
-      }
-    });
+    const unsubscribeRendered = router.subscribe(
+      "onRendered",
+      ({ fromLocation, toLocation, pathChanged, hashChanged }) => {
+        if (pathChanged || hashChanged || entryKey(fromLocation) !== entryKey(toLocation)) {
+          // The router reports path and hash changes on the first render, before there is a page to leave.
+          const navigated = fromLocation !== undefined;
+          restore(toLocation, navigated && pathChanged, navigated && hashChanged);
+        }
+        if (!pathChanged) return;
+        const source = continuumSession();
+        if (source !== undefined) {
+          const transition = document.activeViewTransition;
+          if (transition) {
+            const clear = (): void => {
+              if (continuumSession() === source) clearContinuum();
+            };
+            void transition.finished.then(clear, clear);
+          } else clearContinuum();
+        }
+      },
+    );
     const onPageHide = (): void => capture(router.state.location);
     window.addEventListener("pagehide", onPageHide);
-    restore(router.state.location, false);
+    restore(router.state.location);
 
     return () => {
       unsubscribeBefore();

@@ -149,7 +149,7 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
     queue = queue.filter((toast) => !expired(toast));
     for (;;) {
       const [next] = queue;
-      if (!next || muted() || entries.filter((entry) => entry.phase === "visible").length >= capacity) break;
+      if (!next || muted() || entries.length >= capacity) break;
       queue = queue.slice(1);
       entries = entries.concat({ toast: next, phase: "visible" });
       startTimer(next.id, durations[next.content.duration ?? "short"]);

@@ -48,19 +48,18 @@ export const defaultDateFormats: {
 /** The default range spans 100 years before and after `today`, in whole years. */
 export const defaultYearSpan = 100;
 
-export function defaultDateRange(today: Temporal.PlainDate): DateRange {
-  return {
-    min: Temporal.PlainDate.from({
-      year: today.year - defaultYearSpan,
-      month: 1,
-      day: 1,
-    }),
-    max: Temporal.PlainDate.from({
-      year: today.year + defaultYearSpan,
-      month: 12,
-      day: 31,
-    }),
-  };
+export function defaultDateRange(
+  today: Temporal.PlainDate,
+  min?: Temporal.PlainDate,
+  max?: Temporal.PlainDate,
+): DateRange {
+  if (min && max) return normalizeRange(min, max);
+  const first = min ?? Temporal.PlainDate.from({ year: today.year - defaultYearSpan, month: 1, day: 1 });
+  const last = max ?? Temporal.PlainDate.from({ year: today.year + defaultYearSpan, month: 12, day: 31 });
+  if (Temporal.PlainDate.compare(first, last) <= 0) return { min: first, max: last };
+  // An explicit bound takes precedence over the default window.
+  const bound = min ?? max ?? first;
+  return { min: bound, max: bound };
 }
 
 /** Normalizes a range so `min <= max`. */

@@ -45,6 +45,7 @@ export function useSlidingDialog(
       if (open) onDismiss();
     },
     onKeyDown(event) {
+      modal.onKeyDown?.(event);
       if (event.defaultPrevented || event.key !== "Escape") return;
       event.preventDefault();
       if (open) onDismiss();

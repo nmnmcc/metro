@@ -11,7 +11,7 @@ import {
   visibleAnchor,
 } from "@nmnmcc/metro-core";
 import { Button, Text } from "@nmnmcc/metro-controls";
-import { durations, reducedMotion, run, startMotion, useFadePresence } from "@nmnmcc/metro-motion";
+import { durations, reducedMotion, startMotion, useFadePresence } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
@@ -68,10 +68,26 @@ type Origin = { x: number; y: number } | null;
 
 /** The zoom-out button hides this long after the mouse last moved. */
 const buttonTimeout = 3000;
-/** Mouse moves smaller than this (px) do not reveal the button. */
+/** Minimum displacement from the last movement that revealed the button. */
 const buttonMoveThreshold = 8;
 /** View switch duration (ms). */
 const zoomDuration = 333;
+const noGroups: readonly SemanticZoomGroup[] = [];
+
+function clickOrigin(event: MouseEvent): Origin {
+  return event.detail ? { x: event.clientX, y: event.clientY } : null;
+}
+
+function currentAnchor(view: HTMLElement | null, origin: Origin = null): string | null {
+  if (!view) return null;
+  const document = view.ownerDocument;
+  const reference = origin ? document.elementFromPoint(origin.x, origin.y) : document.activeElement;
+  const anchor = reference?.closest<HTMLElement>("[data-metro-anchor]");
+  if (anchor && view.contains(anchor)) return anchor.dataset["metroAnchor"] ?? null;
+  const pan = activePan(view);
+  const viewport = pan?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  return visibleAnchor(pan ?? view, viewport, pan ? "horizontal" : "vertical")?.dataset["metroAnchor"] ?? null;
+}
 
 /**
  * Metro Semantic Zoom (METRO.md §4): an item view and a group overview of the same collection. Pinch closed,
@@ -83,7 +99,7 @@ const zoomDuration = 333;
 export function SemanticZoom({
   children,
   overview,
-  groups = [],
+  groups = noGroups,
   label,
   zoomedOut: zoomedOutProp,
   defaultZoomedOut = false,
@@ -96,6 +112,7 @@ export function SemanticZoom({
   zoomFactor = 0.65,
   className,
   onKeyDown,
+  onPointerMove,
   ref,
   ...props
 }: SemanticZoomProps): ReactElement {
@@ -111,83 +128,92 @@ export function SemanticZoom({
   const itemView = useRef<HTMLDivElement>(null);
   const groupView = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [leaving, setLeaving] = useState<"items" | "overview" | null>(null);
+  const hasToggle = Boolean(showOverviewLabel && showItemsLabel);
+  const keyboardEntry = !hasToggle && !locked;
+  const [view, setView] = useState({ out: zoomedOut, leaving: false });
   const [buttonShown, setButtonShown] = useState(false);
   const zoomButton = useRef<HTMLButtonElement>(null);
   const showZoomButton = platform === "desktop" && !locked && buttonShown && !zoomedOut;
   const zoomButtonPresent = useFadePresence(zoomButton, showZoomButton);
-  const pending = useRef<{ anchor: string | null; origin: Origin; restoreFocus: boolean } | null>(null);
-  const shown = useRef(zoomedOut);
+  const pending = useRef<{ anchor: string | null; origin: Origin } | null>(null);
   const zoomPlayback = useRef<MotionPlayback[]>([]);
+  const bouncePlayback = useRef<MotionPlayback | null>(null);
 
-  /** The anchor that represents where the user is in a view: the focused one, else the first visible one. */
-  const currentAnchor = (view: HTMLElement | null): string | null => {
-    if (!view) return null;
-    const active = view.contains(document.activeElement) ? document.activeElement : null;
-    const focused = active?.closest("[data-metro-anchor]")?.getAttribute("data-metro-anchor");
-    if (focused) return focused;
-    const pan = activePan(view);
-    const viewport = pan?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-    return (
-      visibleAnchor(pan ?? view, viewport, pan ? "horizontal" : "vertical")?.getAttribute("data-metro-anchor") ?? null
-    );
+  /** A pinch or Ctrl + wheel past the last view nudges the view (it cannot zoom further). */
+  const bounce = (out: boolean): void => {
+    const activeView = zoomedOut ? groupView.current : itemView.current;
+    if (
+      !activeView ||
+      zoomPlayback.current.length > 0 ||
+      bouncePlayback.current ||
+      reducedMotion() ||
+      platform === "phone"
+    )
+      return;
+    const scale = out ? 0.97 : 1.03;
+    const playback = startMotion(activeView, [{ scale: "1" }, { scale: String(scale) }, { scale: "1" }], {
+      duration: zoomDuration,
+      easing: "ease-out",
+    });
+    bouncePlayback.current = playback;
+    void (async () => {
+      await playback.finished;
+      if (bouncePlayback.current === playback) bouncePlayback.current = null;
+    })();
   };
 
-  const change = useEvent((out: boolean, origin: Origin, anchor?: string | null) => {
-    if (locked || out === zoomedOut) {
-      if (!locked && origin) bounce(out);
+  const change = useEvent((out: boolean, origin: Origin, anchor?: string) => {
+    if (locked) return;
+    if (out === zoomedOut) {
+      if (origin) bounce(out);
       return;
     }
     const from = out ? itemView.current : groupView.current;
-    pending.current = {
-      anchor: anchor !== undefined ? anchor : (currentAnchor(from) ?? groups[0]?.id ?? null),
-      origin,
-      restoreFocus: true,
-    };
+    pending.current = { anchor: anchor ?? currentAnchor(from, origin), origin };
     setButtonShown(false);
     setZoomedOut(out);
   });
 
-  /** A pinch or Ctrl + wheel past the last view nudges the view (it cannot zoom further). */
-  const bounce = (out: boolean): void => {
-    const view = zoomedOut ? groupView.current : itemView.current;
-    if (!view || reducedMotion() || platform === "phone") return;
-    const scale = out ? 0.97 : 1.03;
-    void run(view, [{ scale: "1" }, { scale: String(scale) }, { scale: "1" }], {
-      duration: zoomDuration,
-      easing: "ease-out",
-    });
-  };
-
   // After a switch: bring the anchor into view, move focus, and animate both views.
   useLayoutEffect(() => {
-    if (shown.current === zoomedOut) return;
-    shown.current = zoomedOut;
-    const switching = pending.current ?? {
-      anchor: currentAnchor(zoomedOut ? itemView.current : groupView.current),
-      origin: null,
-      restoreFocus: false,
-    };
+    if (view.out === zoomedOut) {
+      // Release the held exit only once the outgoing view is hidden in the DOM.
+      if (!view.leaving) {
+        for (const playback of zoomPlayback.current) playback.cancel();
+        zoomPlayback.current = [];
+      }
+      return;
+    }
+    const switching = pending.current;
     pending.current = null;
     const incoming = zoomedOut ? groupView.current : itemView.current;
     const outgoing = zoomedOut ? itemView.current : groupView.current;
-    const target = incoming ? byMarker(incoming, "anchor", switching.anchor) : null;
+    const active = outgoing?.ownerDocument.activeElement;
+    const restoreFocus = switching !== null || outgoing?.contains(active ?? null);
+    const anchor = switching?.anchor ?? currentAnchor(outgoing) ?? groups[0]?.id ?? null;
+    const target = incoming ? byMarker(incoming, "anchor", anchor) : null;
+    // Keep the outgoing DOM active through the commit so a controlled change can read its anchor and focus.
+    if (incoming) incoming.inert = false;
+    if (outgoing) outgoing.inert = true;
     if (target) target.scrollIntoView({ block: "nearest", inline: "start" });
-    if (switching.restoreFocus) {
-      if (target) focusFirst(target);
-      if (!target || !incoming?.contains(document.activeElement))
-        (toggle.current ?? incoming)?.focus({ preventScroll: true });
+    if (restoreFocus) {
+      focusFirst(target);
+      if (!incoming?.contains(incoming.ownerDocument.activeElement)) {
+        (toggle.current ?? root.current)?.focus({ preventScroll: true });
+      }
     }
     const stageElement = stage.current;
-    if (!incoming || !outgoing || !stageElement || reducedMotion()) {
+    const animate = incoming && outgoing && stageElement && !reducedMotion();
+    setView({ out: zoomedOut, leaving: Boolean(animate) });
+    if (!animate) {
       for (const playback of zoomPlayback.current) playback.cancel();
       zoomPlayback.current = [];
-      setLeaving(null);
+      bouncePlayback.current?.cancel();
+      bouncePlayback.current = null;
       return;
     }
-    setLeaving(zoomedOut ? "items" : "overview");
     const bounds = stageElement.getBoundingClientRect();
-    const origin = switching.origin ?? {
+    const origin = switching?.origin ?? {
       x: bounds.left + bounds.width / 2,
       y: bounds.top + Math.min(bounds.height, window.innerHeight) / 2,
     };
@@ -218,20 +244,22 @@ export function SemanticZoom({
             ),
           ];
     for (const playback of zoomPlayback.current) playback.cancel();
+    bouncePlayback.current?.cancel();
+    bouncePlayback.current = null;
     zoomPlayback.current = animations;
     void (async () => {
       await Promise.all(animations.map((animation) => animation.finished));
       if (zoomPlayback.current !== animations) return;
-      for (const animation of animations) animation.cancel();
-      zoomPlayback.current = [];
-      setLeaving(null);
+      setView({ out: zoomedOut, leaving: false });
     })();
-  }, [zoomedOut, factor, platform]);
+  }, [view.out, view.leaving, zoomedOut, factor, platform, groups]);
 
   useLayoutEffect(
     () => () => {
       for (const playback of zoomPlayback.current) playback.cancel();
       zoomPlayback.current = [];
+      bouncePlayback.current?.cancel();
+      bouncePlayback.current = null;
     },
     [],
   );
@@ -239,7 +267,7 @@ export function SemanticZoom({
   // Ctrl + wheel (and touchpad pinch, which browsers report as Ctrl + wheel) switches views.
   useEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || locked) return;
     const wheel = (event: WheelEvent): void => {
       if (!event.ctrlKey || event.deltaY === 0) return;
       event.preventDefault();
@@ -247,12 +275,12 @@ export function SemanticZoom({
     };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
-  }, [change]);
+  }, [change, locked]);
 
   // Two-finger pinch: closer zooms out, apart zooms in.
   useEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || locked) return;
     const contacts = new Map<number, { x: number; y: number }>();
     const tracker = createPinchTracker();
     const down = (event: PointerEvent): void => {
@@ -284,22 +312,23 @@ export function SemanticZoom({
       element.removeEventListener("pointerup", up, { capture: true });
       element.removeEventListener("pointercancel", up, { capture: true });
     };
-  }, [change]);
+  }, [change, locked]);
 
   // Desktop zoom-out button: shown while the mouse moves over the item view, hidden after it rests.
   const lastMouse = useRef<{ x: number; y: number } | null>(null);
   const hideTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(hideTimer.current), []);
   const pointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (event.pointerType === "touch" || platform === "phone" || zoomedOut || locked) return;
+    onPointerMove?.(event);
+    if (event.defaultPrevented || event.pointerType === "touch" || platform === "phone" || zoomedOut || locked) return;
     const last = lastMouse.current;
-    lastMouse.current = { x: event.clientX, y: event.clientY };
     if (
       last &&
       Math.abs(event.clientX - last.x) <= buttonMoveThreshold &&
       Math.abs(event.clientY - last.y) <= buttonMoveThreshold
     )
       return;
+    lastMouse.current = { x: event.clientX, y: event.clientY };
     setButtonShown(true);
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setButtonShown(false), buttonTimeout);
@@ -307,7 +336,7 @@ export function SemanticZoom({
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     onKeyDown?.(event);
-    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (event.defaultPrevented || locked || !(event.ctrlKey || event.metaKey) || event.altKey) return;
     if (event.key === "-" || event.key === "_" || event.code === "NumpadSubtract") {
       event.preventDefault();
       change(true, null);
@@ -318,11 +347,11 @@ export function SemanticZoom({
   };
 
   const pick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.defaultPrevented || !zoomedOut || !(event.target instanceof Element)) return;
+    if (event.defaultPrevented || locked || !zoomedOut || !(event.target instanceof Element)) return;
     const group = event.target.closest<HTMLElement>("[data-metro-anchor]");
     if (!group || !groupView.current?.contains(group)) return;
     event.preventDefault();
-    change(false, { x: event.clientX, y: event.clientY }, group.getAttribute("data-metro-anchor"));
+    change(false, clickOrigin(event), group.dataset["metroAnchor"]);
   };
 
   const overviewContent = overview ?? (
@@ -340,20 +369,25 @@ export function SemanticZoom({
 
   return (
     <div
+      tabIndex={keyboardEntry ? 0 : -1}
+      role={keyboardEntry ? "group" : undefined}
+      aria-label={keyboardEntry ? label : undefined}
+      aria-keyshortcuts={keyboardEntry ? "Control+- Control+= Meta+- Meta+=" : undefined}
       {...props}
       ref={mergeRefs(root, ref)}
       className={classes("metro-semantic-zoom", `metro-semantic-zoom--${axis}`, className)}
       data-zoomed-out={zoomedOut || undefined}
+      data-locked={locked || undefined}
       onKeyDown={keyDown}
       onPointerMove={pointerMove}
     >
-      {showOverviewLabel && showItemsLabel && (
+      {hasToggle && (
         <Button
           ref={toggle}
           className="metro-semantic-zoom-toggle"
           aria-pressed={zoomedOut}
           disabled={locked}
-          onClick={(event) => change(!zoomedOut, { x: event.clientX, y: event.clientY })}
+          onClick={(event) => change(!zoomedOut, clickOrigin(event))}
         >
           <Icon name="grid" />
           {zoomedOut ? showItemsLabel : showOverviewLabel}
@@ -362,16 +396,16 @@ export function SemanticZoom({
       <div ref={stage} className="metro-semantic-zoom-stage">
         <div
           ref={itemView}
-          hidden={zoomedOut && leaving !== "items"}
-          inert={zoomedOut}
+          hidden={zoomedOut && view.out && !view.leaving}
+          inert={view.out}
           className="metro-semantic-zoom-view metro-semantic-zoom-items"
         >
           {children}
         </div>
         <div
           ref={groupView}
-          hidden={!zoomedOut && leaving !== "overview"}
-          inert={!zoomedOut}
+          hidden={!zoomedOut && !view.out && !view.leaving}
+          inert={!view.out}
           className="metro-semantic-zoom-view metro-semantic-zoom-overview"
           onClick={pick}
         >
@@ -382,9 +416,10 @@ export function SemanticZoom({
             ref={zoomButton}
             type="button"
             tabIndex={-1}
-            aria-hidden="true"
+            aria-label={zoomOutLabel}
             title={zoomOutLabel}
             data-state={showZoomButton ? "visible" : "hidden"}
+            inert={!showZoomButton}
             hidden={!zoomButtonPresent}
             className="metro-semantic-zoom-button"
             onClick={() => change(true, null)}

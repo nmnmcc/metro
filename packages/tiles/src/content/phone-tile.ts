@@ -63,7 +63,11 @@ export function phoneTileCount(count: number | undefined): number {
 export function opaqueTileColor(color: string | undefined): string | undefined {
   if (!color) return undefined;
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color);
-  if (short) return `#${short.slice(1).map((digit) => `${digit}${digit}`).join("")}`.toLowerCase();
+  if (short)
+    return `#${short
+      .slice(1)
+      .map((digit) => `${digit}${digit}`)
+      .join("")}`.toLowerCase();
   return /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : undefined;
 }
 
@@ -74,7 +78,12 @@ const fields: Readonly<Record<PhoneTile["style"], readonly string[]>> = {
 };
 
 function checkImage(value: unknown, path: string): void {
-  if (typeof value !== "object" || value === null || typeof (value as TileImage).src !== "string" || !(value as TileImage).src) {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    typeof (value as TileImage).src !== "string" ||
+    !(value as TileImage).src
+  ) {
     throw tileContentError("Expected an image { src, alt? }", path);
   }
 }
@@ -96,11 +105,13 @@ export function validatePhoneTile<T extends PhoneTile | PhoneTileChange>(value: 
       const face = field as Record<string, unknown>;
       if (face["image"] !== undefined) checkImage(face["image"], `${key}.image`);
       for (const text of ["title", "body"]) {
-        if (face[text] !== undefined && typeof face[text] !== "string") throw tileContentError("Expected text", `${key}.${text}`);
+        if (face[text] !== undefined && typeof face[text] !== "string")
+          throw tileContentError("Expected text", `${key}.${text}`);
       }
     }
     if (key === "images") {
-      if (!Array.isArray(field) || field.length < 1 || field.length > 9) throw tileContentError("A cycle tile takes one to nine images", key);
+      if (!Array.isArray(field) || field.length < 1 || field.length > 9)
+        throw tileContentError("A cycle tile takes one to nine images", key);
       field.forEach((image, index) => checkImage(image, `images[${index}]`));
     }
     if (key === "lines") {
@@ -108,7 +119,10 @@ export function validatePhoneTile<T extends PhoneTile | PhoneTileChange>(value: 
         throw tileContentError("Up to three lines of text", key);
       }
     }
-    if (key === "background" && (typeof field !== "string" || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(field))) {
+    if (
+      key === "background" &&
+      (typeof field !== "string" || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(field))
+    ) {
       throw tileContentError("A background is a hex color", key);
     }
   }
@@ -118,7 +132,8 @@ export function validatePhoneTile<T extends PhoneTile | PhoneTileChange>(value: 
 /** Applies a change to a phone tile. Its style cannot change. */
 export function updatePhoneTile(current: PhoneTile | undefined, change: PhoneTileChange): PhoneTile {
   validatePhoneTile(change);
-  if (current && current.style !== change.style) throw new TypeError(`A ${current.style} tile cannot become a ${change.style} tile`);
+  if (current && current.style !== change.style)
+    throw new TypeError(`A ${current.style} tile cannot become a ${change.style} tile`);
   const next: Record<string, unknown> = { ...(current ?? {}), style: change.style };
   for (const [key, value] of Object.entries(change)) {
     if (value === null) delete next[key];
@@ -129,16 +144,38 @@ export function updatePhoneTile(current: PhoneTile | undefined, change: PhoneTil
 }
 
 /** Visible text of a phone tile at a size, for its accessible name. */
-export function phoneTileSummary(tile: PhoneTile, size: "small" | "medium" | "wide"): string {
+export function phoneTileSummary(
+  tile: PhoneTile,
+  size: "small" | "medium" | "wide",
+  visible?: { side: "front" | "back"; cycleIndex: number },
+): string {
   const parts: (string | undefined)[] = [];
-  if (size !== "small") parts.push(tile.title);
-  if (tile.style === "flip" && size !== "small") {
-    parts.push(size === "wide" ? (tile.wideBack?.body ?? tile.back?.body) : tile.back?.body);
-    if (tile.back?.title && tile.back.title !== tile.title) parts.push(tile.back.title);
+  if (size !== "small" && (tile.style !== "flip" || visible?.side !== "back")) parts.push(tile.title);
+  if (tile.style === "flip") {
+    if (size !== "small" && visible?.side !== "front") {
+      parts.push(size === "wide" ? (tile.wideBack?.body ?? tile.back?.body) : tile.back?.body);
+      if (visible || tile.back?.title !== tile.title) parts.push(tile.back?.title);
+    }
+    if (visible) {
+      const image =
+        size === "small"
+          ? tile.smallImage
+          : visible.side === "back"
+            ? ((size === "wide" ? tile.wideBack?.image : undefined) ?? tile.back?.image)
+            : ((size === "wide" ? tile.wideImage : undefined) ?? tile.image);
+      parts.push(image?.alt);
+    }
+  }
+  if (tile.style === "cycle" && visible) {
+    const image =
+      size === "small" || tile.images.length === 0
+        ? tile.smallImage
+        : tile.images[visible.cycleIndex % tile.images.length];
+    parts.push(image?.alt);
   }
   if (tile.style === "iconic" && size === "wide") parts.push(...(tile.lines ?? []));
   return parts
-    .map((part) => part?.replace(/\s+/g, " ").trim())
+    .map((part) => part?.replaceAll(/\s+/gu, " ").trim())
     .filter(Boolean)
     .join(", ");
 }

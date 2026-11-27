@@ -1,6 +1,8 @@
-import { Icon, classes, useControllableState, useMetroPlatform } from "@nmnmcc/metro-core";
-import { createContext, useContext, useId, useMemo, useState } from "react";
+import { Icon, classes, useMetroPlatform } from "@nmnmcc/metro-core";
+import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, Context, ReactElement, ReactNode } from "react";
+import { present } from "../field/field.js";
+import { useForwardedRef } from "../field/use-ref-callback.js";
 
 interface RadioGroupState {
   name: string;
@@ -11,7 +13,7 @@ interface RadioGroupState {
   invalid: boolean;
   form: string | undefined;
   errorId: string | undefined;
-  select: (value: string) => void;
+  onValueChange: ((value: string) => void) | undefined;
 }
 
 const RadioGroupContext: Context<RadioGroupState | null> = createContext<RadioGroupState | null>(null);
@@ -62,35 +64,31 @@ export function RadioGroup({
   const fallbackId = useId();
   const groupId = id ?? fallbackId;
   const platform = useMetroPlatform();
-  const errorId = error ? `${groupId}-error` : undefined;
+  const fieldError = present(error);
+  const errorId = fieldError === undefined ? undefined : `${groupId}-error`;
   const controlled = value !== undefined;
-  const [selected, setSelected] = useControllableState<string | null>({
-    value,
-    defaultValue,
-    onChange: (next) => {
-      if (next !== null) onValueChange?.(next);
-    },
-  });
-  const invalid = error !== undefined && error !== null && error !== false;
+  const [initialValue] = useState(defaultValue);
+  const checkedValue = controlled ? value : initialValue;
   const state = useMemo<RadioGroupState>(
     () => ({
       name: name ?? groupId,
-      value: selected,
+      value: checkedValue,
       controlled,
       disabled,
       required,
-      invalid,
+      invalid: errorId !== undefined,
       form,
       errorId,
-      select: setSelected,
+      onValueChange,
     }),
-    [name, groupId, selected, controlled, disabled, required, invalid, form, errorId, setSelected],
+    [name, groupId, checkedValue, controlled, disabled, required, form, errorId, onValueChange],
   );
   return (
     <fieldset
       {...props}
       id={groupId}
       disabled={disabled}
+      form={form}
       data-platform={platform}
       data-orientation={orientation}
       className={classes("metro-field", "metro-radio-group", className)}
@@ -100,10 +98,10 @@ export function RadioGroup({
         <RadioGroupContext value={state}>{children}</RadioGroupContext>
       </div>
       <span className="metro-field-error" aria-live="polite">
-        {error && (
+        {errorId && (
           <span id={errorId} className="metro-field-error-text">
             <Icon name="warning" />
-            <span>{error}</span>
+            <span>{fieldError}</span>
           </span>
         )}
       </span>
@@ -120,11 +118,24 @@ export interface RadioProps extends Omit<
 }
 
 /** Metro radio button: a round outline that shows a solid inner dot when selected. Use inside `RadioGroup`. */
-export function Radio({ value, children, disabled, className, onChange, ...props }: RadioProps): ReactElement {
+export function Radio({
+  value,
+  children,
+  disabled,
+  className,
+  onChange,
+  onInput,
+  ref,
+  ...props
+}: RadioProps): ReactElement {
   const group = useContext(RadioGroupContext);
+  const input = useRef<HTMLInputElement | null>(null);
+  const attach = useForwardedRef(ref, input);
+  const checked = group?.controlled ? group.value === value : undefined;
+  useLayoutEffect(() => {
+    if (input.current && checked !== undefined) input.current.defaultChecked = checked;
+  }, [checked]);
   if (!group) throw new Error("Radio must be rendered inside a RadioGroup.");
-  // Uncontrolled groups keep the native checked state (so form reset works); the first render sets the default.
-  const [initial] = useState(group.value === value);
   const isDisabled = group.disabled || disabled === true;
   return (
     <label
@@ -134,17 +145,23 @@ export function Radio({ value, children, disabled, className, onChange, ...props
     >
       <input
         {...props}
+        ref={attach}
         type="radio"
         name={group.name}
         value={value}
-        form={group.form}
-        required={group.required}
+        form={props.form ?? group.form}
+        required={group.required || props.required}
         disabled={isDisabled}
-        aria-describedby={group.errorId}
-        {...(group.controlled ? { checked: group.value === value } : { defaultChecked: initial })}
+        aria-describedby={classes(props["aria-describedby"], group.errorId) || undefined}
+        {...(checked === undefined ? { defaultChecked: group.value === value } : { checked })}
         onChange={(event) => {
           onChange?.(event);
-          if (event.target.checked) group.select(value);
+          if (group.controlled && event.currentTarget.checked) group.onValueChange?.(value);
+        }}
+        onInput={(event) => {
+          onInput?.(event);
+          // React's change tracker misses the first repeat selection after a native form reset.
+          if (!group.controlled && event.currentTarget.checked) group.onValueChange?.(value);
         }}
         className="metro-radio-input"
       />

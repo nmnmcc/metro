@@ -5,7 +5,13 @@ export function ignoreResult(): void {
 
 /** Whether the user asked the host to reduce motion. */
 export function reducedMotion(): boolean {
-  return "matchMedia" in globalThis && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return motionPreference()?.matches ?? false;
+}
+
+export function motionPreference(view: Window | null = null): MediaQueryList | undefined {
+  const query = "(prefers-reduced-motion: reduce)";
+  if (view) return view.matchMedia(query);
+  return "matchMedia" in globalThis ? matchMedia(query) : undefined;
 }
 
 export interface MotionOptions {
@@ -93,7 +99,8 @@ export function startMotion(
   for (const key of ["offset", "easing", "composite"]) names.delete(key);
   const duration = typeof timing.duration === "number" ? timing.duration : 300;
   const delay = (timing.delay ?? 0) + (options.delay ?? 0);
-  const instant = reducedMotion() || typeof element.animate !== "function" || duration === 0;
+  const preference = motionPreference(element.ownerDocument.defaultView);
+  const instant = (preference?.matches ?? false) || typeof element.animate !== "function" || duration === 0;
   const hold = timing.fill === "forwards" || timing.fill === "both";
   const times = keyframeOffsets(keyframes);
   const owned = propertiesByElement.get(element) ?? new Map<string, PropertyMotion>();
@@ -186,11 +193,21 @@ export function startMotion(
   };
   options.signal?.addEventListener("abort", cancel, { once: true });
   const { finished } = groupMotion(playbacks);
-  if (options.signal && !hold) {
-    const { signal } = options;
+  if ((!instant && preference) || (options.signal && !hold)) {
+    const reduce = (event: MediaQueryListEvent): void => {
+      if (!event.matches) return;
+      for (const playback of playbacks) {
+        const native = playback.animation;
+        if (!native?.effect || native.playState === "idle" || native.playState === "finished") continue;
+        if (native.playbackRate > 0 && Number.isFinite(native.effect.getComputedTiming().endTime)) native.finish();
+        else playback.cancel();
+      }
+    };
+    if (!instant) preference?.addEventListener("change", reduce);
     void (async () => {
       await Promise.all(playbacks.map((playback) => playback.finished));
-      signal.removeEventListener("abort", cancel);
+      preference?.removeEventListener("change", reduce);
+      if (!hold) options.signal?.removeEventListener("abort", cancel);
     })();
   }
   return { finished, cancel };

@@ -1,7 +1,7 @@
 import { Button, IconButton } from "@nmnmcc/metro-controls";
-import { classes, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
+import { classes, mergeRefs, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion, useEnterTransition } from "@nmnmcc/metro-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, RefObject } from "react";
 import type { TileSize } from "../content/tile-content.js";
 import { LiveTile } from "../live-tile/live-tile.js";
@@ -60,99 +60,116 @@ export function PinTileFlyout({
   onPinnedChange,
   labels: labelOverrides,
   className,
-  style,
+  ref,
   ...props
 }: PinTileFlyoutProps): ReactElement | null {
   const formFactor = useMetroPlatform();
   const labels = { ...defaultLabels, ...labelOverrides, sizes: { ...defaultLabels.sizes, ...labelOverrides?.sizes } };
-  const popover = useRef<HTMLDivElement>(null);
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
-  const anchorName = `--metro-pin-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+  const surfaceRef = useMemo(() => mergeRefs<HTMLDivElement>(setSurface, ref), [ref]);
   const choices =
     sizes ??
     (["small", "medium", "wide", "large"] as const).filter(
       (size) => size === "medium" || tile.logo?.[size] !== undefined,
     );
-  const [name, setName] = useState(tile.name);
-  const [size, setSize] = useState<TileSize>(
-    tile.size && choices.includes(tile.size) ? tile.size : (choices[0] ?? "medium"),
-  );
-  const latest = useRef({ onOpenChange, onPinnedChange });
-  latest.current = { onOpenChange, onPinnedChange };
+  const initialSize = tile.size !== undefined && choices.includes(tile.size) ? tile.size : (choices[0] ?? "medium");
+  const [draft, setDraft] = useState({ open, tileId: tile.id, formFactor, name: tile.name, size: initialSize });
+  if (open !== draft.open || (open && tile.id !== draft.tileId)) {
+    setDraft(open ? { open, tileId: tile.id, formFactor, name: tile.name, size: initialSize } : { ...draft, open });
+  }
+  const name = draft.name;
+  const size = choices.includes(draft.size) ? draft.size : initialSize;
+  const bypassConfirmation = draft.formFactor === "phone";
+  const committedOnPhone = useRef(false);
+  const previousFocus = useRef<Element | null>(null);
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const [, reconcileNativeDismissal] = useReducer((count: number) => count + 1, 0);
 
-  const commit = (): void => {
+  const commit = useEvent((nextName: string, nextSize: TileSize) => {
     if (action === "pin") {
-      const pinned = store.pin({ ...tile, name: name.trim() || tile.name, size });
-      latest.current.onPinnedChange?.(true, pinned);
+      const pinned = store.pin({ ...tile, name: nextName.trim() || tile.name, size: nextSize });
+      onPinnedChange?.(true, pinned);
     } else {
       store.unpin(tile.id);
-      latest.current.onPinnedChange?.(false, undefined);
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- Unpinning reports an absent tile as the second argument.
+      onPinnedChange?.(false, undefined);
     }
-    latest.current.onOpenChange(false);
-  };
+    onOpenChange(false);
+  });
 
-  // Reset the form each time the flyout opens.
-  useLayoutEffect(() => {
-    if (!open) return;
-    setName(tile.name);
-    setSize(tile.size && choices.includes(tile.size) ? tile.size : (choices[0] ?? "medium"));
-    // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when opening
-  }, [open]);
-
-  // Phone: no confirmation.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per opening
   useEffect(() => {
-    if (open && formFactor === "phone") commit();
-  }, [open, formFactor]);
+    if (!open) {
+      committedOnPhone.current = false;
+    } else if (bypassConfirmation && !committedOnPhone.current) {
+      // An open request is one operation, including when React re-runs the mounting effect.
+      committedOnPhone.current = true;
+      commit(tile.name, tile.size ?? "medium");
+    }
+  }, [open, bypassConfirmation, commit, tile.name, tile.size]);
 
   const animateEnter = useEnterTransition(open);
-  const play = useEvent((element: HTMLElement, opening: boolean) =>
-    opening && !animateEnter ? undefined : startPopoverMotion(element, opening, { from: "0 0.75rem" }),
-  );
-  const onToggle = useEvent((element: HTMLElement, shown: boolean) => {
+  const play = useEvent((element: HTMLElement, opening: boolean) => {
+    const document = element.ownerDocument;
+    if (opening) {
+      previousFocus.current = document.activeElement;
+      restoreFocus.current = null;
+    } else if (element.contains(document.activeElement)) {
+      const target = anchor?.current;
+      const previous = previousFocus.current;
+      restoreFocus.current = () => {
+        const active = document.activeElement;
+        if (active === document.body || active === previous || element.contains(active)) {
+          target?.focus({ preventScroll: true });
+        }
+      };
+    }
+    if (opening && !animateEnter) return;
+    return startPopoverMotion(element, opening, { from: "0 0.75rem" });
+  });
+  const onToggle = useEvent((shown: boolean) => {
     if (shown) return;
+    restoreFocus.current?.();
+    restoreFocus.current = null;
+    if (!open) return;
+    // A native light dismiss can happen before the controlled owner accepts it.
     onOpenChange(false);
-    const target = anchor?.current;
-    if (target && (document.activeElement === document.body || element.contains(document.activeElement))) target.focus();
+    reconcileNativeDismissal();
   });
   useLayoutEffect(() => {
-    const element = popover.current;
-    if (!element || formFactor === "phone") return;
-    return bindPopoverMotion(element, {
-      play: (opening) => play(element, opening),
-      onToggle: (shown) => onToggle(element, shown),
+    if (!surface) return;
+    return bindPopoverMotion(surface, {
+      play: (opening) => play(surface, opening),
+      onToggle,
     });
-  }, [formFactor, onToggle, play]);
+  }, [surface, onToggle, play]);
 
-  // Desktop: show as a popover attached to the anchor; return focus on close.
+  // A desktop edit stays open if the host changes the device layout mid-session.
   useLayoutEffect(() => {
-    const element = popover.current;
-    if (!element || formFactor === "phone") return;
+    if (!surface) return;
     const target = anchor?.current ?? null;
-    target?.style.setProperty("anchor-name", anchorName);
-    if (open && !element.matches(":popover-open")) {
-      element.showPopover(target ? { source: target } : undefined);
-      (action === "pin" ? field.current : confirm.current)?.focus();
-    } else if (!open && element.matches(":popover-open")) {
-      element.hidePopover();
+    if (open && !surface.matches(":popover-open")) {
+      surface.showPopover(target ? { source: target } : {});
+      const initialFocus = action === "pin" ? field.current : confirm.current;
+      initialFocus?.focus({ preventScroll: true });
+      initialFocus?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else if (!open && surface.matches(":popover-open")) {
+      surface.hidePopover();
     }
-    return () => {
-      target?.style.removeProperty("anchor-name");
-    };
-  }, [open, formFactor, anchor, anchorName, action]);
+  });
 
-  if (formFactor === "phone") return null;
+  if (bypassConfirmation) return null;
   const index = Math.max(0, choices.indexOf(size));
   const title = action === "pin" ? labels.pin : labels.unpin;
   return (
     <div
       {...props}
-      ref={popover}
+      ref={surfaceRef}
       popover="auto"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The native popover owns this nonmodal surface.
       role="dialog"
       aria-label={title}
-      style={{ ...style, positionAnchor: anchor ? anchorName : undefined } as never}
       data-anchored={anchor ? "" : undefined}
       className={classes("metro-pin-flyout", className)}
     >
@@ -173,8 +190,11 @@ export function PinTileFlyout({
           <IconButton
             icon="previous"
             label={labels.previousSize}
-            disabled={index === 0}
-            onClick={() => setSize(choices[index - 1] as TileSize)}
+            aria-disabled={index === 0}
+            onClick={() => {
+              const previous = choices[index - 1];
+              if (previous) setDraft({ ...draft, size: previous });
+            }}
           />
           <span className="metro-type--caption" aria-live="polite">
             {labels.sizes[size]}
@@ -182,8 +202,11 @@ export function PinTileFlyout({
           <IconButton
             icon="next"
             label={labels.nextSize}
-            disabled={index === choices.length - 1}
-            onClick={() => setSize(choices[index + 1] as TileSize)}
+            aria-disabled={index === choices.length - 1}
+            onClick={() => {
+              const next = choices[index + 1];
+              if (next) setDraft({ ...draft, size: next });
+            }}
           />
         </div>
       )}
@@ -191,7 +214,7 @@ export function PinTileFlyout({
         className="metro-pin-flyout-form"
         onSubmit={(event) => {
           event.preventDefault();
-          commit();
+          if (open && surface?.matches(":popover-open")) commit(name, size);
         }}
       >
         {action === "pin" && (
@@ -203,7 +226,7 @@ export function PinTileFlyout({
               value={name}
               maxLength={256}
               required
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
             />
           </label>
         )}

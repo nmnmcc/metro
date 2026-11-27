@@ -38,15 +38,18 @@
   }
   .metro-settings-pane[open] {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
   .metro-settings-pane-header {
+    --metro-focus: var(--metro-settings-header-text);
     display: flex;
     align-items: center;
     gap: var(--metro-block-gap);
     min-block-size: 80px;
-    padding: 20px 40px 6px 31px;
+    padding-block: 20px 6px;
+    padding-inline: 31px 40px;
     color: var(--metro-settings-header-text);
     background: var(--metro-settings-header);
   }
@@ -55,9 +58,7 @@
     min-inline-size: 0;
     margin: 0;
     font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-semilight);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .metro-settings-pane-icon {
     flex: none;

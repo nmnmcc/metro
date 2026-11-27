@@ -108,10 +108,12 @@ export const ChainOfThreeUnequalRegions: Story = {
 function Resizable(): ReactElement {
   const [narrow, setNarrow] = useState(false);
   return (
-    <>
-      <Button onClick={() => setNarrow((value) => !value)}>{narrow ? "Widen columns" : "Narrow columns"}</Button>
+    <div className="sb-metro-stack">
+      <div className="sb-metro-actions">
+        <Button onClick={() => setNarrow((value) => !value)}>{narrow ? "Widen columns" : "Narrow columns"}</Button>
+      </div>
       <Chain widths={narrow ? ["12rem", "9rem", "14rem"] : ["20rem", "14rem", "24rem"]} />
-    </>
+    </div>
   );
 }
 
@@ -262,6 +264,130 @@ export const RightToLeftFlow: Story = {
       (first as HTMLElement).getBoundingClientRect().left + 1,
     );
     await expect(getComputedStyle(second?.querySelector(".metro-rich-text-content") as Element).direction).toBe("rtl");
+  },
+};
+
+function ChangingLanguage(): ReactElement {
+  const second = useRef<HTMLDivElement>(null);
+  const [arabicLayout, setArabicLayout] = useState(false);
+  return (
+    <div className="sb-metro-stack">
+      <div className="sb-metro-actions">
+        <Button onClick={() => setArabicLayout((value) => !value)}>
+          {arabicLayout ? "Restore inherited language" : "Use Arabic layout"}
+        </Button>
+      </div>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can pan the columns */}
+      <section style={pan} tabIndex={0} lang="en" aria-label="Article">
+        <RichText
+          regions={[second]}
+          dir={arabicLayout ? "rtl" : "ltr"}
+          lang={arabicLayout ? "ar" : undefined}
+          {...(arabicLayout ? { textIndent: 20 } : {})}
+          style={{ inlineSize: "16rem", blockSize: "10rem", flex: "none" }}
+        >
+          {arabic.map((text) => (
+            <p key={text.slice(0, 12)}>{text}</p>
+          ))}
+        </RichText>
+        <RichTextOverflow ref={second} style={{ inlineSize: "22rem", blockSize: "18rem", flex: "none" }} />
+      </section>
+    </div>
+  );
+}
+
+/** Formatting follows the source's direction and language, even when the column sizes stay fixed. */
+export const ChangingReadingDirection: Story = {
+  render: () => <ChangingLanguage />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const chain = boxes(canvasElement);
+    const first = chain.at(0);
+    const second = chain.at(1);
+    const continuation = second?.querySelector(".metro-rich-text-content");
+    if (!first || !second || !continuation) throw new Error("Missing article or overflow content");
+    await waitFor(() => expect(spokenText(continuation)).not.toBe(""));
+    await expect(continuation).not.toHaveAttribute("lang");
+    await expect(getComputedStyle(continuation).direction).toBe("ltr");
+    await userEvent.click(canvas.getByRole("button", { name: "Use Arabic layout" }));
+    await waitFor(() => expect(first).toHaveAttribute("lang", "ar"));
+    await waitFor(() => expect(continuation).toHaveAttribute("lang", "ar"));
+    await expect(getComputedStyle(continuation).direction).toBe("rtl");
+    await expect(getComputedStyle(continuation).getPropertyValue("--metro-rich-text-indent")).toBe("20px");
+    await expect(first).toHaveAttribute("aria-flowto", second.id);
+    await userEvent.click(canvas.getByRole("button", { name: "Restore inherited language" }));
+    await waitFor(() => expect(continuation).not.toHaveAttribute("lang"));
+    await expect(getComputedStyle(continuation).direction).toBe("ltr");
+    await expect(getComputedStyle(continuation).getPropertyValue("--metro-rich-text-indent")).toBe("");
+    await expect(spokenText(first) + spokenText(continuation)).toBe(arabic.join(""));
+  },
+};
+
+const overflowChanged = fn();
+const trimmedChanged = fn();
+
+function UpdatingColumn(): ReactElement {
+  const second = useRef<HTMLDivElement>(null);
+  const [limit, setLimit] = useState(3);
+  const [renamed, setRenamed] = useState(false);
+  return (
+    <div className="sb-metro-stack">
+      <div className="sb-metro-actions">
+        <Button onClick={() => setRenamed(true)}>Rename column</Button>
+        <Button onClick={() => setLimit(5)}>Increase line limit</Button>
+        <Button onClick={() => setLimit(0)}>Remove line limit</Button>
+      </div>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can pan the columns */}
+      <section style={pan} tabIndex={0} aria-label="Article">
+        <RichText regions={[second]} maxLines={3} trimming="ellipsis" style={{ inlineSize: "16rem", flex: "none" }}>
+          <Article />
+        </RichText>
+        <RichTextOverflow
+          ref={second}
+          id={renamed ? "renamed-column" : "article-column"}
+          maxLines={limit}
+          onOverflowChange={overflowChanged}
+          onTrimmedChange={trimmedChanged}
+          style={{ inlineSize: "16rem", flex: "none" }}
+        />
+      </section>
+    </div>
+  );
+}
+
+/** Renaming a ref-linked column keeps its reading-order link current. Updating its line limit reports the latest state. */
+export const UpdatingRegion: Story = {
+  render: () => <UpdatingColumn />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expectFlow(canvasElement, 2);
+    const chain = boxes(canvasElement);
+    const first = chain.at(0);
+    const second = chain.at(1);
+    const content = second?.querySelector(".metro-rich-text-content");
+    if (!first || !second || !content) throw new Error("Missing article or overflow content");
+    const ellipsis = (): Element | null => content.querySelector(".metro-rich-text-ellipsis");
+    await expect(first).toHaveAttribute("aria-flowto", "article-column");
+    await expect(second).toHaveAttribute("data-trimmed");
+    await expect(ellipsis()).toBeVisible();
+    overflowChanged.mockClear();
+    trimmedChanged.mockClear();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Rename column" }));
+    await waitFor(() => expect(first).toHaveAttribute("aria-flowto", "renamed-column"));
+    const previousHeight = content.clientHeight;
+    await userEvent.click(canvas.getByRole("button", { name: "Increase line limit" }));
+    await waitFor(() => expect(content.clientHeight).toBeGreaterThan(previousHeight));
+    await expect(second).toHaveAttribute("data-overflowing");
+    await expect(second).toHaveAttribute("data-trimmed");
+    await expect(overflowChanged).not.toHaveBeenCalled();
+    await expect(trimmedChanged).not.toHaveBeenCalled();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Remove line limit" }));
+    await expectFlow(canvasElement, 2);
+    await expect(second).not.toHaveAttribute("data-overflowing");
+    await expect(second).not.toHaveAttribute("data-trimmed");
+    await expect(ellipsis()).toBeNull();
+    await expect(overflowChanged.mock.calls).toEqual([[false]]);
+    await expect(trimmedChanged.mock.calls).toEqual([[false]]);
   },
 };
 

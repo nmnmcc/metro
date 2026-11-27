@@ -1,7 +1,9 @@
-import { IconButton } from "@nmnmcc/metro-controls";
+import { Button, IconButton } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
 import { Tooltip } from "./tooltip.js";
+import type { TooltipProps } from "./tooltip.js";
 
 const meta = {
   title: "Overlays/Tooltip",
@@ -57,6 +59,78 @@ export const Keyboard: Story = {
   },
 };
 
+const testDelay = 240;
+const waitPastDelay = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, testDelay + 30);
+  });
+
+/** Esc cancels a delayed hint even before the hint reaches the top layer. */
+export const DismissPending: Story = {
+  args: { delay: testDelay },
+  play: async ({ args, canvas }) => {
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    const tooltip = canvas.getByRole("tooltip", { hidden: true });
+    await userEvent.hover(button);
+    await userEvent.keyboard("{Escape}");
+    await waitPastDelay();
+    await expect(tooltip).not.toBeVisible();
+
+    await userEvent.unhover(button);
+    await userEvent.tab();
+    await expect(button).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitPastDelay();
+    await expect(tooltip).not.toBeVisible();
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    await expect(button).toHaveFocus();
+  },
+};
+
+/** A hint persists while either keyboard focus or pointer hover still applies. */
+export const MixedInput: Story = {
+  args: { delay: testDelay },
+  render: (args) => (
+    <div className="sb-metro-actions">
+      <Tooltip {...args} />
+      <Button>Continue</Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    const tooltip = canvas.getByRole("tooltip", { hidden: true });
+    await userEvent.tab();
+    await waitFor(() => expect(tooltip).toBeVisible());
+    await userEvent.hover(button);
+    await userEvent.unhover(button);
+    await waitPastDelay();
+    await expect(tooltip).toBeVisible();
+
+    await userEvent.hover(tooltip);
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Continue" })).toHaveFocus();
+    await waitPastDelay();
+    await expect(tooltip).toBeVisible();
+    await userEvent.unhover(tooltip);
+    await waitFor(() => expect(tooltip).not.toBeVisible());
+  },
+};
+
+/** A start-side hint is placed on the right in RTL without sliding. */
+export const RtlStart: Story = {
+  globals: { locale: "ar", theme: "dark" },
+  args: { placement: "start" },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    await userEvent.hover(button);
+    const tooltip = await canvas.findByRole("tooltip");
+    await waitFor(() =>
+      expect(tooltip.getBoundingClientRect().left - button.getBoundingClientRect().right).toBeCloseTo(20, 0),
+    );
+    await expect(getComputedStyle(tooltip).getPropertyValue("--metro-popup-from").trim()).toBe("0 0");
+  },
+};
+
 const onFavorite = fn();
 
 /** Press and hold shows the tooltip clear of the finger; lifting the finger hides it and does not click. */
@@ -77,10 +151,70 @@ export const PressAndHold: Story = {
   },
 };
 
+function HoldCancellationExample(args: TooltipProps) {
+  const [disabled, setDisabled] = useState(false);
+  const [mounted, setMounted] = useState(true);
+  return (
+    <div className="sb-metro-actions">
+      {mounted && <Tooltip {...args} disabled={disabled} />}
+      <Button onClick={() => setDisabled((value) => !value)}>{disabled ? "Enable hint" : "Disable hint"}</Button>
+      <Button onClick={() => setMounted(false)}>Remove hint</Button>
+    </div>
+  );
+}
+
+/** Pending hover and hold gestures end when disabled. Unmount also cancels a scheduled hold. */
+export const CancelPendingInteraction: Story = {
+  args: { delay: testDelay },
+  render: (args) => <HoldCancellationExample {...args} />,
+  play: async ({ args, canvas }) => {
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    const disable = canvas.getByRole("button", { name: "Disable hint" });
+    const tooltip = canvas.getByRole("tooltip", { hidden: true });
+    const touch = { pointerType: "touch", isPrimary: true, pointerId: 7 };
+
+    await userEvent.hover(button);
+    fireEvent.click(disable);
+    await waitPastDelay();
+    await expect(tooltip).not.toBeVisible();
+    await userEvent.unhover(button);
+    fireEvent.click(canvas.getByRole("button", { name: "Enable hint" }));
+
+    fireEvent.pointerDown(button, touch);
+    fireEvent.click(disable);
+    await waitPastDelay();
+    await expect(tooltip).not.toBeVisible();
+    fireEvent.click(canvas.getByRole("button", { name: "Enable hint" }));
+
+    fireEvent.pointerDown(button, { ...touch, pointerId: 8 });
+    fireEvent.click(canvas.getByRole("button", { name: "Remove hint" }));
+    await waitPastDelay();
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    await expect(tooltip).not.toBeInTheDocument();
+  },
+};
+
 export const Phone: Story = {
   parameters: { platform: "phone" },
   args: { defaultOpen: true },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole("tooltip")).toBeVisible());
+    const tooltip = await canvas.findByRole("tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip.getAnimations()).toHaveLength(0);
+
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    const box = button.getBoundingClientRect();
+    const hit = button.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    await expect(button.contains(hit)).toBe(true);
+
+    const browser = await import("vitest/browser").catch(() => null);
+    if (!browser) return;
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browser.page.viewport(320, innerHeight);
+      await waitFor(() => expect(button.closest(".sb-metro")?.getBoundingClientRect().width).toBeCloseTo(320, 0));
+    } finally {
+      await browser.page.viewport(innerWidth, innerHeight);
+    }
   },
 };

@@ -57,6 +57,13 @@ describe("clock math", () => {
     expect(coerceTime(time("08:00"), range, 15).toString()).toBe("09:30:00");
     expect(coerceTime(time("18:00"), range, 15).toString()).toBe("17:15:00");
   });
+  it("offers the lower bound when no step falls inside the range", () => {
+    const range = { min: time("09:07"), max: time("09:12") };
+    expect(hourValues("h23", "am", range, 15)).toEqual([9]);
+    expect(minuteValues(9, range, 15)).toEqual([7]);
+    expect(periodValues(range, 15)).toEqual(["am"]);
+    expect(coerceTime(time("10:00"), range, 15).toString()).toBe("09:07:00");
+  });
   it("changes one field at a time", () => {
     expect(withTimeField(time("09:41"), "period", "pm", fullDay, 1).toString()).toBe("21:41:00");
     expect(withTimeField(time("21:41"), "period", "am", fullDay, 1).toString()).toBe("09:41:00");

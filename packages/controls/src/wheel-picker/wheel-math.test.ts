@@ -108,6 +108,7 @@ describe("easing and velocity", () => {
       { time: 300, value: 60 },
     ];
     expect(releaseVelocity(samples)).toBeCloseTo(500, 6);
+    expect(releaseVelocity(samples, 401)).toBe(0);
     expect(releaseVelocity([])).toBe(0);
     expect(releaseVelocity([{ time: 0, value: 0 }])).toBe(0);
   });

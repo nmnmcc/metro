@@ -13,11 +13,19 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    row-gap: var(--metro-target-gap);
   }
   .metro-radio-group[data-orientation="horizontal"] .metro-radio-group-items {
     flex-direction: row;
     flex-wrap: wrap;
     column-gap: var(--metro-grid);
+  }
+  .metro-radio {
+    min-inline-size: min(var(--metro-target), 100%);
+  }
+  .metro-radio:has(> .metro-radio-input:disabled) {
+    color: var(--metro-disabled);
+    cursor: default;
   }
   /* Radio: a round 2px outline; selected shows a solid inner dot in the foreground color. */
   .metro-radio-input {
@@ -45,23 +53,23 @@
   .metro-radio-input:focus-visible {
     outline: none;
   }
-  .metro-radio:active:not([data-disabled]) .metro-radio-input {
+  .metro-radio:active .metro-radio-input:enabled {
     background-color: var(--metro-hover);
   }
-  .metro-radio[data-disabled] .metro-radio-input {
+  .metro-radio-input:disabled {
     border-color: var(--metro-disabled);
     --metro-radio-dot: var(--metro-disabled);
   }
-  .metro-radio[data-invalid] .metro-radio-input {
+  .metro-radio[data-invalid] .metro-radio-input:enabled {
     border-color: var(--metro-error);
   }
   @media (hover: hover) {
-    .metro-radio:hover:not([data-disabled]) .metro-radio-input {
+    .metro-radio:hover .metro-radio-input:enabled {
       background-color: var(--metro-hover);
     }
   }
 
-  /* Phone: a 32 px circle on the light input surface with a dark dot, and larger option text. */
+  /* Phone: a 32 px circle on the input surface with a contrasting dot, and larger option text. */
   :where([data-metro-platform="phone"]) .metro-radio {
     font-size: var(--metro-subtitle-size);
     line-height: var(--metro-subtitle-leading);
@@ -78,8 +86,7 @@
 
   @media (forced-colors: active) {
     .metro-radio-input {
-      border-color: ButtonText;
-      --metro-radio-dot: ButtonText;
+      appearance: auto;
     }
   }
 }

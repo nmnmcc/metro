@@ -13,22 +13,35 @@ export function useFormParticipation(
 ): void {
   const reset = useEvent(onReset);
   const invalid = useEvent((event: Event) => {
+    if (event.target !== control.current) return;
     event.preventDefault();
     onInvalid();
   });
   useEffect(() => {
     const element = control.current;
-    const form = element?.form;
     if (!element) return;
-    const handleReset = (): void => {
-      // The form restores native defaults after the reset event; apply ours on the next task.
-      setTimeout(reset);
+    const root = element.getRootNode();
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const resets: Event[] = [];
+    const handleReset = (event: Event): void => {
+      if (event.target !== control.current?.form) return;
+      resets.push(event);
+      if (pending !== undefined) return;
+      // The native reset and any listeners that cancel it finish before this task runs.
+      pending = setTimeout(() => {
+        pending = undefined;
+        const owner = control.current?.form;
+        const accepted = resets.some((attempt) => attempt.target === owner && !attempt.defaultPrevented);
+        resets.length = 0;
+        if (accepted) reset();
+      });
     };
-    form?.addEventListener("reset", handleReset);
-    element.addEventListener("invalid", invalid);
+    root.addEventListener("reset", handleReset, true);
+    root.addEventListener("invalid", invalid, true);
     return () => {
-      form?.removeEventListener("reset", handleReset);
-      element.removeEventListener("invalid", invalid);
+      clearTimeout(pending);
+      root.removeEventListener("reset", handleReset, true);
+      root.removeEventListener("invalid", invalid, true);
     };
   }, [control, reset, invalid]);
 }

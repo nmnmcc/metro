@@ -1,7 +1,7 @@
 import type { Platform } from "@nmnmcc/metro-core";
 import { classes, useControllableState, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { useFormParticipation } from "../select/form-field.js";
 import { PickerPage } from "../select/picker-page.js";
@@ -22,7 +22,6 @@ import {
   formatNumber,
   formatWeekday,
   monthValues,
-  normalizeRange,
   today,
   withField,
   yearValues,
@@ -111,10 +110,7 @@ export function DatePicker({
   const labelId = `${baseId}-label`;
 
   const now = useMemo(() => today(), []);
-  const range: DateRange = useMemo(() => {
-    const fallback = defaultDateRange(now);
-    return normalizeRange(min ?? fallback.min, max ?? fallback.max);
-  }, [min, max, now]);
+  const range: DateRange = useMemo(() => defaultDateRange(now, min, max), [min, max, now]);
   const initial = useRef(defaultValue === undefined ? clampDate(now, range) : defaultValue);
   const [date, setDate] = useControllableState<Temporal.PlainDate | null>({
     value,
@@ -149,6 +145,9 @@ export function DatePicker({
       else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
     },
   });
+  useEffect(() => {
+    if (invalidState && nativeRef.current?.validity.valid) setInvalidState(false);
+  }, [date, disabled, invalidState, range, required]);
 
   // Phone page state: a draft the wheels edit until done.
   const [open, setOpen] = useState(false);
@@ -200,7 +199,12 @@ export function DatePicker({
 
   if (presentation === "dropdown") {
     return (
-      <div {...props} className={classes("metro-date-picker", className)} data-disabled={disabled ? "" : undefined}>
+      <div
+        {...props}
+        id={id}
+        className={classes("metro-date-picker", className)}
+        data-disabled={disabled ? "" : undefined}
+      >
         {header}
         <div
           ref={groupRef}
@@ -294,6 +298,7 @@ export function DatePicker({
   return (
     <div
       {...props}
+      id={id}
       className={classes("metro-date-picker", "metro-date-picker--page", className)}
       data-disabled={disabled ? "" : undefined}
     >
@@ -304,7 +309,8 @@ export function DatePicker({
         open={open}
         disabled={disabled}
         invalid={invalid}
-        ariaLabel={ariaLabel}
+        ariaLabel={ariaLabel ?? (label || ariaLabelledBy ? undefined : (pageTitle ?? strings.chooseDate))}
+        ariaLabelledBy={ariaLabelledBy}
         ariaDescribedBy={ariaDescribedBy}
         buttonRef={fieldRef}
         onOpen={openPage}
@@ -315,6 +321,7 @@ export function DatePicker({
         strings={strings}
         motion="tilt"
         initialFocus={firstWheelRef}
+        returnFocus={fieldRef}
         onCancel={() => setOpen(false)}
         onDone={() => {
           commit(draft);

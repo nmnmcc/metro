@@ -31,6 +31,9 @@
   .metro-dialog[data-metro-closing]::backdrop {
     opacity: 0;
   }
+  .metro-dialog-column {
+    overflow-wrap: anywhere;
+  }
 
   /* Desktop: a full-width band centered vertically; the content sits in a centered column. */
   .metro-dialog[data-platform="desktop"] {
@@ -75,12 +78,10 @@
   .metro-dialog[data-platform="phone"] .metro-dialog-title {
     margin: calc(8 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
     font: 600 calc(32 * var(--metro-wp)) / calc(40 * var(--metro-wp)) var(--metro-font);
-    overflow-wrap: anywhere;
   }
   .metro-dialog[data-platform="phone"] .metro-dialog-message {
     margin: calc(11 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
     font: 350 calc(22.667 * var(--metro-wp)) / calc(30 * var(--metro-wp)) var(--metro-font-semilight);
-    overflow-wrap: anywhere;
   }
   .metro-dialog[data-platform="phone"] .metro-dialog-actions {
     display: grid;

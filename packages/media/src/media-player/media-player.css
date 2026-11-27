@@ -77,15 +77,14 @@
   }
 
   /*
-   * Transport bar. Script decides when playback has been idle for 3 s; CSS keeps the bar while it holds focus or
-   * an open flyout while Motion follows visibility changes.
+   * Transport bar. Overlay controls stay visible while they hold focus or an open flyout.
    */
   .metro-media-player-controls {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "transport timeline options";
     align-items: center;
-    column-gap: var(--metro-target-gap);
+    gap: var(--metro-target-gap);
     padding-inline: var(--metro-block-gap);
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);
@@ -100,6 +99,10 @@
     position: absolute;
     inset-inline: 0;
     inset-block-end: 0;
+  }
+  .metro-media-player--video[data-state="error"] .metro-media-player-controls,
+  .metro-media-player--video.metro-media-player--phone:not([data-fullscreen]) .metro-media-player-controls {
+    position: static;
   }
   .metro-media-player-buttons {
     display: contents;
@@ -136,7 +139,7 @@
 
   /* Phone, and compact desktop views: the seek bar on top, transport centered below. */
   .metro-media-player--phone .metro-media-player-controls {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr);
     grid-template-areas:
       "timeline timeline timeline"
       ". transport options";
@@ -145,11 +148,41 @@
   .metro-media-player--phone .metro-media-player-options {
     justify-self: end;
   }
+  .metro-media-player--phone .metro-media-player-buttons {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--metro-target-gap);
+  }
   @container metro-media (inline-size < 30rem) {
     .metro-media-player--desktop .metro-media-player-controls {
       grid-template-areas:
         "timeline timeline timeline"
         "transport . options";
+    }
+  }
+  /* Keep the seek row full width when the options and transport flow across multiple rows. */
+  @container metro-media (inline-size < 40rem) {
+    .metro-media-player--phone .metro-media-player-controls:has(.metro-media-player-options > :nth-child(2)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .metro-media-player--phone .metro-media-player-buttons:has(.metro-media-player-options > :nth-child(2)) {
+      display: flex;
+    }
+    .metro-media-player--phone .metro-media-player-options {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+  /* At this width even a single option needs the wrapping layout. */
+  @container metro-media (inline-size < 16rem) {
+    .metro-media-player--phone .metro-media-player-controls {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .metro-media-player--phone .metro-media-player-buttons {
+      display: flex;
     }
   }
 
@@ -250,8 +283,6 @@
 
   /* Failure surface (METRO.md §6.2): what happened and how to try again. */
   .metro-media-player-error {
-    position: absolute;
-    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -270,8 +301,13 @@
   .metro-media-player-error > p {
     margin: 0;
   }
+  .metro-media-player--video[data-state="error"] .metro-media-player-surface {
+    aspect-ratio: auto;
+  }
+  .metro-media-player--video[data-state="error"] :is(.metro-media-player-media, .metro-media-player-poster) {
+    display: none;
+  }
   .metro-media-player--audio .metro-media-player-error {
-    position: static;
     align-items: start;
     text-align: start;
   }

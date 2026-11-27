@@ -21,14 +21,18 @@ export interface PhoneMenuFrame {
   readonly reversed: boolean;
 }
 
+export function phoneMenuWidth({ width, height }: PhoneMenuInput["screen"], landscapeWidth: number): number {
+  return width > height ? Math.min(landscapeWidth, width) : width;
+}
+
 /**
  * Places the phone context menu. Portrait: full window width, directly below the owner when it fits, else directly
- * above it, else at the finger, else pinned to the bottom (or the top when taller than the window, so the last items
- * are the ones cut off). Landscape: a full-height column 480 phone pixels wide on the half away from the finger.
+ * above it, else at the finger, else pinned to a window edge. Landscape: a full-height column 480 phone pixels wide
+ * on the half away from the finger.
  */
 export function placePhoneMenu({ screen, menuHeight, owner, point, landscapeWidth }: PhoneMenuInput): PhoneMenuFrame {
+  const width = phoneMenuWidth(screen, landscapeWidth);
   if (screen.width > screen.height) {
-    const width = Math.min(landscapeWidth, screen.width);
     const fingerOnRight = (point?.x ?? screen.left) > screen.left + screen.width / 2;
     return {
       left: fingerOnRight ? screen.left : screen.left + screen.width - width,
@@ -45,7 +49,7 @@ export function placePhoneMenu({ screen, menuHeight, owner, point, landscapeWidt
   const frame = (top: number, reversed: boolean): PhoneMenuFrame => ({
     left: screen.left,
     top,
-    width: screen.width,
+    width,
     minHeight: 0,
     reversed,
   });

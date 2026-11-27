@@ -1,7 +1,7 @@
 import { classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { IconButton } from "@nmnmcc/metro-controls";
 import { enterPage } from "@nmnmcc/metro-motion";
-import { isValidElement, useLayoutEffect, useRef } from "react";
+import { isValidElement, useCallback, useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 
 /** A Back command: a label and handler for the built-in round Back button, or a ready-made element (router). */
@@ -32,7 +32,7 @@ export function PageHeader({ title, appTitle, back, utilities, className, ...pro
   const platform = useMetroPlatform();
   const phone = platform === "phone";
   return (
-    <header {...props} className={classes("metro-page-header", className)}>
+    <header {...props} className={classes("metro-page-header", phone && "metro-page-header--phone", className)}>
       {!phone && back && (
         <span className="metro-page-back">
           {isValidElement(back) ? (
@@ -61,7 +61,7 @@ export interface PageProps extends Omit<ComponentPropsWithRef<"main">, "title"> 
    * `PanRegion` can pan sideways in wide views (METRO.md §9.1) and keep the 120 px start guide itself.
    */
   axis?: "vertical" | "responsive";
-  /** Identifies the content. When it changes, the new content enters against the reading direction. */
+  /** Identifies the content. On change, the new content enters and focus from the replaced content moves to the title. */
   pageKey?: string;
   /** Play the page entrance when `pageKey` changes. Turn off when a router runs its own page transition. */
   animate?: boolean;
@@ -88,12 +88,27 @@ export function Page({
   const platform = useMetroPlatform();
   const root = useRef<HTMLElement>(null);
   const previousKey = useRef(pageKey);
-
+  const contentHadFocus = useRef(false);
   const active = useRef<AbortController | null>(null);
+  const trackContentFocus = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    return () => {
+      contentHadFocus.current = node.contains(node.ownerDocument.activeElement);
+    };
+  }, []);
   useLayoutEffect(() => {
     const changed = previousKey.current !== pageKey;
     previousKey.current = pageKey;
     const element = root.current;
+    if (changed && element && contentHadFocus.current) {
+      contentHadFocus.current = false;
+      const { activeElement, body } = element.ownerDocument;
+      if (activeElement === body) {
+        element
+          .querySelector<HTMLElement>(":scope > .metro-page-header > .metro-page-title")
+          ?.focus({ preventScroll: true });
+      }
+    }
     if (!animate || !element) {
       active.current?.abort();
       active.current = null;
@@ -121,7 +136,7 @@ export function Page({
       )}
     >
       <PageHeader title={title} appTitle={appTitle} back={back} utilities={utilities} />
-      <div className="metro-page-content" key={pageKey} data-metro-page-content="">
+      <div ref={trackContentFocus} className="metro-page-content" key={pageKey} data-metro-page-content="">
         {children}
       </div>
     </main>

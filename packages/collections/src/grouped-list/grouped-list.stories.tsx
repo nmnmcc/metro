@@ -12,15 +12,67 @@ interface Contact {
 }
 
 const names = [
-  "Aaliyah Brooks", "Adam Fischer", "Aiko Mori", "Amara Nwosu", "Anton Petrov", "Beatriz Costa", "Bilal Rahman",
-  "Bruno Keller", "Camille Laurent", "Carlos Mendes", "Chen Wei", "Clara Jensen", "Dalia Haddad", "Daniel Novak",
-  "Diego Herrera", "Elena Rossi", "Emeka Obi", "Erik Lund", "Fatima Zahra", "Felix Wagner", "Freya Holm",
-  "Gabriel Silva", "Grace Kim", "Hana Sato", "Hugo Martin", "Ibrahim Diallo", "Ines Duarte", "Isaac Levi",
-  "Jakub Nowak", "Jana Horák", "Julia Berg", "Kai Andersen", "Kemal Aydın", "Lara Weiss", "Leo Moreau",
-  "Lucía Romero", "Maya Patel", "Mei Lin", "Mateo Ruiz", "Nadia Karim", "Nico Bauer", "Noah Cohen",
-  "Olga Ivanova", "Omar Farouk", "Paula Nieminen", "Pedro Alves", "Rafael Souza", "Rania Saleh", "Rosa Bianchi",
-  "Sara Lindgren", "Sofia Marino", "Sven Olsen", "Tariq Aziz", "Tomás Vega", "Uma Reddy", "Valentina Greco",
-  "Victor Hugo", "Wen Zhao", "Willem de Vries", "Yara Haddad", "Yusuf Kaya",
+  "Aaliyah Brooks",
+  "Adam Fischer",
+  "Aiko Mori",
+  "Amara Nwosu",
+  "Anton Petrov",
+  "Beatriz Costa",
+  "Bilal Rahman",
+  "Bruno Keller",
+  "Camille Laurent",
+  "Carlos Mendes",
+  "Chen Wei",
+  "Clara Jensen",
+  "Dalia Haddad",
+  "Daniel Novak",
+  "Diego Herrera",
+  "Elena Rossi",
+  "Emeka Obi",
+  "Erik Lund",
+  "Fatima Zahra",
+  "Felix Wagner",
+  "Freya Holm",
+  "Gabriel Silva",
+  "Grace Kim",
+  "Hana Sato",
+  "Hugo Martin",
+  "Ibrahim Diallo",
+  "Ines Duarte",
+  "Isaac Levi",
+  "Jakub Nowak",
+  "Jana Horák",
+  "Julia Berg",
+  "Kai Andersen",
+  "Kemal Aydın",
+  "Lara Weiss",
+  "Leo Moreau",
+  "Lucía Romero",
+  "Maya Patel",
+  "Mei Lin",
+  "Mateo Ruiz",
+  "Nadia Karim",
+  "Nico Bauer",
+  "Noah Cohen",
+  "Olga Ivanova",
+  "Omar Farouk",
+  "Paula Nieminen",
+  "Pedro Alves",
+  "Rafael Souza",
+  "Rania Saleh",
+  "Rosa Bianchi",
+  "Sara Lindgren",
+  "Sofia Marino",
+  "Sven Olsen",
+  "Tariq Aziz",
+  "Tomás Vega",
+  "Uma Reddy",
+  "Valentina Greco",
+  "Victor Hugo",
+  "Wen Zhao",
+  "Willem de Vries",
+  "Yara Haddad",
+  "Yusuf Kaya",
 ];
 
 const contacts: Contact[] = names.map((name, index) => ({
@@ -62,7 +114,6 @@ const meta = {
   component: GroupedList<Contact>,
   args: base,
   parameters: {
-    layout: "fullscreen",
     platform: "phone",
     docs: {
       description: {
@@ -88,7 +139,7 @@ export const People: Story = {
     await userEvent.click(header);
     const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
     await expect(dialog).toHaveAttribute("open");
-    const tiles = within(dialog).getAllByRole("button");
+    const tiles = within(dialog).getAllByRole("button", { name: /^.$/ });
     await expect(tiles).toHaveLength(27);
     // Empty groups are dimmed and unavailable.
     await expect(within(dialog).getByRole("button", { name: "q" })).toBeDisabled();
@@ -97,8 +148,9 @@ export const People: Story = {
     await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
     // The chosen group comes to the top and its first item takes focus.
     await waitFor(() => expect(document.activeElement).toHaveTextContent("Sara Lindgren"));
-    const sticky = canvasElement.querySelector(".metro-grouped-list-sticky");
-    await waitFor(() => expect(sticky?.textContent).toBe("s"));
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".metro-grouped-list-header[data-sticky]")?.textContent).toBe("s"),
+    );
   },
 };
 
@@ -111,13 +163,60 @@ export const KeyboardJumpList: Story = {
     const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
     // Focus starts on the tile of the group whose header opened the list.
     await waitFor(() => expect(document.activeElement).toHaveTextContent("a"));
-    await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() => expect(document.activeElement).toHaveTextContent("b"));
     await userEvent.keyboard("{ArrowDown}");
-    await expect(dialog.contains(document.activeElement)).toBe(true);
+    // The disabled '#' tile still occupies the first lane of the first row.
+    await expect(within(dialog).getByRole("button", { name: /^d$/u })).toHaveFocus();
+    await userEvent.keyboard("{End}{Tab}");
+    const dismiss = within(dialog).getByRole("button", { name: "Close jump list" });
+    await expect(dismiss).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await expect(within(dialog).getByRole("button", { name: /^y$/u })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(header));
+  },
+};
+
+export const PinnedGroupHeader: Story = {
+  args: { groupMessages: { dismissJumpList: "Return to contacts" } },
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    await canvas.findByRole("button", { name: "#, show all groups" });
+    const viewport = canvasElement.querySelector<HTMLElement>(".metro-grouped-list-viewport");
+    if (!viewport) throw new Error("Grouped list viewport is missing");
+    viewport.scrollTop = 520;
+    const doc = canvasElement.ownerDocument;
+    const page = within(doc.body);
+    const header = await waitFor(() => {
+      const tile = viewport.querySelector<HTMLButtonElement>(".metro-grouped-list-header[data-sticky] button");
+      if (!tile || tile.dataset["group"] === "#") throw new Error("Another group should be pinned");
+      const { x, y, width, height } = tile.getBoundingClientRect();
+      expect(doc.elementFromPoint(x + width / 2, y + height / 2)).toBe(tile);
+      expect(tile.closest("[aria-hidden]")).toBeNull();
+      expect(tile.offsetWidth).toBeGreaterThanOrEqual(48);
+      expect(tile.offsetHeight).toBeGreaterThanOrEqual(48);
+      return tile;
+    });
+    const scrollTop = viewport.scrollTop;
+    await userEvent.click(header);
+    const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Return to contacts" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(header).toHaveFocus();
+    await expect(viewport.scrollTop).toBe(scrollTop);
+  },
+};
+
+export const InterruptedJump: Story = {
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    const header = await canvas.findByRole("button", { name: "a, show all groups" });
+    header.focus();
+    await userEvent.keyboard("{Enter}");
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
+    within(dialog).getByRole("button", { name: /^s$/u }).click();
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(header).toHaveFocus();
   },
 };
 
@@ -170,7 +269,9 @@ export const PhotoGrid: StoryObj<GroupedListProps<Shot>> = {
     const page = within(canvasElement.ownerDocument.body);
     await waitFor(() => {
       const [first, second] = canvas.getAllByRole("option");
-      expect(Math.round(first?.getBoundingClientRect().top ?? 0)).toBe(Math.round(second?.getBoundingClientRect().top ?? 1));
+      expect(Math.round(first?.getBoundingClientRect().top ?? 0)).toBe(
+        Math.round(second?.getBoundingClientRect().top ?? 1),
+      );
     });
     // Longer group names use the list arrangement of the jump list.
     await userEvent.click(canvas.getByRole("button", { name: "January, show all groups" }));

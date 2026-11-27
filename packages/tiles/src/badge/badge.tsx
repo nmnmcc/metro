@@ -105,6 +105,7 @@ export function Badge({
   className,
   ref: forwardedRef,
   lang,
+  "aria-label": ariaLabel,
   ...props
 }: BadgeProps): ReactElement | null {
   const formFactor = useMetroPlatform();
@@ -126,14 +127,15 @@ export function Badge({
   });
 
   if (!display) return null;
-  const label = badgeLabel(badge, formFactor, labels, lang);
   const glyphIcon = display.kind === "glyph" ? iconGlyphs[display.glyph] : undefined;
   return (
     <span
       {...props}
       {...(lang === undefined ? {} : { lang })}
       ref={refs}
-      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
+      {...(decorative
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": ariaLabel ?? badgeLabel(badge, formFactor, labels, lang) })}
       data-kind={display.kind}
       className={classes("metro-badge", className)}
     >
