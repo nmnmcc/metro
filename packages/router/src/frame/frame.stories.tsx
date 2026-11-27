@@ -10,7 +10,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useState } from "react";
-import { expect, spyOn, waitFor } from "storybook/test";
+import { expect, fn, mocked, spyOn, waitFor } from "storybook/test";
 import { BackButton } from "../back-button/back-button.js";
 import { RouterLink } from "../router-link/router-link.js";
 import { metroRouterDefaults } from "../transitions/transitions.js";
@@ -111,14 +111,23 @@ interface DemoOptions {
   frameProps?: FrameProps;
   spacious?: boolean;
   filterable?: boolean;
+  initialEntries?: string[];
+  loadPeople?: () => Promise<void>;
 }
 
-function createDemoRouter({ frameProps, spacious = false, filterable = false }: DemoOptions = {}) {
+function createDemoRouter({
+  frameProps,
+  spacious = false,
+  filterable = false,
+  initialEntries = ["/"],
+  loadPeople,
+}: DemoOptions = {}) {
   const rootRoute = createRootRoute({ component: () => <Frame {...frameProps} /> });
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/",
     validateSearch: (search: Record<string, unknown>) => (search["recent"] === true ? { recent: true } : {}),
+    ...(loadPeople && { loader: loadPeople }),
     component: () => <People spacious={spacious} filterable={filterable} />,
   });
   const personRoute = createRoute({
@@ -128,13 +137,13 @@ function createDemoRouter({ frameProps, spacious = false, filterable = false }: 
   });
   return createRouter({
     routeTree: rootRoute.addChildren([peopleRoute, personRoute]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+    history: createMemoryHistory({ initialEntries }),
     ...metroRouterDefaults,
   });
 }
 
-function Demo() {
-  const [router] = useState(createDemoRouter);
+function Demo(options: DemoOptions) {
+  const [router] = useState(() => createDemoRouter(options));
   return <RouterProvider router={router} />;
 }
 
@@ -179,6 +188,39 @@ export const Desktop: Story = {
 };
 
 export const Phone: Story = { ...Desktop, parameters: { platform: "phone" } };
+
+export const BackWhileLoading: Story = {
+  args: { initialEntries: ["/", "/people/3"], loadPeople: fn<() => Promise<void>>() },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const loadPeople = args.loadPeople;
+    if (!loadPeople) throw new Error("Expected a loader for the destination");
+    const back = await canvas.findByRole("button", { name: "Back" });
+    const win = canvasElement.ownerDocument.defaultView;
+    if (!win) throw new Error("Expected a window for the Storybook canvas");
+    let finishLoading: (() => void) | undefined;
+    const promise = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    const loader = mocked(loadPeople).mockImplementation(() => promise);
+    try {
+      await userEvent.click(back);
+      await waitFor(() => expect(loader).toHaveBeenCalled());
+      // Let the pending location render and paint while the destination is still loading.
+      await new Promise<void>((done) => {
+        win.requestAnimationFrame(() => win.requestAnimationFrame(() => done()));
+      });
+      await expect(canvas.getByRole("heading", { name: "Dana Levi" })).toBeVisible();
+      await expect(back).toBeVisible();
+    } finally {
+      finishLoading?.();
+      loader.mockReset();
+    }
+
+    const heading = await canvas.findByRole("heading", { name: "people" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await expect(canvas.queryByRole("button", { name: "Back" })).toBeNull();
+  },
+};
 
 function FrameReferenceFixture() {
   const [mounted, setMounted] = useState(true);

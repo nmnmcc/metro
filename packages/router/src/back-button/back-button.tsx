@@ -1,6 +1,6 @@
 import { IconButton } from "@nmnmcc/metro-controls";
 import type { IconButtonProps } from "@nmnmcc/metro-controls";
-import { useCanGoBack, useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { AnyRoute, Router, RouterHistory } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
@@ -36,7 +36,10 @@ export interface BackAction {
  */
 export function useBackAction(label = "Back"): BackAction | undefined {
   const { history } = useRouter<Router<AnyRoute>>();
-  const canGoBack = useCanGoBack();
+  // History advances before the route renders. Keep Back in the outgoing page snapshot until commit.
+  const canGoBack = useRouterState({
+    select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state["__TSR_index"] !== 0,
+  });
   return canGoBack ? { label, onBack: () => goBack(history) } : undefined;
 }
 
