@@ -21,7 +21,8 @@
     border-radius: 0;
     color: var(--metro-surface-text);
     background: var(--metro-surface);
-    overflow: hidden;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
   .metro-settings-pane[data-width="wide"] {
     inline-size: min(100%, 646px);
@@ -39,7 +40,8 @@
   .metro-settings-pane[open] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    /* Let the pane scroll when a wrapped header would leave no room for the settings. */
+    grid-template-rows: max-content minmax(min(100%, var(--metro-target) + var(--metro-grid)), 1fr);
   }
 
   .metro-settings-pane-header {
@@ -77,7 +79,6 @@
   .metro-settings-pane-content {
     padding: var(--metro-grid) 40px 39px;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
   .metro-settings-pane[data-platform="phone"] .metro-settings-pane-content {
     padding-inline: calc(24 * var(--metro-wp));

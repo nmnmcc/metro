@@ -37,13 +37,13 @@
   .metro-suggest-list[hidden] {
     display: none;
   }
-  /* Suggestion rows: padding 9 px 18 px 11 px, 20 px lines, at least the 48 px input area. */
+  /* Suggestion rows keep the body line height and at least the 48 px input area. */
   .metro-suggest-item {
     display: flex;
     align-items: center;
     min-block-size: var(--metro-target);
     padding: 0.5625rem 1.125rem 0.6875rem;
-    font: 400 var(--metro-body-size) / 1.25rem var(--metro-font);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
     overflow-wrap: anywhere;
     cursor: pointer;
   }
@@ -96,7 +96,7 @@
     min-inline-size: 0;
   }
   .metro-suggest-detail {
-    font: 400 var(--metro-caption-size) / 1.25rem var(--metro-font);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     color: var(--metro-muted);
   }
   .metro-suggest-item[data-highlighted] .metro-suggest-detail {

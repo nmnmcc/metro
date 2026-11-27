@@ -186,7 +186,7 @@ export const CharacterEllipsisInFixedBox: Story = {
 };
 
 export const Clip: Story = {
-  args: { trimming: "clip", style: { blockSize: "7rem" } },
+  args: { trimming: "clip", style: { blockSize: "5lh" } },
   play: async ({ canvasElement }) => {
     const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
     await waitFor(() => expect(root).toHaveAttribute("data-clipped"));

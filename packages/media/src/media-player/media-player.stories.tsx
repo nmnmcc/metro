@@ -266,19 +266,38 @@ export const CaptionsMenu: Story = {
 
 /** Live video (a canvas stream): no duration, so the seek bar is disabled and "Live" replaces the time. */
 export const LiveStream: Story = {
-  args: { muted: true, autoPlay: true, label: "Live camera" },
+  args: {
+    muted: true,
+    autoPlay: true,
+    label: "Live camera",
+    labels: { pictureInPicture: "Picture in picture · 影片仍在另一個視窗播放。關閉該視窗即可回到這裡繼續觀看。" },
+  },
   render: (args) => <LiveVideo {...args} />,
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ args, canvas, canvasElement }) => {
     const region = within(canvasElement).getByRole("region", { name: "Live camera" });
     await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
     await expect(canvas.getByRole("slider", { name: "Seek" })).toBeDisabled();
     await expect(region).toHaveTextContent("Live");
     const video = canvasElement.querySelector("video");
     if (!video) throw new Error("Expected the native video element");
+    region.style.inlineSize = "12rem";
+    region.style.setProperty("--metro-caption-size", "1.575rem");
+    region.style.setProperty("--metro-caption-leading", "2.25rem");
     await fireEvent(video, new Event("enterpictureinpicture"));
-    await expect(canvas.getByText("Picture in picture")).toBeVisible();
+    const message = canvas.getByText(args.labels?.pictureInPicture ?? "Picture in picture", { exact: true });
+    const messageBounds = message.getBoundingClientRect();
+    const surfaceBounds = message.parentElement?.parentElement?.getBoundingClientRect();
+    if (!surfaceBounds) throw new Error("Expected the picture-in-picture alert inside the player surface");
+    await expect(messageBounds.top).toBeGreaterThanOrEqual(surfaceBounds.top);
+    await expect(messageBounds.bottom).toBeLessThanOrEqual(surfaceBounds.bottom);
+    await expect(canvas.getByRole("slider", { name: "Seek" }).getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      surfaceBounds.bottom,
+    );
     await fireEvent(video, new Event("leavepictureinpicture"));
-    await expect(canvas.queryByText("Picture in picture")).not.toBeInTheDocument();
+    await expect(message).not.toBeInTheDocument();
+    region.style.removeProperty("inline-size");
+    region.style.removeProperty("--metro-caption-size");
+    region.style.removeProperty("--metro-caption-leading");
     await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
     await waitFor(() => expect(region).toHaveAttribute("data-state", "paused"));
   },

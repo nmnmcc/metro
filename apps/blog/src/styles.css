@@ -59,12 +59,11 @@ body {
 
 .blog-feature h2 {
   margin: 0;
-  font: 300 var(--metro-subheader-size) / 1.12 var(--metro-font-light);
-  font-feature-settings: "ss20" 1;
 }
 
 .blog-feature-title {
   max-inline-size: 18ch;
+  padding-block: var(--metro-subgrid);
   text-wrap: balance;
 }
 
@@ -343,10 +342,6 @@ body {
 }
 
 @container metro (width >= 80em) {
-  .blog-feature h2 {
-    font-size: var(--metro-header-size);
-  }
-
   .blog-archive {
     margin-block-start: var(--metro-group-gap);
   }

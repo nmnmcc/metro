@@ -486,6 +486,7 @@ export function WheelPicker<T>({
             aria-posinset={isCanonical ? slot.index + 1 : undefined}
             aria-setsize={isCanonical ? count : undefined}
             aria-label={isCanonical ? label : undefined}
+            title={isCanonical ? label : undefined}
             data-selected={visualSelected ? "" : undefined}
             className="metro-wheel-picker-cell"
             style={{

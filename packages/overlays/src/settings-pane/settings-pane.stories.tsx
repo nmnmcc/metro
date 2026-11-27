@@ -169,7 +169,7 @@ export const NarrowRtl: Story = {
     expect(headerStyles.paddingInlineEnd).toBe("40px");
     expect(titleBounds.left).toBeGreaterThanOrEqual(paneBounds.left);
     expect(titleBounds.right).toBeLessThanOrEqual(paneBounds.right);
-    expect(titleBounds.height).toBeGreaterThan(Number.parseFloat(getComputedStyle(title).lineHeight));
+    expect(titleBounds.height).toBeGreaterThan(Number(getComputedStyle(title).lineHeight.replace("px", "")));
     expect(title.scrollWidth).toBe(title.clientWidth);
     expect(pane.scrollWidth).toBe(pane.clientWidth);
 
@@ -184,6 +184,17 @@ export const NarrowRtl: Story = {
     expect(title.getBoundingClientRect().top).toBe(titleBounds.top);
     await userEvent.keyboard(" ");
     expect(setting).toBeChecked();
+
+    const switchField = label.closest("label");
+    if (!switchField) throw new Error("Expected a visible switch label and control.");
+    pane.style.blockSize = "100px";
+    expect(header.getBoundingClientRect().height).toBeGreaterThan(pane.clientHeight);
+    expect(content.clientHeight).toBeGreaterThanOrEqual(switchField.getBoundingClientRect().height);
+    switchField.scrollIntoView({ block: "nearest" });
+    const shortPane = pane.getBoundingClientRect();
+    const switchBounds = switchField.getBoundingClientRect();
+    expect(switchBounds.top).toBeGreaterThanOrEqual(shortPane.top);
+    expect(switchBounds.bottom).toBeLessThanOrEqual(shortPane.bottom);
   },
 };
 

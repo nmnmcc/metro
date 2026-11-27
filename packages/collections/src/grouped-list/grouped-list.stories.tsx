@@ -283,6 +283,28 @@ export const PhotoGrid: StoryObj<GroupedListProps<Shot>> = {
   },
 };
 
+const longGroupLabel = "繁體中文的聯絡人群組 Ágj Atlas";
+
+export const WrappedJumpListLabels: Story = {
+  args: {
+    jumpListLayout: "grid",
+    renderJumpListItem: (group) => (group.key === "a" ? longGroupLabel : group.key),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const header = await canvas.findByRole("button", { name: "a, show all groups" });
+    await userEvent.click(header);
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
+    const tile = within(dialog).getByRole("button", { name: longGroupLabel });
+    await expect(tile.offsetHeight).toBeGreaterThan(tile.offsetWidth);
+    await expect(tile.scrollHeight).toBe(tile.clientHeight);
+    await expect(tile.scrollWidth).toBe(tile.clientWidth);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(header).toHaveFocus();
+  },
+};
+
 export const Desktop: Story = {
   parameters: { platform: "desktop" },
   args: { style: { blockSize: 480, maxInlineSize: 480 } },

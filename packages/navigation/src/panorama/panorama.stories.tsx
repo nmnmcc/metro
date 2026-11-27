@@ -67,6 +67,34 @@ function translateX(element: Element | null): number {
   return value === "none" ? 0 : Number.parseFloat(value);
 }
 
+export const CompactHeadings: Story = {
+  args: { title: "Ägypten 音樂" },
+  globals: { locale: "zh-Hant" },
+  render: (args) => (
+    <Panorama {...args} style={{ inlineSize: "min(100%, 320px)", blockSize: "220px" }}>
+      <PanoramaSection value="photos" header="近期收藏的相片和影片">
+        <Text as="p">按日期瀏覽相片。</Text>
+      </PanoramaSection>
+    </Panorama>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await document.fonts.ready;
+    const title = canvas.getByRole("heading", { level: 1 });
+    const section = canvas.getByRole("group", { name: "近期收藏的相片和影片" });
+    const header = canvas.getByRole("heading", { level: 2 });
+    expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(section.getBoundingClientRect().top + 1);
+    const lineHeight = Number(getComputedStyle(header).lineHeight.replace("px", ""));
+    expect(header.getBoundingClientRect().height).toBeGreaterThan(1.5 * lineHeight);
+    canvas.getByRole("region", { name: "Ägypten 音樂" }).focus();
+    await userEvent.tab();
+    await expect(section).toHaveFocus();
+    section.scrollTop = section.scrollHeight;
+    expect(section.scrollTop).toBeGreaterThan(0);
+    const content = canvas.getByText("按日期瀏覽相片。");
+    expect(content.getBoundingClientRect().bottom).toBeLessThanOrEqual(section.getBoundingClientRect().bottom);
+  },
+};
+
 /** Short Panoramas keep the next section peeking in and draw the same live section through either seam. */
 export const ShortLoop: Story = {
   args: { onValueChange: fn() },

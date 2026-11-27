@@ -52,6 +52,7 @@
   }
   .metro-media-player-caption-line {
     white-space: pre-line;
+    overflow-wrap: anywhere;
     box-decoration-break: clone;
     padding-inline: 0.375rem;
     color: var(--metro-surface-text);
@@ -101,6 +102,7 @@
     inset-block-end: 0;
   }
   .metro-media-player--video[data-state="error"] .metro-media-player-controls,
+  .metro-media-player--video:has(.metro-media-player-notice) .metro-media-player-controls,
   .metro-media-player--video.metro-media-player--phone:not([data-fullscreen]) .metro-media-player-controls {
     position: static;
   }
@@ -161,6 +163,9 @@
       grid-template-areas:
         "timeline timeline timeline"
         "transport . options";
+    }
+    .metro-media-player--video.metro-media-player--desktop:not([data-fullscreen]) .metro-media-player-controls {
+      position: static;
     }
   }
   /* Keep the seek row full width when the options and transport flow across multiple rows. */
@@ -233,7 +238,10 @@
   .metro-media-player-menu {
     position-anchor: --metro-media-captions;
     flex-direction: column;
-    min-inline-size: 12rem;
+    min-inline-size: min(12rem, calc(100vi - 2 * var(--metro-grid)));
+    max-inline-size: calc(100vi - 2 * var(--metro-grid));
+    max-block-size: calc(100dvb - 2 * var(--metro-grid));
+    overflow: auto;
     padding-block: var(--metro-block-gap);
   }
   .metro-media-player-menu:popover-open {
@@ -241,13 +249,17 @@
   }
   .metro-media-player-menu-item {
     display: flex;
+    flex: none;
     align-items: center;
     gap: var(--metro-block-gap);
+    padding-block: var(--metro-subgrid);
     padding-inline: var(--metro-block-gap) var(--metro-grid);
     border: 0;
     color: inherit;
     background: transparent;
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-align: start;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .metro-media-player-menu-item:active {
@@ -256,6 +268,7 @@
   }
   .metro-media-player-menu-check {
     display: grid;
+    flex: none;
     place-items: center;
     inline-size: var(--metro-icon-size);
     --metro-icon-size: 1rem;
@@ -267,13 +280,26 @@
   }
 
   /* While the video plays in a Picture-in-Picture window. */
-  .metro-media-player-notice {
+  .metro-media-player--video .metro-media-player-surface:has(.metro-media-player-notice) {
+    display: grid;
+    aspect-ratio: auto;
+  }
+  .metro-media-player-surface:has(.metro-media-player-notice) .metro-media-player-media {
     position: absolute;
     inset: 0;
+  }
+  .metro-media-player:not([data-fullscreen]) .metro-media-player-notice {
+    min-block-size: calc(100cqi * 9 / 16);
+  }
+  .metro-media-player-notice {
+    position: relative;
     display: grid;
     place-items: center;
+    padding: var(--metro-block-gap);
     color: var(--metro-text);
     background: var(--metro-canvas);
+    text-align: center;
+    overflow-wrap: anywhere;
   }
 
   /* Progress dots along the top edge while the media opens or buffers. */
@@ -292,6 +318,7 @@
     color: var(--metro-text);
     background: var(--metro-canvas);
     text-align: center;
+    overflow-wrap: anywhere;
     opacity: 1;
     --metro-icon-size: 2rem;
   }

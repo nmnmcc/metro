@@ -92,7 +92,7 @@
   }
   .metro-app-bar-button-label {
     inline-size: 5.5rem;
-    font: 400 0.75rem / 1rem var(--metro-font);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-align: center;
     overflow-wrap: anywhere;
   }
@@ -296,18 +296,28 @@
   .metro-app-bar-phone[hidden] {
     display: none;
   }
+  .metro-app-bar-phone[data-expanded]:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    max-block-size: calc(100dvh - var(--metro-keyboard-offset, 0px));
+    overflow: auto;
+  }
   .metro-app-bar-phone[data-edge="top"] {
     inset-block: 0 auto;
   }
   .metro-app-bar-phone .metro-app-bar-status {
+    flex: none;
     display: block;
     padding: calc(8 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* 72 px tall; the minimized strip is 30 px and shows only the ellipsis. */
   .metro-app-bar-phone-row {
     position: relative;
     display: flex;
+    flex: none;
     justify-content: center;
     min-block-size: calc(72 * var(--metro-wp));
     padding-inline-end: calc(max(var(--metro-target), calc(64 * var(--metro-wp))) + var(--metro-target-gap));
@@ -322,6 +332,9 @@
   }
   .metro-app-bar-phone-buttons[hidden] {
     display: none;
+  }
+  .metro-app-bar-phone .metro-app-bar-measure {
+    inset-inline: auto 100%;
   }
   /* Phone button: the 48 px icon cell with the circle drawn by the bar; label below while expanded. */
   .metro-app-bar-phone .metro-app-bar-button,
@@ -341,11 +354,7 @@
   .metro-app-bar-phone .metro-app-bar-button-label {
     inline-size: 100%;
     padding-block: calc(4 * var(--metro-wp)) calc(8 * var(--metro-wp));
-    font: 400 calc(18.667 * var(--metro-wp)) / 1.2 var(--metro-font);
     text-transform: lowercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .metro-app-bar-phone:not([data-expanded]) .metro-app-bar-phone-row .metro-app-bar-button-label {
     position: absolute;
@@ -388,8 +397,12 @@
   /* Expanded menu: lowercase text items, slid up with the bar. */
   .metro-app-bar-phone-menu {
     display: grid;
+    min-block-size: 0;
+    min-inline-size: 0;
     row-gap: var(--metro-target-gap);
     padding-block: var(--metro-target-gap) calc(24 * var(--metro-wp));
+    overflow: auto;
+    contain: paint;
   }
   .metro-app-bar-phone-menu[hidden] {
     display: none;
@@ -406,6 +419,7 @@
     text-align: start;
     text-transform: lowercase;
     text-decoration: none;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .metro-app-bar-phone-item:active:not(:disabled, [aria-disabled="true"]) {

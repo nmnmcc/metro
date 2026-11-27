@@ -436,14 +436,28 @@ export const UserLocation: Story = {
 /** Location access is off: nothing is guessed, and the map says how to turn it on. */
 export const UserLocationDenied: Story = {
   beforeEach: () => installGeolocation("denied"),
+  args: {
+    labels: {
+      locationDenied:
+        "Location access is off. Open your browser’s settings for this site and allow location access. Check that location services are enabled on your device, then return to the map and try again.",
+    },
+  },
   render: (args) => (
     <Map {...args}>
       <MapUserLocation />
     </Map>
   ),
   play: async ({ canvas, canvasElement }) => {
-    await ready(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Location access is off"));
+    const map = await ready(canvasElement);
+    map.style.inlineSize = "min(100%, 16rem)";
+    map.style.setProperty("--metro-caption-size", "1.575rem");
+    map.style.setProperty("--metro-caption-leading", "2.25rem");
+    const status = canvas.getByRole("status");
+    await waitFor(() => expect(status).toHaveTextContent("Location access is off"));
+    const bounds = map.getBoundingClientRect();
+    const statusBounds = status.getBoundingClientRect();
+    await expect(statusBounds.top).toBeGreaterThanOrEqual(bounds.top);
+    await expect(statusBounds.bottom).toBeLessThanOrEqual(bounds.bottom);
     await expect(canvas.queryByRole("img", { name: "Your location" })).not.toBeInTheDocument();
   },
 };

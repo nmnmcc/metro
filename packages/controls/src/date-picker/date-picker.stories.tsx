@@ -163,6 +163,38 @@ export const Phone: Story = {
   },
 };
 
+/** A short phone view can scroll to its commands without clipping the center wheel cell. */
+export const PhoneShortView: Story = {
+  parameters: { platform: "phone" },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("button", { name: /Date of birth/u });
+    const frame = field.closest<HTMLElement>(".metro-provider");
+    if (!frame) throw new Error("Expected a phone frame.");
+    const previousSize = frame.style.blockSize;
+    frame.style.blockSize = "10rem";
+    try {
+      await userEvent.click(field);
+      const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
+      const month = within(dialog).getByRole("listbox", { name: "month" });
+      await waitFor(() => {
+        const selected = month.querySelector(".metro-wheel-picker-cell[data-selected]");
+        if (!selected) throw new Error("Expected the selected month.");
+        const wheel = month.getBoundingClientRect();
+        const cell = selected.getBoundingClientRect();
+        expect(cell.top).toBeGreaterThanOrEqual(wheel.top - 1);
+        expect(cell.bottom).toBeLessThanOrEqual(wheel.bottom + 1);
+      });
+      const cancel = within(dialog).getByRole("button", { name: "cancel" });
+      cancel.scrollIntoView({ block: "nearest" });
+      await userEvent.click(cancel);
+      await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+      await expect(field).toHaveFocus();
+    } finally {
+      frame.style.blockSize = previousSize;
+    }
+  },
+};
+
 /** Phone: cancel (✕), Escape and back leave the date unchanged. */
 export const PhoneCancel: Story = {
   parameters: { platform: "phone" },

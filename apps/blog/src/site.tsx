@@ -33,7 +33,7 @@ function FeaturedPost({ post, pathPrefix }: { post: Post; pathPrefix: string }):
     <section className="blog-feature" aria-label="Featured article">
       <div className="blog-feature-copy">
         <p className="blog-feature-label metro-type--caption">Featured article</p>
-        <h2>
+        <h2 className="metro-type--title">
           <Link
             href={postUrl(pathPrefix, post)}
             className="blog-feature-title"

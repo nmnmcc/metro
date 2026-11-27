@@ -66,7 +66,7 @@ On phones, the title panel padding is 12 / 17 / 0 / 28. The app title is 20 px i
 - A mouse drag uses speed at release to follow the same snap rules. Each vertical wheel step moves one section unless a list inside it can scroll. When the region has focus, Left and Right move one section and mirror for right-to-left layouts. A wide section first stops at its far edge. Home and End go to the first and last sections.
 - With reduced motion, pans happen at once and the extra layers stay still.
 
-On phones, the title is 186.667 px Light with a 10 px start inset. Sections start 196 px from the top. Section headers are 72 px SemiLight with 26 px below. Content starts at a 24 px inset and scrolls down within its section.
+On phones, the title is up to 186.667 px Light with a 10 px start inset. Short canvases cap the title size at 24% of their height. Sections start below the full title line. Section headers are 72 px SemiLight with 26 px below. Standard section headers can wrap, and each section scrolls vertically to show its full content.
 
 The canvas is a focusable `region` named by the title. Each section is a `group` named by its header. Every section stays in the reading and focus order on one long page. Focus within a section brings it into view. An ARIA live region announces the current section with `positionLabel`, for example "history 2 of 4". Wrap copies are `inert` and hidden from assistive technology.
 

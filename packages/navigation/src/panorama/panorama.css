@@ -5,14 +5,15 @@
    * On wider screens sections keep 432 px and more of them show.
    */
   .metro-panorama {
-    --metro-panorama-title-size: calc(186.667 * var(--metro-wp));
-    --metro-panorama-title-block: calc(196 * var(--metro-wp));
+    --metro-panorama-title-size: min(calc(186.667 * var(--metro-wp)), 24cqb);
+    --metro-panorama-title-leading: calc(1.25 * var(--metro-panorama-title-size));
+    --metro-panorama-title-block: var(--metro-panorama-title-leading);
     --metro-panorama-section: min(calc(100cqi - 48 * var(--metro-wp)), calc(432 * var(--metro-wp)));
     position: relative;
     display: grid;
     block-size: 100dvh;
     overflow: clip;
-    container: metro-panorama / inline-size;
+    container: metro-panorama / size;
     isolation: isolate;
     color: var(--metro-text);
     background: var(--metro-canvas);
@@ -57,7 +58,7 @@
   .metro-panorama-title-text {
     display: inline-block;
     margin: 0;
-    font: 300 var(--metro-panorama-title-size) / 1 var(--metro-font-light);
+    font: 300 var(--metro-panorama-title-size) / var(--metro-panorama-title-leading) var(--metro-font-light);
     font-feature-settings: "ss20" 1;
     letter-spacing: -0.02em;
   }
@@ -108,26 +109,24 @@
     flex: 1;
     min-inline-size: 0;
     padding-inline: calc(24 * var(--metro-wp)) calc(12 * var(--metro-wp));
+    overflow-inline: hidden;
+    overflow-block: auto;
+    overscroll-behavior-block: contain;
   }
   .metro-panorama-section-header {
-    margin: calc(-2 * var(--metro-wp)) 0 calc(26 * var(--metro-wp));
+    flex: none;
+    margin: 0 0 calc(26 * var(--metro-wp));
+    padding-block: 0.075em;
     font: 350 calc(72 * var(--metro-wp)) / calc(84 * var(--metro-wp)) var(--metro-font-semilight);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: clip;
+    overflow-wrap: anywhere;
   }
   .metro-panorama-section--wide .metro-panorama-section-header {
-    overflow: visible;
+    white-space: nowrap;
   }
   .metro-panorama-section-content {
-    flex: 1;
-    min-block-size: 0;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
+    display: flow-root;
+    flex: 1 0 auto;
     padding-block-end: calc(24 * var(--metro-wp));
-  }
-  .metro-panorama-section--wide .metro-panorama-section-content {
-    overflow-y: hidden;
   }
 
   @media (forced-colors: active) {

@@ -3,10 +3,11 @@
     padding-block-start: var(--metro-status-bar-inset, 0px);
   }
 
-  /* Status bar: 32 px at the top of the phone screen */
+  /* Status bar: starts at 32 phone units and grows with the text. */
   .metro-status-bar {
     --metro-status-bar-background: var(--metro-canvas);
     --metro-status-bar-offscreen: calc(-150% - env(safe-area-inset-top));
+    --metro-status-progress-size: calc(4 * var(--metro-wp));
     position: fixed;
     inset-block-start: 0;
     z-index: var(--metro-z-system);
@@ -15,7 +16,9 @@
     justify-content: space-between;
     gap: calc(12 * var(--metro-wp));
     inline-size: 100cqi;
-    block-size: calc(32 * var(--metro-wp) + env(safe-area-inset-top));
+    min-block-size: calc(
+      env(safe-area-inset-top) + max(32 * var(--metro-wp), 1lh + 2 * var(--metro-status-progress-size))
+    );
     padding-block-start: env(safe-area-inset-top);
     padding-inline: calc(12 * var(--metro-wp));
     color: var(--metro-status-bar-foreground, var(--metro-text));
@@ -24,7 +27,7 @@
       var(--metro-status-bar-background) var(--metro-status-bar-opacity, 100%),
       transparent
     );
-    font: 400 calc(18.667 * var(--metro-wp)) / 1 var(--metro-font);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     font-variant-numeric: tabular-nums;
     overflow: hidden;
     pointer-events: none;
@@ -39,6 +42,9 @@
   }
   .metro-status-bar-reveal:focus-visible {
     outline-offset: -2px;
+  }
+  .metro-status-bar > :is(.metro-status-bar-indicators, .metro-status-bar-clock, .metro-status-bar-progress) {
+    margin-block: var(--metro-status-progress-size);
   }
   .metro-status-bar-indicators,
   .metro-status-bar-clock {
@@ -76,7 +82,6 @@
     block-size: calc(14 * var(--metro-wp));
   }
   .metro-status-bar-data {
-    font-size: calc(14 * var(--metro-wp));
     font-weight: 600;
   }
   .metro-status-bar-clock {
@@ -91,7 +96,6 @@
     min-inline-size: 0;
   }
   .metro-progress-indicator-track {
-    --metro-status-progress-size: calc(4 * var(--metro-wp));
     position: absolute;
     inset-block-start: env(safe-area-inset-top);
     inset-inline: 0;
@@ -104,7 +108,7 @@
     --metro-progress-dot-gap: calc(2 * var(--metro-progress-dot));
   }
   .metro-progress-indicator-text {
-    font: 400 calc(18.667 * var(--metro-wp)) / 1 var(--metro-font);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;

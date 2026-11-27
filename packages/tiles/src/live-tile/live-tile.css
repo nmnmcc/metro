@@ -64,6 +64,8 @@
   }
   .metro-live-tile > * {
     --metro-tile-u: calc(100cqb / var(--metro-tile-base));
+    --metro-tile-heading-leading: calc(34 * var(--metro-tile-u));
+    --metro-tile-caption-leading: calc(20 * var(--metro-tile-u));
   }
   .metro-live-tile:focus-visible {
     outline-offset: 2px;
@@ -96,7 +98,7 @@
     display: flex;
     flex-direction: column;
     gap: 0;
-    padding-block: calc(6 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
+    padding-block: calc(5 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
     padding-inline: calc(10 * var(--metro-tile-u));
     overflow: clip;
     backface-visibility: hidden;
@@ -130,34 +132,28 @@
     white-space: nowrap;
   }
   .metro-tile-heading {
-    font: 400 calc(26.667 * var(--metro-tile-u)) / calc(32 * var(--metro-tile-u)) var(--metro-font-semilight);
+    font: 400 calc(26 * var(--metro-tile-u)) / var(--metro-tile-heading-leading) var(--metro-font);
   }
   .metro-tile-line,
   .metro-tile-body {
-    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+    font: 400 calc(14 * var(--metro-tile-u)) / var(--metro-tile-caption-leading) var(--metro-font);
   }
   .metro-tile-body {
-    --metro-tile-leading: calc(20 * var(--metro-tile-u));
     display: block;
-    max-block-size: round(
-      down,
-      min(var(--metro-tile-lines, 3) * var(--metro-tile-leading), 100cqb - var(--metro-tile-before, 0px)),
-      var(--metro-tile-leading)
-    );
+    max-block-size: round(down, min(var(--metro-tile-lines, 3) * 1lh, 100cqb - var(--metro-tile-before, 0px)), 1lh);
     overflow: hidden;
     overflow-wrap: anywhere;
     line-clamp: var(--metro-tile-lines, 3);
   }
   .metro-tile-heading + .metro-tile-body {
-    --metro-tile-before: calc(32 * var(--metro-tile-u));
+    --metro-tile-before: var(--metro-tile-heading-leading);
   }
   .metro-tile-body--large {
-    --metro-tile-leading: calc(32 * var(--metro-tile-u));
-    font: 400 calc(26.667 * var(--metro-tile-u)) / calc(32 * var(--metro-tile-u)) var(--metro-font-semilight);
+    font: 400 calc(26 * var(--metro-tile-u)) / var(--metro-tile-heading-leading) var(--metro-font);
   }
   .metro-tile-block {
     display: block;
-    font: 300 calc(56 * var(--metro-tile-u)) / 1 var(--metro-font-light);
+    font: 300 calc(56 * var(--metro-tile-u)) / calc(68 * var(--metro-tile-u)) var(--metro-font-light);
     white-space: nowrap;
   }
   .metro-tile-image {
@@ -192,14 +188,13 @@
     display: grid;
     flex: none;
     column-gap: calc(10 * var(--metro-tile-u));
-    --metro-tile-row-size: calc(20 * var(--metro-tile-u));
-    grid-auto-rows: var(--metro-tile-row-size);
-    max-block-size: round(down, 100cqb - var(--metro-tile-before, 0px), var(--metro-tile-row-size));
+    grid-auto-rows: var(--metro-tile-caption-leading);
+    max-block-size: round(down, 100cqb - var(--metro-tile-before, 0px), var(--metro-tile-caption-leading));
     min-block-size: 0;
     overflow: clip;
   }
   .metro-tile-heading + .metro-tile-columns {
-    --metro-tile-before: calc(32 * var(--metro-tile-u));
+    --metro-tile-before: var(--metro-tile-heading-leading);
   }
 
   /* Block: a large number over a short label (phone: number at the bottom end beside its label). */
@@ -397,10 +392,14 @@
     margin-block: calc(6 * var(--metro-tile-u));
   }
   .metro-tile-list {
+    --metro-tile-heading-leading: calc(26 * var(--metro-tile-u));
     display: flex;
     flex-direction: column;
     gap: calc(10 * var(--metro-tile-u));
     min-block-size: 0;
+  }
+  .metro-tile-list .metro-tile-heading {
+    font-size: calc(18 * var(--metro-tile-u));
   }
   .metro-tile-list-item {
     display: flex;
@@ -503,7 +502,7 @@
   }
   .metro-tile-icon-badge,
   .metro-tile-icon-count {
-    font: 300 calc(38 * var(--metro-tile-u)) / 1 var(--metro-font-light);
+    font: 300 calc(38 * var(--metro-tile-u)) / 1.4 var(--metro-font-light);
   }
   .metro-tile-icon-badge {
     --metro-icon-size: calc(32 * var(--metro-tile-u));
@@ -520,7 +519,7 @@
     inset-block-end: calc(6 * var(--metro-tile-u));
     inset-inline: calc(8 * var(--metro-tile-u));
     overflow: hidden;
-    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+    font: 400 calc(14 * var(--metro-tile-u)) / var(--metro-tile-caption-leading) var(--metro-font);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -528,15 +527,18 @@
     position: absolute;
     inset-block-start: calc(6 * var(--metro-tile-u));
     inset-inline-end: calc(8 * var(--metro-tile-u));
-    font: 400 calc(18 * var(--metro-tile-u)) / 1 var(--metro-font);
+    font: 400 calc(18 * var(--metro-tile-u)) / calc(26 * var(--metro-tile-u)) var(--metro-font);
   }
   .metro-phone-tile-back {
     position: relative;
     display: block;
-    max-block-size: calc(100% - 28 * var(--metro-tile-u));
+    max-block-size: round(down, 100% - var(--metro-phone-tile-title-space, 0px), 1lh);
     overflow: hidden;
-    font: 400 calc(18 * var(--metro-tile-u)) / calc(24 * var(--metro-tile-u)) var(--metro-font);
+    font: 400 calc(16 * var(--metro-tile-u)) / calc(24 * var(--metro-tile-u)) var(--metro-font);
     overflow-wrap: anywhere;
+  }
+  .metro-phone-tile-back:has(+ .metro-phone-tile-title) {
+    --metro-phone-tile-title-space: var(--metro-tile-caption-leading);
   }
   .metro-tile-face:is([data-style="flip"], [data-style="cycle"])
     > .metro-tile-image--fill
@@ -589,7 +591,7 @@
     inset-inline-start: calc(10 * var(--metro-tile-u));
     max-inline-size: calc(100% - 70 * var(--metro-tile-u));
     overflow: hidden;
-    font: 400 calc(14.667 * var(--metro-tile-u)) / calc(20 * var(--metro-tile-u)) var(--metro-font);
+    font: 400 calc(14 * var(--metro-tile-u)) / var(--metro-tile-caption-leading) var(--metro-font);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -602,9 +604,9 @@
     position: absolute;
     inset-block-end: calc(8 * var(--metro-tile-u));
     inset-inline-end: calc(8 * var(--metro-tile-u));
-    block-size: calc(30 * var(--metro-tile-u));
+    min-block-size: calc(30 * var(--metro-tile-u));
     min-inline-size: calc(20 * var(--metro-tile-u));
-    font: 600 calc(20 * var(--metro-tile-u)) / 1 var(--metro-font);
+    font: 600 calc(20 * var(--metro-tile-u)) / 1.4 var(--metro-font);
     --metro-icon-size: calc(20 * var(--metro-tile-u));
   }
   .metro-live-tile[data-form-factor="phone"] .metro-live-tile-badge {
@@ -613,7 +615,7 @@
   .metro-live-tile[data-size="small"] .metro-live-tile-badge {
     inset-block-end: calc(4 * var(--metro-tile-u));
     inset-inline-end: calc(4 * var(--metro-tile-u));
-    block-size: calc(24 * var(--metro-tile-u));
+    min-block-size: calc(24 * var(--metro-tile-u));
     font-size: calc(16 * var(--metro-tile-u));
     --metro-icon-size: calc(16 * var(--metro-tile-u));
   }

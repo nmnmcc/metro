@@ -274,6 +274,17 @@ export const Phone: Story = {
     await expect(more).toHaveAttribute("aria-expanded", "true");
     const group = await canvas.findByRole("group", { name: "More options" });
     const filter = commands.getByRole("button", { name: "Favorites only" });
+    const bar = toolbar.parentElement;
+    const label = filter.querySelector<HTMLElement>(".metro-app-bar-button-label");
+    if (!bar || !label) throw new Error("Expected the phone bar and its command label.");
+    bar.style.setProperty("--metro-caption-size", "1.125rem");
+    bar.style.setProperty("--metro-caption-leading", "1.625rem");
+    bar.style.maxBlockSize = "15rem";
+    await waitFor(() => {
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      expect(group.scrollHeight).toBeGreaterThan(group.clientHeight);
+    });
     filter.focus();
     await userEvent.keyboard(" ");
     await expect(filter).toHaveAttribute("aria-pressed", "true");

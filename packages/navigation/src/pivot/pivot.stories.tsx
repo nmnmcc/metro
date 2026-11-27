@@ -219,18 +219,25 @@ export const NarrowUntitled: Story = {
   },
   render: (args) => (
     <div style={{ inlineSize: "min(100%, 320px)" }}>
-      <Pivot {...args} style={{ blockSize: "20rem" }} />
+      <Pivot {...args} style={{ blockSize: "9rem" }} />
     </div>
   ),
   play: async ({ canvas, canvasElement }) => {
     const inbox = canvas.getByRole("tab", { name: "Alle eingegangenen Nachrichten" });
     const panel = canvas.getByRole("tabpanel", { name: "Alle eingegangenen Nachrichten" });
     const scroller = scrollerFor(canvasElement);
-    await expect(canvas.getByRole("tablist", { name: "Mail" })).toBeVisible();
+    const tabList = canvas.getByRole("tablist", { name: "Mail" });
+    await expect(tabList).toBeVisible();
     await expect(inbox).toHaveAttribute("aria-selected", "true");
     await expect(panel).not.toHaveAttribute("inert");
     expect(scroller.clientWidth).toBeLessThanOrEqual(320);
     expect(inbox.getBoundingClientRect().width).toBeLessThanOrEqual(scroller.clientWidth);
+    const pivot = scroller.parentElement;
+    if (!pivot) throw new Error("Missing Pivot container");
+    const bounds = pivot.getBoundingClientRect();
+    expect(tabList.getBoundingClientRect().top).toBeGreaterThanOrEqual(bounds.top);
+    expect(tabList.getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.bottom);
+    expect(panel.clientHeight).toBeGreaterThanOrEqual(48);
     expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
     panel.scrollTop = panel.scrollHeight;
     expect(panel.scrollTop).toBeGreaterThan(0);

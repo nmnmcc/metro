@@ -58,11 +58,12 @@
   }
   .metro-flip-view-content {
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: safe center;
+    justify-content: safe center;
     inline-size: 100%;
     block-size: 100%;
-    overflow: hidden;
+    overflow-inline: hidden;
+    overflow-block: auto;
   }
 
   /*

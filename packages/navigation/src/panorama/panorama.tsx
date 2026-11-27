@@ -58,7 +58,7 @@ export function PanoramaSection({
   wide = false,
   headingLevel = 2,
   id,
-  tabIndex = -1,
+  tabIndex = 0,
   className,
   children,
   ...props

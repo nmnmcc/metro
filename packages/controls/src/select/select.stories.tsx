@@ -204,6 +204,52 @@ export const PhoneInline: Story = {
   },
 };
 
+/** Wrapped options and placeholders fit the closed field after its available width changes. */
+export const PhoneInlineWrapped: Story = {
+  args: {
+    label: "Display language",
+    options: [
+      { value: "system", label: "Use system language" },
+      { value: "custom", label: "使用偏好的語言顯示應用程式與所有通知" },
+    ],
+    defaultValue: "custom",
+  },
+  parameters: { platform: "phone" },
+  render: (args) => (
+    <>
+      <Select {...args} />
+      <Select label="Notification language" options={args.options} placeholder="請選擇用於顯示應用程式與通知的語言" />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const selected = field(canvas, "Display language");
+    const empty = field(canvas, "Notification language");
+    for (const combobox of [selected, empty]) {
+      const root = combobox.closest<HTMLElement>(".metro-select");
+      if (!root) throw new Error("Expected a Select root.");
+      root.style.inlineSize = "10rem";
+      combobox.style.fontSize = "180%";
+      combobox.style.lineHeight = "1.3";
+    }
+    await waitFor(() => {
+      for (const [combobox, textSelector, containerSelector] of [
+        [selected, '[aria-selected="true"] .metro-select-option-content', ".metro-select-inline"],
+        [empty, ".metro-select-placeholder", ".metro-select-field"],
+      ] as const) {
+        const label = combobox.querySelector(textSelector);
+        const container = combobox.matches(containerSelector) ? combobox : combobox.querySelector(containerSelector);
+        if (!label || !container) throw new Error("Expected the visible label and clipping region.");
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const glyphs = range.getBoundingClientRect();
+        const bounds = container.getBoundingClientRect();
+        expect(glyphs.top).toBeGreaterThanOrEqual(bounds.top - 1);
+        expect(glyphs.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+      }
+    });
+  },
+};
+
 /** Phone: longer lists open the full-screen picker page; tapping a row chooses it and closes the page. */
 export const PhonePage: Story = {
   parameters: { platform: "phone" },

@@ -57,6 +57,33 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const TallCaption: Story = {
+  args: {
+    items: slides.slice(0, 1),
+    style: { inlineSize: "min(100%, 280px)", blockSize: 120 },
+    renderItem: () => (
+      <p style={{ margin: 0, fontSize: "1.8em", lineHeight: 1.5 }}>
+        近期收藏的相片和影片，也可以按日期在旅遊相簿中瀏覽。
+      </p>
+    ),
+  },
+  globals: { locale: "zh-Hant" },
+  play: async ({ canvas, userEvent }) => {
+    await document.fonts.ready;
+    const caption = canvas.getByText("近期收藏的相片和影片，也可以按日期在旅遊相簿中瀏覽。");
+    const content = caption.parentElement;
+    if (!content) throw new Error("Missing FlipView content");
+    const bounds = content.getBoundingClientRect();
+    expect(caption.getBoundingClientRect().top).toBeGreaterThanOrEqual(bounds.top);
+    canvas.getByRole("region", { name: "Trip photos" }).focus();
+    await userEvent.tab();
+    await expect(content).toHaveFocus();
+    content.scrollTop = content.scrollHeight;
+    expect(content.scrollTop).toBeGreaterThan(0);
+    expect(caption.getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+  },
+};
+
 /** Keyboard: Right/Left step, Page Up/Down step, Home/End jump; no wrap. Far items are not rendered. */
 export const Default: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {

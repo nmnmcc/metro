@@ -52,9 +52,12 @@
     caret-color: currentColor;
   }
   .metro-rich-text-editor-box[data-multiline="false"] .metro-rich-text-editor-input {
-    white-space: pre;
     overflow-x: auto;
     overflow-y: hidden;
+  }
+  /* Lexical sets pre-wrap inline on the editable element. */
+  .metro-rich-text-editor-box[data-multiline="false"] .metro-rich-text-editor-input > * {
+    white-space: pre;
   }
   .metro-rich-text-editor-placeholder {
     color: var(--metro-input-placeholder);
@@ -64,6 +67,12 @@
   }
   .metro-rich-text-editor-input :where(p, h1, h2, h3, h4, h5, h6, blockquote) {
     margin: 0;
+  }
+  .metro-rich-text-editor-input :where(h1) {
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
+  }
+  .metro-rich-text-editor-input :where(h2, h3, h4, h5, h6) {
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
   }
   .metro-rich-text-editor-input::selection,
   .metro-rich-text-editor-input ::selection {

@@ -111,12 +111,11 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
   color: var(--metro-text);
   background: var(--metro-selected);
-  font-size: var(--metro-caption-size);
-  font-weight: 600;
+  font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
 }
 
 .forum-community[aria-current="page"] .forum-mark {

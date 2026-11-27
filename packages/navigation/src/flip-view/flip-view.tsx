@@ -388,7 +388,12 @@ export function FlipView<T>({
               style={offset}
               className="metro-flip-view-item"
             >
-              {live ? <div className="metro-flip-view-content">{renderItem(item, itemIndex)}</div> : null}
+              {live && (
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can scroll tall content
+                <div className="metro-flip-view-content" tabIndex={0}>
+                  {renderItem(item, itemIndex)}
+                </div>
+              )}
             </div>
           );
         })}

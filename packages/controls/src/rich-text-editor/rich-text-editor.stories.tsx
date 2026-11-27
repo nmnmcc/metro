@@ -211,6 +211,23 @@ export const SingleLine: Story = {
   },
 };
 
+export const SingleLineHeading: Story = {
+  args: { label: "Subject", multiline: false },
+  render: (args) => <RichTextEditor {...args} defaultValue={richTextFromHtml("<h1>Notes 筆記<sup>1</sup></h1>")} />,
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Subject" });
+    const heading = canvas.getByRole("heading", { level: 1 });
+    await heading.ownerDocument.fonts.ready;
+    const range = heading.ownerDocument.createRange();
+    range.selectNodeContents(heading);
+    const text = range.getBoundingClientRect();
+    const box = editor.getBoundingClientRect();
+    await expect(getComputedStyle(heading).lineHeight).toBe("34px");
+    await expect(text.top).toBeGreaterThanOrEqual(box.top);
+    await expect(text.bottom).toBeLessThanOrEqual(box.bottom);
+  },
+};
+
 /** Read-only text stays in the tab order while disabled text and the editing commands are skipped. */
 export const ReadOnlyAndDisabled: Story = {
   render: (args) => {

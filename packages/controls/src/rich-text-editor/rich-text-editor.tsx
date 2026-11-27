@@ -210,7 +210,7 @@ function EditorBody({
   const invalid = Boolean(fieldError) || ariaInvalid === true || ariaInvalid === "true";
   const boxStyle: MetroStyle = {
     "--metro-rich-text-editor-rows": multiline ? Math.min(rows, maxRows ?? rows) : 1,
-    "--metro-rich-text-editor-max-rows": multiline ? maxRows : 1,
+    "--metro-rich-text-editor-max-rows": multiline ? maxRows : undefined,
   };
   const placeholderText = present(placeholder) === undefined ? ariaPlaceholder : placeholder;
   const placeholderProps = placeholderText

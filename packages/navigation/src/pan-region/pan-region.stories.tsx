@@ -27,9 +27,9 @@ function Panels() {
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can scroll the notes
           tabIndex={0}
           data-metro-native-scroll=""
-          style={{ overflowY: "auto", maxBlockSize: 80 }}
+          style={{ overflowBlock: "auto", maxBlockSize: "5rem" }}
         >
-          <p style={{ minBlockSize: 150 }}>Recently added photos and videos</p>
+          <p style={{ margin: 0, minBlockSize: "9.375rem" }}>Recently added photos and videos</p>
         </section>
       ) : (
         <Button>Browse {name}</Button>

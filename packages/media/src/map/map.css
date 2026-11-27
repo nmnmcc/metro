@@ -131,19 +131,35 @@
   .metro-map-user-location[data-offscreen] {
     visibility: hidden;
   }
+  /* The map can grow if its location status wraps beyond the usual canvas height. */
+  .metro-map:has(.metro-map-location-status:not(:empty)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: 24rem;
+    block-size: auto;
+  }
+  .metro-map-overlay:has(.metro-map-location-status:not(:empty)) {
+    position: relative;
+    inset: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    padding-block: var(--metro-block-gap) calc(var(--metro-grid) + 1.5rem);
+  }
   .metro-map-location-status {
-    position: absolute;
-    inset-block-end: calc(var(--metro-grid) + 1.5rem);
-    inset-inline-start: var(--metro-block-gap);
-    max-inline-size: min(24rem, calc(100% - 5rem));
+    justify-self: start;
+    max-inline-size: min(24rem, calc(100% - var(--metro-target) - 3 * var(--metro-block-gap)));
     margin: 0;
+    margin-inline-start: var(--metro-block-gap);
     padding: var(--metro-subgrid) var(--metro-block-gap);
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    overflow-wrap: anywhere;
     pointer-events: auto;
   }
   .metro-map-location-status:empty {
+    position: absolute;
     padding: 0;
   }
 
@@ -174,7 +190,8 @@
     border-radius: 0;
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);
-    font: 400 0.75rem / 1.25rem var(--metro-font);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    overflow-wrap: anywhere;
   }
   .metro-map .maplibregl-ctrl-attrib a {
     color: inherit;
@@ -196,6 +213,7 @@
     align-items: start;
     gap: var(--metro-block-gap);
     padding: var(--metro-grid);
+    overflow-wrap: anywhere;
     --metro-icon-size: 2rem;
   }
   .metro-map-message > p {

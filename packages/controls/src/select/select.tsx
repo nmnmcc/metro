@@ -101,6 +101,15 @@ function safeId(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
+function inlineRowLayout(row: Element | undefined): { size: number; shift: number } {
+  if (!(row instanceof HTMLElement)) return { size: 0, shift: 0 };
+  // Keep 6 of the usual 10 padding units per edge without trimming into custom option content.
+  const style = getComputedStyle(row);
+  const trimStart = Number(style.paddingBlockStart.replace(/px$/u, "")) * 0.4;
+  const trimEnd = Number(style.paddingBlockEnd.replace(/px$/u, "")) * 0.4;
+  return { size: Math.max(row.offsetHeight - trimStart - trimEnd, 0), shift: -(row.offsetTop + trimStart) };
+}
+
 /** Resolves the presentation for the platform, option count and selection mode. */
 export function resolvePresentation(
   platform: Platform,
@@ -372,29 +381,26 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     if (presentation !== "inline" || !host) return;
     const list = host.querySelector<HTMLElement>("[role='listbox']");
     if (!list) return;
-    const row = list.children[Math.max(selectedIndex, 0)] as HTMLElement | undefined;
-    // The closed field trims 4 px above and below the row, as on the phone.
-    const trim = 4 * (Number.parseFloat(getComputedStyle(host).getPropertyValue("--metro-select-wp")) || 1);
-    const rowHeight = row?.offsetHeight ?? 0;
-    host.style.setProperty("--metro-select-closed-height", `${Math.max(rowHeight - trim * 2, 0)}px`);
-    host.style.setProperty("--metro-select-open-height", `${list.offsetHeight}px`);
-    host.style.setProperty("--metro-select-shift", `${-(row?.offsetTop ?? 0) - trim}px`);
+    const row = list.children[Math.max(selectedIndex, 0)];
+    const measure = (): void => {
+      const { size, shift } = inlineRowLayout(row);
+      host.style.setProperty("--metro-select-closed-height", `${size}px`);
+      host.style.setProperty("--metro-select-open-height", `${list.offsetHeight}px`);
+      host.style.setProperty("--metro-select-shift", `${shift}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    if (row) observer.observe(row);
+    return () => observer.disconnect();
   });
   const inlineState = useMemo(() => ({ presentation, open, selectedIndex }), [presentation, open, selectedIndex]);
   useMotionChange(inlineRef, inlineState, (host, next, previous) => {
     if (next.presentation !== "inline" || previous.presentation !== "inline") return;
     const list = host.querySelector<HTMLElement>("[role='listbox']");
     if (!list || (next.open && previous.open)) return;
-    const trim = 4 * (Number.parseFloat(getComputedStyle(host).getPropertyValue("--metro-select-wp")) || 1);
-    const dimensions = ({ open: expanded, selectedIndex: index }: typeof inlineState) => {
-      const row = list.children[Math.max(index, 0)];
-      return {
-        size: expanded
-          ? list.offsetHeight
-          : Math.max((row instanceof HTMLElement ? row.offsetHeight : 0) - trim * 2, 0),
-        shift: expanded ? 0 : -((row instanceof HTMLElement ? row.offsetTop : 0) + trim),
-      };
-    };
+    const dimensions = ({ open: expanded, selectedIndex: index }: typeof inlineState) =>
+      expanded ? { size: list.offsetHeight, shift: 0 } : inlineRowLayout(list.children[Math.max(index, 0)]);
     const from = dimensions(previous);
     const to = dimensions(next);
     const timing = { duration: pageMotion.expand, easing: exponentialEasing(4, "in-out") };

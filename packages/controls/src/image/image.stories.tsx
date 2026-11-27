@@ -60,6 +60,30 @@ export const Failed: Story = {
   },
 };
 
+export const WrappedFallback: Story = {
+  args: {
+    src: brokenImage,
+    alt: "Distant hills under an evening sun 夕陽下的遠山",
+    width: 80,
+    height: 48,
+    style: undefined,
+  },
+  play: async ({ args, canvas }) => {
+    const fallback = await canvas.findByText(args.alt);
+    const frame = fallback.parentElement;
+    if (!frame) throw new Error("Expected the image frame");
+    await fallback.ownerDocument.fonts.ready;
+    const range = fallback.ownerDocument.createRange();
+    range.selectNodeContents(fallback);
+    const text = range.getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
+    await expect(box.width).toBe(80);
+    await expect(box.height).toBeGreaterThan(48);
+    await expect(text.top).toBeGreaterThanOrEqual(box.top);
+    await expect(text.bottom).toBeLessThanOrEqual(box.bottom);
+  },
+};
+
 /** A decorative image (empty `alt`) is left out of the reading order. */
 export const Decorative: Story = {
   args: { alt: "" },

@@ -80,7 +80,7 @@ export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "
 export type StatusBarProgress = Omit<ProgressIndicatorProps, "className">;
 
 /**
- * A 32 px phone strip at the top for signal, data connection, roaming, Wi-Fi, Bluetooth, battery, and time. Only
+ * A phone strip at the top for signal, data connection, roaming, Wi-Fi, Bluetooth, battery, and time. Only
  * the clock shows at first. Tap to show all indicators for about eight seconds. The browser gives values through
  * the Battery Status API, `navigator.onLine`, and the Network Information API. Signal bars estimate bandwidth from
  * the network data. You can set or hide each indicator.

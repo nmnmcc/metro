@@ -18,7 +18,7 @@
     opacity: 0;
   }
   .metro-image-element[hidden] {
-    /* Keep the frame's layout while removing the failed picture from the accessibility tree. */
+    position: absolute;
     visibility: hidden;
   }
   .metro-image[data-state="loaded"] .metro-image-element {
@@ -34,10 +34,10 @@
     object-fit: none;
   }
   .metro-image-fallback {
-    position: absolute;
-    inset: 0;
     display: grid;
+    align-content: center;
     place-items: center;
+    min-block-size: max(3rem, 100%);
     padding: var(--metro-subgrid);
     color: var(--metro-chrome-text);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
@@ -47,6 +47,7 @@
   }
   .metro-image[data-state="failed"]:has(.metro-image-fallback) {
     min-inline-size: 3rem;
-    min-block-size: 3rem;
+    max-inline-size: 100%;
+    min-block-size: min-content;
   }
 }

@@ -232,14 +232,14 @@ export const Controlled: Story = {
   },
 };
 
-/** A narrow menu wraps translated commands as well as a long label without spaces. */
+/** A short, narrow menu scrolls and gives wrapped commands their full height. */
 export const LongCommands: Story = {
   args: {
     defaultOpen: true,
-    style: { maxInlineSize: "17rem" },
+    style: { maxInlineSize: "17rem", maxBlockSize: "6rem" },
     children: (
       <>
-        <MenuItem>Die Details zu diesem freigegebenen Foto anzeigen</MenuItem>
+        <MenuItem>Die Details und Freigaberechte zu diesem freigegebenen Foto anzeigen</MenuItem>
         <MenuCheckboxItem>AutomatischeBenachrichtigungseinstellungen</MenuCheckboxItem>
       </>
     ),
@@ -251,10 +251,20 @@ export const LongCommands: Story = {
     await Promise.all(
       [command, option].map(async (item) => {
         await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
-        await expect(item.getBoundingClientRect().height).toBeGreaterThan(48);
+        const bounds = item.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(item.querySelector(".metro-menu-item-label") ?? item);
+        const labelBounds = range.getBoundingClientRect();
+        expect(labelBounds.top).toBeGreaterThanOrEqual(bounds.top);
+        expect(labelBounds.bottom).toBeLessThanOrEqual(bounds.bottom);
+        expect(bounds.height).toBeGreaterThan(48);
       }),
     );
     await expect(menu.getBoundingClientRect().width).toBeLessThanOrEqual(272);
+    expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+    await userEvent.keyboard("{End}");
+    expect(option).toHaveFocus();
+    expect(option.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
   },
 };
 

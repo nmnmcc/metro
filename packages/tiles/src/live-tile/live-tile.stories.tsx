@@ -535,6 +535,13 @@ export const PhoneSizes: Story = {
   },
 };
 
+const flipMessage =
+  "Lunch tomorrow? 午餐改到明天下午。請在中午前回覆，讓我知道你是否有空。 " +
+  "We'll meet at the café by the ferry, then walk to the market together. " +
+  "If the ferry is late, meet us at the green table by the entrance. " +
+  "The café can hold our table until two, so call when you arrive and we'll come find you. " +
+  "記得帶上次借的書。下雨的話，我們會留在咖啡店等你。";
+
 export const PhoneFlip: Story = {
   args: { name: "Mail", size: "wide", lang: "" },
   parameters: { platform: "phone" },
@@ -548,7 +555,7 @@ export const PhoneFlip: Story = {
         title: "Mail",
         count: 5,
         image: { src: photo(220) },
-        back: { title: "Ann Lee", body: "Lunch tomorrow?", image: { src: photo(180), alt: "Green table" } },
+        back: { title: "Ann Lee", body: flipMessage, image: { src: photo(180), alt: "Green table" } },
       }}
     />
   ),
@@ -557,8 +564,17 @@ export const PhoneFlip: Story = {
     await waitFor(() => expect(clock("flip").pending()).toBeGreaterThan(0));
     clock("flip").advance(10_000);
     await waitFor(() => expect(tile).toHaveAttribute("data-side", "back"));
-    await expect(tile).toHaveAccessibleName("Mail, Lunch tomorrow?, Ann Lee, Green table, 5");
+    await expect(tile).toHaveAccessibleName(`Mail, ${flipMessage}, Ann Lee, Green table, 5`);
     await expect(tile.querySelector(".metro-tile-face--back img")).toBeInTheDocument();
+    const message = tile.querySelector<HTMLElement>(".metro-phone-tile-back");
+    const title = tile.querySelector<HTMLElement>(".metro-tile-face--back .metro-phone-tile-title");
+    if (!message || !title) throw new Error("Expected the message and title on the back face.");
+    const lineHeight = Number(getComputedStyle(message).lineHeight.replace(/px$/u, ""));
+    const visibleLines = message.clientHeight / lineHeight;
+    await expect(message.scrollHeight).toBeGreaterThan(message.clientHeight);
+    await expect(visibleLines).toBeGreaterThan(1);
+    await expect(visibleLines).toBeCloseTo(Math.round(visibleLines), 1);
+    await expect(message.offsetTop + message.offsetHeight).toBeLessThanOrEqual(title.offsetTop);
   },
 };
 

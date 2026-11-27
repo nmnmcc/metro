@@ -31,7 +31,7 @@
     translate: 0 calc(-19 * var(--metro-wp));
   }
 
-  /* Group header: the key in a 62 × 62 accent square (48 px semilight, 6 px padding); longer names stretch it. */
+  /* Group headers start as 62 × 62 accent squares and grow to fit the section title. */
   .metro-grouped-list-tile {
     display: flex;
     align-items: flex-end;
@@ -45,7 +45,7 @@
     border: 0;
     color: var(--metro-on-accent);
     background: var(--metro-accent);
-    font: 350 calc(48 * var(--metro-wp)) / 1 var(--metro-font-semilight);
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
     text-align: start;
     overflow-wrap: anywhere;
     cursor: pointer;
@@ -55,10 +55,10 @@
   }
 
   /*
-   * Jump list: a full-screen overlay over a semitransparent backdrop. Letter tiles are 113 × 113 with 6 px
-   * margins (12 px between tiles); 48 px semibold text at the bottom start. Empty groups are dimmed and disabled.
+   * Jump list letter tiles start at 113 × 113, with 12 px between tiles. Rows grow for wrapped labels.
    */
   .metro-jump-list {
+    --metro-jump-list-tile-size: max(var(--metro-target), calc(113 * var(--metro-wp)));
     position: fixed;
     inset: 0;
     inline-size: 100%;
@@ -93,7 +93,7 @@
   }
   .metro-jump-list-items {
     display: grid;
-    grid-template-columns: repeat(auto-fill, calc(113 * var(--metro-wp)));
+    grid-template-columns: repeat(auto-fill, min(var(--metro-jump-list-tile-size), 100%));
     gap: calc(12 * var(--metro-wp));
     max-inline-size: calc(480 * var(--metro-wp));
     perspective: 1000px;
@@ -105,23 +105,21 @@
     display: flex;
     align-items: flex-end;
     justify-content: flex-start;
-    block-size: calc(113 * var(--metro-wp));
+    min-block-size: var(--metro-jump-list-tile-size);
     min-inline-size: 0;
     margin: 0;
     padding: calc(6 * var(--metro-wp));
     border: 0;
     color: var(--metro-on-accent);
     background: var(--metro-accent);
-    font: 600 calc(48 * var(--metro-wp)) / 1 var(--metro-font);
+    font: 600 calc(48 * var(--metro-wp)) / 1.25 var(--metro-font);
     text-align: start;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .metro-jump-list[data-layout="list"] .metro-jump-list-item {
-    block-size: auto;
     min-block-size: max(var(--metro-target), calc(62 * var(--metro-wp)));
-    font-size: calc(32 * var(--metro-wp));
-    overflow-wrap: anywhere;
+    font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
   }
   .metro-jump-list-item:disabled {
     color: var(--metro-disabled);

@@ -21,6 +21,7 @@
   /* Items: semibold 14.667 px labels, padding 10 / 20 / 12 px, at least a 48 px input area. */
   .metro-menu-item {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 10px;
     inline-size: 100%;

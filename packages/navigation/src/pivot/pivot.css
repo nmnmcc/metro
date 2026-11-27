@@ -6,6 +6,7 @@
    */
   .metro-pivot {
     --metro-pivot-inset: calc(24 * var(--metro-wp));
+    --metro-pivot-panel-start: calc(28 * var(--metro-wp));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -13,7 +14,11 @@
     overflow: clip;
   }
   .metro-provider[data-metro-platform="phone"] .metro-pivot {
+    grid-template-rows:
+      auto auto
+      minmax(calc(var(--metro-pivot-panel-start) + var(--metro-pivot-inset) + var(--metro-target)), 1fr);
     block-size: 100dvh;
+    min-block-size: min-content;
   }
   .metro-pivot-title {
     padding: calc(17 * var(--metro-wp)) var(--metro-pivot-inset) 0;
@@ -25,6 +30,8 @@
     grid-row: 2;
     container-type: inline-size;
     overflow: clip;
+  }
+  .metro-pivot-title + .metro-pivot-headers {
     margin-block-start: calc(-7 * var(--metro-wp));
   }
   .metro-pivot-strip {
@@ -40,7 +47,8 @@
     inline-size: max-content;
     max-inline-size: 100cqi;
     margin: 0;
-    padding: 0 calc(1 * var(--metro-wp)) 0 calc(21 * var(--metro-wp));
+    padding-block: 0.075em;
+    padding-inline: calc(21 * var(--metro-wp)) calc(1 * var(--metro-wp));
     border: 0;
     color: var(--metro-muted);
     background: none;
@@ -99,7 +107,7 @@
     min-inline-size: 0;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    padding: calc(28 * var(--metro-wp)) var(--metro-pivot-inset) var(--metro-pivot-inset);
+    padding: var(--metro-pivot-panel-start) var(--metro-pivot-inset) var(--metro-pivot-inset);
     outline-offset: -2px;
   }
 
@@ -118,7 +126,7 @@
     padding-inline-start: 0;
   }
   .metro-provider[data-metro-platform="desktop"] .metro-pivot-header {
-    padding: 0 var(--metro-grid) 0 0;
+    padding-inline: 0 var(--metro-grid);
     font: 300 var(--metro-subheader-size) / var(--metro-subheader-leading) var(--metro-font-light);
   }
   .metro-provider[data-metro-platform="desktop"] .metro-pivot-panel {

@@ -49,7 +49,18 @@ export const RevealIndicators: Story = {
     expect(barBox.width).toBeCloseTo(providerBox.width, 0);
     expect(contentBox.left - providerBox.left).toBeCloseTo(provider.clientWidth * (24 / 480), 0);
     expect(contentBox.top).toBeGreaterThanOrEqual(barBox.bottom - 1);
-    expect(canvas.getByText("14:05")).toBeVisible();
+    const clock = canvas.getByText("14:05");
+    expect(clock).toBeVisible();
+    bar.style.setProperty("--metro-caption-size", "1.5rem");
+    bar.style.setProperty("--metro-caption-leading", "2.25rem");
+    await waitFor(() => {
+      const grownBar = bar.getBoundingClientRect();
+      const clockBox = clock.getBoundingClientRect();
+      expect(grownBar.height).toBeGreaterThan(barBox.height);
+      expect(clockBox.top).toBeGreaterThanOrEqual(grownBar.top);
+      expect(clockBox.bottom).toBeLessThanOrEqual(grownBar.bottom);
+      expect(canvasContent.getBoundingClientRect().top).toBeGreaterThanOrEqual(grownBar.bottom - 1);
+    });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(bar.getAnimations({ subtree: true })).toHaveLength(0);
     toggle.focus();
