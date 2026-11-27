@@ -1,4 +1,4 @@
-/** A static launch entry: the app's default tile (METRO.md §9.2). */
+/** A static launch entry: the app's default tile. */
 export interface LaunchTile {
   title: string;
   image: string;
@@ -15,13 +15,12 @@ export interface LiveLaunchTile extends LaunchTile {
   private?: boolean;
 }
 
-/** One week, the freshness limit for live tiles (METRO.md §9.2). */
+/** One week, the freshness limit for live tiles. */
 export const launchTileFreshness: number = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Picks the tile to show (METRO.md §9.2, launch tiles): the live tile when updates are enabled, it was updated
- * within the last week (and not in the future), has not expired, and is not private on a public surface; otherwise
- * the default brand tile.
+ * Show the live tile when updates are on and the tile was updated in the past week, is from the past or present,
+ * and has not expired. Keep private updates off public surfaces. Use the default brand tile in every other case.
  */
 export function resolveLaunchTile(
   fallback: LaunchTile,

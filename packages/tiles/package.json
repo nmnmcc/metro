@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-tiles",
   "version": "0.1.0",
-  "description": "Metro tiles: LiveTile with typed layouts and an update queue, Badge, HubTile, StartScreen, ContentTile and pinned tiles",
+  "description": "Metro live tiles with typed layouts and an update queue, plus badges, hub tiles, Start, content tiles, and pinned tiles.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [

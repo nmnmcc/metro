@@ -38,18 +38,18 @@ export interface TimePickerProps extends Omit<
 > {
   /** The time, or `null` when none is chosen. */
   value?: Temporal.PlainTime | null | undefined;
-  /** Defaults to the current time. Pass `null` to start empty. */
+  /** The default is the current time. Pass `null` to start empty. */
   defaultValue?: Temporal.PlainTime | null | undefined;
   onValueChange?: ((value: Temporal.PlainTime | null) => void) | undefined;
   /** Earliest and latest times offered, at minute precision and within one day. */
   min?: Temporal.PlainTime | undefined;
   max?: Temporal.PlainTime | undefined;
-  /** `h12` shows hours 12, 1 … 11 and a day-period field; `h23` shows 0 … 23. Defaults to the locale's clock. */
+  /** `h12` shows hours 12, 1 … 11 and a day-period field; `h23` shows 0 … 23. The default is the locale's clock. */
   hourCycle?: HourCycle | undefined;
   /** Minutes offered within each hour (15 offers 00, 15, 30, 45). An off-grid range with no step offers its start. Default 1. */
   minuteStep?: number | undefined;
   label?: ReactNode;
-  /** Phone page title. Defaults to the localized "CHOOSE TIME". */
+  /** Phone page title. The default is the translated "CHOOSE TIME". */
   pageTitle?: string | undefined;
   presentation?: "dropdown" | "page" | undefined;
   platform?: Platform | undefined;
@@ -63,13 +63,10 @@ export interface TimePickerProps extends Omit<
 }
 
 /**
- * Metro time picker.
- *
- * - Desktop: side-by-side dropdowns for hour, minute and (on a 12-hour clock) day period, in the locale's order.
- * - Phone: a field showing the time; tapping it opens the full-screen "CHOOSE TIME" page with looping hour and
- *   minute wheels and a day-period wheel, plus done / cancel commands. Escape or back cancels.
- *
- * The value is a `Temporal.PlainTime`; forms receive `HH:mm` through a hidden native time input.
+ * On desktop, put hour, minute, and (on a 12-hour clock) day period in dropdowns in the order that fits the
+ * language. On phone, tapping the time field opens "CHOOSE TIME" in a full-screen page. It has looping hour and
+ * minute wheels, a day-period wheel, and Done and Cancel commands. Escape and Back cancel. The value is a
+ * `Temporal.PlainTime`. A hidden native time input sends `HH:mm` with the form.
  */
 export function TimePicker({
   value,

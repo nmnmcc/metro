@@ -162,7 +162,7 @@ function MissingArticle({ pathPrefix }: { pathPrefix: string }): ReactElement {
   );
 }
 
-/** Renders the article archive, a selected article, or an unavailable article route. */
+/** Show the archive, an article, or a message for a missing article. */
 export function Site({ post, pathPrefix }: SiteProps): ReactElement {
   useRestoreReadingLink();
   return (

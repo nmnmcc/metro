@@ -15,7 +15,7 @@ export interface JumpListProps<T> {
   label: string;
   dismissLabel: string;
   renderItem?: ((group: ItemGroup<T>, empty: boolean) => ReactNode) | undefined;
-  /** Called after the closing motion with the chosen group, or `null` when dismissed. */
+  /** Runs after the closing motion with the chosen group, or `null` when dismissed. */
   onClose: (key: string | null) => void;
 }
 

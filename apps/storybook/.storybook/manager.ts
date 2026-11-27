@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { addons, types, useGlobals, useParameter, useStorybookState } from "storybook/manager-api";
 import { styled } from "storybook/theming";
 
-// The actual iframe clips native top-layer surfaces and scales with the Canvas zoom.
+// Size the iframe itself so the Canvas can zoom it and clip top-layer surfaces at the frame edges.
 const Preview = styled.div<{ $phone: boolean }>(({ $phone }) => ({
   display: "contents",
   ...($phone && {

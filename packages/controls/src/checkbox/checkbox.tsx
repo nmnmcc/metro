@@ -31,7 +31,7 @@ export interface CheckboxProps {
   value?: string | undefined;
 }
 
-/** Square checkbox with a 2px border and a mixed state. */
+/** Square checkbox with a 2 px border and a mixed state. */
 export function Checkbox({
   id,
   ids,

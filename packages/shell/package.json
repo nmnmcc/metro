@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-shell",
   "version": "0.1.0",
-  "description": "Metro system and edge surfaces: AppBar, CommandBar, Charms, SystemTray and Toast",
+  "description": "App bars, charms, status, and toasts for Metro.",
   "license": "UNLICENSED",
   "files": [
     "dist"

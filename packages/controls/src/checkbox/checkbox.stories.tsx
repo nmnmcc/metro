@@ -37,7 +37,7 @@ export const Checked: Story = {
   },
 };
 
-/** The mixed state of a parent whose items are only partly selected (METRO.md §6.1). */
+/** The mixed state of a parent whose items are only partly selected. */
 export const Indeterminate: Story = {
   args: { label: "All photos", defaultChecked: "indeterminate" },
   play: async ({ canvas }) => {

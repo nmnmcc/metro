@@ -6,9 +6,9 @@ import type { ComponentPropsWithRef, ReactElement } from "react";
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface ProgressRingProps extends Omit<ComponentPropsWithRef<"div">, "children" | "role"> {
-  /** Whether the ring spins. An inactive ring shows nothing and is not announced. Defaults to `true`. */
+  /** Whether the ring spins. An inactive ring shows nothing and is not announced. `true` by default. */
   active?: boolean;
-  /** Diameter: `small` 20px (default), `medium` 40px, `large` 60px, or a number of px. */
+  /** Diameter: `small` 20 px (default), `medium` 40 px, `large` 60 px, or a number of px. */
   size?: "small" | "medium" | "large" | number;
 }
 
@@ -32,9 +32,9 @@ function orbitFrames(index: number): Keyframe[] {
 }
 
 /**
- * Metro progress ring, for work of unknown length that blocks input (METRO.md §6.3): dots that chase each other
- * around a circle — crawling over the top, racing through the bottom — twice per loop, 167 ms apart. Five dots,
- * six from the large size. Name the indeterminate native `<progress>` with `aria-label` or `aria-labelledby`.
+ * Show this ring when input is blocked and the wait time is unknown. The dots move slowly across the top and
+ * quickly across the bottom. They start 167 ms apart and go around twice per loop. There are five dots, or six in
+ * the large ring. Name the native `<progress>` with `aria-label` or `aria-labelledby`.
  */
 export function ProgressRing({
   active = true,

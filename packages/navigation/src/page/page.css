@@ -1,8 +1,8 @@
 @layer metro.navigation {
   /*
-   * Page grid (METRO.md §2.1, §9.1). Breakpoints follow the space available to the app (the MetroProvider
-   * container): narrow < 48em, medium 48–80em, wide ≥ 80em. At 1366 × 768: title x = 120, baseline y = 100,
-   * content y = 140…708 (60 px bottom space).
+   * The MetroProvider container sets the breakpoints. Narrow is below 48em, medium is 48em to below 80em, and wide
+   * starts at 80em. At 1366 × 768, title x = 120, baseline y = 100, and content runs from y = 140 to 708 with 60
+   * px below.
    */
   .metro-page,
   :where(.metro-page-header:not(.metro-page > .metro-page-header)) {

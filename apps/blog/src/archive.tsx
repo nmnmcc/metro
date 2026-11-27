@@ -67,7 +67,7 @@ function archiveLinkId(slug: string): string {
   return `archive-${slug}`;
 }
 
-/** The public article archive with URL-backed topic and full-text filters. */
+/** The article archive keeps topic and full-text search filters in the URL. */
 export function Archive({ pathPrefix }: { pathPrefix: string }): ReactElement {
   const list = useRef<HTMLUListElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);

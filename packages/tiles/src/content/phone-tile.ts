@@ -2,14 +2,14 @@ import { tileContentError } from "./tile-content.js";
 import type { TileImage } from "./tile-content.js";
 
 /**
- * Phone tile styles. Sizes in phone px (480 per screen width): small 99 × 99, medium 210 × 210, wide 432 × 210.
+ * Phone tile sizes use 480 units across the screen. Small is 99 × 99, medium is 210 × 210, and wide is 432 × 210.
  *
- * - `flip`: the medium and wide tile flip over to a back face with its own title, body and image.
- * - `cycle`: the medium and wide tile slide through one to nine photos.
- * - `iconic`: a monochrome icon with the count beside it on the theme color (or an opaque custom color);
- *   the wide tile adds up to three lines of content.
+ * - `flip` turns a medium or wide tile to a back with its own title, text, and image.
+ * - `cycle` slides a medium or wide tile through one to nine photos.
+ * - `iconic` shows a one-color icon and count on the theme color or a solid custom color. A wide tile adds up to
+ *   three lines.
  *
- * Small tiles show only their small image or icon (and count); they never flip or cycle.
+ * A small tile shows its small image or icon and count. Its face stays still.
  */
 export interface FlipTile {
   readonly style: "flip";

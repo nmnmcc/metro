@@ -8,7 +8,7 @@ import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 export type PageBack = { label: string; onBack: () => void } | ReactElement;
 
 export interface PageHeaderProps extends Omit<ComponentPropsWithRef<"header">, "title"> {
-  /** Page title: the `h1` that tells users where they are (METRO.md §4). */
+  /** Page title: the `h1` that tells users where they are. */
   title: ReactNode;
   /**
    * Phone application title, shown in capitals above the page title. Not drawn on desktop, where the app's name
@@ -16,8 +16,8 @@ export interface PageHeaderProps extends Omit<ComponentPropsWithRef<"header">, "
    */
   appTitle?: ReactNode;
   /**
-   * Desktop Back button before the title. Render it only while there is a valid history entry (METRO.md §4).
-   * On phone the system Back key goes back, so no on-screen button is drawn.
+   * Put Back before the desktop title only when there is a history entry to return to. On phones, the system Back
+   * key handles this.
    */
   back?: PageBack | undefined;
   /** Commands and links aligned to the end of the header (settings, sign in, search). */
@@ -57,20 +57,20 @@ export interface PageProps extends Omit<ComponentPropsWithRef<"main">, "title"> 
   back?: PageBack | undefined;
   utilities?: ReactNode;
   /**
-   * `vertical`: content scrolls down the page. `responsive`: content runs edge to edge so a {@link Hub} or
-   * `PanRegion` can pan sideways in wide views (METRO.md §9.1) and keep the 120 px start guide itself.
+   * With `vertical`, content scrolls down. With `responsive`, it runs edge to edge so `Hub` or `PanRegion` can pan
+   * sideways in a wide view and keep the 120 px start guide.
    */
   axis?: "vertical" | "responsive";
-  /** Identifies the content. On change, the new content enters and focus from the replaced content moves to the title. */
+  /** Names the content. On change, the new content enters and focus from the replaced content moves to the title. */
   pageKey?: string;
   /** Play the page entrance when `pageKey` changes. Turn off when a router runs its own page transition. */
   animate?: boolean;
 }
 
 /**
- * A Metro page: header and content on the platform's grid. Wide desktop views use the 20 px grid: title at x = 120 with its baseline at y = 100, content from y = 140 and 50–130
- * px of space at the bottom (METRO.md §2.1). Medium (48–80em) and narrow (< 48em) views reduce the margins and
- * title size; phone pages use the 24 px guide.
+ * Put the header and content on the grid for this device. Wide desktop views use the 20 px grid, with the title at
+ * x = 120 and baseline y = 100. Content starts at y = 140 with 50–130 px below. Medium views (48em to below 80em)
+ * and narrow views (below 48em) use smaller margins and title sizes. Phone content uses the 24 px guide.
  */
 export function Page({
   title,

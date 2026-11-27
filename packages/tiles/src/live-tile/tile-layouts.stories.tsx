@@ -258,7 +258,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Every tile layout family at every size: text, block, columns, images, image collections, banners, thumbnails, lists, overlays and peeks. Peeks are paused on their front face here.",
+          "See each tile layout at every size, with text, blocks, columns, images, image collections, banners, thumbnails, lists, overlays, and peeks. Peeks stay on their front face in these stories.",
       },
     },
   },

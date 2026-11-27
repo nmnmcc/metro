@@ -2,47 +2,36 @@
 
 Metro flyouts, menus, context menus, dialogs, the settings pane and tooltips for React 19.
 
-Native popovers (`popover="auto"` and `popover="hint"`) provide light dismiss and Escape. CSS anchor positioning
-places them near the trigger, and `<dialog>` supplies modal focus and backdrop behavior.
-`@nmnmcc/metro-motion` owns surface playback, including the phone swivel, context menu unfold and page zoom.
-A new open or close request retargets the active animation, and only the current request may complete a modal
-exit. Discrete top-layer transitions keep native popovers rendered through their Motion exit.
+Native popovers (`popover="auto"` and `popover="hint"`) can close on an outside action or Escape. CSS anchor positioning puts them near their trigger. The native `<dialog>` handles modal focus and the backdrop.
+
+`@nmnmcc/metro-motion` plays the animations, including the phone swivel, the opening of the context menu, and page zoom. A new open or close request picks up from the current position. Only the latest request can finish closing a modal. Discrete top-layer transitions keep popovers visible while they animate out.
 
 ```tsx
 import { ContextMenu, Dialog, Flyout, Menu, MenuItem, SettingsPane, Tooltip } from "@nmnmcc/metro-overlays";
 import "@nmnmcc/metro-overlays/styles.css";
 ```
 
-All rules live in `@layer metro.overlays`. Colors come only from `@nmnmcc/metro-core` tokens, so light, dark and
-forced colors work without overrides. Every surface branches on `useMetroPlatform()`.
+The CSS uses `@layer metro.overlays`. All colors come from `@nmnmcc/metro-core` tokens, so the styles work in light, dark, and forced colors. Each surface uses `useMetroPlatform()` to pick its layout and behavior.
 
 ## Components
 
 | Export | Use it for | Desktop | Phone |
 | --- | --- | --- | --- |
-| `Flyout` | Options, more information, short input, or a confirmation the user just asked for (METRO.md §5, §6.2) | Anchored surface | Anchored surface |
+| `Flyout` | Options, more information, short input, or a confirmation the user just asked for | Anchored surface | Anchored surface |
 | `Menu`, `MenuItem`, `MenuCheckboxItem`, `MenuSeparator` | Related commands that do not fit on the canvas ("Sort") | Anchored list | Anchored list |
 | `ContextMenu` | Local commands for an object or a selection, at most five | List above the pointer or finger | Full-width band, page zooms out |
-| `Dialog`, `AlertDialog` | The app cannot go on until the user decides | Full-width band, centered | Top band with swivel |
-| `SettingsPane` | Settings, account, help, about | End-edge panel, 346 or 646 px | Full screen |
+| `Dialog`, `AlertDialog` | Ask for a choice or confirmation before the app can go on | Full-width band, centered | Band that turns in from the top |
+| `SettingsPane` | Settings, account, help, about | Panel at the end edge, 346 or 646 px | Full screen |
 | `Tooltip` | A short hint for a control | 400 ms hover, keyboard focus, press-and-hold | Same, in the theme colors |
 
 ### Shared behavior
 
-- **Light dismiss.** Flyout, Menu, ContextMenu and Tooltip are native popovers: tapping or clicking outside, or Esc,
-  closes them. The settings pane is a modal `<dialog closedby="any">` whose transparent backdrop closes it on click
-  (with a click-position fallback where `closedby` is missing).
-- **Focus.** Focus moves into the surface when it opens (first focusable element of a flyout, first enabled menu
-  item, the Back button of the settings pane, the safe action of a dialog) and returns to where it was when it closes.
-  Modal dialogs make the page inert (`showModal()`).
-- **Placement.** `top` (the default for anchored surfaces), `bottom`, `start` and `end`; `start` and `end` follow the
-  writing direction. Surfaces flip to the opposite side when there is no room and stay 4 px from the anchor.
-- **Theme.** Anchored surfaces inherit the nearest Metro theme through the portal host. The surface fill and outline
-  distinguish the overlay from the canvas in either palette.
-- **Motion** (METRO.md §8). Anchored surfaces slide 0.75 rem away from the anchor and fade in over 333 ms
-  (`--metro-ease`) and fade out over 167 ms. Dialogs fade with their scrim on desktop and swivel on phones. The
-  settings pane enters through the end edge over 550 ms and leaves through it over 333 ms. With reduced motion every
-  change is immediate.
+- **Outside actions and Escape.** Flyout, Menu, ContextMenu, and Tooltip use native popovers. Tapping or clicking outside, or pressing Esc, closes them. The settings pane uses a modal `<dialog>`. A click on its clear backdrop closes it. It checks that the press and click both happen outside the panel.
+- **Focus.** When the surface opens, focus moves to the first focusable thing in the flyout, the first enabled item in the menu, Back in the settings pane, or the safe action in the dialog. Focus returns to its earlier place on close. Modal dialogs use `showModal()` to make the page inert.
+- **Placement.** Anchored surfaces can use `top`, `bottom`, `start`, or `end`. The default is `top`. The start and end sides follow the writing direction. The surface stays 4 px from the anchor and uses the other side when it needs more room.
+- **Theme.** Anchored surfaces use the nearest Metro theme through their portal host. The fill and outline make the overlay stand out from the canvas in both themes.
+- **Motion.** Anchored surfaces slide 0.75 rem away from the anchor and fade in over 333 ms
+  (`--metro-ease`) and fade out over 167 ms. Dialogs fade with their scrim on desktop and swivel on phones. The settings pane enters from the end edge over 550 ms and leaves through the same edge over 333 ms. With reduced motion all changes happen at once.
 
 ## Flyout
 
@@ -52,11 +41,10 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 </Flyout>
 ```
 
-- Non-modal `<dialog popover="auto">` named by its optional `title` (`aria-labelledby`).
-- Metrics: 2 px border, content padding 17 px top and 20 px elsewhere, 70 × 54 px minimum and 450 × 718 px maximum
-  (always within the viewport), scrolls when taller.
+- A non-modal `<dialog popover="auto">`. If it has a `title`, the title names it through `aria-labelledby`.
+- Use a 2 px border and padding of 17 px above and 20 px on the other sides. The size runs from 70 × 54 px to 450 × 718 px within the viewport. Taller content scrolls.
 - `placement="full"` centers the flyout in the window.
-- Children can be a function that receives `close`, for one-shot commands that close the flyout once they run.
+- Children can be a function that receives `close`. Use it to close the flyout after a command that runs once.
 
 ## Menu
 
@@ -69,17 +57,10 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 </Menu>
 ```
 
-- `role="menu"` popover; items are buttons with `menuitem` / `menuitemcheckbox` roles and roving focus.
-- Keyboard (WAI-ARIA menu pattern): ArrowDown or ArrowUp on the trigger opens on the first or last item; arrows move
-  and wrap, skipping disabled items; Home and End jump; printable keys type ahead (500 ms buffer, a repeated letter
-  cycles); Enter or Space activates; Esc or Tab closes and focus returns to the trigger.
-- Activating an item runs `onClick` and closes the menu (`event.preventDefault()` keeps it open). A checkbox item
-  toggles and closes.
-- Metrics: 2 px border, 5 px above and below the list. Items are semibold 14.667 px (the caption token) with padding
-  10 / 20 / 12 px and at least a 48 px input area (METRO.md §7.1); hover and keyboard focus fill with the hover token,
-  pressing inverts to the pressed token, disabled items use the disabled token. A check mark is a 16 px glyph with a
-  10 px gap; when any item can be checked, every label keeps that 26 px indent. Separators are 1 px rules with
-  9 / 20 / 10 px around them.
+- The popover has `role="menu"`. Its buttons have `menuitem` or `menuitemcheckbox` roles. One item at a time can take focus with Tab.
+- On the trigger, ArrowDown opens the first item and ArrowUp opens the last. Arrow keys wrap and skip disabled items. Home and End go to the first and last enabled items. Type a letter or word to find an item. The text stays in the buffer for 500 ms, and repeated letters cycle through matches. Enter or Space runs the item. Esc or Tab closes the menu and focus returns to the trigger.
+- Picking an item runs `onClick` and closes the menu. Call `event.preventDefault()` to keep it open. A checkbox item changes its checked state and closes the menu.
+- The border is 2 px, with 5 px above and below the list. Items use 14.667 px semibold text from the caption token, 10 / 20 / 12 px padding, and an input area of at least 48 px. Hover and keyboard focus use the hover token. A press uses the inverse pressed color and disabled items use the disabled token. A 16 px check mark and 10 px gap give every label a 26 px indent when any item can be checked. Separators are 1 px lines with 9 / 20 / 10 px around them.
 
 ## ContextMenu
 
@@ -89,25 +70,11 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 </ContextMenu>
 ```
 
-- Opens by right-click, by press-and-hold with touch or pen (500 ms on desktop, 1 s on phones; 10.2 px of movement
-  cancels the hold, and the click that ends a hold is suppressed), by Shift+F10 or the Menu key on the focused owner,
-  or by the app (`open` plus `anchor`, a point or a selection rectangle in viewport coordinates, with `placement`
-  `above` (default), `below`, `start` or `end`).
+- Open with a right click, a touch or pen hold, Shift+F10, or the Menu key. The keyboard works when the menu owner has focus. Hold for 500 ms on desktop or 1 s on a phone. A move of 10.2 px cancels the hold. The click at the end of a hold has no effect. From code, set `open` and an `anchor` point or selection rectangle in viewport coordinates. Set `placement` to `above` (the default), `below`, `start`, or `end`.
 - Text fields, `contenteditable` and anything inside `[data-native-context-menu]` keep the browser's clipboard menu.
-- At most five commands (METRO.md §5); more throws a `RangeError`.
-- **Desktop:** the menu (menu metrics above) sits just above the pointer or finger, centered on it, so the hand never
-  covers it, and flips below when there is no room. For a selection or a keyboard request it opens on the preferred
-  side of the rectangle.
-- **Phone:** a full-width band in the theme’s surface colors (semilight 32 phone px, padding 25 / 10,
-  list padding 18 above and 28 below, a 2 px surface rule plus a 2 px band on each side). Portrait placement: directly
-  below the owner if it fits, else directly above it, else at the finger, else pinned to the bottom (or to the top
-  when taller than the screen). Landscape: a full-height column 480 phone px wide on the half away from the finger.
-  It unfolds: a thin bar grows across the screen from the start edge (0–300 ms, linear), then the items open downward
-  (300–420 ms), and the far edge rule appears at 410 ms. Meanwhile the page zooms out about the screen center to 94 %
-  and fades 30 % toward the canvas over 420 ms on an exponential ease-in-out (exponent 2, sampled exactly into a
-  `linear()` easing). The owner stays lifted above the shade at full size and brightness. Closing removes the menu at
-  once and zooms the page back in over the same 420 ms. A tap outside or Back (Esc) closes it; the tap never reaches
-  the page.
+- Use up to five commands. A sixth throws a `RangeError`.
+- **Desktop.** The context menu uses the same sizes as Menu. It sits just above the pointer or finger, centered on it so the user's hand stays clear. It moves below when there is no room. For a selection or keyboard request, it opens on the preferred side of the rectangle.
+- **Phone.** The menu is a full-width band in the theme's surface colors. It uses semilight 32 phone px text, padding of 25 / 10, list padding of 18 above and 28 below, a 2 px surface line, and a 2 px band on each side. In portrait, place it below the owner when it fits, then try above it, then at the finger. If none of these fit, put it at the bottom, or at the top if taller than the screen. In landscape, use a full-height column 480 phone px wide on the half away from the finger. A thin bar grows across the screen from the start edge from 0 to 300 ms at a steady speed. The items open down from 300 to 420 ms. The far edge line appears at 410 ms. Over the same 420 ms, the page scales to 94% around the screen center and fades 30% toward the canvas. The exponential ease-in-out uses exponent 2 with its exact samples in `linear()`. The owner stays above the shade at full size and brightness. Closing removes the menu at once and returns the page to full size over 420 ms. Back (Esc) or a tap outside closes it. The tap stops at the menu backdrop.
 
 ## Dialog
 
@@ -124,23 +91,13 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 </Dialog>
 ```
 
-- Modal `<dialog>` opened with `showModal()`: the page behind is inert and dimmed by `--metro-scrim`. `role` is
-  `dialog` by default; `AlertDialog` (or `role="alertdialog"`) is for errors and confirmations that interrupt.
-- One to three actions on desktop, one or two on phones (typed as a one-to-three tuple; a third action on a phone
-  throws a `RangeError`). Without `actions` the dialog has a single Close action (`closeLabel`).
-- `defaultAction` (default: the first) runs on Enter when focus is not on another button and is drawn in the accent
-  color on desktop. `cancelAction` runs on Esc and Back (`closedby="closerequest"`); with one action it is that
-  action; with several and no cancel action, Esc does nothing (`closedby="none"`).
-- Initial focus is the cancel action (or the default action when there is none), so a stray key press cannot
-  confirm a dangerous action (METRO.md §6.2). Focus is trapped and returns to the opener on close.
-- Both bands use the chrome color so they stand out from the scrim in either theme.
-- **Desktop:** a full-width band centered vertically in the app window; title (light, 26 px title token) and message
-  in a centered column (at most 680 px, the middle half of a 1366 px screen), actions at the end edge, 10 px apart,
-  each at least 120 px wide. Fades in over 333 ms with the scrim; fades out over 167 ms.
-- **Phone:** a band across the top of the screen in the chrome color. Title semibold 32 phone px (margin 8 above,
-  24 at the sides), message semilight 22.667 (11 above), 18 below the text, two half-width buttons (24 phone px
-  inset and apart, 3 px borders, semibold 25.333). It swivels in about its horizontal axis and swivels out before it
-  closes; the scrim (60 % of the canvas color) fades.
+- Open the modal `<dialog>` with `showModal()`. The page behind it is inert and dimmed by `--metro-scrim`. Use the default `dialog` role for a normal dialog. Use `AlertDialog` or `role="alertdialog"` for an error or confirmation that interrupts work.
+- Desktop takes one to three actions. A phone takes one or two. The type is a tuple of one to three actions. A third action on a phone throws a `RangeError`. If you leave out `actions`, the dialog has one Close action named by `closeLabel`.
+- `defaultAction` sets the action Enter runs if focus is outside a control and away from the message. It uses the accent color on desktop and defaults to the first action. `cancelAction` runs on Esc and Back (`closedby="closerequest"`). With one action, that action is also Cancel. With several and no cancel action, Esc has no effect (`closedby="none"`).
+- Focus starts on the cancel action when there is one. With none, it starts on the default action for a regular dialog or the message for an alert dialog. It also starts on the message if the safe action is disabled. Give the dialog a cancel action when a stray key press would be costly. Focus stays inside while the dialog is open and returns to the opener on close if it is still on the page.
+- Both bands use the chrome color so the dialog stands out from the shade in either theme.
+- **Desktop.** The band fills the width and sits at the vertical center of the app window. The title uses the light 26 px title token. It shares a centered column with the message, at most 680 px wide, or about half of a 1366 px screen. Actions sit at the end edge, at least 120 px wide with gaps of 10 px. The band and shade fade in over 333 ms and out over 167 ms.
+- **Phone.** The band fills the top edge in the chrome color. The title is semibold at 32 phone px, with 8 above and 24 at the sides. The message is semilight at 22.667, with 11 above and 18 below. Two half-width buttons sit 24 phone px from the edges and each other, with 3 px borders and semibold 25.333 text. The band turns around its horizontal axis when it opens or closes. The shade fades at 60% of the canvas color.
 
 ## SettingsPane
 
@@ -150,15 +107,10 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 </SettingsPane>
 ```
 
-- Full-height modal `<dialog>` at the end edge (right in left-to-right layouts, left in right-to-left ones),
-  `width="narrow"` (346 px, default) or `"wide"` (646 px); full screen on phones.
-- Header: 80 px tall in `headerBackground` (default: the accent; use the app's brand color, the same as its launch
-  tile) with `headerForeground` text (default: the on-accent token), holding Back, the title and an optional 30 × 30
-  logo. The inner edge has a 1 px border in the header color 20 % darker (relative color syntax).
-- Back runs `onBack` (for example to return to a list of settings) or closes the pane. Esc and a click outside close
-  it; focus returns to where it was.
-- Content scrolls under the header with 40 px side padding and 39 px at the bottom. Changes apply at once; there is
-  no Save button.
+- The modal `<dialog>` fills the height at the end edge, on the right in left-to-right writing and on the left in right-to-left writing. Use `width="narrow"` (346 px, the default) or `"wide"` (646 px). It fills the screen on phones.
+- The header is 80 px high. It holds Back, the title, and an optional 30 × 30 logo. Use the launch tile's brand color as `headerBackground`. The default is the accent. Set `headerForeground` for the text. Its default is the on-accent token. The 1 px inner border uses the header color 20% darker, through CSS relative color syntax.
+- Back runs `onBack` if set, for example to return to a list of settings. Otherwise Back closes the pane. Esc and a click outside also close the pane and focus returns to where it was.
+- Content scrolls under the header with 40 px padding at the sides and 39 px at the bottom. Changes take effect at once without a Save button.
 - Slides in from the edge over 550 ms (`--metro-ease`) and out through it over 333 ms (`--metro-ease-in`).
 
 ## Tooltip
@@ -167,28 +119,22 @@ forced colors work without overrides. Every surface branches on `useMetroPlatfor
 <Tooltip content="Add to favorites" trigger={(props) => <IconButton {...props} icon="favorite" label="Favorite" />} />
 ```
 
-- `popover="hint"` (falls back to `manual`), `role="tooltip"`, referenced by the trigger's `aria-describedby`.
+- Uses `popover="hint"` with `manual` as the fallback, and `role="tooltip"`. The trigger points to it with `aria-describedby`.
 - Shows after 400 ms of mouse hover, 400 ms after keyboard focus, or after a 400 ms touch or pen press-and-hold.
-  Hides when the pointer leaves (after a 100 ms grace period so it can be hovered), on blur, on Esc, on a mouse
-  press, and when the finger lifts; the click that ends a hold does not activate the control.
-- Gap to the trigger: 12 px for keyboard, 20 px for mouse, 45 px for touch so the finger never covers the text.
-- Metrics: 12 px text, padding 6 / 10 / 7 px, 2 px border in the muted token, square corners. Fades in and out
-  without moving.
-- It does not hide itself after a timeout: WCAG 1.4.13 requires hover and focus content to stay until dismissed.
+  Hides on blur, Esc, a mouse press, or when the finger lifts. When the pointer leaves the trigger, wait 100 ms so it can reach the tooltip. The click at the end of a hold cannot run the control.
+- Leave 12 px between the tip and trigger for keyboard, 20 px for mouse, and 45 px for touch. This keeps the text clear of the finger.
+- Use 12 px text, padding of 6 / 10 / 7 px, a 2 px border in the muted color, and square corners. Fade in and out without moving.
+- It stays until the user dismisses it, moves away, or takes focus off it. This meets the WCAG 1.4.13 rule for content that opens on hover or focus.
 
 ## Decisions
 
-- Menu keyboard support is a small, tested implementation of the WAI-ARIA menu pattern on native popovers rather
-  than a state machine library, because the platform already provides light dismiss, Esc, the top layer and focus
-  return; only arrow keys, Home/End and type-ahead are added.
-- Overlays are declarative; there is no promise-returning imperative API. A dialog is rendered with `open` and
-  reports through `onAction` and `onOpenChange`.
-- The phone back key is mapped to Esc (the close request every surface already handles).
+- Native popovers provide outside dismissal, Esc, the top layer, and focus return. The menu adds tested support for arrow keys, Home, End, and type-ahead to match the WAI-ARIA menu pattern.
+- Render a dialog with `open` and handle its events through `onAction` and `onOpenChange`. Overlay APIs use props and callbacks.
+- The phone Back key sends the same close request as Esc.
 
 ## References
 
-These document the experience the components reproduce. They are used only for observed behavior, metrics and
-colors; no API shape or name is taken from them.
+These sources show the behavior, sizes, and colors behind the components. Metro uses its own React and web APIs and names.
 
 | URL | Documents |
 | --- | --- |
@@ -211,8 +157,4 @@ colors; no API shape or name is taken from them.
 | https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/ | Modal dialog focus and keyboard |
 | https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html | Tooltips stay until dismissed (no timeout) |
 
-Observed values without a public page (measured from period apps and recreations): the phone context menu's unfold
-timing (300 ms across, 120 ms down), page zoom (94 %, 30 % shade, 420 ms, exponential ease-in-out with exponent 2),
-band metrics (semilight 32, padding 25/10, list padding 18/28) and portrait/landscape placement rules; the phone
-message band's metrics (title 32 semibold, message 22.667 semilight, 24 px insets, half-width buttons, 60 % canvas
-scrim) and its swivel; tooltip timings (400 ms hover and touch, offsets 12/20/45 px).
+Measurements from apps of the time and later recreations include the phone context menu's opening time (300 ms across and 120 ms down), page zoom (94%, 30% shade, 420 ms, exponential ease-in-out with exponent 2), band sizes (semilight 32, padding 25/10, and list padding 18/28), and places to open in portrait and landscape. Measurements also include the phone dialog's turn and band sizes (32 semibold title, 22.667 semilight message, 24 px insets, half-width buttons, and 60% canvas shade) and the tooltip times and gaps (400 ms for hover and touch, with gaps of 12/20/45 px).

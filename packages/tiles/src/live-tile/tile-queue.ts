@@ -11,7 +11,7 @@ export interface TileNotification {
   readonly tag?: string;
   /** When the update leaves the tile (ms since the epoch). */
   readonly expires?: number;
-  /** Personal content: hidden on public surfaces (METRO.md §9.2). */
+  /** Personal content: hidden on public surfaces. */
   readonly private?: boolean;
 }
 
@@ -19,7 +19,7 @@ export interface TileNotification {
 export interface ScheduledTileNotification extends TileNotification {
   /** Delivery time (ms since the epoch). */
   readonly at: number;
-  /** Identifies it for `unschedule` (generated when omitted). */
+  /** Names it for `unschedule` (generated when left out). */
   readonly id?: string;
 }
 
@@ -40,7 +40,7 @@ export interface PendingTileNotification extends Omit<QueuedTileNotification, "k
 }
 
 export interface TileQueueState {
-  /** Newest first; at most five. */
+  /** Keep up to five. Put the newest first. */
   readonly notifications: readonly QueuedTileNotification[];
   readonly scheduled: readonly PendingTileNotification[];
   /** Whether each size cycles through the queue (otherwise it shows the newest update). */
@@ -55,17 +55,17 @@ export type PollInterval = "half-hour" | "hour" | "six-hours" | "twelve-hours" |
 export interface TileQueueOptions {
   scheduler?: TileScheduler;
   /**
-   * Updates older than this leave the tile so it returns to its default face (METRO.md §9.2: refresh at least
-   * weekly). Default: 7 days. `Infinity` keeps updates until they expire.
+   * A tile goes back to its default face once an update is too old. The default age limit is 7 days. Set
+   * `Infinity` to keep updates until they expire.
    */
   staleAfter?: number;
-  /** Persists the queue, schedule and settings (validated on load), e.g. `localStorage`. */
+  /** Saves the queue, schedule and settings (validated on load), for example, `localStorage`. */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /** Storage key. Default: `metro-tile-queue`. */
   storageKey?: string;
   /** `fetch` for polled feeds. */
   fetch?: (input: string) => Promise<Pick<Response, "ok" | "status" | "json">>;
-  /** Reports feed and storage failures. */
+  /** Reports problems with the feed or storage. */
   onError?: (error: unknown) => void;
 }
 
@@ -107,7 +107,7 @@ export function validateTileNotification(value: unknown): TileNotification {
   };
 }
 
-/** A live tile's update queue (see {@link createTileQueue}). */
+/** A live tile's update queue. */
 export interface TileQueue {
   /** Shows an update on the tile. */
   readonly push: (notification: TileNotification) => void;
@@ -115,7 +115,7 @@ export interface TileQueue {
   readonly clear: () => void;
   /** Turns cycling through the queue on or off, for every size or the given ones. */
   readonly setCycling: (cycle: boolean, sizes?: readonly ("medium" | "wide" | "large")[]) => void;
-  /** Schedules an update; returns its id. */
+  /** Set an update time and return the update ID. */
   readonly schedule: (notification: ScheduledTileNotification) => string;
   readonly unschedule: (id: string) => void;
   /** Turns live updates off (the tile shows its default face) or back on. */
@@ -126,7 +126,7 @@ export interface TileQueue {
    */
   readonly poll: (urls: string | readonly string[], options: { every: PollInterval; start?: number }) => void;
   readonly stopPolling: () => void;
-  /** Pauses expiry, delivery and polling (e.g. while the owning component is unmounted). */
+  /** Pauses expiry, delivery and polling (for example, while the owning component is unmounted). */
   readonly suspend: () => void;
   /** Catches up on expiry and delivery and restarts timers and polling after `suspend`. */
   readonly resume: () => void;
@@ -137,10 +137,10 @@ export interface TileQueue {
 }
 
 /**
- * Creates a live tile's update queue. `push` shows an update; with cycling on for a size the tile cycles through
- * the five newest, and an update with the same `tag` replaces the queued one. Updates leave at their expiry time
- * and once stale (default a week), scheduled updates arrive on time, a feed can be polled for JSON updates, and
- * `clear` returns the tile to its default face. State is plain data, observable with `useSyncExternalStore`.
+ * Use `push` to show an update. If cycling is on for a size, show the five newest in turn. A matching `tag`
+ * replaces the queued update. Remove updates at their expiry or when they get too old (one week by default). Show
+ * scheduled updates at their set times. The queue can read JSON updates from a feed. Use `clear` to show the
+ * default face again. Read the plain state data with `useSyncExternalStore`.
  */
 export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
   const scheduler = options.scheduler ?? systemScheduler;
@@ -361,7 +361,7 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
   };
 }
 
-/** Validates persisted queue state; throws on an unknown document, drops invalid entries. */
+/** Validates saved queue state; throws on an unknown document, drops invalid entries. */
 function readStoredQueue(data: unknown, nextKey: () => string): TileQueueState {
   if (!isRecord(data) || data["version"] !== 1) throw new TypeError("Unsupported tile queue storage format");
   const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
@@ -413,7 +413,7 @@ function readStoredQueue(data: unknown, nextKey: () => string): TileQueueState {
 
 export interface VisibleTileOptions {
   readonly formFactor: FormFactor;
-  /** Hide updates marked `private` (METRO.md §9.2). */
+  /** Hide updates marked `private`. */
   readonly publicSurface?: boolean;
 }
 

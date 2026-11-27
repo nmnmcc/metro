@@ -13,7 +13,7 @@ export function MetroPortal({ children }: { children: ReactNode }): ReactElement
   return environment.portal ? createPortal(children, environment.portal) : null;
 }
 
-/** Creates a nested portal host, e.g. so a popup inside a modal dialog stays inside its focus trap. */
+/** Creates a nested portal host, for example, so a popup inside a modal dialog stays inside its focus trap. */
 export function MetroPortalScope({ children }: { children: ReactNode }): ReactElement {
   const environment = useMetro();
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);

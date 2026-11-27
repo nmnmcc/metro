@@ -58,9 +58,9 @@ export function boundaryIndex(boundaries: ArrayLike<number>, offset: number): nu
 }
 
 /**
- * Largest index `i` in `[lo, hi]` for which the monotone predicate `fits(i)` holds, given that `fits(lo)` holds.
- * Gallops from `lo` with `hint` as the first step (the previous column's length is a good guess), then bisects,
- * so a column costs O(log(column length)) layout probes instead of O(log(document length)).
+ * Find the largest index `i` in `[lo, hi]` for which `fits(i)` is true. Start at `lo`, which fits. Use `hint` for
+ * the first step and double the step until it stops fitting, then search by halves. The last column’s length is a
+ * good hint. A column takes O(log(column length)) layout checks instead of O(log(document length)).
  */
 export function searchFit(lo: number, hi: number, fits: (index: number) => boolean, hint = 64): number {
   let good = lo;
@@ -85,7 +85,7 @@ export function searchFit(lo: number, hi: number, fits: (index: number) => boole
 }
 
 /**
- * `true` when two glyph boxes sit on the same line. Glyph boxes are content areas, not line boxes, so with tight
+ * `true` when two icon boxes sit on the same line. Icon boxes are content areas, not line boxes, so with tight
  * leading (56/68 headers) boxes of adjacent lines overlap; comparing each box's vertical centre with the other
  * box's extent stays correct there and with mixed font sizes on one line.
  */
@@ -98,10 +98,11 @@ export function sameLine(a: LineRect, b: LineRect): boolean {
 /**
  * Start of the line that holds the grapheme at `offset`, scanning back over `positions` (grapheme boundaries in
  * `[start, offset]`, ascending). `rectAt(p)` returns the box of the grapheme starting at `p`, or `null` for
- * collapsed white space and zero-size boxes (which belong to either line). The result never precedes `start`.
+ * collapsed white space and zero-size boxes (which belong to either line). The result never comes before `start`.
  *
- * The browser has already broken the lines; this reads where it broke them, so the column ends exactly where
- * the full layout would wrap (UAX #14, hyphens, CJK, `overflow-wrap`), without re-implementing line breaking.
+ * The browser has already broken the lines; this reads where it broke them, so the column ends exactly where the
+ * full layout would wrap (Unicode line breaks, hyphens, CJK, and `overflow-wrap`), without re-implementing line
+ * breaking.
  */
 export function lineStart(
   positions: ArrayLike<number>,
@@ -125,7 +126,7 @@ export function lineStart(
   return result;
 }
 
-/** Groups glyph boxes (in reading order) into lines and returns the line count (for `maxLines`). */
+/** Groups icon boxes (in reading order) into lines and returns the line count (for `maxLines`). */
 export function countLines(rects: Iterable<LineRect>): number {
   let lines = 0;
   let current: { top: number; bottom: number } | null = null;
@@ -154,7 +155,7 @@ export function lookahead(text: string, offset: number, limit = 256): number {
   return end;
 }
 
-/** Moves `offset` back over trailing white space, never before `start` (an ellipsis follows the last glyph). */
+/** Moves `offset` back over trailing white space, never before `start` (an ellipsis follows the last icon). */
 export function trimTrailingSpace(text: string, start: number, offset: number): number {
   let end = offset;
   while (end > start && /\s/u.test(text.charAt(end - 1))) end--;

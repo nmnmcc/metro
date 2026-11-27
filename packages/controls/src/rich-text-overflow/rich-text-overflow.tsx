@@ -5,19 +5,19 @@ import { registerRegion, updateRegion } from "../rich-text/registry.js";
 import type { OverflowState } from "../rich-text/registry.js";
 
 export interface RichTextOverflowProps extends Omit<ComponentPropsWithRef<"div">, "children"> {
-  /** Most lines this region shows. `0` (default) means no limit. */
+  /** The most lines this region can show. Use `0` for no limit. The default is `0`. */
   maxLines?: number;
-  /** Called when content starts or stops continuing past this region. Mirrors `data-overflowing`. */
+  /** Runs when content starts or stops continuing past this region. Mirrors `data-overflowing`. */
   onOverflowChange?: (overflowing: boolean) => void;
-  /** Called when this region ends the chain and starts or stops being cut. Mirrors `data-trimmed`. */
+  /** Runs when this region ends the chain and starts or stops being cut. Mirrors `data-trimmed`. */
   onTrimmedChange?: (trimmed: boolean) => void;
 }
 
 /**
- * A region that continues a `RichText`: list its ref or `id` in the RichText's `regions` and it shows the content
- * that did not fit in the boxes before it, in the RichText's text formatting. Size and place it with ordinary CSS
- * (grid cells, columns of different widths, a box beside an image); it has no content of its own. The text
- * re-flows when any box of the chain changes size, so a Metro article can pan horizontally across columns.
+ * Put this box’s ref or `id` in the `RichText` component’s `regions`. It shows the text that did not fit in
+ * earlier boxes and uses the same formatting. Set its size and place with CSS, for example in grid cells, columns
+ * of different widths, or beside an image. This box has no content of its own. If any box changes size, the text
+ * flows through the boxes again. This lets an article pan sideways across columns.
  */
 export function RichTextOverflow({
   maxLines = 0,

@@ -15,8 +15,8 @@ import { createTextMap } from "./text-map.js";
 import type { Slice, TextMap } from "./text-map.js";
 
 /**
- * How the end of the chain is cut when content is left over: `none` ends at the last whole line, `clip` cuts
- * glyphs at the box edge, `ellipsis` and `word-ellipsis` cut at a grapheme or word boundary and draw "…".
+ * How the end of the chain is cut when content is left over: `none` ends at the last whole line, `clip` cuts icons
+ * at the box edge, `ellipsis` and `word-ellipsis` cut at a grapheme or word boundary and draw "…".
  */
 export type TextTrimming = "none" | "clip" | "ellipsis" | "word-ellipsis";
 
@@ -107,12 +107,12 @@ interface TextSelection {
  * The linked-overflow engine behind `RichText` `regions`: magazine layout across boxes of any size and position.
  *
  * CSS multi-column only makes equal columns inside one box and CSS has no standard way to flow text between
- * separate boxes, so the engine fragments the content itself with the Range and Intl APIs. The RichText's
- * children render (live, through a React portal) into a detached source element. Each box in the chain — the
- * RichText's own box, then every region in order — receives a clone of one offset range of that source. A box's
- * range ends where the browser itself wraps the last line that fits: a galloping binary search over grapheme
- * offsets finds the longest prefix that fits, then the glyph boxes of a look-ahead layout locate the start of the
- * line holding the first grapheme that does not. Boxes can differ in width, height, padding and position.
+ * separate boxes, so the engine fragments the content itself with the Range and Intl APIs. The RichText's children
+ * render (live, through a React portal) into a detached source element. Each box in the chain — the RichText's own
+ * box, then every region in order — receives a clone of one offset range of that source. A box's range ends where
+ * the browser itself wraps the last line that fits: a galloping binary search over grapheme offsets finds the
+ * longest prefix that fits, then the icon boxes of a look-ahead layout locate the start of the line holding the
+ * first grapheme that does not. Boxes can differ in width, height, padding and position.
  *
  * Every source node appears in exactly one box (split ancestors are shallow copies, `id`s stay on the first part),
  * so assistive technology reads the text once, in chain order; `aria-flowto` links each box to the next. Copy maps
@@ -234,7 +234,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     }
   };
 
-  /** One pass of {@link fill}: the line-start break of the longest prefix that fits, searching boundaries ≤ `limit`. */
+  /** One pass of `fill`: the line-start break of the longest prefix that fits, searching boundaries ≤ `limit`. */
   const fillBelow = (box: FlowBox, start: number, limit: number): number => {
     const map = mapOf();
     const bounds = map.boundaries;

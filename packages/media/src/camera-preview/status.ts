@@ -1,8 +1,14 @@
 /**
- * Camera preview states. `idle`: not started. `requesting`: waiting for the camera or the permission prompt.
- * `active`: showing frames. `denied`: the user or a policy blocked camera access. `unavailable`: no camera
- * matches. `busy`: the camera is held by another app or failed to start. `insecure`: the page is not a secure
- * context, so the browser offers no camera API. `error`: anything else.
+ * Camera preview states.
+ *
+ * - `idle` means the preview has yet to start.
+ * - `requesting` waits for the camera or permission.
+ * - `active` shows frames.
+ * - `denied` means the user or a policy blocked access.
+ * - `unavailable` means no camera matches.
+ * - `busy` means another app holds the camera or it failed to start.
+ * - `insecure` means the browser gives this page no camera API because the page is not a secure context.
+ * - `error` covers other failures.
  */
 export type CameraPreviewStatus =
   | "idle"
@@ -42,7 +48,7 @@ export function shouldMirror(
   return reported ? reported === "user" : requested === "user";
 }
 
-/** The next camera in the list after `current`, wrapping around. */
+/** The next camera in the list after `current`, wrapping at the ends. */
 export function nextDevice(devices: readonly { deviceId: string }[], current: string | undefined): string | undefined {
   if (devices.length === 0) return undefined;
   const index = devices.findIndex((device) => device.deviceId === current);

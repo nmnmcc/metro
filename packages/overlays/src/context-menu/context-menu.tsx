@@ -38,26 +38,26 @@ export interface ContextMenuAnchor {
 /** Side of a selection the desktop menu prefers. A pointer point always opens the menu above the point. */
 export type ContextMenuPlacement = "above" | "below" | "start" | "end";
 
-/** Metro: a context menu holds at most five commands (METRO.md §5). */
+/** Use at most five commands in a context menu. */
 export const contextMenuLimit = 5;
 
 export interface ContextMenuProps extends Omit<ComponentPropsWithRef<"div">, "children"> {
   /** `MenuItem`, `MenuCheckboxItem` and `MenuSeparator` elements; at most five commands. */
   items: ReactNode;
-  /** Accessible name of the menu, such as "Photo actions". */
+  /** Name that assistive technology reads for the menu, such as "Photo actions". */
   label: string;
   /** The owner: right-click, press-and-hold, Shift+F10 or the Menu key on it opens the menu. */
   children?: ReactNode;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
-  /** Opens the menu here when `open` is set by the app, such as around a text selection. Defaults to the owner. */
+  /** Opens the menu here when `open` is set by the app, such as around a text selection. The default is the owner. */
   anchor?: ContextMenuAnchor | undefined;
-  /** Side of a selection or of the focused owner the desktop menu prefers. Defaults to `above`. */
+  /** Side of a selection or of the focused owner the desktop menu prefers. The default is `above`. */
   placement?: ContextMenuPlacement | undefined;
-  /** Phone: zoom the page out behind the menu. Defaults to `true`. */
+  /** Phone: zoom the page out behind the menu. `true` by default. */
   zoom?: boolean | undefined;
-  /** Phone: fade the page toward the canvas behind the menu. Defaults to `true`. */
+  /** Phone: fade the page toward the canvas behind the menu. `true` by default. */
   dim?: boolean | undefined;
   /** Leaves the owner's native behavior alone. */
   disabled?: boolean | undefined;
@@ -128,12 +128,14 @@ const desktopPlacement = { above: "top", below: "bottom", start: "start", end: "
 
 /**
  * Metro context menu: local commands for an object or a text selection, opened where the user asked for them.
- * Opens by right-click, by press-and-hold (touch or pen), by Shift+F10 or the Menu key, or by the app at a point or
- * around a selection. Text fields keep the browser's own clipboard menu.
+ * Opens by right-click, by press-and-hold (touch or pen), by Shift+F10 or the Menu key, or by the app at a point
+ * or around a selection. Text fields keep the browser's own clipboard menu.
  *
- * - Desktop: a white list just above the pointer or finger (or beside the selection), flipping when there is no room.
- * - Phone: a full-width band below or above the owner that unfolds into view while the page zooms out to 94% and fades
- *   30% toward the canvas; the owner stays lifted at full size. Tapping outside or Back (Esc) closes it.
+ * - Desktop: a white list just above the pointer or finger (or beside the selection), flipping when there is no
+ *   room.
+ * - Phone: a full-width band below or above the owner that unfolds into view while the page zooms out to 94% and
+ *   fades
+ * 30% toward the canvas; the owner stays lifted at full size. Tapping outside or Back (Esc) closes it.
  */
 export function ContextMenu({
   items,

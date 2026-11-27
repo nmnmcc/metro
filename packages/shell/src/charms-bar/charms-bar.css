@@ -3,7 +3,7 @@
     display: contents;
   }
 
-  /* ── Charms bar: 86 px wide at the end edge, full height ───────────────────────────────── */
+  /* Charms bar: 86 px wide at the end edge, full height */
   .metro-charms {
     position: fixed;
     inset-block: 0;
@@ -26,7 +26,7 @@
   .metro-charms:popover-open {
     display: flex;
   }
-  /* Hint: the glyphs alone over the page; the open bar slides in from the end edge. */
+  /* Hint: the icons alone over the page; the open bar slides in from the end edge. */
   .metro-charms[data-mode="open"] {
     background: var(--metro-chrome);
     border-inline-start: 1px solid var(--metro-input-border);
@@ -72,7 +72,7 @@
     cursor: default;
   }
 
-  /* ── Date and time panel at the bottom of the start edge ──────────────────────────────────────── */
+  /* Date and time panel at the bottom of the start edge */
   .metro-charms-clock {
     position: fixed;
     inset-block: auto 3.125rem;
@@ -144,7 +144,7 @@
     }
   }
 
-  /* ── Panes: 346 px wide, full height, from the end edge ───────────────────────────────────────── */
+  /* Panes: 346 px wide, full height, from the end edge */
   .metro-charms-pane {
     position: fixed;
     inset-block: 0;

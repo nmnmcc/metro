@@ -27,7 +27,7 @@
     color: var(--metro-disabled);
     cursor: default;
   }
-  /* Radio: a round 2px outline; selected shows a solid inner dot in the foreground color. */
+  /* Radio: a round 2 px outline; selected shows a solid inner dot in the foreground color. */
   .metro-radio-input {
     flex: none;
     display: block;
@@ -49,7 +49,7 @@
       transparent var(--metro-radio-dot-size)
     );
   }
-  /* The group's focus ring is drawn around the whole option by .metro-choice. */
+  /* The group's focus ring is drawn around the whole option by.metro-choice. */
   .metro-radio-input:focus-visible {
     outline: none;
   }

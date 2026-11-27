@@ -8,13 +8,13 @@ export interface IconProps extends Omit<
   "name" | "children" | "color" | "fill" | "viewBox" | "width" | "height"
 > {
   name: IconName;
-  /** Accessible name. Use this, `aria-label`, or `aria-labelledby` for a standalone glyph. */
+  /** Accessible name. Use this, `aria-label`, or `aria-labelledby` for a standalone icon. */
   label?: string;
 }
 
 /**
- * A Metro glyph (Remix Icon). Decorative unless it has an accessible name. Sized by `--metro-icon-size` (1.375rem);
- * directional glyphs mirror in right-to-left layouts.
+ * A Metro icon (Remix Icon). Decorative unless it has an accessible name. Sized by `--metro-icon-size` (1.375rem);
+ * directional icons mirror in right-to-left layouts.
  */
 export function Icon({
   name,

@@ -18,7 +18,7 @@ import { MenuContext } from "./menu-context.js";
 export interface MenuProps extends Omit<ComponentPropsWithRef<"div">, "children" | "popover" | "role"> {
   /** Renders the button that opens the menu and anchors it. Spread the props on a `<button>`. */
   trigger: (props: PopoverTriggerProps) => ReactNode;
-  /** Side of the trigger the menu opens on. Defaults to `top`; flips when there is no room. */
+  /** Side of the trigger the menu opens on. The default is `top`; flips when there is no room. */
   placement?: Placement | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -28,10 +28,10 @@ export interface MenuProps extends Omit<ComponentPropsWithRef<"div">, "children"
 }
 
 /**
- * Metro menu: a light-dismiss list of commands anchored to the button that opened it, used when related commands
- * do not fit on the canvas or app bar (for example "Sort"). Activating an item runs it and closes the menu.
- * Keyboard: arrows (wrapping), Home, End, type-ahead, Enter or Space to activate. Esc returns focus to the trigger;
- * Tab closes the menu and continues through the page.
+ * Use this list for related commands that do not fit on the app bar or canvas, such as Sort. It opens by its
+ * button and closes on an outside action. Picking an item runs it and closes the list. Arrow keys wrap, Home and
+ * End go to the ends, and typing finds an item. Enter or Space runs it. Esc returns focus to the trigger. Tab
+ * closes the menu and moves on through the page.
  */
 export function Menu({
   trigger,

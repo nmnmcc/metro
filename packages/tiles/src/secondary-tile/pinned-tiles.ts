@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { TileSize } from "../content/tile-content.js";
 
 /**
- * A secondary tile: a tile the user pins to Start for a place inside the app (a city, a playlist, a contact).
- * Activating it opens the app at that place through `arguments`.
+ * A secondary tile opens a place in the app, like a city, playlist, or contact. The user pins it to Start. Its
+ * `arguments` tell the app which place to open.
  */
 export interface PinnedTile {
   /** Unique within the app: 1–64 letters, digits, `.`, `_` or `-`, starting with a letter or digit. */
@@ -69,7 +69,7 @@ export function validatePinnedTile(value: unknown, now: number = Date.now()): Pi
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** The app's pinned tiles (see {@link createPinnedTileStore}). */
+/** The app's pinned tiles. */
 export interface PinnedTileStore {
   /** Pinned tiles, oldest first. */
   readonly list: () => readonly PinnedTile[];

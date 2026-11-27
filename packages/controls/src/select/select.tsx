@@ -52,7 +52,7 @@ interface SelectCommonProps<O extends SelectOption> extends Omit<
   label?: ReactNode;
   /** Text shown while nothing is selected. */
   placeholder?: string | undefined;
-  /** Title of the phone picker page. Defaults to the label text. */
+  /** Title of the phone picker page. The default is the label text. */
   pageTitle?: string | undefined;
   /** Force a presentation; by default desktop uses `dropdown` and phone picks `inline` or `page`. */
   presentation?: SelectPresentation | undefined;
@@ -60,7 +60,7 @@ interface SelectCommonProps<O extends SelectOption> extends Omit<
   platform?: Platform | undefined;
   /** On phone, a single selection with this many options or fewer expands in place; more open the page. */
   inlineLimit?: number | undefined;
-  /** Custom option content (icons, two-line items). Defaults to the label. */
+  /** Custom option content (icons, two-line items). The default is the label. */
   renderOption?: ((option: O, state: SelectOptionState) => ReactNode) | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -70,9 +70,9 @@ interface SelectCommonProps<O extends SelectOption> extends Omit<
   /** Form field name; the value is submitted as the option value (one entry per value when multiple). */
   name?: string | undefined;
   form?: string | undefined;
-  /** Language for type-to-find, list formatting and page strings. Defaults to the document language. */
+  /** Language for type-to-find, list formatting and page strings. The default is the document language. */
   locale?: string | undefined;
-  /** Mark the field invalid (also set automatically when form validation fails). */
+  /** Mark the field invalid (also set on its own when form validation fails). */
   invalid?: boolean | undefined;
 }
 
@@ -89,7 +89,7 @@ export interface SelectMultipleProps<O extends SelectOption> extends SelectCommo
   value?: readonly string[] | undefined;
   defaultValue?: readonly string[] | undefined;
   onValueChange?: ((value: readonly string[]) => void) | undefined;
-  /** Text for the closed field. Defaults to the selected labels joined as a localized list. */
+  /** Text for the closed field. The default is the selected labels joined as a translated list. */
   summarize?: ((selected: readonly O[]) => string) | undefined;
 }
 
@@ -118,12 +118,12 @@ export function resolvePresentation(
  * Metro selection field.
  *
  * - Desktop: a square field with a chevron; the dropdown opens over the field and grows up and down in place
- *   so the selected option stays exactly where the value was (up to nine options, then it scrolls).
+ * so the selected option stays exactly where the value was (up to nine options, then it scrolls).
  * - Phone: the field expands in place for five options or fewer; longer lists, and multiple selection, open a
- *   full-screen picker page whose title and rows swivel in. Multiple selection commits with the done command.
+ * full-screen picker page whose title and rows swivel in. Multiple selection commits with the done command.
  *
- * Keyboard: Up/Down/Home/End change the value of the closed field; Alt+Down, F4, Enter or Space open; in the
- * open list the arrows, Page Up/Down and Home/End move, Enter or Space choose, Escape closes. Typing jumps to a
+ * Keyboard: Up/Down/Home/End change the value of the closed field; Alt+Down, F4, Enter or Space open; in the open
+ * list the arrows, Page Up/Down and Home/End move, Enter or Space choose, Escape closes. Typing jumps to a
  * matching option. Works with forms through a hidden native `<select>` (name, required, reset, form actions).
  */
 export function Select<O extends SelectOption = SelectOption>(props: SelectProps<O>): ReactElement {

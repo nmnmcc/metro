@@ -14,7 +14,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "`MetroProvider` sets theme (system/light/dark), accent, platform and direction. Accent fills keep the exact Metro color; text on and beside them is adjusted to 4.5:1.",
+          "`MetroProvider` sets the system, light, or dark theme and the accent, device layout, and writing direction. Fills keep the exact Metro accent color. Text on or beside them uses colors with at least 4.5:1 contrast.",
       },
     },
   },

@@ -16,7 +16,7 @@ import { applySelection, pruneSelection, selectAll } from "./selection.js";
 import type { SelectionGesture, SelectionMode } from "./selection.js";
 import type { CollectionMessages, Entry } from "./types.js";
 
-/** Attribute that identifies an item element by key inside a collection root. */
+/** Attribute that names an item element by key inside a collection root. */
 export const ITEM_KEY = "data-metro-collection-key";
 
 /** Desktop drag threshold for the mouse: 4 px in either direction. */
@@ -97,9 +97,9 @@ const autoScrollEdge = 48;
 const autoScrollSpeed = 12;
 
 /**
- * Shared behavior of Metro selectable collections (ListView, GridView, ListBox, LongListSelector,
- * MultiselectList): selection modes, item click, roving focus, keyboard per the WAI-ARIA listbox pattern
- * (2-D arrows for grids), type-ahead, drag and keyboard reorder with announcements.
+ * Use the same selection modes, item clicks, and move actions across Metro collections such as ListView and
+ * GridView. One listbox item has the tab stop. Arrow keys move focus in two directions on grids. Typing finds an
+ * item. Drag or use the keyboard to move items and announce their new position.
  */
 export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
   const {
@@ -303,7 +303,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
         reorder(from, to);
       } else {
         announce(commit && to === from ? messages.moved(label, from + 1, entries.length) : messages.canceled(label));
-        // A drop outside the collection cancels: the item returns to its slot (METRO.md §8).
+        // A drop outside the collection cancels: the item returns to its slot.
         const item = element(key);
         if (item)
           void run(item, [{ translate: `${current.state.x}px ${current.state.y}px` }, { translate: "0 0" }], {

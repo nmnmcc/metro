@@ -35,9 +35,9 @@ export function focusMenuEdge(menu: HTMLElement, edge: "first" | "last"): boolea
 }
 
 /**
- * Keyboard support for a vertical menu (WAI-ARIA menu pattern): arrows move with wrap-around, Home and End jump,
- * printable characters type ahead, Esc and Tab close the menu. Enter and Space activate the focused item natively.
- * Provide the invoker to let the browser continue tabbing from its position after closing.
+ * Keyboard support for a vertical menu: arrows move and wrap at the ends, Home and End jump, printable characters
+ * type ahead, Esc and Tab close the menu. Enter and Space activate the focused item natively. Provide the invoker
+ * to let the browser continue tabbing from its position after closing.
  */
 export function useMenuKeyboard(
   close: () => void,

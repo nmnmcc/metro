@@ -1,3 +1,3 @@
-/* Owned by the controls/text work stream. Each sheet wraps its rules in @layer metro.controls. */
+/* Owned by the controls/text group. Each sheet wraps its rules in @layer metro.controls. */
 @import "../rich-text/rich-text.css";
 @import "../rich-text-editor/rich-text-editor.css";

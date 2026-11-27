@@ -9,9 +9,9 @@ export interface ProgressIndicatorProps extends Omit<ComponentPropsWithRef<"div"
   value?: number | null;
   /** Shows the running dots even when a value is set. */
   indeterminate?: boolean;
-  /** Defaults to `true`. */
+  /** The default is `true`. */
   visible?: boolean;
-  /** Accessible name when there is no text. Defaults to "Progress". */
+  /** Accessible name when there is no text. The default is "Progress". */
   label?: string;
 }
 

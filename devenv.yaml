@@ -3,16 +3,16 @@ inputs:
   nixpkgs:
     url: github:cachix/devenv-nixpkgs/rolling
 
-# If you're using non-OSS software, you can set allow_unfree to true.
+# Set this to true to use software with a non-free license.
 # allow_unfree: true
 
-# If you're not willing to allow unsupported packages:
+# Set this to false to keep out packages the system does not support.
 # allow_unsupported_system: false
 
-# If you're willing to use a package that's vulnerable
+# List any package versions with known security problems that you allow.
 # permitted_insecure_packages:
 #  - "openssl-1.1.1w"
 
-# If you have more than one devenv you can merge them
+# Import other devenv files to use their settings here.
 #imports:
-# - ./backend
+# -./backend

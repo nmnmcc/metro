@@ -4,11 +4,11 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react"
 import { capturePointer } from "../field/pointer.js";
 
 export interface PressRepeatOptions {
-  /** Called on press, then repeatedly while the press lasts. `count` is 1 for the press, then 2, 3, … */
+  /** Runs on press, then repeatedly while the press lasts. `count` is 1 for the press, then 2, 3, … */
   onRepeat: (count: number) => void;
-  /** Time in ms between the press and the first repeat. Defaults to 250. */
+  /** Time in ms between the press and the first repeat. The default is 250. */
   delay?: number;
-  /** Time in ms between repeats. Defaults to 250. */
+  /** Time in ms between repeats. The default is 250. */
   interval?: number;
   disabled?: boolean;
 }
@@ -50,10 +50,10 @@ function unavailable(target: HTMLElement): boolean {
 }
 
 /**
- * Press-and-repeat behavior for any button (a stepper, a scroll arrow, an app bar button): `onRepeat` runs as soon
- * as the button is pressed, then every `interval` ms after `delay` ms while the pointer stays down on it or Space
- * or Enter is held. Moving the pointer off the button pauses the repeats until it comes back. A click without a
- * press behind it (assistive technology, `element.click()`) counts as one press.
+ * Use this for a button that repeats while held, such as a stepper or scroll arrow. `onRepeat` runs as soon as the
+ * button is pressed. It then waits `delay` ms before repeating once every `interval` ms while the pointer, Space,
+ * or Enter stays down. Moving the pointer off pauses the repeats until it moves back. A click without a press,
+ * such as from assistive technology or `element.click()`, counts once.
  */
 export function usePressRepeat({
   onRepeat,

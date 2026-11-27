@@ -1,5 +1,5 @@
 @layer metro.controls {
-  /* RichTextEditor: the themed text box surface, 2px border, square corners. */
+  /* RichTextEditor: the themed text box surface, 2 px border, square corners. */
   .metro-rich-text-editor {
     display: flex;
     flex-direction: column;

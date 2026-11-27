@@ -14,7 +14,7 @@ export interface FlyoutProps extends Omit<ComponentPropsWithRef<"dialog">, "titl
   trigger?: ((props: PopoverTriggerProps) => ReactNode) | undefined;
   /** Optional heading; it names the flyout for assistive technology. Without it, pass `aria-label`. */
   title?: ReactNode;
-  /** Side of the trigger the flyout opens on. Defaults to `top`; flips when there is no room. */
+  /** Side of the trigger the flyout opens on. The default is `top`; flips when there is no room. */
   placement?: FlyoutPlacement | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -24,9 +24,9 @@ export interface FlyoutProps extends Omit<ComponentPropsWithRef<"dialog">, "titl
 }
 
 /**
- * Metro flyout: a non-modal surface anchored to the element that opened it, for options, more information,
- * short input or a confirmation the user just asked for (METRO.md §5, §6.2). Tapping or clicking outside and Esc close
- * it; focus moves into it on open and returns to the trigger on close.
+ * Use a non-modal flyout for options, more information, short input, or confirmation of an action the user just
+ * asked for. It opens beside its trigger and takes focus. Click or tap outside, or press Esc, to close it and
+ * return focus to the trigger.
  */
 export function Flyout({
   trigger,

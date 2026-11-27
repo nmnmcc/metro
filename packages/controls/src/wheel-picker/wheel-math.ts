@@ -97,7 +97,7 @@ export function visibleSlots(position: number, count: number, radius: number, lo
 }
 
 export interface Flick {
-  /** Signed travel in the direction of the release velocity (phone logical pixels). */
+  /** Signed travel in the direction of the speed at release (phone logical pixels). */
   readonly distance: number;
   /** Time until the wheel parks, in ms. */
   readonly duration: number;
@@ -144,7 +144,7 @@ export function restingPosition(position: number, travel: number, count: number,
 }
 
 /**
- * Estimates the release velocity (units per second) from recent pointer samples, ignoring samples older than
+ * Estimates the speed at release (units per second) from recent pointer samples, ignoring samples older than
  * `window` ms before the last one. Returns 0 when the finger rested before lifting.
  */
 export function releaseVelocity(

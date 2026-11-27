@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEvent } from "./use-event.js";
 
 export interface PressAndHoldOptions {
-  /** Called once the pointer has been held without moving. */
+  /** Runs once the pointer has been held without moving. */
   onHold: (point: { x: number; y: number; pointerType: string }) => void;
   /** Hold duration in ms (Metro press-and-hold engages after roughly 0.5–1 s). */
   delay?: number;
@@ -18,11 +18,11 @@ export interface PressAndHold {
   onPointerUp: () => void;
   onPointerCancel: () => void;
   onPointerLeave: () => void;
-  /** Suppresses the click that follows a completed hold. */
+  /** Blocks the click that follows a completed hold. */
   onClickCapture: (event: { preventDefault: () => void; stopPropagation: () => void }) => void;
 }
 
-/** Recognizes the touch / pen press-and-hold gesture (mouse uses right-click instead). */
+/** Detect a hold with touch or pen. A mouse uses a right click. */
 export function usePressAndHold({
   onHold,
   delay = 800,

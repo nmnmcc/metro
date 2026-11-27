@@ -134,8 +134,8 @@
   }
 
   /*
-   * Edge entry (phone multiselect): a 24 px accent hint bar at the start edge appears on press (300 ms fade);
-   * its actual touch area is the full 48 px target (METRO.md §7.1).
+   * A press shows a 24 px accent bar at the start edge for phone multiselect. It fades in over 300 ms. The full
+   * touch area is 48 px wide.
    */
   .metro-selection-edge {
     position: absolute;

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-/** Subscribes to a media query. Returns `serverValue` during SSR. */
+/** Watches a media query. Returns `serverValue` during SSR. */
 export function useMediaQuery(query: string, serverValue = false): boolean {
   const subscribe = useCallback(
     (notify: () => void) => {

@@ -41,38 +41,38 @@ export const statusBarLabels: StatusBarLabels = {
 };
 
 export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "children"> {
-  /** Whether the bar is shown. Defaults to `true`. */
+  /** Whether the bar is shown. `true` by default. */
   visible?: boolean;
   /** At 1 the page starts below the bar; below 1 the bar overlays the page. */
   opacity?: number;
   /** Background; defaults to the page canvas. */
   backgroundColor?: string;
-  /** Text and glyph color; defaults to the theme text color. */
+  /** Text and icon color; defaults to the theme text color. */
   foregroundColor?: string;
   /** Progress shown in the bar: status text with running dots, or a thin bar for a known value. */
   progress?: StatusBarProgress;
   /**
    * Shows the clock and active progress until the user taps the bar. For `revealDuration` ms, the system
-   * indicators take the place of the progress text while its track stays visible. Defaults to `true`.
-   * Set `false` to keep every indicator in view.
+   * indicators take the place of the progress text while its track stays visible. `true` by default. Set `false`
+   * to keep every indicator in view.
    */
   collapsed?: boolean;
   /** How long tapped indicators stay in view. Phones show them for about eight seconds. */
   revealDuration?: number;
-  /** Cellular signal bars (0–5). Defaults to an approximation from the Network Information API; `false` hides it. */
+  /** Cellular signal bars (0–5). The default is an approximation from the Network Information API; `false` hides it. */
   signal?: number | false;
   /** Data connection label (4G, 3G, H, E, G); `false` hides it. */
   dataConnection?: string | false;
   roaming?: boolean;
-  /** Wi‑Fi bars (0–5). Defaults to the network approximation; `false` hides it. */
+  /** Wi‑Fi bars (0–5). The default is the network approximation; `false` hides it. */
   wifi?: number | false;
   /** The web has no Bluetooth radio state; set `true` to show the indicator. */
   bluetooth?: boolean;
-  /** Battery state. Defaults to the Battery Status API where available; `false` hides it. */
+  /** Battery state. The default is the Battery Status API where available; `false` hides it. */
   battery?: BatteryState | false;
   /** Fixed clock time; defaults to the live clock. `false` hides the clock. */
   time?: Date | number | false;
-  /** Locale for the clock. Defaults to the document language. */
+  /** Locale for the clock. The default is the document language. */
   locale?: string;
   labels?: Partial<StatusBarLabels>;
 }
@@ -80,11 +80,10 @@ export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "
 export type StatusBarProgress = Omit<ProgressIndicatorProps, "className">;
 
 /**
- * The phone status bar: a 32 px strip at the top of the screen with signal strength, data connection,
- * roaming, Wi‑Fi, Bluetooth, battery and the clock. By default only the clock shows; a tap reveals every
- * indicator for about eight seconds. Indicators are real where the web exposes them — the Battery Status API,
- * `navigator.onLine` and the Network Information API (signal bars approximate effective bandwidth) — and each
- * can be overridden or hidden.
+ * A 32 px phone strip at the top for signal, data connection, roaming, Wi-Fi, Bluetooth, battery, and time. Only
+ * the clock shows at first. Tap to show all indicators for about eight seconds. The browser gives values through
+ * the Battery Status API, `navigator.onLine`, and the Network Information API. Signal bars estimate bandwidth from
+ * the network data. You can set or hide each indicator.
  */
 export function StatusBar({
   visible = true,

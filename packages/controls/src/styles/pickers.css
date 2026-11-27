@@ -1,4 +1,4 @@
-/* Owned by the controls/pickers work stream: Select, WheelPicker, DatePicker, TimePicker and the phone picker page. */
+/* Owned by the controls/pickers group: Select, WheelPicker, DatePicker, TimePicker and the phone picker page. */
 @layer metro.controls {
   @property --metro-wheel-neighbour-opacity {
     syntax: "<number>";
@@ -12,7 +12,7 @@
     initial-value: 148px;
   }
 
-  /* ───────────────────────── Select: shared ───────────────────────── */
+  /* Select: shared */
   .metro-select,
   .metro-date-picker,
   .metro-time-picker {
@@ -51,7 +51,7 @@
     pointer-events: none;
   }
 
-  /* ───────────────────────── Select: desktop dropdown ───────────────────────── */
+  /* Select: desktop dropdown */
   .metro-select--dropdown .metro-select-field {
     position: relative;
     display: grid;
@@ -68,7 +68,7 @@
     user-select: none;
     anchor-name: var(--metro-select-anchor);
   }
-  /* The visual field is 32 px tall; its input area extends to 48 px (METRO.md §7.1). */
+  /* The visual field is 32 px tall; its input area extends to 48 px. */
   .metro-select--dropdown .metro-select-field::before {
     content: "";
     position: absolute;
@@ -174,7 +174,7 @@
     color: var(--metro-disabled);
   }
 
-  /* ───────────────────────── Phone fields (Select, DatePicker, TimePicker) ───────────────────────── */
+  /* Phone fields (Select, DatePicker, TimePicker) */
   .metro-select--inline,
   .metro-select--page,
   .metro-date-picker--page,
@@ -294,7 +294,7 @@
     pointer-events: none;
   }
 
-  /* ───────────────────────── Phone picker page ───────────────────────── */
+  /* Phone picker page */
   .metro-picker-page {
     position: fixed;
     inset: auto;
@@ -416,7 +416,7 @@
     --metro-icon-size: calc(24 * var(--metro-wp));
   }
 
-  /* ───────────────────────── WheelPicker ───────────────────────── */
+  /* WheelPicker */
   .metro-wheel-picker {
     --metro-wheel-picker-cell: calc(148 * var(--metro-wp));
     position: relative;
@@ -491,7 +491,7 @@
     text-overflow: ellipsis;
   }
 
-  /* ───────────────────────── Date and time pickers: desktop ───────────────────────── */
+  /* Date and time pickers: desktop */
   .metro-date-picker-fields,
   .metro-time-picker-fields {
     display: flex;

@@ -16,9 +16,9 @@ function items(root: HTMLElement): Map<string, HTMLElement> {
 }
 
 /**
- * Animates a batch of collection changes (add, delete, reposition), started together
- * (METRO.md §8). Mark items with `data-metro-motion-item="<stable id>"`; `update` applies the change.
- * Added items fade and scale in, removed items fade out in place, and moved items slide to their new spot.
+ * Start all collection animations in one batch. Mark each item with `data-metro-motion-item="<stable id>"` and
+ * apply the change in `update`. New items fade and grow in. Removed items fade in place as they leave. Moved items
+ * slide to their new places.
  */
 export function animateCollectionChange(root: HTMLElement | null, update: () => void): void {
   if (!root || reducedMotion()) {

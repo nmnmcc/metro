@@ -1,7 +1,8 @@
 @layer metro.overlays {
   /*
-   * Tooltip: 12px text, padding 6 / 10 / 7 px, 2px border, square corners. Gap to the trigger: 12px from keyboard focus,
-   * 20px under the mouse, 45px above a finger so the hand never covers it. It fades in and out without moving.
+   * Tooltip: 12 px text, padding 6 / 10 / 7 px, 2 px border, square corners. Gap to the trigger: 12 px from
+   * keyboard focus, 20 px under the mouse, 45 px above a finger so the hand never covers it. It fades in and out
+   * without moving.
    */
   .metro-tooltip {
     padding: 6px 10px 7px;

@@ -1,7 +1,5 @@
 @layer metro.controls {
-  /*
-   * Frame of TextField, PasswordField, Combobox and SearchField. Desktop: 2px border, padding 3px 10px 5px.
-   */
+  /* Frame of TextField, PasswordField, Combobox and SearchField. Desktop: 2 px border, padding 3 px 10 px 5 px. */
   .metro-text-field-frame {
     display: flex;
     align-items: stretch;
@@ -104,7 +102,7 @@
     }
   }
 
-  /* Phone: 3px border, 25.333px text, accent border when focused. */
+  /* Phone: 3 px border, 25.333 px text, accent border when focused. */
   :where([data-metro-platform="phone"]) .metro-text-field-frame {
     --metro-text-field-border: max(2px, calc(3 * var(--metro-wp)));
     min-block-size: max(calc(var(--metro-target) + 2 * var(--metro-text-field-border)), calc(60 * var(--metro-wp)));

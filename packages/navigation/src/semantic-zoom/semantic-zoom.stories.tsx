@@ -117,7 +117,7 @@ export const ControlWheel: Story = {
   },
 };
 
-/** Zooming with the pointer preserves the group under it even if a different group has keyboard focus. */
+/** Zooming with the pointer keeps the group under it even if a different group has keyboard focus. */
 export const PointerAnchor: Story = {
   play: async ({ canvas }) => {
     const january = canvas.getByRole("heading", { name: "January 2026" });
@@ -320,7 +320,7 @@ export const FadeHandoff: Story = {
 
 export const PhoneFadeHandoff: Story = { ...FadeHandoff, parameters: { platform: "phone" } };
 
-/** Removing the outgoing view after the fade preserves the stage and scroll position. */
+/** Removing the outgoing view after the fade keeps the stage and scroll position. */
 export const DifferentViewHeights: Story = {
   render: (args) => (
     <div style={{ blockSize: 320, overflowY: "auto" }}>

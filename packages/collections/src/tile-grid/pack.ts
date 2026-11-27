@@ -23,10 +23,10 @@ function span(value: number | undefined, limit: number): number {
 }
 
 /**
- * TileGrid packing. With `vertical` orientation (the default) items fill a column of `lanes`
- * rows top to bottom and wrap into the next column; with `horizontal` they fill a row of `lanes` columns and wrap
- * downwards. Every item goes into the first free slot, in reading order, where its whole span fits, so smaller
- * items fill holes left by larger ones (like tiles on Start). Spans larger than `lanes` are clamped.
+ * In `vertical` mode (the default), fill each column from the top across `lanes` rows, then move to the next
+ * column. In `horizontal` mode, fill each row across `lanes` columns, then go down. Put each item in the first
+ * free space it fits in reading order. Small items fill gaps left by larger ones. Limit any span greater than
+ * `lanes` to `lanes`.
  */
 export function packTileGrid(
   items: readonly TileGridSpan[],

@@ -79,7 +79,7 @@ export const Default: Story = {
   },
 };
 
-/** Moving the mouse shows the previous/next buttons; there is no previous button on the first item. */
+/** Moving the mouse shows the Previous and Next buttons; there is no previous button on the first item. */
 export const MouseButtons: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     const previous = canvasElement.querySelector<HTMLButtonElement>(".metro-flip-view-button--previous");
@@ -180,7 +180,7 @@ export const RightToLeft: Story = {
   },
 };
 
-/** The last keystroke wins even when all of the fades overlap. */
+/** The last keystroke wins even when all the fades overlap. */
 export const RapidNavigation: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const region = canvas.getByRole("region", { name: "Trip photos" });

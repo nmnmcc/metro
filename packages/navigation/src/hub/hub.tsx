@@ -5,11 +5,11 @@ import { PanRegion } from "../pan-region/pan-region.js";
 import type { PanOrientation } from "../pan-region/pan-region.js";
 
 export interface HubProps extends ComponentPropsWithRef<"div"> {
-  /** Accessible name of the hub's scroll region. */
+  /** Name that assistive technology reads for the hub's scroll region. */
   label: string;
   /**
-   * `responsive` (default): sections pan sideways in wide views (≥ 80em) and stack in one column below that, as
-   * the Metro hub does when a window is snapped or narrow (METRO.md §9.1, §11.2).
+   * With `responsive` (the default), sections pan sideways at 80em and wider. Below that they stack in one column,
+   * including when the window is snapped.
    */
   orientation?: PanOrientation;
   /** Receives the scrolling element (for view-state restore). */
@@ -20,13 +20,14 @@ const headerSelector = ".metro-hub-section-header-link";
 const panSelector = "[data-metro-pan]";
 
 /**
- * Metro hub: the top of a Hub → Section → Detail hierarchy (METRO.md §4, §11.1). Sections sit side by side with
- * 80 px between them and the page pans sideways; the wheel pans, and the keyboard moves between section headers:
- * - Left/Right (mirrored for right-to-left) in wide views and Up/Down in narrow views move focus between
- *   available section headers; Page Up/Page Down also line the header up with the horizontal start guide;
- * - Home/End pan to the start/end and leave focus where it is;
- * - on the region itself, Left/Right/Page Up/Page Down/Home/End pan.
- * In narrow views the sections stack and scroll down; the focused or first visible item keeps its place.
+ * A Hub is the first level of Hub → Section → Detail. Wide views put sections side by side with 80 px between
+ * them, and the wheel pans sideways. Narrow views stack the sections and scroll down. The focused item, or the
+ * first visible item, keeps its place.
+ *
+ * - Left and Right move focus between section headers in a wide view and mirror in right-to-left layouts. In
+ *   narrow views, use Up and Down. Page Up and Page Down also line the header up with the start guide.
+ * - Home and End pan to the ends without moving focus.
+ * - When the region itself has focus, Left, Right, Page Up, Page Down, Home, and End pan it.
  */
 export function Hub({
   label,
@@ -103,28 +104,26 @@ function editable(element: HTMLElement): boolean {
 }
 
 export interface HubSectionProps extends Omit<ComponentPropsWithRef<"section">, "title"> {
-  /** Section title (26 px, METRO.md §3.1). */
+  /** Title of the section in 26 px type. */
   header: ReactNode;
-  /**
-   * Identifies the section: becomes its `data-metro-anchor`, so Semantic Zoom and view restore can find it.
-   */
+  /** Names the section: becomes its `data-metro-anchor`, so Semantic Zoom and view restore can find it. */
   value?: string;
   /**
-   * Makes the header open the full section (METRO.md §4): pass a link element (an `<a href>` or a router link);
-   * it receives the header text and the chevron that marks an interactive header.
+   * Pass an `<a href>` or router link to make the header open the full section. The link gets the header text and
+   * a chevron to show that users can open it.
    */
   headerLink?: ReactElement<{ className?: string; children?: ReactNode }>;
   /** Makes the header a button that opens the full section, with a chevron. Use `headerLink` for navigation. */
   onHeaderClick?: (event: MouseEvent<HTMLButtonElement>) => void;
-  /** A "View all" cue at the end of the header, shown when the preview leaves out items (METRO.md §4). */
+  /** A "View all" cue at the end of the header, shown when the preview leaves out items. */
   viewAll?: ReactNode;
   /** Heading level of the header. */
   headingLevel?: 2 | 3 | 4 | 5 | 6;
 }
 
 /**
- * One hub section: a header and real items that represent the section (METRO.md §4). An interactive header ends
- * with a chevron and opens the section; a static header is plain text.
+ * A hub section shows a header and real items from the section. An interactive header ends with a chevron and
+ * opens the full section. A static header is plain text.
  */
 export function HubSection({
   header,

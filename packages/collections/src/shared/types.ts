@@ -5,14 +5,14 @@ import type { SelectionMode } from "./selection.js";
 export interface ItemGroup<T> {
   /** Stable group key. Also its SemanticZoom anchor (`data-metro-anchor`). */
   readonly key: string;
-  /** Header text; also used by the jump list and for the group's accessible name. Defaults to `key`. */
+  /** Header text; also used by the jump list and for the group's accessible name. The default is `key`. */
   readonly label?: string;
   readonly items: readonly T[];
 }
 
 /** State passed to item templates. */
 export interface ItemState {
-  /** Index in display order across all groups. */
+  /** Index in the order shown across all groups. */
   readonly index: number;
   readonly selected: boolean;
   /** Keyboard focus is on this item. */
@@ -40,7 +40,7 @@ export const defaultMessages: CollectionMessages = {
   canceled: (label) => `${label} returned to its position.`,
 };
 
-/** One entry in display order. */
+/** One entry in the order shown. */
 export interface Entry<T> {
   readonly item: T;
   readonly key: string;
@@ -90,17 +90,17 @@ export interface ReorderDetail<T> {
 
 /** Props shared by ListView and GridView. */
 export interface ListViewCommonProps<T> extends Omit<ComponentPropsWithRef<"div">, "children" | "onSelect"> {
-  /** Items in display order. Ignored when `groups` is given. */
+  /** Items in the order shown. Ignored when `groups` is given. */
   items?: readonly T[] | undefined;
-  /** Grouped items (sections with headers). Reordering is not available for grouped data, as on Metro desktop. */
+  /** Grouped items (sections with headers). Reordering is unavailable for grouped data, as on Metro desktop. */
   groups?: readonly ItemGroup<T>[] | undefined;
-  /** Stable key of an item (selection, focus, motion and SemanticZoom anchor). */
+  /** A key that stays the same for an item (selection, focus, motion and SemanticZoom anchor). */
   getKey: (item: T) => string;
-  /** Text of an item for type-ahead and announcements. Defaults to the key. */
+  /** Text of an item for type-ahead and announcements. The default is the key. */
   getLabel?: ((item: T) => string) | undefined;
   /** Item template. */
   renderItem: RenderItem<T>;
-  /** Group header template. Defaults to the group label. */
+  /** Group header template. The default is the group label. */
   renderGroupHeader?: RenderGroupHeader<T> | undefined;
   /** `none`, `single` (default), `multiple` or `extended`. */
   selectionMode?: SelectionMode | undefined;
@@ -109,18 +109,18 @@ export interface ListViewCommonProps<T> extends Omit<ComponentPropsWithRef<"div"
   onSelectionChange?: ((keys: readonly string[]) => void) | undefined;
   /**
    * Item click. When given, a tap, click or Enter opens the item instead of selecting it; selection then uses
-   * cross-slide, right-click, Ctrl+click or Space, so opening and selecting stay distinct (METRO.md §6.1).
+   * cross-slide, right-click, Ctrl+click or Space, so opening and selecting stay separate.
    */
   onItemClick?: ((item: T, key: string) => void) | undefined;
   /** Lets users move items: drag (mouse, cross-slide on desktop touch, press-and-hold on phone) or Alt+arrow keys. */
   reorderable?: boolean | undefined;
-  /** Called with the new order after a reorder. Update `items` synchronously so the move animates. */
+  /** Runs with the new order after a reorder. Update `items` synchronously so the move animates. */
   onReorder?: ((detail: ReorderDetail<T>) => void) | undefined;
   /** Incremental loading: more items exist after the last one. */
   hasMoreItems?: boolean | undefined;
   /** Requests the next batch when the user nears the end. */
   onLoadMoreItems?: (() => void) | undefined;
-  /** How many viewports before the end to request more items. Defaults to 0 (at the end). */
+  /** How many viewports before the end to request more items. The default is 0 (at the end). */
   loadMoreThreshold?: number | undefined;
   /** Strings for live announcements. */
   messages?: Partial<CollectionMessages> | undefined;

@@ -4,7 +4,7 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import "@nmnmcc/metro/styles.css";
 import "./preview.css";
 
-// Storybook uses embed mode to render the Canvas without running its play function.
+// Set embed mode so the Canvas shows the story without running its play function.
 if (typeof window !== "undefined") {
   const url = new URL(window.location.href);
   if (
@@ -28,8 +28,8 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
   allowed.find((item) => item === value) ?? fallback;
 
 /**
- * Wraps every story in `MetroProvider` driven by the toolbar. Phone stories render in a 400 px frame so
- * phone layout units (`--metro-wp`) resolve like on a device.
+ * Use the toolbar settings on component stories. The 400 px phone frame lets `--metro-wp` use the same scale as a
+ * phone. Each full demo sets its own theme and direction.
  */
 const withMetro: Decorator = (Story, { globals, parameters }) => {
   if (parameters["demoApp"] === true) return <Story />;
@@ -64,10 +64,7 @@ const withMetro: Decorator = (Story, { globals, parameters }) => {
   );
 };
 
-/**
- * Before the accessibility check (which runs after this hook), settle finite animations at their end state, so
- * contrast is measured on what the user ends up seeing rather than on a frame of a fade.
- */
+/** Finish animations that have an end before the contrast check. Axe then checks the final colors after the fade. */
 const settleAnimations = (): void => {
   for (const animation of document.getAnimations()) {
     const { iterations } = animation.effect?.getComputedTiming() ?? {};

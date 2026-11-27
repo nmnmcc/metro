@@ -6,8 +6,8 @@ import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface ImageProps extends Omit<ComponentPropsWithRef<"img">, "alt" | "children"> {
   /**
-   * Description of an image that carries information (METRO.md §10). Pass `""` for a decorative image, which is
-   * then left out of the reading order.
+   * Describe an image that gives information. Pass `""` for a decorative image to leave it out of the reading
+   * order.
    */
   alt: string;
   /**
@@ -15,7 +15,7 @@ export interface ImageProps extends Omit<ComponentPropsWithRef<"img">, "alt" | "
    * and crops, `fill` stretches, `none` keeps its natural size.
    */
   fit?: "contain" | "cover" | "fill" | "none";
-  /** Shown on the placeholder surface when loading fails. Defaults to the image description. */
+  /** Shown on the placeholder surface when loading fails. The default is the image description. */
   fallback?: ReactNode;
   /** Class name for the outer box. `className` applies to the `<img>`. */
   frameClassName?: string;

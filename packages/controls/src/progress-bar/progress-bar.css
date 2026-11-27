@@ -1,5 +1,5 @@
 @layer metro.controls {
-  /* Progress bar: a 6px track in the rule color with a solid accent fill. */
+  /* Progress bar: a 6 px track in the rule color with a solid accent fill. */
   .metro-progress-bar {
     --metro-progress-direction: 1;
 

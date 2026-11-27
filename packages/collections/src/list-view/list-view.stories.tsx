@@ -73,7 +73,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A vertically scrolling, virtualized list. Selection modes `none`, `single`, `multiple` and `extended`; item click stays distinct from selection; cross-slide selects on desktop touch; Alt+arrow keys and drag reorder; groups get sticky headers.",
+          "The list scrolls down and renders rows near the view. It supports `none`, `single`, `multiple`, and `extended` selection. Opening an item and selecting it use separate actions. Use Cross-slide to select with desktop touch. Drag or use Alt+arrow keys to move items. Group headings stay in view as you scroll.",
       },
     },
   },

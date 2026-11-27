@@ -38,12 +38,12 @@ export interface SemanticZoomProps extends Omit<ComponentPropsWithRef<"div">, "c
   /** The item view: the full collection, its groups marked with `data-metro-anchor`. */
   children: ReactNode;
   /**
-   * The overview: one element per group marked with the same `data-metro-anchor` values. Activating one opens
-   * the item view at that group. Omit it and pass `groups` to get the standard tile overview.
+   * The overview: one element per group marked with the same `data-metro-anchor` values. Activating one opens the
+   * item view at that group. Leave it out and pass `groups` to get the standard tile overview.
    */
   overview?: ReactNode;
   groups?: readonly SemanticZoomGroup[];
-  /** Accessible name of the overview. */
+  /** Name that assistive technology reads for the overview. */
   label: string;
   zoomedOut?: boolean;
   defaultZoomedOut?: boolean;
@@ -51,14 +51,14 @@ export interface SemanticZoomProps extends Omit<ComponentPropsWithRef<"div">, "c
   /** Keeps the current view: gestures, keys and buttons do not switch. */
   locked?: boolean;
   /**
-   * Visible switch above the views (`aria-pressed`), for apps that want a permanent overview control in
-   * addition to pinch, Ctrl + wheel, Ctrl + Minus/Plus and the desktop zoom-out button.
+   * Visible switch above the views (`aria-pressed`), for apps that want a permanent overview control as well as
+   * pinch, Ctrl + wheel, Ctrl + Minus/Plus and the desktop zoom-out button.
    */
   showOverviewLabel?: string;
   showItemsLabel?: string;
   /** Name of the desktop zoom-out button that appears at the bottom end corner when the mouse moves. */
   zoomOutLabel?: string;
-  /** Pan direction of the default overview; keep it the same as the item view (METRO.md §4). */
+  /** Pan direction of the default overview; keep it the same as the item view. */
   axis?: "vertical" | "responsive";
   /** Scale of the item view when it zooms out (and inverse for the overview zooming in), 0.2–0.8. */
   zoomFactor?: number;
@@ -68,7 +68,7 @@ type Origin = { x: number; y: number } | null;
 
 /** The zoom-out button hides this long after the mouse last moved. */
 const buttonTimeout = 3000;
-/** Minimum displacement from the last movement that revealed the button. */
+/** Minimum distance moved from the last movement that revealed the button. */
 const buttonMoveThreshold = 8;
 /** View switch duration (ms). */
 const zoomDuration = 333;
@@ -90,11 +90,10 @@ function currentAnchor(view: HTMLElement | null, origin: Origin = null): string 
 }
 
 /**
- * Metro Semantic Zoom (METRO.md §4): an item view and a group overview of the same collection. Pinch closed,
- * Ctrl + wheel down, Ctrl + Minus or the desktop zoom-out button show the overview; picking a group, spreading,
- * Ctrl + wheel up or Ctrl + Plus return to the items with that group in view. The anchor in view and keyboard
- * focus move to the matching element of the other view. On desktop the views scale and cross-fade around the
- * point of the gesture; on phone they cross-fade; with reduced motion they switch at once.
+ * Show the same collection as items or groups. Pinch closed, use Ctrl + wheel down or Ctrl + Minus, or use the
+ * desktop zoom-out button to see groups. Pick a group, spread, use Ctrl + wheel up, or use Ctrl + Plus to return
+ * to items. The matching anchor comes into view and receives focus. Desktop views scale and cross-fade around the
+ * gesture point. Phones cross-fade. Reduced motion switches at once.
  */
 export function SemanticZoom({
   children,

@@ -1,5 +1,5 @@
 @layer metro.navigation {
-  /* Hub sections (METRO.md §2.1, §11): 80 px between groups when panning sideways, one column when narrow. */
+  /* Hub sections: 80 px between groups when panning sideways, one column when narrow. */
   .metro-hub-section {
     min-inline-size: 0;
   }
@@ -27,7 +27,7 @@
     font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
     overflow-wrap: anywhere;
   }
-  /* Interactive header: the whole title opens the section; the chevron marks it (METRO.md §4). */
+  /* Interactive header: the whole title opens the section; the chevron marks it. */
   .metro-hub-section-header-link {
     display: inline-flex;
     align-items: center;

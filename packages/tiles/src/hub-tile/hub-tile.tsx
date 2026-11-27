@@ -22,9 +22,9 @@ export interface HubTileProps extends Omit<ComponentPropsWithRef<"a">, "children
   size?: HubTileSize;
   /** Hold still (and leave the random animation pool). */
   frozen?: boolean;
-  /** Group for {@link freezeHubTiles} / {@link unfreezeHubTiles}. */
+  /** Group for `freezeHubTiles` / `unfreezeHubTiles`. */
   group?: string;
-  /** Called when the tile is frozen or unfrozen, including through its group. */
+  /** Runs when the tile is frozen or unfrozen, including through its group. */
   onFrozenChange?: (frozen: boolean) => void;
   /** Animator; defaults to the shared one. */
   animator?: HubTileAnimator;
@@ -43,12 +43,11 @@ const easeOut = "cubic-bezier(0.215, 0.61, 0.355, 1)";
 const duration = 850;
 
 /**
- * Hub tile (phone): an image tile that comes alive at random — its accent title panel drops partway over the
- * image, then all the way, then lifts; or it flips over to a message (or a short notification in large type) with
- * the title along the bottom. Transitions take 850 ms with a cubic ease-out; a flip swaps faces as the tile turns
- * edge-on (about 185 ms in). Tiles animate one at a time through
- * a shared animator; freeze them individually (`frozen`) or by `group`. Small tiles show only the image. Automatic
- * updates pause while hovered, focused, off screen or with reduced motion.
+ * A phone hub tile starts as an image. At random, its accent title panel drops partway over the image, then all
+ * the way, then lifts. It may instead turn to show a message or a short notice in large type, with the title at
+ * the bottom. Both effects take 850 ms with cubic ease-out. A flip swaps faces when the tile turns edge-on, about
+ * 185 ms in. Tiles share an animator and move one at a time. Freeze one with `frozen` or several by `group`. A
+ * small tile shows only the image. Updates pause on hover or focus, off screen, or with reduced motion.
  */
 export function HubTile({
   image,

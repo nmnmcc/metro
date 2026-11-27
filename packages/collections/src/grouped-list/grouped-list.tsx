@@ -7,7 +7,7 @@ import type { ItemGroup } from "../shared/types.js";
 import { JumpList } from "./jump-list.js";
 
 export interface GroupedListMessages {
-  /** Accessible name of the jump list. */
+  /** Name that assistive technology reads for the jump list. */
   jumpList: string;
   /** Accessible name of a group header that opens the jump list. */
   header: (label: string) => string;
@@ -20,20 +20,20 @@ export interface GroupedListProps<T> extends Omit<
   "items" | "groups" | "reorderable" | "onReorder" | "selectionEntry" | "selecting" | "defaultSelecting"
 > {
   groups: readonly ItemGroup<T>[];
-  /** `list` (default): one item per row. `grid`: rows of fixed cells, e.g. photos. */
+  /** `list` (default): one item per row. `grid`: rows of fixed cells, for example, photos. */
   layout?: "list" | "grid" | undefined;
-  /** Cell width in platform px for the grid layout (scaled on phone). Defaults to the first item's width. */
+  /** Cell width in platform px for the grid layout (scaled on phone). The default is the first item's width. */
   cellWidth?: number | undefined;
-  /** Cell height in platform px for the grid layout. Defaults to the first item's height. */
+  /** Cell height in platform px for the grid layout. The default is the first item's height. */
   cellHeight?: number | undefined;
   /** Tapping a group header opens the full-screen jump list of groups (default `true`). */
   jumpList?: boolean | undefined;
   /**
-   * Jump list arrangement: `grid` of square letter tiles, or `list` of full-width bars for longer names.
-   * Defaults to `grid` when every group label is at most two characters.
+   * Jump list arrangement: `grid` of square letter tiles, or `list` of full-width bars for longer names. The
+   * default is `grid` when every group label is at most two characters.
    */
   jumpListLayout?: "grid" | "list" | undefined;
-  /** Content of a jump list tile. Defaults to the group label. */
+  /** Content of a jump list tile. The default is the group label. */
   renderJumpListItem?: ((group: ItemGroup<T>, empty: boolean) => ReactNode) | undefined;
   /** Strings for the jump list and its headers. */
   groupMessages?: Partial<GroupedListMessages> | undefined;
@@ -45,10 +45,10 @@ const defaultGroupMessages: GroupedListMessages = {
 };
 
 /**
- * Metro GroupedList: a long, virtualized list of grouped items (list or grid layout) whose current group header
- * stays pinned at the top. Tapping any group header opens the jump list, a full-screen overlay of every group
- * (letters as accent tiles; empty groups dimmed and unavailable) that turns in and out with the turnstile
- * motion; choosing a group closes it and brings that group to the top.
+ * This list shows groups in a list or grid and renders only items near the view. The current group’s header stays
+ * at the top. Tap a header to open a full-screen jump list. The letters appear as accent tiles. Empty groups are
+ * dimmed and unavailable. The jump list turns in and out. Choosing a group closes the list and brings that group
+ * to the top.
  */
 export function GroupedList<T>({
   groups,

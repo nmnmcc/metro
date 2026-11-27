@@ -1,5 +1,5 @@
 @layer metro.navigation {
-  /* Pan region (METRO.md §2.2): content starts on the page's start guide and pans to the window edge. */
+  /* Pan region: content starts on the page's start guide and pans to the window edge. */
   .metro-pan {
     min-inline-size: 0;
   }

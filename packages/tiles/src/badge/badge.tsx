@@ -7,12 +7,12 @@ import { badgeDisplay, badgeGlyphLabels } from "./badge-content.js";
 import type { BadgeContent, BadgeGlyph } from "./badge-content.js";
 
 export interface BadgeLabels extends Partial<Record<BadgeGlyph, string>> {
-  /** Describes a count (default: the localized number, "99+" above 99). */
+  /** Describes a count (default: the translated number, "99+" above 99). */
   count?: (count: number, text: string) => string;
 }
 
 export interface BadgeProps extends Omit<ComponentPropsWithRef<"span">, "children"> {
-  /** A count (0 hides it; above 99 shows "99+") or a status glyph. `null` / `undefined`: no badge. */
+  /** A count (0 hides it; above 99 shows "99+") or a status icon. `null` / `undefined`: no badge. */
   badge: BadgeContent | null | undefined;
   /** Accessible descriptions (localize them with the app). */
   labels?: BadgeLabels;
@@ -22,7 +22,7 @@ export interface BadgeProps extends Omit<ComponentPropsWithRef<"span">, "childre
   animate?: boolean;
 }
 
-/** Glyphs drawn with core icons. */
+/** Icons drawn with core icons. */
 const iconGlyphs: Partial<Record<BadgeGlyph, IconName>> = {
   activity: "sync",
   away: "clock",
@@ -32,7 +32,7 @@ const iconGlyphs: Partial<Record<BadgeGlyph, IconName>> = {
   playing: "play",
 };
 
-/** Glyphs the core icon set has no equivalent for, drawn in the same flat 24 × 24 style. */
+/** Icons the core icon set has no equivalent for, drawn in the same flat 24 × 24 style. */
 function LocalGlyph({ glyph }: { glyph: BadgeGlyph }): ReactElement | null {
   const shape = (() => {
     switch (glyph) {
@@ -93,9 +93,9 @@ export function badgeLabel(
 }
 
 /**
- * Tile badge: a count from 1 to 99 (larger counts read "99+") or a status glyph, in the end corner of a tile —
- * bottom on the desktop, top on the phone, which shows only the alert and attention glyphs. Renders nothing for no
- * badge. A new value fades in over 367 ms while rising 24px over 1333 ms on the decelerate curve.
+ * Tile badge: a count from 1 to 99 (larger counts read "99+") or a status icon, in the end corner of a tile —
+ * bottom on the desktop, top on the phone, which shows only the alert and attention icons. Renders nothing for no
+ * badge. A new value fades in over 367 ms while rising 24 px over 1333 ms on the decelerate curve.
  */
 export function Badge({
   badge,

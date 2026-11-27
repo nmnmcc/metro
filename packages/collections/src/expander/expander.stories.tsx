@@ -43,7 +43,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A header that reveals its items beside a vertical tree line, like a conversation thread. Built on the native disclosure; the header tilts when pressed.",
+          "Open the header to show items beside a vertical line, as in a conversation thread. It uses native details and summary. The header tilts on press.",
       },
     },
   },

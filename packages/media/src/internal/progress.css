@@ -1,5 +1,5 @@
 @layer metro.media {
-  /* Indeterminate progress dots along the top edge of a waiting surface (METRO.md §6.3). */
+  /* Indeterminate progress dots along the top edge of a waiting surface. */
   .metro-media-progress {
     container-type: inline-size;
     position: absolute;

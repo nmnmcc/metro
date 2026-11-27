@@ -48,16 +48,17 @@ export interface DialogProps extends Omit<
   title?: ReactNode;
   /** The message: what happened, how to fix it, what the user can do. */
   children: ReactNode;
-  /** One to three actions (two on phones). Defaults to a single action labeled `closeLabel`. */
+  /** One to three actions (two on phones). The default is a single action labeled `closeLabel`. */
   actions?: DialogActions | undefined;
-  /** The action Enter runs and the one drawn in the accent color. Defaults to the first. */
+  /** The action Enter runs and the one drawn in the accent color. The default is the first. */
   defaultAction?: DialogActionIndex | undefined;
   /**
    * The action Esc (and Back on phones) runs. Initial focus starts on it so a stray key press cannot confirm a
-   * dangerous action. Defaults to the only action when there is one; with several, Esc does nothing unless set.
+   * dangerous action. The default is the only action when there is one; with several, Esc has no effect unless
+   * set.
    */
   cancelAction?: DialogActionIndex | undefined;
-  /** Label of the automatic action when `actions` is omitted. Defaults to "Close". */
+  /** Label of the automatic action when `actions` is left out. The default is "Close". */
   closeLabel?: string | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -82,13 +83,13 @@ function check(actions: DialogActions, phone: boolean, defaultAction: number, ca
 }
 
 /**
- * Metro modal message: used only when the app cannot go on until the user decides (METRO.md §5, §6.2). The page
- * behind is dimmed and inert, focus stays inside and returns to where it was on close.
+ * Use this modal message when work needs to wait for the user’s choice. The page behind it dims and becomes inert.
+ * Focus stays inside and returns to its earlier place on close.
  *
- * - Desktop: a full-width band centered vertically, title and message in a centered column, actions at its end;
- *   Enter runs the default action, Esc the cancel action.
- * - Phone: a band across the top of the screen in the chrome color with a large title, half-width buttons, and a
- *   swivel about the horizontal axis on entry and exit; Back (Esc) runs the cancel action.
+ * - Desktop uses a full-width band centered vertically. The title and message sit in a centered column with
+ *   actions at its end. Enter runs the default action and Esc runs Cancel.
+ * - Phone uses a band at the top in the chrome color with a large title and half-width buttons. It turns around
+ *   the horizontal axis on entry and exit. Back (Esc) runs Cancel.
  */
 export function Dialog({
   title,

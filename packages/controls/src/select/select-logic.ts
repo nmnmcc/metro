@@ -22,9 +22,9 @@ export interface TypeaheadResult {
 }
 
 /**
- * Type-to-find. A new search starts after the current option, so pressing the same letter repeatedly cycles
- * through the options that start with it; continued typing within the timeout refines the match. Matching is a
- * case- and accent-insensitive prefix comparison in the given locale. Disabled options are skipped.
+ * Start a new type-ahead search after the current option. Repeating one letter cycles through options that start
+ * with it. Typing more before the timeout narrows the match. Compare the start of each label in the current
+ * language, ignoring case and accents. Skip disabled options.
  */
 export function typeahead(
   labels: readonly string[],
@@ -39,7 +39,7 @@ export function typeahead(
 ): TypeaheadResult {
   const fresh = !previous || now - previous.time > typeaheadTimeout;
   const typed = fresh ? key : previous.query + key;
-  // Repeating one character (e.g. "aaa") cycles through options starting with it.
+  // Repeating one character (for example, "aaa") cycles through options starting with it.
   const repeated = typed.length > 1 && [...typed].every((character) => character === typed[0]);
   const query = repeated ? key : typed;
   const state = { query: typed, time: now };

@@ -3,7 +3,7 @@ import type { Point, Viewport } from "../internal/edge.js";
 
 /** Charms bar width (CSS px). */
 export const CHARMS_WIDTH = 86;
-/** Size of the hot corner the pointer has to reach. */
+/** Size of the corner area that opens the charms when the pointer reaches it. */
 export const HOT_CORNER = 8;
 /** Distance the pointer moves along the edge from the corner before the full bar appears. */
 export const REVEAL_TRAVEL = 40;
@@ -11,10 +11,10 @@ export const REVEAL_TRAVEL = 40;
 /**
  * Where the charms are as the mouse moves:
  * - `hidden`.
- * - `hint`: the pointer is in a hot corner; the charm glyphs appear over the page without the bar.
+ * - `hint`: the pointer is in a hot corner; the charm icons appear over the page without the bar.
  * - `open`: the pointer moved along the end edge from the corner; the bar, labels and clock appear. A bar
- *   opened this way closes when the pointer leaves it (`pointer: true`); one opened by keyboard, swipe or
- *   code stays until dismissed.
+ * opened this way closes when the pointer leaves it (`pointer: true`); one opened by keyboard, swipe or
+ * code stays until dismissed.
  */
 export type CharmsPointerState =
   | { readonly mode: "hidden" }

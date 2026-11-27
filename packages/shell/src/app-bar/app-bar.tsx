@@ -40,7 +40,7 @@ import { AppBarButton, AppBarMenuItem, AppBarSeparator, AppBarToggleButton } fro
 import type { AppBarToggleButtonProps } from "./commands.js";
 import { OverflowMenu } from "./overflow-menu.js";
 
-/** Most commands an app bar should hold (METRO.md §5 App Bar Rule 4). */
+/** Most commands an app bar should hold. */
 export const MAX_APP_BAR_COMMANDS = 10;
 /** Most buttons a phone bar shows; the rest move into its menu. */
 export const MAX_PHONE_BAR_BUTTONS = 4;
@@ -48,21 +48,21 @@ export const MAX_PHONE_BAR_BUTTONS = 4;
 export interface AppBarProps extends Omit<HTMLAttributes<HTMLElement>, "children" | "title" | "defaultValue"> {
   /** The bar element: a `<dialog>` popover on desktop, a `<div>` on phones. */
   ref?: Ref<HTMLElement>;
-  /** Accessible name of the bar (and of its trigger, unless `triggerLabel` is set). */
+  /** Name that assistive technology reads for the bar (and of its trigger, unless `triggerLabel` is set). */
   label: string;
-  /** Edge the bar is attached to. Defaults to `bottom`. */
+  /** Edge the bar is attached to. The default is `bottom`. */
   edge?: "top" | "bottom";
   /**
-   * Commands that are always available, laid out from the end edge (Rule 1) — or from the start edge in a
-   * top navigation bar. `AppBarMenuItem` children always go into the "…" menu. Commands that do not fit move
-   * into the menu from the last one, in order.
+   * Put commands that are always available at the end edge. Put them at the start edge in a top navigation bar.
+   * `AppBarMenuItem` children always go into the "…" menu. If commands do not fit, move them into the menu in
+   * order, starting with the last one.
    */
   children?: ReactNode;
-  /** Selection and other contextual commands at the far start edge (Rule 2). They overflow last. */
+  /** Selection and other contextual commands at the far start edge. They overflow last. */
   start?: ReactNode;
   /** Status next to the start commands, announced politely ("2 selected"). */
   status?: ReactNode;
-  /** The New / Add / Compose command at the far end edge (Rule 3). It never moves into the menu. */
+  /** The New / Add / Compose command at the far end edge. It never moves into the menu. */
   create?: ReactNode;
   open?: boolean;
   defaultOpen?: boolean;
@@ -74,31 +74,31 @@ export interface AppBarProps extends Omit<HTMLAttributes<HTMLElement>, "children
   sticky?: boolean;
   /** Narrow buttons without visible labels. Bars narrower than 500 px are always compact. */
   compact?: boolean;
-  /** Blank canvas whose right-click (or context menu key) toggles the bar (Rule 6). */
+  /** Blank canvas whose right-click (or context menu key) toggles the bar. */
   canvasRef?: RefObject<HTMLElement | null>;
-  /** Inward swipes from the top or bottom screen edge toggle the bar. Defaults to `true`. */
+  /** Inward swipes from the top or bottom screen edge toggle the bar. `true` by default. */
   edgeGestures?: boolean;
-  /** Win+Z toggles the bar where the host passes the shortcut to the page. Defaults to `true`. */
+  /** Win+Z toggles the bar where the host passes the shortcut to the page. `true` by default. */
   shortcut?: boolean;
   /** Pads the page by the open bar's size (`--metro-bar-{edge}-inset` on the provider). */
   reserveSpace?: boolean;
-  /** Moves focus into the bar when it opens. Defaults to `true`; turn it off when a selection opens the bar. */
+  /** Moves focus into the bar when it opens. The default is `true`; turn it off when a selection opens the bar. */
   focusOnOpen?: boolean;
-  /** Where focus returns when the bar closes; defaults to the control that opened it (Rule 6). */
+  /** Where focus returns when the bar closes; defaults to the control that opened it. */
   restoreFocusTo?: () => HTMLElement | null;
-  /** Shows the focusable entry point that opens the bar (Rule 6). Defaults to `true` on desktop. */
+  /** Shows the focusable entry point that opens the bar. The default is `true` on desktop. */
   trigger?: boolean;
   triggerLabel?: string;
   triggerClassName?: string;
   /** Adds a Close command with this label (desktop). */
   closeLabel?: string;
-  /** Name of the "…" button and menu. Defaults to "More options". */
+  /** Name of the "…" button and menu. The default is "More options". */
   moreLabel?: string;
   /** Phone: the closed bar shows only the thin ellipsis strip instead of its buttons. */
   minimized?: boolean;
   /** Phone: bar opacity. At 1 the page is laid out above the bar; below 1 the bar overlays the page. */
   opacity?: number;
-  /** Phone: whether the bar is shown. Defaults to `true`. */
+  /** Phone: whether the bar is shown. `true` by default. */
   visible?: boolean;
 }
 
@@ -223,7 +223,7 @@ function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
-/** Publishes the bar's size on the provider so pages can keep their last row clear of it (Rule 5). */
+/** Publishes the bar's size on the provider so pages can keep their last row clear of it. */
 function useReservedSpace(panel: HTMLElement | null, edge: "top" | "bottom", active: boolean): void {
   useLayoutEffect(() => {
     const provider = panel?.closest<HTMLElement>(".metro-provider");
@@ -243,15 +243,13 @@ function useReservedSpace(panel: HTMLElement | null, edge: "top" | "bottom", act
 const FOCUSABLE = ":is(button, a[href], [tabindex]):not(:disabled, [aria-disabled='true'], [tabindex='-1'])";
 
 /**
- * An app bar: commands at the top or bottom edge that appear when the user asks for them.
+ * An app bar holds commands at a top or bottom edge. Desktop bars are manual popovers that slide in from their
+ * edge. A trigger, canvas right-click, Win+Z, or an inward edge swipe can open or close all bars together. An
+ * outside action closes the bar unless `sticky` is set. Round icons sit above labels. Commands that do not fit go
+ * in the "…" menu. Focus returns when the bar closes.
  *
- * On desktop it is a manual popover that slides in from its edge on request — its trigger, a right-click on
- * the canvas, Win+Z or an inward edge swipe, all of which toggle every app bar together — and closes on light
- * dismiss unless `sticky`. Buttons show a round glyph above a label; commands that do not fit the width move
- * into the "…" menu. Focus returns to where the user was (METRO.md §5).
- *
- * On phones it is the persistent bar at the bottom of the page: up to four round glyph buttons and an
- * ellipsis that expands the bar to show lowercase labels and the menu items; `open` is the expanded state.
+ * On phones the bar stays at the bottom. It shows up to four round buttons and an ellipsis. The ellipsis opens the
+ * bar to show lowercase labels and menu items. The `open` prop sets this expanded state.
  */
 export function AppBar({
   label,
@@ -463,7 +461,7 @@ export function AppBar({
       [...startCommands, ...endCommands, ...pinned].filter((command) => !isSeparator(command)).length + menuItemCount;
     if (total > MAX_APP_BAR_COMMANDS) {
       console.warn(
-        `Metro: an app bar should hold at most ${MAX_APP_BAR_COMMANDS} commands (METRO.md §5 App Bar Rule 4); found ${total}. Group related commands in a flyout.`,
+        `Metro: an app bar should hold at most ${MAX_APP_BAR_COMMANDS} commands. This bar has ${total}. Group related commands in a flyout.`,
       );
     }
   });

@@ -9,7 +9,7 @@ export const pageZoom: { readonly scale: 0.94; readonly shade: 0.3; readonly dur
   duration: 420,
 };
 
-/** Unfold timing: the menu grows along the inline axis for 300 ms, then opens downward until 420 ms. */
+/** The menu grows across the inline axis for 300 ms, then opens down until 420 ms. */
 const unfoldDuration = 420;
 const unfoldSplit = 300 / unfoldDuration;
 
@@ -73,7 +73,7 @@ export interface PageZoom {
   resume(): boolean;
   /** Zooms the page back in, then removes the shade and the lifted owner. */
   release(): Promise<void>;
-  /** Restores the page immediately, including when the menu unmounts. */
+  /** Restores the page at once, including when the menu unmounts. */
   dispose(): void;
 }
 

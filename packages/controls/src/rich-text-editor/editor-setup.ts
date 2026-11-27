@@ -33,8 +33,8 @@ export function createRichTextExtension(initial: RichTextValue | undefined, edit
 const handled = (): boolean => true;
 
 /**
- * Single-line editing: Enter does nothing, and paragraphs and line breaks that arrive by paste or by a value
- * join into one line with spaces. Returns the unregister function.
+ * Single-line editing: Enter has no effect, and paragraphs and line breaks that arrive by paste or by a value join
+ * into one line with spaces. Returns the unregister function.
  */
 export function registerSingleLine(editor: LexicalEditor): () => void {
   return mergeRegister(

@@ -12,27 +12,27 @@ export interface SwitchProps extends Omit<
 > {
   checked?: boolean;
   defaultChecked?: boolean;
-  /** Called when the switch turns on or off. The change takes effect at once (METRO.md §6.1). */
+  /** Runs when the switch turns on or off. The change takes effect at once. */
   onCheckedChange?: (checked: boolean) => void;
   /** The setting's name, above the switch. Without it, pass `aria-label`. */
   label?: ReactNode;
-  /** State text while on. Defaults to "On". */
+  /** State text while on. The default is "On". */
   onLabel?: ReactNode;
-  /** State text while off. Defaults to "Off". */
+  /** State text while off. The default is "Off". */
   offLabel?: ReactNode;
   /** Class name for the outer element. `className` applies to the input. */
   fieldClassName?: string;
 }
 
-/** Pointer travel (CSS px) that turns a press into a drag: the 2.7 mm tap/pan threshold (METRO.md §7.2). */
+/** A 2.7 mm move in CSS pixels turns a press into a drag. */
 const dragThreshold = 10.2;
 
 /**
- * Metro switch: the setting's name above, the current state as text ("On" / "Off") and a rectangular track whose
- * rectangular thumb slides between the ends, filled with the accent color when on. Desktop puts the state text
- * before the switch; phone puts the switch at the end edge. A tap, click or Space toggles it; the thumb follows
- * a drag and releasing it past the middle commits the new state. A native checkbox with `role="switch"`, so
- * `name`, `value`, `required`, form reset and form actions work as usual.
+ * Show the setting name above a square-cornered track and thumb. The track uses the accent color when on. State
+ * text reads "On" or "Off". On desktop the text comes before the switch. On phone the switch sits at the end edge.
+ * Tap, click, or press Space to change it. The thumb follows a drag and the value changes when it is released past
+ * the middle. The native checkbox uses `role="switch"` and keeps `name`, `value`, `required`, reset, and form
+ * actions working.
  */
 export function Switch({
   checked,
@@ -137,7 +137,7 @@ export function Switch({
           if (offset.endsWith("px")) current.offset = Number(offset.slice(0, -2));
         }
         current.moved = true;
-        // The thumb follows the finger from where it was (METRO.md §7.2: direct manipulation).
+        // The thumb follows the finger from where it was.
         setDrag(Math.min(current.travel, Math.max(0, current.offset + delta)));
       }}
       onPointerUp={(event) => {

@@ -66,7 +66,7 @@
   }
 
   /*
-   * Previous/next buttons: 20 × 36 px squares centered on the side edges (70 × 16 px on the top and bottom
+   * Previous and Next buttons: 20 × 36 px squares centered on the side edges (70 × 16 px on the top and bottom
    * edges when vertical), each inside a 48 px input area. They appear while the mouse moves.
    */
   .metro-flip-view-button {
@@ -158,7 +158,7 @@
     margin-block: 0 1px;
   }
 
-  /* Context indicator: one square per item, the current one in the text color. */
+  /* Show one square per item. The current square uses the text color. */
   .metro-flip-view-indicator {
     position: absolute;
     inset-block-end: var(--metro-block-gap);

@@ -6,7 +6,7 @@ import { createVelocityTracker as trackVelocity } from "@ui-sdk/core/gesture";
  * horizontal controls), so callers mirror for right-to-left before and after.
  */
 
-/** About 2.7 mm at 96 dpi: the distance that tells a tap from a pan (METRO.md §7.2). */
+/** A move of about 2.7 mm at 96 dpi tells a tap from a pan. */
 export const panSlop = 10;
 
 /** Release speed (px/ms) above which a pan counts as a flick and moves one item in its direction. */
@@ -29,7 +29,7 @@ export interface VelocityTracker {
   reset: () => void;
 }
 
-/** Tracks pointer samples; only those within the last `window` ms count toward the release velocity. */
+/** Tracks pointer samples; only those within the last `window` ms count toward the speed at release. */
 export function createVelocityTracker(window = 100): VelocityTracker {
   const tracker = trackVelocity({ horizon: window, staleAfter: window, maxSpeed: Infinity });
   let latest = 0;
@@ -67,7 +67,7 @@ export interface PageSettleInput {
   readonly count: number;
   /** Pan distance in px; positive moves forward (toward the next page). */
   readonly offset: number;
-  /** Release velocity in px/ms; positive moves forward. */
+  /** Speed at release in px/ms; positive moves forward. */
   readonly velocity: number;
   /** Page size along the axis, in px. */
   readonly size: number;
@@ -92,11 +92,11 @@ export function settlePage({ index, count, offset, velocity, size, loop }: PageS
   return Math.min(count - 1, Math.max(0, target));
 }
 
-/* ------------------------------------------------------------------------------------------------------------ */
+/*  */
 /* Panorama                                                                                                      */
-/* ------------------------------------------------------------------------------------------------------------ */
+/*  */
 
-/** One panorama section along the sections layer. */
+/** One section on the panorama layer that holds the content. */
 export interface PanoramaSection {
   /** Start of the item on the items layer (px). */
   readonly start: number;
@@ -175,7 +175,7 @@ export interface PanoramaSettleInput {
   readonly geometry: PanoramaGeometry;
   /** Items-layer position at release (px, not normalized). */
   readonly position: number;
-  /** Release velocity (px/ms); positive moves forward. */
+  /** Speed at release (px/ms); positive moves forward. */
   readonly velocity: number;
   /** Section selected when the gesture started. */
   readonly from: number;
@@ -189,10 +189,11 @@ export interface PanoramaSettle {
 }
 
 /**
- * Where the sections layer of a Metro panorama comes to rest after a pan:
- * - a flick moves to the neighboring section in its direction (wrapping from the last to the first);
- * - a slow pan rests on the nearest snap point;
- * - inside a wide (horizontal) section, content pans freely with inertia and snaps to either edge.
+ * Pick where the panorama rests after a pan.
+ *
+ * - A flick moves to the next section in its direction and wraps at the ends.
+ * - A slow pan stops at the closest snap point.
+ * - A wide section can pan freely with inertia and snap to either edge.
  */
 export function settlePanorama({ geometry, position, velocity, from }: PanoramaSettleInput): PanoramaSettle {
   const count = geometry.sections.length;
@@ -272,9 +273,9 @@ export interface ParallaxLayer {
 }
 
 /**
- * Parallax rate of a layer: it crosses its own extra width while the items layer crosses from the first to
- * the last section, so wider layers move faster: the rate of motion is set by the width of the content layer
- * relative to the width of the layer (Metro Panorama guidance). A title narrower than the screen stays put.
+ * While the sections move from first to last, each parallax layer moves across its own extra width. Its rate is
+ * the extra width divided by the distance the sections move. Wider layers move faster. A title narrower than the
+ * screen stays still.
  */
 export function parallaxRate(layer: ParallaxLayer, geometry: PanoramaGeometry): number {
   const range = lastRest(geometry);
@@ -298,9 +299,9 @@ export function parallaxOffset(layer: ParallaxLayer, geometry: PanoramaGeometry,
   return last * rate + (layer.period - last * rate) * progress;
 }
 
-/* ------------------------------------------------------------------------------------------------------------ */
+/*  */
 /* Native scrolling with wrap copies                                                                            */
-/* ------------------------------------------------------------------------------------------------------------ */
+/*  */
 
 /**
  * Copies a wrapping scroller draws around the real items so a native, snapping scroll can run past either end:
@@ -371,7 +372,7 @@ export function unwrappedParallax(layer: ParallaxLayer, geometry: PanoramaGeomet
   return parallaxOffset(layer, geometry, position - turns * total) + turns * layer.period;
 }
 
-/** Positions where {@link unwrappedParallax} changes slope. */
+/** Positions where `unwrappedParallax` changes slope. */
 export function parallaxBreakpoints(geometry: PanoramaGeometry): number[] {
   const last = lastRest(geometry);
   if (!geometry.wrap) return [0, last];
@@ -393,7 +394,7 @@ export function headerDrift(geometry: PanoramaGeometry, index: number, position:
   return Math.min(Math.max(position - section.start - shift, 0), range) / 2;
 }
 
-/** Positions where {@link headerDrift} changes slope. */
+/** Positions where `headerDrift` changes slope. */
 export function headerBreakpoints(geometry: PanoramaGeometry, index: number): number[] {
   const section = geometry.sections[index];
   if (!section?.wide) return [];

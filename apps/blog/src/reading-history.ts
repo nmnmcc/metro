@@ -3,19 +3,19 @@ import type { MouseEvent } from "react";
 import { posts } from "./posts.js";
 import type { Post } from "./posts.js";
 
-/** The directory URL works on a static host, including below a site subpath. */
+/** Use the article folder URL so static hosting works even below a site prefix. */
 export function postUrl(pathPrefix: string, post: Post): string {
   return `${pathPrefix}posts/${post.slug}/`;
 }
 
-/** Saves the control to receive focus again on Back before it opens another page. */
+/** Before opening a page, save the control that should get focus on Back. */
 export function saveReadingFocus(id: string): void {
   const state: unknown = window.history.state;
   const existing = state && typeof state === "object" ? state : {};
   window.history.replaceState({ ...existing, articleLink: id }, "");
 }
 
-/** Preserves the opener for normal anchor activation and leaves other targets to the browser. */
+/** Save the opener for normal link clicks. Let the browser handle other targets. */
 export function rememberReadingLink(event: MouseEvent<HTMLAnchorElement>): void {
   if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   saveReadingFocus(event.currentTarget.id);
@@ -31,7 +31,7 @@ function restoreReadingLink(): void {
   if (bounds.top < 0 || bounds.bottom > window.innerHeight) target.scrollIntoView({ block: "nearest" });
 }
 
-/** Reconnects the browser's restored entry with the link even if its layout has changed. */
+/** Find the link saved with this history entry, even after the layout changes. */
 export function useRestoreReadingLink(): void {
   useEffect(() => {
     let frame = 0;
@@ -83,7 +83,7 @@ function subscribeToHistory(onChange: () => void): () => void {
   };
 }
 
-/** Indicates whether Back can return to a preceding page in this journal. */
+/** Check whether Back can open an earlier page in this journal. */
 export function useReadingHistory(pathPrefix: string): boolean {
   return useSyncExternalStore(
     subscribeToHistory,

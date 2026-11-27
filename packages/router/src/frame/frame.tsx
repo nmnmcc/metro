@@ -12,11 +12,11 @@ export interface FrameProps extends Omit<ComponentPropsWithRef<"div">, "children
 }
 
 /**
- * The navigation frame: hosts the current page, runs Metro page transitions (desktop entrance, phone
- * turnstile, continuum), and restores each history entry's position and focus.
+ * The navigation frame: hosts the current page, runs Metro page transitions (desktop entrance, phone turnstile,
+ * continuum), and restores each history entry's position and focus.
  *
- * Each page mounts fresh when the path changes, so page-level state belongs in the URL (search params) or in
- * a store; filters and sort orders kept in search params come back with Back for free.
+ * Each page mounts fresh when the path changes, so page-level state belongs in the URL (search params) or in a
+ * store; filters and sort orders kept in search params come back with Back for free.
  */
 export function Frame({ children, className, ref, ...props }: FrameProps): ReactElement {
   const view = useRef<HTMLDivElement>(null);

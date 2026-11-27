@@ -1,5 +1,5 @@
 @layer metro.shell {
-  /* ── Desktop bar: a manual popover attached to the top or bottom edge ───────────────────────────── */
+  /* Desktop bar: a manual popover attached to the top or bottom edge */
   .metro-app-bar {
     container: metro-app-bar / inline-size;
     position: fixed;
@@ -31,7 +31,7 @@
     inset-block-start: 0;
     padding-block-start: env(safe-area-inset-top);
   }
-  /* Enters through its edge with the decelerate curve and leaves the same way (METRO.md §8). */
+  /* Enters through its edge with the decelerate curve and leaves the same way. */
   .metro-app-bar:popover-open {
     display: flex;
   }
@@ -62,7 +62,7 @@
     white-space: nowrap;
   }
 
-  /* 100 px command pitch including the touch gap, with a 40 px circle and a 20 px glyph. */
+  /* 100 px command pitch including the touch gap, with a 40 px circle and a 20 px icon. */
   .metro-app-bar-button {
     position: relative;
     flex: none;
@@ -172,7 +172,7 @@
     }
   }
 
-  /* Separator: a 1 × 40 px rule level with the glyphs, 29/30 px margins (19/20 px when compact). */
+  /* Separator: a 1 × 40 px rule level with the icons, 29/30 px margins (19/20 px when compact). */
   .metro-app-bar-separator {
     flex: none;
     align-self: start;
@@ -281,7 +281,7 @@
     margin: 0.3125rem 0.625rem;
   }
 
-  /* ── Phone bar: persistent strip at the bottom; metrics in phone logical pixels ──────────────────── */
+  /* Phone bar: persistent strip at the bottom; metrics in phone logical pixels */
   .metro-app-bar-phone {
     --metro-app-bar-surface: var(--metro-app-bar-background, var(--metro-chrome));
     position: fixed;

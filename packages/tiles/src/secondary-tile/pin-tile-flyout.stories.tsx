@@ -138,7 +138,7 @@ export const InitiallyOpen: Story = {
   },
 };
 
-/** A cancellation followed immediately by a new opening restores the original draft. */
+/** A cancellation followed at once by a new opening restores the original draft. */
 export const InterruptedClose: Story = {
   play: async ({ args, canvas }) => {
     const trigger = canvas.getByRole("button", { name: "Pin this place" });
@@ -218,7 +218,7 @@ export const Unpin: Story = {
   },
 };
 
-/** Phone pinning acts once even when React checks the initially open effect in Strict Mode. */
+/** Phone pinning acts once even when React checks the at first open effect in Strict Mode. */
 export const Phone: Story = {
   parameters: { platform: "phone" },
   args: { open: true, sizes: ["large"] },

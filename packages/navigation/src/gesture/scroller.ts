@@ -23,7 +23,7 @@ export function scrollRange(element: HTMLElement, axis: ScrollAxis): number {
     : Math.max(0, element.scrollHeight - element.clientHeight);
 }
 
-/** Immediately moves the scroller to a logical offset along the reading direction. */
+/** At once moves the scroller to a logical offset along the reading direction. */
 export function scrollToForward(element: HTMLElement, axis: ScrollAxis, position: number): void {
   const options: ScrollToOptions = { behavior: "instant" };
   if (axis === "y") options.top = position;

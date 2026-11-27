@@ -33,7 +33,7 @@ function photo(hue: number, width = 310, height = 310): string {
   return canvas.toDataURL("image/png");
 }
 
-/** Draws a flat white glyph on a transparent canvas: a cloud logo. */
+/** Draws a flat white icon on a transparent canvas: a cloud logo. */
 function logo(size = 150): string {
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -91,7 +91,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A Start tile with live content: typed layouts per size, peek, a cycling update queue, badges, and the phone flip, cycle and iconic styles. One target whose accessible name summarizes what it shows.",
+          "A Start tile can show live content in typed layouts for each size. It supports peeks, a queue of updates that cycle, badges, and the phone flip, cycle, and iconic styles. The whole tile is one target. Its accessible name sums up what it shows.",
       },
     },
   },

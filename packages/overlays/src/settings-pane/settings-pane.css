@@ -1,8 +1,8 @@
 @layer metro.overlays {
   /*
-   * Settings pane: full height at the end edge, 346px (narrow) or 646px (wide). An 80px header in the app's color
-   * holds Back, the title and a 30px logo; the border on the inner edge is the header color 20% darker. It slides in
-   * from the edge over 550 ms and back out through it.
+   * Settings pane: full height at the end edge, 346 px (narrow) or 646 px (wide). An 80 px header in the app's
+   * color holds Back, the title and a 30 px logo; the border on the inner edge is the header color 20% darker. It
+   * slides in from the edge over 550 ms and back out through it.
    */
   .metro-settings-pane {
     --metro-settings-header: var(--metro-accent);

@@ -76,7 +76,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Mixed-size tiles on a uniform cell grid. Tiles span rows and columns; each takes the first free slot where it fits, so small tiles fill the holes larger ones leave. Tiles are 10 px apart.",
+          "Tiles of different sizes share a grid of equal cells. Each tile covers one or more rows and columns and takes the first open space it fits. Small tiles can fill gaps left by larger ones. Leave 10 px between tiles.",
       },
     },
   },

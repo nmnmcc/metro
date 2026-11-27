@@ -52,10 +52,10 @@
   }
 
   /*
-   * A block split between two boxes: the first part keeps its start (indent, top margin), the continuation keeps
-   * its end. The cut part wraps greedily so the lines measured for the split are the lines shown; a justified
-   * paragraph keeps justifying its last line in the first box because the line continues in the next one. Both parts
-   * wrap greedily: `pretty` may add a line after the split was measured.
+   * When a paragraph splits, keep its indent and top margin on the first part and its end spacing on the last
+   * part. Use the same line breaks as the split measurement. With justified text, justify the last line of the
+   * first part too, because the paragraph goes on in the next box. Avoid `pretty` wrapping here because it can add
+   * a line after measurement.
    */
   .metro-rich-text-content [data-metro-continued] {
     text-wrap: wrap;
@@ -90,7 +90,7 @@
     background-color: var(--metro-rich-text-selection, var(--metro-accent));
   }
 
-  /* Inline UI sits on the baseline like a glyph and never splits. */
+  /* Inline UI sits on the baseline like a icon and never splits. */
   .metro-rich-text-inline-ui {
     display: inline-block;
     max-inline-size: 100%;

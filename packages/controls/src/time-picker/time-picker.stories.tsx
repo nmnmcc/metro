@@ -77,7 +77,7 @@ export const TraditionalChinese: Story = {
   },
 };
 
-/** Arabic: right-to-left with the localized day period. */
+/** Arabic: right-to-left with the translated day period. */
 export const Arabic: Story = {
   args: { label: "المنبه", locale: "ar", defaultValue: time("15:07") },
   render: (args) => (

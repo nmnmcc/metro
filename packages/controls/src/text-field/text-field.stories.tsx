@@ -73,7 +73,7 @@ export const Controlled: Story = {
   },
 };
 
-/** Inline error text (METRO.md §6.2) says how to fix the value and is tied to the field. */
+/** Inline error text says how to fix the value and is tied to the field. */
 export const WithError: Story = {
   args: { defaultValue: "a", error: "Use at least 3 characters." },
   play: async ({ canvas }) => {
@@ -185,7 +185,7 @@ export const Counter: Story = {
 
 const send = fn();
 
-/** An action glyph button inside the field (hidden while empty). */
+/** An action icon button inside the field (hidden while empty). */
 export const Action: Story = {
   args: {
     label: "Message",
@@ -202,7 +202,7 @@ export const Action: Story = {
   },
 };
 
-/** Phone: larger text, a 3px border, the hint hides while focused, and no clear button. */
+/** Phone: larger text, a 3 px border, the hint hides while focused, and no clear button. */
 export const Phone: Story = {
   args: { label: "Album name", placeholder: "Summer trip", counter: { limit: 40 }, maxLength: 60 },
   parameters: { platform: "phone" },

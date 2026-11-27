@@ -175,7 +175,7 @@ export const Default: Story = {
     await expect(pin).toHaveTextContent("Market");
     await expect(map).toHaveTextContent("Walking route from the market to the station");
     // Attribution stays visible.
-    // The engine fills it in from the map data once the source has loaded.
+    // The map engine fills this after it loads the data source.
     await waitFor(() => expect(canvasElement.querySelector(".maplibregl-ctrl-attrib")).toBeVisible());
     await expect(canvasElement.querySelector(".maplibregl-ctrl-attrib")).toHaveTextContent("Fictional harbor");
     // The engine draws the route and the area.

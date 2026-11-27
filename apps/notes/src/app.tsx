@@ -193,7 +193,7 @@ export function App(): ReactElement {
   }
 
   function handleDeleteClose(event: SyntheticEvent<HTMLDialogElement>): void {
-    // A queued native close event can arrive after the dialog reopens.
+    // The browser can send an old close event after the dialog opens again.
     if (event.currentTarget.open) return;
     setDeleteTarget(null);
     if (focusAfterDelete.current) {

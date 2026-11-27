@@ -1,63 +1,63 @@
-# METRO 规范对应与验证
+# How Metro meets the design rules
 
-组件库提供 React 和 Web 平台实现。Storybook 验证单个组件的布局与交互，四个示例的 Playwright 测试验证界面中的实际任务。应用接入时由使用方决定内容归属、应用数据、宿主能力、翻译与主题。
+The library provides React and web implementations. Storybook checks the layout and behavior of each component. Playwright checks real tasks in the four demo apps. Each app decides where its content belongs and provides its own data, host capabilities, translations, and theme.
 
-| METRO.md | 对应实现 | 验证 |
+| Design rules | What Metro does | How we check it |
 | --- | --- | --- |
-| §1 设计原则 | 平面方角和内容优先。UI SDK 与原生控件保留原生 DOM 语义，并将手势、选择和导航分开。 | 检查宽屏和 320px 下的应用布局及主要操作。 |
-| §2 画布和网格 | 20px 主网格、5px 小网格，标题与内容起点为 120px，标题基线 y=100，内容起点 y=140。默认宽屏底部留白 60px。 | Page 测试标题基线和内容起点。Hub 测试在 1366px 宽时三个组的起点 x=120/740/1150，以及键盘 End 平移到末尾。 |
-| §3 字体、颜色、图片 | 56/68、26/34、18/26、16/24、14/20 字号和行高。Segoe UI Light 优先，启用 ss20，使用中文和系统字体回退。图块文字有实色底。 | Storybook 和应用测试运行 axe，Page 和 Hub 的 Storybook 测试验证 RTL 布局。 |
-| §4 内容和导航 | Hub → Section → Detail，普通链接、有效 Back、落地页父级入口、历史位置与焦点、每条浏览记录自己的筛选与排序、同一集合总览。 | Frame、Hub 和 Semantic Zoom 的 Storybook 测试验证历史还原、键盘平移和组切换后的焦点。 |
-| §5 命令 | 画布主任务、顶部导航栏、底部选择栏、上下文菜单、锚定浮层和模态消息。命令按方向固定，浮层可用 Escape 和外部操作关闭。 | 用 Storybook 检查选择栏、对话框、触发点、关闭回焦和逻辑方向。 |
-| §6 控件和反馈 | UI SDK 提供复选框、滑块和搜索建议的行为。单选组、开关、选择列表、标签页和进度采用对应的 Metro 交互。应用内字段错误、页面反馈和阻塞消息。 | 键盘、混合状态、禁用状态、可修正错误、等待延迟、进度清除和重试测试。 |
-| §7 输入和直接操控 | 默认触控目标 48×48 CSS px，目标间隔 10px，实际可点区域与图标分开。可见选择与移动控件、原生平移、Cross-slide、拖放预览和移动播报。 | Chromium 的键盘、鼠标和触控模拟。探针验证 Cross-slide 松手后才提交、普通轻点继续打开内容。 |
-| §8 连续性 | 页面和区域切换、集合移动、选择浮层、警告栏和应用栏的进入与离开。减少动态效果时关闭移动和循环效果。 | 检查焦点、快速切换所得状态以及浏览器的 reduced-motion 设置。 |
-| §9 视图、启动和系统 | 见下表。组件使用浏览器支持的原生历史和文件选择。可选宿主提供启动、动态图块和系统通知边界。 | Page 的 Storybook 测试检查宽屏、中等宽度和 320px 布局。应用测试检查窄屏布局和重新加载。 |
-| §10 无障碍和语言 | 语义 HTML 与 UI SDK 的无障碍语义、关闭回焦、焦点边框、可读全名和 RTL 方向。 | 浏览器键盘测试、axe 和 RTL 布局测试。 |
-| §11 参考布局 | Hub 在宽屏横向平移，在窄屏按顺序向下展示。选择后展示起始侧选择操作及末端新增命令。 | Hub 和 App Bar 的 Storybook 测试检查布局与交互。 |
+| §1 Design principles | Use flat surfaces and square corners, with content first. UI SDK and native controls keep DOM semantics and give gestures, selection, and navigation distinct actions. | Check app layouts and main tasks on a wide screen and at 320 px. |
+| §2 Canvas and grid | The main grid is 20 px and the small grid is 5 px. The title and content start at 120 px. The title baseline is y = 100 and content starts at y = 140. Wide screens leave 60 px at the bottom by default. | Page stories check the title baseline and where the content starts. Hub stories check the three group starts at x = 120, 740, and 1150 at 1366 px wide. They also check that End pans to the last group. |
+| §3 Type, color, and images | The size and line-height pairs are 56/68, 26/34, 18/26, 16/24, and 14/20. Use Segoe UI Light first, enable `ss20`, and fall back to Chinese and system fonts. Tile text has a solid background. | Storybook and app tests run axe. Page and Hub stories check right-to-left layout. |
+| §4 Content and navigation | Use Hub → Section → Detail, normal links, Back when there is history, a parent link on entry pages, and a saved place and focus on return. Each history entry has its own filter and sort order. The overview shows the same collection. | Frame, Hub, and Semantic Zoom stories check history restore, keyboard panning, and focus after a group switch. |
+| §5 Commands | Use the canvas for the main task, the top bar for navigation, the bottom bar for selection, and context menus, anchored flyouts, and modal messages where they fit. Commands keep their place for the writing direction. Escape or an outside action closes light-dismiss surfaces. | Storybook checks the selection bar, dialogs, trigger points, focus on close, and direction. |
+| §6 Controls and feedback | UI SDK handles checkboxes, sliders, and search suggestions. Radio groups, switches, selection lists, tabs, and progress follow Metro behavior. Apps have field errors, page messages, and dialogs for problems that block work. | Check keyboard input, mixed and disabled states, errors users can fix, the wait before progress appears, clearing progress, and retry. |
+| §7 Input and direct control | Touch targets are 48 × 48 CSS px by default, with 10 px between them. The visible icon and the area that takes input can differ. Provide visible controls for selection and moving items, native panning, Cross-slide, a drop preview, and move announcements. | Use Chromium keyboard, mouse, and touch tests. Check that Cross-slide applies only when touch ends and that a normal tap still opens the item. |
+| §8 Motion and continuity | Animate changes of pages, areas, and collections, and the entry and exit of selection overlays, warning bars, and app bars. Reduced motion turns off movement and loops. | Check focus, the result of fast switches, and the browser's reduced-motion setting. |
+| §9 Views, start, and system features | Use native browser history and file pickers. An optional host supplies the start screen, live tiles, and system notices. Layout sizes are in the next table. | Page stories check wide, medium, and 320 px layouts. App tests check narrow layouts and reloads. |
+| §10 Accessibility and language | Use semantic HTML and UI SDK's accessibility features. Restore focus on close, show a focus outline, give users the full name, and follow right-to-left direction. | Use browser keyboard tests, axe, and right-to-left layout tests. |
+| §11 Example layouts | A Hub pans sideways on a wide screen and stacks its sections on a narrow screen. When there is a selection, put selection commands on the start side and New or Add on the end side. | Hub and App Bar stories check layout and input. |
 
-## 尺寸与布局
+## Sizes and layout
 
-| 浏览器宽度 | 起始边距 | 标题基线、字号与内容起点 | 变化 |
+| Browser width | Start margin | Title baseline, type size / line height, and content top | What changes |
 | --- | --- | --- | --- |
-| ≥ 80em | 120px | 100px、56/68、140px | Hub 横向平移。独立组间距 80px。 |
-| 48em 到 79.99em | 60px | 90px、48/60、至少 120px | Hub 改为纵向，组内在宽度允许时保留两列。 |
-| < 48em | 20px | 64px、38/48、至少 88px | 顶栏命令移至标题下。Back 与标题同一行并留出整块触控区。 |
+| ≥ 80em | 120 px | 100 px, 56/68, 140 px | A Hub pans sideways. Leave 80 px between groups. |
+| 48em to below 80em | 60 px | 90 px, 48/60, at least 120 px | A Hub scrolls down. Groups keep two columns when they fit. |
+| < 48em | 20 px | 64 px, 38/48, at least 88 px | Header commands move below the title. Back and the title share one row with room for the full touch target. |
 
-以上是桌面布局在 100% 字号下的参考值。示例在粗指针且视口窄于 40em 时启用手机布局，按 480 单位画布使用 24 单位内容边距。布局以 rem 跟随宿主缩放一次，标题换行、顶栏换行及系统键盘可以增加内容偏移。有效触控区和目标间隔的 CSS 公共值是 48 和 10。浏览器无法可靠获取硬件 PPI，交付未将 CSS px 视为物理毫米测量结果。
+These are desktop sizes at 100% text size. The demos use phone layout when the pointer is coarse and the viewport is narrower than 40em. Phone layouts use a 480-unit canvas with a 24-unit content margin. Layout sizes in rem follow the host's scale once. A title or top bar that wraps, or an open system keyboard, can push the content down. The shared CSS values for touch areas and their gaps are 48 px and 10 px. Browsers cannot reliably read hardware PPI, so these CSS values do not measure physical millimeters.
 
-Cross-slide 在列表中沿垂直于滚动轴的方向切换选择。默认门槛 10.2 CSS px，对应 96 CSS px/in 时约 2.7 mm。Cross-slide 识别约 90° 的横向选择区域，为主轴滚动保留手势。
+Cross-slide changes selection with a swipe at a right angle to the list's scroll axis. The default minimum distance is 10.2 CSS px, about 2.7 mm at 96 CSS px per inch. The gesture has a zone about 90° wide, leaving the main axis free for scrolling.
 
-## 示例应用
+## Demo apps
 
-| 应用 | 内容和命令 | 窄屏与连续性 |
+| App | Content and commands | Narrow screens and returning to work |
 | --- | --- | --- |
-| Todo | 画布提供新增、复选和状态筛选。单项操作使用上下文菜单，批量清理使用底部应用栏，删除后可撤销。 | 单列任务随集合变化移动。触屏可长按任务或点击可见入口，重新载入可继续编辑草稿。 |
-| Notes | 从列表搜索和打开笔记，编辑时自动保存。应用栏提供置顶和纯文本下载，删除前用对话框确认。 | 宽屏并排显示列表和编辑器，窄屏一次显示一个区域。返回列表后还原搜索与来源笔记的焦点。 |
-| Field Notes | 首页推荐、文章归档、目录和正文。归档使用主题筛选与全文搜索建议，文章支持直接打开。 | 推荐文字和照片在窄屏中顺序排列。保留原生链接与浏览器历史，支持时播放跨文档转场，减少动态效果时即时切换。 |
-| Commons | 社区 Hub 提供真实讨论预览。列表使用搜索和排序，详情使用投票、评论锚点和回复表单。 | Hub 在宽屏横向平移，在窄屏纵向排列。Frame 还原历史位置和焦点，发帖与回复保留未提交的草稿。 |
+| Todo | Add, check, and filter tasks on the canvas. Use the context menu for one task and the bottom app bar to clear done tasks. You can undo a deletion. | Tasks move in a single column when the list changes. Touch users can hold a task or tap a visible control. A draft can be edited again after reload. |
+| Notes | Search and open notes from the list. The app saves as you edit. The app bar pins or downloads plain text. A dialog asks before deletion. | Wide screens show the list and editor side by side. Narrow screens show one at a time. Returning to the list restores the search and gives focus back to the original note. |
+| Field Notes | The home page has a featured article and an archive. Use the table of contents, topic filters, and search suggestions based on the full text. Articles have direct links. | The featured text and photo stack on narrow screens. The app keeps native links and history. Browsers that support cross-document transitions show motion. Reduced motion switches pages at once. |
+| Commons | The community Hub shows actual discussion previews. Lists have search and sorting. Details have votes, comment links, and a reply form. | The Hub pans sideways on wide screens and scrolls down on narrow screens. Frame restores the history position and focus. New posts and replies keep drafts you have yet to send. |
 
-## 动画记录
+## Motion
 
-| 效果 | 触发与方向 | 连续操作 | 减少动态效果 |
+| Effect | Start and direction | Fast or repeated actions | Reduced motion |
 | --- | --- | --- | --- |
-| Frame 页面切换 | 路径变化时，桌面旧页淡出、新页从阅读方向的末端进入。手机页面绕起始边转动，RTL 镜像。 | 旧页快照留在原滚动位置。新页开始出现后即可交互，再次导航会结束上一段转场并恢复目标页焦点。 | 即时切换。 |
-| Field Notes 跨文档切换 | 阅读首页或文章的同源链接时，由浏览器捕获旧页面并播放新页面入场，方向随书写方向变化。 | 链接交给浏览器导航，历史返回保留原来的文章链接或章节位置。 | 即时切换。 |
-| Continuum | 激活链接时，选中项的文字移到新页面的标题位置。 | 文字到位后保留到新页入场结束，再次导航会结束旧过渡。 | 即时显示新标题。 |
-| 标签页与 Semantic Zoom | 切换区域时，旧区域淡出，新区域进入。Semantic Zoom 以选中项为中心缩放。 | 当前区域决定布局、滚动范围和交互。Semantic Zoom 的旧区域离场时为 inert，淡至透明后保持到隐藏。 | 即时切换。 |
-| FlipView | 淡入模式下切换项目时，旧项原位淡出，新项沿切换方向进入。 | 外部更新选中项也播放过渡，以最后选中的项目为准。旧项淡至透明后保持到离开视口。 | 即时切换。 |
-| 集合增删与重排 | 修改后新项淡入、移除项原位淡出，保留项移动到新位置。 | 从可见位置重新取样并以当前顺序为准。离场图层无焦点与点击区域，淡至透明后保持到移除。 | 即时更新。 |
-| 对话框、菜单、浮层、提示 | 在定位点附近小幅过渡和淡入淡出，遮罩淡化。 | 支持打断过渡，关闭即清除交互。 | 即时开合。 |
-| 手机上的 ContextMenu | 菜单从行内起始边展开，背景围绕触发位置缩小。关闭时背景恢复。 | 重开时复用背景效果，切换到桌面布局时清理手机布局的遮罩和变换。 | 保持背景原比例，播放中开启该设置时立即恢复。 |
-| 应用栏与警告栏 | 顶栏和警告栏从上缘进入，底栏从下缘进入，关闭沿原边退出。 | 使用同一元素，方向随开关状态切换。 | 即时开合。 |
-| CharmsBar | 从行内末端滑入和退出，角落提示以图标淡入淡出。 | 关闭时立即停止交互，保留退场的最终位置和透明度，直到退出顶层。重开时接续当前位置。 | 即时开合。 |
-| 拖放 | 实时跟随指针，标出插入点，邻近行移开。失败或取消时归位。 | 指针捕获限制为一次拖动，到达有效点后才提交。 | 保留直接跟随，其余即时变更。 |
-| 按压倾斜 | 主指针按下后，元素随按压位置倾斜，松开后回到原位。 | 只响应当前指针，窗口失焦时立即复位。 | 保持原位，按压期间开启该设置会立即复位。 |
-| LiveTile | 更新时旧磁贴滑出或翻出，新磁贴从反方向进入。 | 离场面保留各自内容，新的更新以最新磁贴为准。 | 即时更新。 |
-| 进度 | 可测量时填充进度条，未知且阻塞时使用环形指示。媒体缓冲和地图加载的圆点沿各自的轨道移动，RTL 镜像。 | 上一尝试的更新不会覆盖当前尝试。 | 保留状态文字和静态指示。 |
+| Frame page change | When the path changes, the old desktop page fades and the new page enters from the end of the reading direction. A phone page turns around its start edge. The motion mirrors in right-to-left layouts. | The old snapshot keeps its scroll position. Users can act once the new page starts to show. Another navigation ends the earlier transition and restores focus on the next page. | Switch at once. |
+| Field Notes page change | For same-origin home and article links, the browser takes a snapshot of the old page and animates the new page's entry in the writing direction. | The browser handles navigation. Back returns to the original article link or section. | Switch at once. |
+| Continuum | Activating a link moves the chosen item's text to the new heading. | The text stays in place until the new page finishes entering. Another navigation ends the previous transition. | Show the new title at once. |
+| Tabs and Semantic Zoom | The old area fades and the new one enters. Semantic Zoom scales around the selected item. | The current area sets the layout, scroll range, and input. The old Semantic Zoom area is inert on exit and stays transparent once it fades until it is hidden. | Switch at once. |
+| FlipView | In fade mode, the old item fades in place and the new one enters from the direction of the change. | Changes from outside the view animate too. The last choice wins. The old item stays transparent once it fades until it leaves the viewport. | Switch at once. |
+| Add, remove, or move collection items | New items fade in, removed items fade out in place, and items that stay move to their new positions. | Sample the visible positions again and use the current order. Leaving items cannot take focus or clicks. They stay transparent after fading until removed. | Update at once. |
+| Dialogs, menus, flyouts, and hints | Use a small move and a fade near the anchor. The backdrop also fades. | A new request can stop the transition. Closing stops input at once. | Open or close at once. |
+| Phone ContextMenu | The menu opens from the inline start edge. The page shrinks around the trigger and returns to size on close. | Reopening uses the active page effect. Switching to desktop clears the phone backdrop and transform. | Keep the page at its normal scale. If the setting changes during motion, return to normal at once. |
+| App bars and warning bars | The top app bar and warning bar enter from above. The bottom app bar enters from below. Each leaves through the same edge. | Use the same element and change direction with its open or closed state. | Open or close at once. |
+| CharmsBar | Slide in and out at the inline end. The corner hints fade their icons in and out. | Closing stops input at once. Keep the final position and opacity until the bar leaves the top layer. Reopening starts from the current position. | Open or close at once. |
+| Drag and drop | Follow the pointer, show the drop point, and move nearby rows aside. Return the item after a failed or canceled drop. | Capture the pointer for one drag. Apply the move only at a valid drop point. | Keep pointer tracking. Apply the other changes at once. |
+| Tilt on press | The element tilts toward the main pointer's press and returns when released. | Follow only the active pointer. Reset at once when the window loses focus. | Keep the element in place. Reset at once if the setting changes during a press. |
+| LiveTile | The old tile slides or turns out. The new tile enters from the other direction. | Leaving faces keep their own content. Show the latest update. | Update at once. |
+| Progress | Fill a bar when the amount of work is known. Use a ring when the wait is unknown and blocks input. Dots for media buffering and map loading move on their own tracks and mirror in right-to-left layouts. | Updates from an earlier try cannot overwrite the current one. | Keep the status text and a fixed indicator. |
 
-## 宿主与实机范围
+## Host and device checks
 
-启动画面、动态启动磁贴、后台通知权限、点击通知的系统路由和宿主专有的边缘手势由接入时可用的宿主 API 支持。
+The host APIs available to the app provide the start screen, live launch tiles, background notice permissions, routing for notice clicks, and host-only edge gestures.
 
-实机上的物理毫米、系统软键盘、屏幕阅读器、以及系统级功能仍需在目标平台验收。
+Check physical sizes in millimeters, the system keyboard, screen readers, and system features on the devices where the app will run.

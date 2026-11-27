@@ -22,7 +22,7 @@ import type { MediaPlayerState, MediaSignal } from "./state.js";
 export interface MediaTrack {
   /** WebVTT file URL. */
   src: string;
-  /** BCP 47 language of the text; identifies the track in `captions`. */
+  /** BCP 47 language of the text; names the track in `captions`. */
   srcLang: string;
   /** Name shown in the captions menu. */
   label: string;
@@ -64,7 +64,7 @@ export interface MediaPlayerLabels {
   buffering: string;
   errorTitle: string;
   retry: string;
-  /** Spoken position on the seek bar, e.g. "1 minute, 5 seconds of 3 minutes". */
+  /** Spoken position on the seek bar, for example, "1 minute, 5 seconds of 3 minutes". */
   position: (elapsed: string, duration: string) => string;
   /** Messages for `MediaError` codes 1–4 and other failures. */
   errors: Readonly<Record<"aborted" | "network" | "decode" | "unsupported" | "unknown", string>>;
@@ -143,13 +143,13 @@ export interface MediaPlayerProps extends Omit<
   sources?: readonly MediaSource[];
   /** A live stream (camera, canvas, WebRTC). Live media has no duration and cannot seek. */
   srcObject?: MediaStream | null;
-  /** `audio` renders an `<audio>` element and only the transport bar. Defaults to `video`. */
+  /** `audio` renders an `<audio>` element and only the transport bar. The default is `video`. */
   mediaType?: "video" | "audio";
   /** Image shown before the media opens, when it fails, and for media without pictures. */
   poster?: string;
   autoPlay?: boolean;
   loop?: boolean;
-  /** Play inline on phones instead of the system player. Defaults to `true`. */
+  /** Play inline on phones instead of the system player. `true` by default. */
   playsInline?: boolean;
   muted?: boolean;
   defaultMuted?: boolean;
@@ -164,9 +164,9 @@ export interface MediaPlayerProps extends Omit<
   /** Controlled position in seconds. The media seeks when it differs by more than 0.5 s. */
   currentTime?: number;
   onCurrentTimeChange?: (seconds: number) => void;
-  /** How video fills the element. Defaults to `contain` (letterboxed). */
+  /** How video fills the element. The default is `contain` (letterboxed). */
   fit?: MediaFit;
-  /** Show the Metro transport controls. Defaults to `true`. */
+  /** Show the Metro transport controls. `true` by default. */
   controls?: boolean;
   /** Whether the player fills the screen (or the window, see `fullscreenMode`). */
   fullscreen?: boolean;
@@ -174,7 +174,7 @@ export interface MediaPlayerProps extends Omit<
   onFullscreenChange?: (fullscreen: boolean) => void;
   /** `screen` uses the Fullscreen API and falls back to filling the window; `window` always fills the window. */
   fullscreenMode?: "screen" | "window";
-  /** Offer Picture-in-Picture for video where the browser supports it. Defaults to `true`. */
+  /** Offer Picture-in-Picture for video where the browser supports it. `true` by default. */
   pictureInPicture?: boolean;
   /** Caption and subtitle tracks. */
   tracks?: readonly MediaTrack[];
@@ -186,7 +186,7 @@ export interface MediaPlayerProps extends Omit<
   metadata?: MediaPlayerMetadata;
   crossOrigin?: "anonymous" | "use-credentials";
   preload?: "none" | "metadata" | "auto";
-  /** Accessible name of the player region. Defaults to `labels.player`. */
+  /** Name that assistive technology reads for the player region. The default is `labels.player`. */
   label?: string;
   labels?: Partial<MediaPlayerLabels>;
   /** Imperative playback methods and the underlying media element. */
@@ -205,9 +205,9 @@ export interface MediaPlayerProps extends Omit<
   onProgress?: (progress: number) => void;
 }
 
-/** During playback the transport controls hide after this much time without input. */
+/** While it plays the transport controls hide after this much time without input. */
 const HIDE_DELAY = 3000;
-/** Progress appears only when a wait lasts longer than about 500 ms (METRO.md §6.3). */
+/** Progress appears only when a wait lasts longer than about 500 ms. */
 const PROGRESS_DELAY = 500;
 const NO_TRACKS: readonly MediaTrack[] = [];
 const SKIP = 10;
@@ -245,7 +245,7 @@ function liftCues(track: TextTrack, line: number | null): void {
   }
 }
 
-/** Picture-in-Picture glyph (a small window docked in a larger one), drawn like the Metro icon set. */
+/** Picture-in-Picture icon (a small window docked in a larger one), drawn like the Metro icon set. */
 function PictureInPictureGlyph(): ReactElement {
   return (
     <svg className="metro-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -255,12 +255,12 @@ function PictureInPictureGlyph(): ReactElement {
 }
 
 /**
- * Plays audio and video with the Metro transport controls: play/pause, a seek bar with elapsed and remaining
- * time, volume and mute, captions, Picture-in-Picture and full screen. During playback the controls hide after
- * 3 s without input when overlaid on video, and return on pointer movement, a tap or keyboard focus. Keyboard:
- * Space/K play or pause, ←/→ seek 5 s, ↑/↓ volume, Home/End, M mute, F full screen, C captions, Esc leaves full screen.
- * On `phone` the seek bar sits on top and skip back / forward buttons flank play. Integrates with the system
- * media controls through the Media Session API.
+ * Plays audio and video with the Metro transport controls: play/pause, a seek bar with elapsed and remaining time,
+ * volume and mute, captions, Picture-in-Picture and full screen. While it plays the controls hide after 3 s
+ * without input when overlaid on video, and return on pointer movement, a tap or keyboard focus. Keyboard: Space/K
+ * play or pause, ←/→ seek 5 s, ↑/↓ volume, Home/End, M mute, F full screen, C captions, Esc leaves full screen. On
+ * `phone` the seek bar sits on top and skip back / forward buttons flank play. Integrates with the system media
+ * controls through the Media Session API.
  */
 export function MediaPlayer({
   src,
@@ -432,14 +432,14 @@ export function MediaPlayer({
     onStateChange?.(next);
   });
 
-  // ----- Imperative API -----
+  // Imperative API
   const play = useCallback(async (): Promise<void> => {
     const media = mediaElementRef.current;
     if (!media) return;
     try {
       await media.play();
     } catch (error) {
-      // NotAllowedError (autoplay policy) and AbortError (a new load) leave the media paused, not failed.
+      // Keep the media paused for NotAllowedError (autoplay blocked) or AbortError (a new load). Neither counts as a playback failure.
       if (!(error instanceof DOMException)) throw error;
     }
   }, []);
@@ -482,7 +482,7 @@ export function MediaPlayer({
     [play, pause, stop, seek],
   );
 
-  // ----- Controlled media properties -----
+  // Controlled media properties
   useEffect(() => {
     const media = mediaElementRef.current;
     if (media) media.muted = muted;
@@ -519,7 +519,7 @@ export function MediaPlayer({
     }
   }, [currentTimeProp]);
 
-  // ----- Auto-hide -----
+  // Auto-hide
   const overlaysControls = !isAudio && (platform !== "phone" || fullscreen);
   const poke = useEvent((): void => {
     setIdle(false);
@@ -539,7 +539,7 @@ export function MediaPlayer({
     }),
   );
 
-  // ----- Captions: video shows the track natively (styled with ::cue); audio prints the active cues. -----
+  // Captions: video shows the track natively (styled with::cue); audio prints the active cues.
   const stableTracks = useStableValue(tracks);
   useEffect(() => {
     const media = mediaElementRef.current;
@@ -593,7 +593,7 @@ export function MediaPlayer({
     setCaptions((current) => (current === null ? (tracks[0]?.srcLang ?? null) : null));
   });
 
-  // ----- Full screen (Fullscreen API, falling back to filling the window) -----
+  // Full screen (Fullscreen API, falling back to filling the window)
   const applyFullscreen = useEvent(async (next: boolean): Promise<void> => {
     const root = rootRef.current;
     if (!root) return;
@@ -640,7 +640,7 @@ export function MediaPlayer({
   );
   const toggleFullscreen = useEvent((): void => setFullscreen((current) => !current));
 
-  // ----- Picture-in-Picture -----
+  // Picture-in-Picture
   const togglePictureInPicture = useEvent(async (): Promise<void> => {
     const media = mediaElementRef.current;
     if (!media || isAudio) return;
@@ -667,7 +667,7 @@ export function MediaPlayer({
     };
   }, [isAudio]);
 
-  // ----- System media controls (Media Session API) -----
+  // System media controls (Media Session API)
   const sessionActive = state === "playing" || state === "buffering" || state === "paused";
   const sessionInfo = useStableValue({
     title: metadata?.title ?? label ?? "",
@@ -721,11 +721,11 @@ export function MediaPlayer({
     }
   }, [sessionActive, state, seekable, duration, position, rate]);
 
-  // ----- Delayed wait indicator (METRO.md §6.3) -----
+  // Delayed wait indicator
   const waiting = state === "loading" || state === "buffering";
   const showProgress = useDelayedFlag(waiting, waitEpisode, PROGRESS_DELAY);
 
-  // ----- Media events -----
+  // Media events
   const onSignal = (name: MediaSignal) => (): void => signal(name);
   const resetMedia = (event: "emptied" | "loadstart"): void => {
     setFailure(null);
@@ -806,7 +806,7 @@ export function MediaPlayer({
     mediaElementRef.current?.load();
   };
 
-  // ----- Volume -----
+  // Volume
   const changeVolume = useEvent((next: number): void => {
     const value = clamp(Math.round(next * 100) / 100, 0, 1);
     setVolume(value);
@@ -814,7 +814,7 @@ export function MediaPlayer({
   });
   const toggleMute = useEvent((): void => setMuted((current) => !current));
 
-  // ----- Flyouts (Popover API, anchored to their buttons) -----
+  // Flyouts (Popover API, anchored to their buttons)
   useLayoutEffect(() => {
     if ((popup === "volume" && !volumePanel.current) || (popup === "captions" && !captionsPanel.current)) {
       setPopup(null);
@@ -855,7 +855,7 @@ export function MediaPlayer({
     captionsButton.current?.focus();
   };
 
-  // ----- Keyboard shortcuts on the whole player -----
+  // Keyboard shortcuts on the whole player
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     poke();
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -881,7 +881,7 @@ export function MediaPlayer({
     if (handled) event.preventDefault();
   };
 
-  // ----- Render -----
+  // Render
   const playing = state === "playing" || state === "buffering";
   const elapsedText = formatClock(position, locale, duration);
   const remainingText = seekable ? formatRemaining(duration - position, locale, duration) : "";
@@ -974,7 +974,7 @@ export function MediaPlayer({
         const onSurface =
           event.target instanceof Element && event.target.closest(".metro-media-player-surface") !== null;
         if (event.pointerType !== "mouse" && onSurface && controlsVisible && overlaysControls && state === "playing") {
-          // A tap on the picture hides the controls during playback; the next tap brings them back.
+          // A tap on the picture hides the controls while it plays; the next tap brings them back.
           clearTimeout(hideTimer.current);
           setIdle(true);
         } else poke();

@@ -137,7 +137,7 @@ export const Async: Story = {
   },
 };
 
-/** A submit glyph button at the inline end. */
+/** A submit icon button at the inline end. */
 export const WithSubmitIcon: Story = {
   args: { submitIcon: "search", submitLabel: "Find city" },
   play: async ({ args, canvas, userEvent }) => {

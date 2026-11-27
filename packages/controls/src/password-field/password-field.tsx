@@ -10,22 +10,19 @@ import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface PasswordFieldProps
   extends FieldProps, Omit<ComponentPropsWithRef<"input">, "type" | "size" | "children"> {
-  /**
-   * Shows the reveal button (eye) at the inline end while the focused box has text. Defaults to `true`.
-   */
+  /** Shows the reveal button (eye) at the inline end while the focused box has text. `true` by default. */
   revealButton?: boolean;
-  /** Accessible name of the reveal button. */
+  /** Name that assistive technology reads for the reveal button. */
   revealButtonLabel?: string;
-  /** Called with the new password whenever it changes. */
+  /** Runs with the new password whenever it changes. */
   onValueChange?: (value: string) => void;
   /** Class name for the outer field. `className` applies to the input element. */
   fieldClassName?: string;
 }
 
 /**
- * Metro password field: a masked text field. The reveal button shows the password in plain text only while it is
- * pressed and held (pointer, or Space / Enter held on the focused button) and masks it again on release; Alt+F8
- * held in the box does the same. While masked, the value stays inside the native password input.
+ * Hide the password in a native password input. Hold the reveal button with a pointer, Space, or Enter to show it
+ * as plain text. The Alt+F8 shortcut in the box also works while held. Hide the text again on release.
  */
 export function PasswordField({
   id,

@@ -6,7 +6,7 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: "default" | "accent";
 }
 
-/** Standard rectangular Metro button: square corners, 2px border, inverted when pressed, shrinks on press. */
+/** Standard rectangular Metro button: square corners, 2 px border, inverted when pressed, shrinks on press. */
 export function Button({
   variant = "default",
   type = "button",

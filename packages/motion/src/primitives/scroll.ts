@@ -2,7 +2,7 @@ import { motionPreference, playbackResult } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
-/** Starts a cancellable position tween. Canceling leaves the last rendered position in place. */
+/** Starts a can be canceled position tween. Canceling leaves the last rendered position in place. */
 export function animatePosition(
   from: number,
   to: number,

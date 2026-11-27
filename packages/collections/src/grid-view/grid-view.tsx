@@ -25,24 +25,24 @@ const cssLengths = ["--metro-grid-view-gap", "--metro-grid-view-group-gap", "--m
 const emptyGroupWidth = 160;
 
 export interface GridViewProps<T> extends ListViewCommonProps<T> {
-  /** Cell width in CSS px. Defaults to the measured width of the first item. */
+  /** Cell width in CSS px. The default is the measured width of the first item. */
   cellWidth?: number | undefined;
-  /** Cell height in CSS px. Defaults to the measured height of the first item. */
+  /** Cell height in CSS px. The default is the measured height of the first item. */
   cellHeight?: number | undefined;
   /** Largest number of rows; otherwise as many rows as fit the height. */
   maxRows?: number | undefined;
-  /** Makes group headers interactive (e.g. to open the full section); they show a chevron. */
+  /** Makes group headers interactive (for example, to open the full section); they show a chevron. */
   onGroupHeaderClick?: ((group: ItemGroup<T>) => void) | undefined;
 }
 
 type GridLayoutProps<T> = Omit<GridViewProps<T>, "defaultSelectedKeys">;
 
 /**
- * Metro GridView: a horizontally panning grid that fills each column top to bottom and wraps to the next column,
- * with groups laid out as sections side by side under their headers (optionally interactive). The mouse wheel
- * pans horizontally. Shares ListView's selection modes, item click, cross-slide (vertical, across the pan axis),
- * drag and Alt+arrow reorder, 2-D arrow keys, and works as either view of a SemanticZoom through
- * `data-metro-anchor` on items and group headers. Columns are virtualized.
+ * The grid pans sideways. Fill columns from top to bottom, then move to the next column. Groups sit side by side
+ * under headers that can open their sections. The mouse wheel pans sideways. Selection and item click work as in
+ * ListView. A vertical Cross-slide selects across the pan axis. Drag or use Alt+arrow keys to move items. Arrow
+ * keys move in two directions. Items and group headers have `data-metro-anchor` so this can be either view in
+ * Semantic Zoom. Render only columns near the view.
  */
 export function GridView<T>({
   selectedKeys: selection,
@@ -462,7 +462,7 @@ function DesktopGridView<T>({
         </div>
       </div>
       {first && (cellWidthProp === undefined || cellHeightProp === undefined) && (
-        // The first item, measured off-screen, sizes every cell when no cell size is given.
+        // The first item, measured off-screen, sizes every cell if you leave out the cell size.
         <div ref={probeRef} className="metro-collection-probe" aria-hidden="true" inert>
           <div className="metro-collection-item-body">
             {renderItem(first.item, { index: 0, selected: false, focused: false, dragging: false })}

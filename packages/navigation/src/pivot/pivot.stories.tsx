@@ -267,7 +267,7 @@ function BillingForm(): ReactElement {
   );
 }
 
-/** Wrapping a form preserves one mount, one authored ID, one submitted value and the native label target. */
+/** Wrapping a form keeps one mount, one authored ID, one submitted value and the native label target. */
 export const FormInLoop: Story = {
   render: () => <BillingForm />,
   play: async ({ canvas, userEvent }) => {

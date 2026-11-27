@@ -116,7 +116,7 @@ const meta = {
   args: { onStatusChange: fn(), onDeviceIdChange: fn(), onStreamChange: fn(), onError: fn() },
   parameters: {
     layout: "padded",
-    // Docs renders multiple stories simultaneously. Each fake needs its own navigator and permission state.
+    // Docs renders multiple stories at the same time. Each fake needs its own navigator and permission state.
     docs: { story: { inline: false, height: "30rem" } },
   },
   beforeEach: () => installCameras(),
@@ -219,7 +219,7 @@ export const NoCamera: Story = {
   },
 };
 
-/** Localized instructions and recovery actions can grow past the viewfinder's usual height. */
+/** Translated instructions and recovery actions can grow past the viewfinder's usual height. */
 export const LocalizedStatus: Story = {
   beforeEach: () => installCameras({ fail: "NotFoundError" }),
   parameters: { platform: "phone" },
@@ -443,7 +443,7 @@ function ExternalStreamDemo(props: CameraPreviewProps) {
   );
 }
 
-/** Turning off an externally managed preview detaches its video without releasing the caller's camera. */
+/** Turning off an externally managed preview removes its video without releasing the caller's camera. */
 export const ExternalStream: Story = {
   render: (args) => <ExternalStreamDemo {...args} />,
   play: async ({ args, canvas, canvasElement }) => {

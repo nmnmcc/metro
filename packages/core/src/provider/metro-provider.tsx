@@ -11,20 +11,23 @@ import { MetroContext } from "./environment.js";
 export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "dir"> {
   /** Writing direction. Mirrors layout, navigation and directional motion. */
   dir?: Direction;
-  /** Light or dark theme. `system` follows `prefers-color-scheme`. Inherits the parent theme, or follows the system at the root. */
+  /**
+   * Set a light or dark theme. `system` follows `prefers-color-scheme`. By default the provider uses its parent
+   * theme at a nested level and the system theme at the root.
+   */
   theme?: ThemePreference;
-  /** A Metro accent name or hex color. Text-bearing variants are adjusted to 4.5:1. Defaults to `cobalt`. */
+  /** A Metro accent name or hex color. Text-bearing variants are adjusted to 4.5:1. The default is `cobalt`. */
   accent?: Accent;
   /**
-   * Wide desktop (`desktop`) or narrow phone (`phone`) metrics and behaviors.
-   * `auto` picks `phone` for coarse-pointer viewports narrower than 40em.
+   * Set `desktop` or `phone` for the matching layout and controls. `auto` picks a phone layout for a coarse
+   * pointer in a view narrower than 40em.
    */
   platform?: PlatformPreference;
 }
 
 /**
- * Root of a Metro surface. Provides theme tokens, accent, platform, direction and an overlay host.
- * Nested providers may override any of them for a subtree.
+ * Root of a Metro surface. Gives theme tokens, accent, platform, direction and an overlay host. Nested providers
+ * may override any of them for a subtree.
  */
 export function MetroProvider({
   dir = "ltr",
@@ -76,7 +79,7 @@ export function MetroProvider({
   );
 }
 
-/** Keeps the focused field visible above the on-screen keyboard (METRO.md §7.2) via `--metro-keyboard-offset`. */
+/** Keeps the focused field visible above the on-screen keyboard through `--metro-keyboard-offset`. */
 function useKeyboardOffset(portal: HTMLElement | null): void {
   useEffect(() => {
     const root = portal?.parentElement;

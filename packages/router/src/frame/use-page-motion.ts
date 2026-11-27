@@ -60,7 +60,7 @@ function animatePage(
     });
   }
 
-  // The browser provides the captured geometry. Keep only the geometry tracks and apply Metro timing.
+  // The browser gives the captured geometry. Keep only the geometry tracks and apply Metro timing.
   const geometry = root.ownerDocument
     .getAnimations()
     .find((animation) => animation.effect instanceof KeyframeEffect && animation.effect.pseudoElement === continuum);

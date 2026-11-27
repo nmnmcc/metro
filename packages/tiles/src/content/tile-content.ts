@@ -191,13 +191,13 @@ export interface TileContent {
 
 export type TileLayout = SmallTileLayout | MediumTileLayout | WideTileLayout | LargeTileLayout;
 
-/** A content error. `path` locates the field, e.g. `wide.lines[5]`. */
+/** A content error. `path` locates the field, for example, `wide.lines[5]`. */
 export interface TileContentError extends Error {
   readonly name: "TileContentError";
   readonly path: string;
 }
 
-/** Creates a {@link TileContentError}. */
+/** Creates a `TileContentError`. */
 export function tileContentError(message: string, path: string): TileContentError {
   return Object.assign(new Error(`${path}: ${message}`), { name: "TileContentError" as const, path });
 }
@@ -492,7 +492,7 @@ const brandings: readonly TileBranding[] = ["none", "logo", "name"];
 /**
  * Validates tile content from any source (code, storage, a feed): known layouts per size, required fields, images
  * with a `src`, and no more lines, rows, items or images than the layout shows. Returns the content typed, or
- * throws a {@link TileContentError} that names the field.
+ * throws a `TileContentError` that names the field.
  */
 export function validateTileContent(value: unknown): TileContent {
   if (typeof value !== "object" || value === null || Array.isArray(value))

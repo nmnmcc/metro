@@ -29,17 +29,20 @@ const glyphs: Readonly<Record<CharmName, IconName>> = {
 };
 
 export interface CharmsBarProps {
-  /** Pointing at the top or bottom corner of the end edge shows the charms. Defaults to `true`. */
+  /** Pointing at the top or bottom corner of the end edge shows the charms. `true` by default. */
   hotCorners?: boolean;
-  /** An inward swipe from the end edge opens the charms. Defaults to `true`. */
+  /** An inward swipe from the end edge opens the charms. `true` by default. */
   edgeGestures?: boolean;
-  /** Win+C opens the charms; Win+Q, Win+H, Win+K and Win+I run Search, Share, Devices and Settings. Defaults to `true`. */
+  /**
+   * Win+C opens the charms; Win+Q, Win+H, Win+K and Win+I run Search, Share, Devices and Settings. `true` by
+   * default.
+   */
   shortcuts?: boolean;
   /** A fixed time for the clock (tests and screenshots); defaults to the live clock. */
   time?: Date | number;
   /** Locale of the clock and date; defaults to the document language. */
   locale?: string;
-  /** Time source for "Hide notifications for…"; defaults to `Date.now`. */
+  /** Clock for "Hide notifications for…"; defaults to `Date.now`. */
   now?: () => number;
 }
 
@@ -89,10 +92,10 @@ function Clock({ time, locale, label }: { time: Date; locale: string | undefined
  * The charms: Search, Share, Start, Devices and Settings on a themed bar at the end edge (the left edge in
  * right-to-left languages), with the large date and time panel at the bottom of the start edge.
  *
- * Pointing at the top or bottom corner of the end edge shows the charm glyphs; moving along the edge opens
- * the bar, which closes when the pointer leaves it. An inward swipe from the end edge or Win+C opens it until
- * the user picks a charm, taps elsewhere or presses Escape. Search, Share (without a system share sheet),
- * Devices and Settings open their panes from the same edge. Render it once inside a ShellProvider.
+ * Pointing at the top or bottom corner of the end edge shows the charm icons; moving along the edge opens the bar,
+ * which closes when the pointer leaves it. An inward swipe from the end edge or Win+C opens it until the user
+ * picks a charm, taps elsewhere or presses Escape. Search, Share (without a system share sheet), Devices and
+ * Settings open their panes from the same edge. Render it once inside a ShellProvider.
  */
 export function CharmsBar({
   hotCorners = true,

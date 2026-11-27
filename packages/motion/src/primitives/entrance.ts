@@ -3,7 +3,10 @@ import type { MotionOptions, MotionPlayback } from "./run.js";
 import { curves, durations } from "./timing.js";
 
 export interface EnterOptions extends MotionOptions {
-  /** Distance new content travels against the reading direction (CSS px). Metro uses 100px for pages, 40px for content. */
+  /**
+   * Distance new content travels against the reading direction (CSS px). Metro uses 100 px for pages, 40 px for
+   * content.
+   */
   offset?: number;
   /** Delay between successive elements, in reading order. */
   stagger?: number;
@@ -26,7 +29,7 @@ function enter(elements: Iterable<Element>, offset: number, stagger: number, opt
   ).then(ignoreResult);
 }
 
-/** A new page appears: its areas slide in against the reading direction, in reading order (METRO.md §8). */
+/** New page areas enter in reading order, sliding against the reading direction. */
 export function enterPage(
   elements: Iterable<Element>,
   { offset = 100, stagger = 83, ...options }: EnterOptions = {},
@@ -56,7 +59,7 @@ export function exit(elements: Iterable<Element>, options: MotionOptions = {}): 
   ).then(ignoreResult);
 }
 
-/** Supporting element appears or hides: a light fade (METRO.md §8). */
+/** Fade a supporting part when it appears or hides. */
 export function fadeIn(element: Element, options: MotionOptions = {}): Promise<void> {
   return run(
     element,
@@ -108,7 +111,7 @@ export function startPanelMotion(
   );
 }
 
-/** An app bar, edge panel or warning bar enters through the edge it is attached to (METRO.md §8). */
+/** An app bar, edge panel or warning bar enters through the edge it is attached to. */
 export async function showPanel(element: Element, edge: Edge, options: MotionOptions = {}): Promise<void> {
   await startPanelMotion(element, edge, true, options).finished;
 }

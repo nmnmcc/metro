@@ -28,12 +28,11 @@ export interface HubTileRegistration {
 const waitingPipelineSteps = 3;
 
 /**
- * Animates mounted hub tiles at random, so a hub feels alive without moving in step. The first tick comes 2.5 s
- * after a tile mounts; each later tick comes after a random 100–3000 ms (in 100 ms steps), picks one ready tile at
- * random and moves it along expanded → semiexpanded → collapsed → expanded (title drop) or expanded → flipped →
- * expanded (flip), choosing at random when both are possible; the tile then rests for three ticks. Small tiles
- * and tiles without a title or back content stay put; frozen tiles never animate. The scheduler is injectable
- * for deterministic tests.
+ * Move hub tiles at different times. The first tick is 2.5 s after a tile mounts. Each later tick waits 100–3000
+ * ms, picked at random in steps of 100 ms. It picks a ready tile at random. The title drop goes expanded →
+ * semiexpanded → collapsed → expanded. The flip goes expanded → flipped → expanded. Pick at random if both are
+ * possible, then let the tile rest for three ticks. Small tiles and tiles without a title or back face stay still,
+ * as do frozen tiles. Pass a scheduler to control the clock in tests.
  */
 export interface HubTileAnimator {
   /** Registers a mounted tile; returns the function that unregisters it. */
@@ -50,7 +49,7 @@ export interface HubTileAnimator {
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-/** Creates a hub tile animator (see {@link HubTileAnimator}); inject a manual scheduler for tests. */
+/** Creates a hub tile animator; inject a manual scheduler for tests. */
 export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {}): HubTileAnimator {
   const scheduler = options.scheduler ?? systemScheduler;
   const listeners = new Set<() => void>();
@@ -180,7 +179,7 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
 /** The shared animator every hub tile uses unless given its own. */
 export const hubTileAnimator: HubTileAnimator = createHubTileAnimator();
 
-/** Stops every hub tile in `group` from animating (e.g. while its hub section is off screen). */
+/** Stops every hub tile in `group` from animating (for example, while its hub section is off screen). */
 export function freezeHubTiles(group: string, animator: HubTileAnimator = hubTileAnimator): void {
   animator.freezeGroup(group);
 }

@@ -57,7 +57,7 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
   size?: TileSize;
   /** Default face: a logo image per size (or one for all), drawn over the tile color. */
   logo?: string | Partial<Record<TileSize, string>>;
-  /** Small logo for `logo` branding (desktop). Defaults to the small or medium logo. */
+  /** Small logo for `logo` branding (desktop). The default is the small or medium logo. */
   brandLogo?: string;
   /** Show the name on the default face (all sizes but small, or the listed ones). Default `true`. */
   showName?: boolean | readonly TileSize[];
@@ -82,7 +82,7 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
   announce?: boolean;
   /** Tilt when pressed (default `true`). */
   tilt?: boolean;
-  /** Time source for motion and expiry; inject a manual scheduler in tests. */
+  /** Clock for motion and expiry; inject a manual scheduler in tests. */
   scheduler?: TileScheduler;
 }
 
@@ -119,12 +119,12 @@ function logoFor(logo: LiveTileProps["logo"], size: TileSize): string | undefine
 }
 
 /**
- * Live tile: a Start tile that shows the app's latest content. One target (link with `href`, else button) whose
- * accessible name summarizes what is visible. Sizes small / medium / wide / large (desktop) and small / medium /
- * wide (phone). Content comes from typed layouts; peek layouts slide between faces on the desktop and flip on the
- * phone; a queue cycles through up to five updates, each entering with the tile update slide (desktop) or a flip
- * (phone); the phone flip, cycle and iconic styles are supported. Motion pauses while hovered, focused, off screen
- * or `paused`, and follows reduced-motion settings. Without content the tile shows its default logo face.
+ * A Start tile shows the app’s latest content. It has one target, a link when it has an `href` and a button when
+ * it does not. Its accessible name sums up what it shows. Desktop takes small, medium, wide, and large. Phone
+ * takes small, medium, and wide. Each size uses typed layouts. Peek layouts slide between faces on desktop and
+ * flip on phone. The queue cycles through up to five updates. An update slides in on desktop and flips in on
+ * phone. Phone also supports flip, cycle, and iconic styles. Motion pauses on hover or focus, off screen, or when
+ * `paused` is set. It follows reduced motion. The default logo face shows when there is no content.
  */
 export function LiveTile({
   name,

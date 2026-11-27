@@ -7,16 +7,15 @@ export type CssLengths = ReadonlyMap<string, number>;
 
 const none: CssLengths = new Map();
 
-/** A computed length ("12.5px") as a number of CSS px; 0 when unset. */
+/** A computed length ("12.5 px") as a number of CSS px; 0 when unset. */
 function toPx(value: string): number {
   return Number(value.trim().replace(/px$/u, "")) || 0;
 }
 
 /**
- * Reads lengths that CSS resolves from theme tokens (gaps, header sizes, the phone layout unit) as CSS px, so
- * layout math in script uses exactly the values the stylesheet defines for the current platform. The custom
- * properties are registered as `<length>`, so they compute to absolute lengths. Re-reads on resize.
- * Pass a constant `properties` array.
+ * Read CSS token lengths as CSS pixels so layout code uses the same gaps, heading sizes, and phone units as the
+ * styles. The custom properties use the `<length>` type, so the browser gives fixed lengths. Read them again after
+ * a resize. Pass a constant `properties` array.
  */
 export function useCssLengths(ref: RefObject<HTMLElement | null>, properties: readonly string[]): CssLengths {
   const [values, setValues] = useState<CssLengths>(none);
@@ -40,7 +39,7 @@ export interface LoadMoreOptions {
   viewport: RefObject<HTMLElement | null>;
   axis: "vertical" | "horizontal";
   enabled: boolean;
-  /** Changes whenever items are added, so a new request can follow. */
+  /** Changes each time items are added, so a new request can follow. */
   count: number;
   /** Viewports before the end at which to request more (0 = when the end comes into view). */
   threshold: number;
@@ -48,8 +47,8 @@ export interface LoadMoreOptions {
 }
 
 /**
- * Incremental loading: requests the next batch once the user scrolls within `threshold` viewports of the end,
- * at most once per batch, while loading only the area that needs it (METRO.md §1, §6.3).
+ * Incremental loading: requests the next batch once the user scrolls within `threshold` viewports of the end, at
+ * most once per batch, while loading only the area that needs it.
  */
 export function useLoadMore({ viewport, axis, enabled, count, threshold, onLoadMore }: LoadMoreOptions): void {
   const requested = useRef(-1);

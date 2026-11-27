@@ -94,7 +94,7 @@ export interface StartScreenProps<T extends StartTile> extends Omit<
   onRearrangingChange?: (rearranging: boolean) => void;
   /** Sizes a tile can cycle through with the resize control. Default: small, medium, wide (and large on the desktop). */
   sizesFor?: (tile: T) => readonly TileSize[];
-  /** Called after a tile is unpinned while rearranging. */
+  /** Runs after a tile is unpinned while rearranging. */
   onUnpin?: (tile: T) => void;
   /** Desktop: lets the user name groups while rearranging. */
   onGroupNameChange?: (groupId: string, name: string) => void;
@@ -112,12 +112,12 @@ type TileElementProps = AriaAttributes & DOMAttributes<HTMLElement> & { tabIndex
 
 /**
  * Start: the launch surface of pinned tiles. Desktop: named groups of tiles that pan horizontally, each group
- * filling columns two medium tiles wide, `rows` deep (small 70, medium 150, wide 310 × 150, large 310 × 310, 10px
- * apart, 80px between groups). Phone: one vertical grid of small, medium and wide tiles in `columns` medium columns
- * (2 columns: medium 210 × 210, 12px apart). Arrow keys move focus between tiles by position (across groups), Home
- * and End jump to the ends. Rearranging (press and hold, the context menu, or `rearranging`) lifts the tiles: drag
- * a tile, or pick it up with Space and move it with the arrow keys; unpin and resize controls appear on the
- * selected tile; tiles slide to their new places.
+ * filling columns two medium tiles wide, `rows` deep (small 70, medium 150, wide 310 × 150, large 310 × 310, 10 px
+ * apart, 80 px between groups). Phone: one vertical grid of small, medium and wide tiles in `columns` medium
+ * columns (2 columns: medium 210 × 210, 12 px apart). Arrow keys move focus between tiles by position (across
+ * groups), Home and End jump to the ends. Rearranging (press and hold, the context menu, or `rearranging`) lifts
+ * the tiles: drag a tile, or pick it up with Space and move it with the arrow keys; unpin and resize controls
+ * appear on the selected tile; tiles slide to their new places.
  */
 export function StartScreen<T extends StartTile>({
   groups: groupsProp,

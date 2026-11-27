@@ -1,5 +1,5 @@
 @layer metro.shell {
-  /* ── Region: a manual popover pinned to the top-end corner (desktop) or the top edge (phone) ──── */
+  /* Region: a manual popover pinned to the top-end corner (desktop) or the top edge (phone) */
   .metro-toast-region {
     position: fixed;
     inset: auto;
@@ -25,7 +25,7 @@
     inline-size: 100%;
   }
 
-  /* ── Desktop toast: 364 px, accent fill, image, up to three lines, app logo, close on hover ───── */
+  /* Desktop toast: 364 px, accent fill, image, up to three lines, app logo, close on hover */
   .metro-toast {
     translate: var(--metro-toast-offset, 0 0);
     position: relative;
@@ -123,7 +123,7 @@
     outline-offset: -2px;
   }
 
-  /* ── Phone toast: across the top, slides down; icon, bold title and text on one line ──────────── */
+  /* Phone toast: across the top, slides down; icon, bold title and text on one line */
   .metro-toast-region[data-platform="phone"] .metro-toast {
     inline-size: 100%;
     margin: 0;

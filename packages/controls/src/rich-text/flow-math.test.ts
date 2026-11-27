@@ -94,7 +94,7 @@ describe("searchFit", () => {
   });
 });
 
-/** Fake layout: each grapheme is one box; `lines[i]` is the line number of grapheme i; lines are 20px apart. */
+/** Fake layout: each grapheme is one box; `lines[i]` is the line number of grapheme i; lines are 20 px apart. */
 function layout(lines: number[], height = 18, pitch = 20): (position: number) => LineRect | null {
   return (position) => {
     const line = lines[position];
@@ -124,7 +124,7 @@ describe("lineStart", () => {
   });
 
   it("works when glyph boxes of adjacent lines overlap (tight leading)", () => {
-    // 74px glyph boxes on a 68px pitch, as with 56/68 header text.
+    // 74 px icon boxes on a 68 px pitch, as with 56/68 header text.
     const rects = layout([0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], 74, 68);
     expect(lineStart(positions, 5, rects)).toBe(3);
   });

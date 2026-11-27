@@ -5,13 +5,13 @@ import type { ComponentPropsWithRef, MouseEvent, ReactElement } from "react";
 import { CommandContext } from "./command-context.js";
 import type { CommandHost } from "./command-context.js";
 
-/** A command glyph: a Metro icon name or any element (an SVG, an image). */
+/** A command icon: a Metro icon name or any element (an SVG, an image). */
 export type CommandIcon = IconName | ReactElement;
 
 interface CommandBaseProps extends Omit<ComponentPropsWithRef<"button">, "children" | "onClick"> {
   /** Accessible name and visible label. Phone bars show it in lowercase. */
   label: string;
-  /** Hides the label and narrows the button. Defaults to the bar's setting. */
+  /** Hides the label and narrows the button. The default is the bar's setting. */
   compact?: boolean;
   /** Keeps a light-dismiss bar open after the command runs (Select all and similar commands). */
   keepOpen?: boolean;
@@ -155,9 +155,9 @@ function renderCommand({
 }
 
 /**
- * An app bar command: a glyph in a round outline above a short label. In the "…" menu it becomes a text item;
- * on phones the label shows in lowercase while the bar is expanded. Runs `onClick`, then closes a
- * light-dismiss bar unless `keepOpen` is set.
+ * An app bar command: a icon in a round outline above a short label. In the "…" menu it becomes a text item; on
+ * phones the label shows in lowercase while the bar is expanded. Runs `onClick`, then closes a light-dismiss bar
+ * unless `keepOpen` is set.
  */
 export function AppBarButton({
   icon,
@@ -186,8 +186,8 @@ export function AppBarButton({
 }
 
 /**
- * An app bar command with an on/off state. On fills the glyph circle; exposed as `aria-pressed` in the bar
- * and `menuitemcheckbox` in the "…" menu. Keeps the bar open by default so several toggles can be set.
+ * An app bar command with an on/off state. On fills the icon circle; exposed as `aria-pressed` in the bar and
+ * `menuitemcheckbox` in the "…" menu. Keeps the bar open by default so several toggles can be set.
  */
 export function AppBarToggleButton({
   icon,

@@ -32,7 +32,7 @@ export interface FlipViewProps<T> extends Omit<ComponentPropsWithRef<"div">, "ch
   renderItem: (item: T, index: number) => ReactNode;
   /** Stable key for an item (defaults to its index). */
   getKey?: (item: T, index: number) => Key;
-  /** Accessible name of the flip view. */
+  /** Name that assistive technology reads for the flip view. */
   label: string;
   /** Index of the item in view. */
   value?: number;
@@ -44,7 +44,7 @@ export interface FlipViewProps<T> extends Omit<ComponentPropsWithRef<"div">, "ch
   /** Shows a context indicator: one mark per item, the current one filled. */
   indicator?: boolean;
   /**
-   * How the previous/next buttons, the keyboard and the indicator change items. `fade` (desktop default): the
+   * How the Previous and Next buttons, the keyboard and the indicator change items. `fade` (desktop default): the
    * current item fades out and the next one enters with a short slide, as content replacing content. `slide`
    * (phone default): the items slide like a swipe. Touch always slides with the finger.
    */
@@ -53,7 +53,7 @@ export interface FlipViewProps<T> extends Omit<ComponentPropsWithRef<"div">, "ch
   positionLabel?: (position: number, count: number) => string;
 }
 
-/** The previous/next buttons hide this long after the mouse last moved. */
+/** The Previous and Next buttons hide this long after the mouse last moved. */
 const buttonTimeout = 3000;
 /** Distance the next item travels as it enters (px). */
 const enterOffset = 40;
@@ -72,11 +72,10 @@ function positionText(position: number, count: number): string {
 }
 
 /**
- * Metro flip view: one item of a collection at a time (METRO.md §6.1 "step through single items"). Touch swipes
- * follow the finger and snap to one item per flick; the mouse shows previous/next buttons at the edges while it
- * moves (hidden on the first and last item and after the mouse rests); the keyboard steps with Left/Right
- * (mirrored for right-to-left) or Up/Down when vertical, Page Up/Page Down, Home and End. It does not wrap.
- * Only items near the current view are rendered.
+ * Show one item at a time. Touch follows the finger and each flick snaps one item. Moving the mouse shows the
+ * available Previous and Next buttons. They hide when it rests. Use Left and Right (mirrored for right-to-left
+ * writing), Up and Down in a vertical view, Page Up, Page Down, Home, or End. The first and last items are the
+ * ends. Render only items near the current view.
  */
 export function FlipView<T>({
   items,

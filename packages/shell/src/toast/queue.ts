@@ -6,7 +6,7 @@ import type { ToastContent } from "./model.js";
 export type ToastDismissReason = "user-canceled" | "application-hidden" | "timed-out";
 
 export interface ToastOptions {
-  /** A toast with the same tag and group replaces the queued or visible one (repeated updates, METRO.md §9.2). */
+  /** A toast with the same tag and group replaces the queued or visible one. */
   readonly tag?: string;
   readonly group?: string;
   /** Time (ms since the epoch) after which the toast is no longer shown. */

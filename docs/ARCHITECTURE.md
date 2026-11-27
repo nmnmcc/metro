@@ -1,142 +1,103 @@
-# Metro framework architecture
+# How Metro is built
 
-Metro is a design language that was ahead of its time: content before chrome, typography and the grid as
-structure, motion that explains. This framework brings that **experience** to the web, built only on current
-web standards and idiomatic React 19. It follows [METRO.md](METRO.md) for layout, accessibility and behavior.
+Metro puts content first. Type and the grid give it structure. Motion shows what changed. This framework brings that experience to the web with current web standards and React 19. The [Metro design rules](METRO.md) set the layout, accessibility, and behavior.
 
-Two rules apply everywhere:
-
-1. **The experience follows Metro strictly.** Metrics, type, motion curves, gestures and states are matched
-   exactly. A lower-fidelity result is never accepted as a shortcut.
-2. **The implementation is modern web and idiomatic React.** It is not a translation of any earlier platform.
-   APIs, names and architecture follow React 19 and web conventions, and the code never names or emulates
-   superseded technology. Older platforms are studied only critically, as references for the *experience*;
-   each package's README lists those reference URLs and what they document.
+1. Match Metro's sizes, type, motion curves, gestures, and states. Keep the same level of detail when choosing an implementation.
+2. Use React 19 and web patterns for APIs, names, and code structure. Study older platforms to learn how the UI looked and worked. Keep those platforms' names, APIs, and emulation out of the code. Package READMEs give the reference links and say what each one covers.
 
 ## Packages
 
-Dependencies point downward only. Each package owns one cascade layer.
+Packages can depend only on packages below them in this table. Each package has its own CSS layer. The main package joins the others.
 
-| Package | Layer | Contents |
+| Package | Layer | What it provides |
 | --- | --- | --- |
-| `@nmnmcc/metro` | — | Umbrella: re-exports every package; `styles.css` imports every stylesheet. |
-| `@nmnmcc/metro-router` | `metro.router` | TanStack Router integration: `Frame`, `BackButton`, router-aware `Link`, view-state restore, page transitions. |
-| `@nmnmcc/metro-shell` | `metro.shell` | `AppBar` (with buttons, toggles, separators, menu items and built-in overflow), `CharmsBar`, `StatusBar`, toasts, host services. |
-| `@nmnmcc/metro-tiles` | `metro.tiles` | `LiveTile` (typed tile layouts, peek, update queue), `Badge`, `HubTile`, `StartScreen`, `ContentTile`, pinned tiles. |
-| `@nmnmcc/metro-media` | `metro.media` | `MediaPlayer`, `CameraPreview`, `Map`. |
-| `@nmnmcc/metro-navigation` | `metro.navigation` | `Panorama`, `Pivot`, `Hub`/`HubSection`, `SemanticZoom`, `FlipView`, `Page`. |
-| `@nmnmcc/metro-collections` | `metro.collections` | `ListView`, `GridView`, `TileGrid`, `GroupedList` (jump list), `Expander`. |
-| `@nmnmcc/metro-overlays` | `metro.overlays` | `Flyout`, `Menu`, `ContextMenu`, `Dialog`, `SettingsPane`, `Tooltip`. |
-| `@nmnmcc/metro-controls` | `metro.controls` | Buttons, `Link`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, text fields, `Select`, pickers, `Rating`, progress, `Text`, rich text, `Image`, `Notice`. |
-| `@nmnmcc/metro-motion` | `metro.motion` | Turnstile, Continuum, Swivel, Tilt, entrance and exit, panel and popup motion, collection animation. |
-| `@nmnmcc/metro-core` | `metro.core` | `MetroProvider` (theme, accent, form factor, direction), tokens, type ramp, icons (Remix Icon), portals, hooks. |
+| `@nmnmcc/metro` | — | Exports all packages. Its `styles.css` imports all the styles. |
+| `@nmnmcc/metro-router` | `metro.router` | TanStack Router support with `Frame`, `BackButton`, `RouterLink`, saved view state, and page motion. |
+| `@nmnmcc/metro-shell` | `metro.shell` | `AppBar` with buttons, switches, separators, menu items, and an overflow menu. Also includes `CharmsBar`, `StatusBar`, toasts, and host services. |
+| `@nmnmcc/metro-tiles` | `metro.tiles` | `LiveTile` with typed tile layouts, peek, and an update queue. Also includes `Badge`, `HubTile`, `StartScreen`, `ContentTile`, and pinned tiles. |
+| `@nmnmcc/metro-media` | `metro.media` | `MediaPlayer`, `CameraPreview`, and `Map`. |
+| `@nmnmcc/metro-navigation` | `metro.navigation` | `Panorama`, `Pivot`, `Hub` and `HubSection`, `SemanticZoom`, `FlipView`, and `Page`. |
+| `@nmnmcc/metro-collections` | `metro.collections` | `ListView`, `GridView`, `TileGrid`, `GroupedList` (jump list), and `Expander`. |
+| `@nmnmcc/metro-overlays` | `metro.overlays` | `Flyout`, `Menu`, `ContextMenu`, `Dialog`, `SettingsPane`, and `Tooltip`. |
+| `@nmnmcc/metro-controls` | `metro.controls` | Buttons, `Link`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, text fields, `Select`, pickers, `Rating`, progress, `Text`, rich text, `Image`, and `Notice`. |
+| `@nmnmcc/metro-motion` | `metro.motion` | Turnstile, Continuum, Swivel, Tilt, entry and exit, panel and popup motion, and motion for collections. |
+| `@nmnmcc/metro-core` | `metro.core` | `MetroProvider` for theme, accent, device layout, and direction. Also includes tokens, type sizes, Remix Icon icons, portals, and hooks. |
 
-Out of scope because the web cannot provide them: native GPU swap-chain surfaces, and an embedded browser
-engine whose navigation and scripts the app controls (a cross-origin iframe cannot offer that).
+Native GPU swap-chain surfaces and a browser engine that the app can embed and control are outside the library's scope. The web does not expose native swap chains, and a cross-origin iframe does not let the app control its navigation and scripts.
 
-## Conventions
+## Files
 
-### Files
-
-```
+```text
 packages/<pkg>/src/
-  index.ts                     public exports ("use client")
-  styles.css                   @imports of the package's stylesheets, all inside @layer metro.<pkg>
-  <component>/<component>.tsx  one component (kebab-case folder and file)
-  <component>/<component>.css  its styles
+  index.ts                     Public exports ("use client")
+  styles.css                   Imports the package's CSS inside @layer metro.<pkg>
+  <component>/<component>.tsx  Component, with hyphens in folder and file names
+  <component>/<component>.css  Component styles
   <component>/<component>.stories.tsx
-  <component>/*.test.ts        Node unit tests for pure logic
+  <component>/*.test.ts        Node unit tests for logic that does not need the DOM
 ```
 
-### API (React 19 and web idioms)
+## React APIs
 
-- Names describe function in common React and web vocabulary (`Switch`, `Select`, `Dialog`, `Tooltip`).
-  A Metro name is kept only for a surface that is distinctively Metro (`Panorama`, `Pivot`, `Hub`,
-  `SemanticZoom`, `FlipView`, `AppBar`, `CharmsBar`, `LiveTile`, `HubTile`, `Flyout`, `ProgressRing`).
-- Controlled and uncontrolled state: `value`/`defaultValue`/`onValueChange(value)`,
-  `checked`/`defaultChecked`/`onCheckedChange(checked)`, `open`/`defaultOpen`/`onOpenChange(open)`, built on
-  `useControllableState`. Callbacks receive plain values; booleans have no `is` prefix.
-- `ref` is a prop. Extend `ComponentPropsWithRef<"element">` and spread the rest on the root element.
-- Form controls take part in native forms (`name`, `required`, constraint validation, reset, `<form action>` and
-  `useActionState`).
-- Overlays are declarative. Prefer composition with children; use a plain `items` array only for plain data.
-- Branch on `useMetroPlatform()` where the desktop and phone experiences differ, and implement both.
-- Every export has an explicit type (`isolatedDeclarations`) and JSDoc that describes the Metro experience
-  it delivers.
+- Name parts for what they do, using common React and web names such as `Switch`, `Select`, `Dialog`, and `Tooltip`. Keep Metro names for parts specific to Metro, such as `Panorama`, `Pivot`, `Hub`, `SemanticZoom`, `FlipView`, `AppBar`, `CharmsBar`, `LiveTile`, `HubTile`, `Flyout`, and `ProgressRing`.
+- Use `useControllableState` for state that the caller may control. Name the main props `value`/`defaultValue`/`onValueChange(value)`, `checked`/`defaultChecked`/`onCheckedChange(checked)`, or `open`/`defaultOpen`/`onOpenChange(open)`. Give callbacks the value directly. Give booleans names without an `is` prefix.
+- Take `ref` as a prop. Extend `ComponentPropsWithRef<"element">` and pass the remaining props to the root element.
+- Make controls work in built-in HTML forms. Support `name`, `required`, constraint validation, reset, `<form action>`, and `useActionState`.
+- Render overlays from props and state. Use children to build them from parts. Use an `items` array only for plain data.
+- Check `useMetroPlatform()` when desktop and phone need different behavior. Support both.
+- Give each export an explicit type for `isolatedDeclarations` and JSDoc that tells the reader how it works in Metro.
 
-### Platform first, JS where the experience demands it
+## Browser features and motion
 
-Use the platform for `<dialog>`, the Popover API, CSS anchor positioning, view-transition snapshots, scroll
-snapping, container queries, `:has()`, `field-sizing`, `interpolate-size`, `inert`, Intl, and the Pointer,
-Resize and Intersection observers. Compose UI SDK's unstyled React parts and Core behaviors where a component
-needs form, focus, selection or keyboard logic. Keep the `ui-sdk` cascade layer before Metro's regular layers.
+Use the browser's `<dialog>`, Popover API, CSS anchor positioning, view transition snapshots, scroll snapping, container queries, `:has()`, `field-sizing`, `interpolate-size`, `inert`, Intl, pointer events, and resize and intersection observers. Use the unstyled React parts and Core behaviors from UI SDK for forms, focus, selection, or keyboard input. Put the `ui-sdk` CSS layer before Metro's main layers.
 
-Use UI SDK's presence and panel bindings with CSS transition state attributes for entering and leaving.
-`@nmnmcc/metro-motion` plays Metro's measured and sequenced keyframes with the Web Animations API. Each
-playback owns its properties, samples the visible value on interruption, and reports whether it reached its
-destination. An exit or scroll completion must belong to the current request before it can close a surface or
-change selection. Touch and pen use native scrolling and snap points. Scroll listeners follow that position for
-parallax, and programmatic scrolling uses frame callbacks and Metro timing. UI SDK samples release velocity,
-while Metro defines the paging thresholds, snap points and parallax distances.
+Use UI SDK's presence and panel bindings with CSS state attributes for entry and exit. `@nmnmcc/metro-motion` uses the Web Animations API to play Metro keyframes in order with set timings. Each animation controls the properties it runs. If a new animation interrupts it, it reads the current on-screen value. It reports whether it reached the end. Only the latest exit or scroll request can close a surface or change selection.
 
-### Styling
+Touch and pen use native scrolling with snap points. Scroll listeners read the scroll position for parallax. Scrolling from code uses frame callbacks and Metro timing. UI SDK measures speed at release. Metro sets paging thresholds, snap points, and parallax distances.
 
-- Classes: `metro-<component>`, parts `metro-<component>-<part>`, modifiers `metro-<component>--<modifier>`.
-  Express state through `data-*` and ARIA attributes.
-- Color comes only from the theme tokens in `@nmnmcc/metro-core/styles.css` (`--metro-canvas`, `--metro-text`,
-  `--metro-muted`, `--metro-accent`, `--metro-on-accent`, `--metro-accent-text`, `--metro-pressed`,
-  `--metro-on-pressed`, `--metro-input*`, `--metro-surface*`, `--metro-chrome*`, `--metro-scrim`,
-  `--metro-selected`, `--metro-focus`, state colors). Components share the light, dark and forced-color palettes.
-  Root providers follow the system by default and nested providers inherit their parent's theme. CSS selects the
-  system palette before hydration, and portals inherit the palette of their owner.
-- Type: `--metro-font` is Segoe UI, falling back to self-hosted Open Sans Variable, then CJK and Arabic system
-  fonts. Also available: `--metro-font-light`, `--metro-font-semilight`, and the ramp classes
-  `.metro-type--{header,subheader,title,subtitle,body,caption}`.
-- Square corners, `--metro-border-width` (2px) borders and flat surfaces. Round outlines only for Back and app
-  bar glyphs.
-- Logical properties only, so RTL mirrors for free.
-- Phone metrics are in phone layout units (480 per screen width): `calc(<n> * var(--metro-wp))`.
-- Input areas are at least 48 × 48 CSS px (`.metro-target`), with 10px between targets (METRO.md §7.1).
+## Styles
 
-### Motion
+- Use `metro-<component>` for a component, `metro-<component>-<part>` for a part, and `metro-<component>--<modifier>` for a modifier. Use `data-*` and ARIA attributes for state.
+- Use color only from the theme tokens in `@nmnmcc/metro-core/styles.css`. They include `--metro-canvas`, `--metro-text`, `--metro-muted`, `--metro-accent`, `--metro-on-accent`, `--metro-accent-text`, `--metro-pressed`, `--metro-on-pressed`, `--metro-input*`, `--metro-surface*`, `--metro-chrome*`, `--metro-scrim`, `--metro-selected`, `--metro-focus`, and state colors. All components share the light, dark, and forced-color palettes. The root provider follows the system by default. Nested providers follow their parent. CSS picks the system palette before hydration. Portals use their owner's palette.
+- `--metro-font` starts with Segoe UI, then uses self-hosted Open Sans Variable, then CJK and Arabic system fonts. Use `--metro-font-light`, `--metro-font-semilight`, or the type classes `.metro-type--{header,subheader,title,subtitle,body,caption}` as needed.
+- Use square corners, flat surfaces, and `--metro-border-width` (2 px) borders. Use round outlines only for Back and app bar icons.
+- Use only CSS logical properties so right-to-left layouts mirror.
+- Phone sizes use 480 units across the screen. Write distances as `calc(<n> * var(--metro-wp))`.
+- Use `.metro-target` for input areas of at least 48 × 48 CSS px, with 10 px between targets.
+- Use `@nmnmcc/metro-motion` to follow the user's reduced-motion setting. For press feedback, use `.metro-press` or `useTilt()`.
 
-Use `@nmnmcc/metro-motion`; it honors reduced motion. For pressed feedback use `.metro-press` or `useTilt()`.
+## Accessibility
 
-### Accessibility
+Follow the WAI-ARIA Authoring Practices for roles, keys, and focus. Move focus into overlays when they open and return it when they close. Component stories run axe through `@storybook/addon-a11y` with `test: "error"`, so a violation fails the test. The full demos have separate Playwright tests with axe.
 
-Follow the WAI-ARIA Authoring Practices for roles, keyboard and focus. Focus moves into overlays and returns
-when they close. Every story runs axe (`@storybook/addon-a11y`, `test: "error"`), so a violation fails the run.
+## Apps and Storybook
 
-## Applications
+`apps/todo`, `apps/notes`, `apps/blog`, and `apps/forum` are separate Vite apps. They use Metro workspace packages and keep their own content and state. The blog writes static HTML for the archive and each article when it builds.
 
-`apps/todo`, `apps/notes`, `apps/blog`, and `apps/forum` are independent Vite applications. They consume the
-workspace's Metro components and keep their content and state inside their own packages. The blog renders its
-archive and each article into static HTML during production builds. `apps/storybook` hosts component stories.
+`apps/storybook` shows component stories and the four demos. Each demo runs in its own iframe, so it uses the same built files, page links, and browser features as the standalone app. The Storybook canvas sets the space the demo can use. The app sets its own theme and writing direction. `pnpm build:apps` builds the demos first, then copies them into Storybook's output under `demos/`. All URLs work under a site prefix such as `/metro/`. The GitHub Actions workflow publishes `apps/storybook/dist` to GitHub Pages after a push to `main` or a manual run.
 
-## Tooling
+## Tools
 
-| Concern | Tool |
+| Job | Tool |
 | --- | --- |
-| Build | `tsdown` in workspace mode (`tsdown.config.ts`): unbundled ESM, declarations, `devExports`, publint, attw, unused-dependency check |
-| Types | TypeScript 7 (`tsc -p` per package), `isolatedDeclarations` |
-| Lint | Oxlint, type-aware (`.oxlintrc.json`): strict categories, `func-style`, React, a11y, and imports |
+| Build the library | `tsdown` workspace mode (`tsdown.config.ts`) for unbundled ESM, declarations, `devExports`, publint, attw, and unused dependency checks |
+| Check types | TypeScript 7 (`tsc -p` for each package) and `isolatedDeclarations` |
+| Lint | Type-aware Oxlint (`.oxlintrc.json`) with strict categories and rules for function style, React, accessibility, and imports |
 | Format | Oxfmt (`.oxfmtrc.json`) |
-| Docs & component tests | Storybook 10 (`apps/storybook`); stories run as Vitest browser tests in Chromium |
-| End-to-end | Playwright (`apps/<app>/e2e`) |
+| Show and test components | Storybook 10 (`apps/storybook`) and Vitest browser tests in Chromium and WebKit |
+| Test apps end to end | Playwright (`apps/<app>/e2e`) |
 
-### Workspace source resolution
+In the repository, `exports` points to `src/` through tsdown's `devExports`. Apps, Storybook, tests, and type checks can use the source files without first building the library. On publish, `publishConfig.exports` replaces those paths with paths into `dist/`. `pnpm build` runs tsdown for every library package.
 
-Inside the repository, `exports` point at `src/` (tsdown `devExports`), so apps, Storybook, tests and type
-checks use sources directly with no build step. `publishConfig.exports` points at `dist/` and replaces them
-on publish. `pnpm build` runs tsdown for every package.
+Run these commands from the repository root.
 
-### Commands (from the repository root)
-
-- `pnpm check`: type-check every package
-- `pnpm lint` / `pnpm format`: Oxlint and Oxfmt
-- `pnpm test`: unit tests and story tests (`cd apps/storybook && pnpm exec vitest run --project storybook ../../packages/<pkg>` for a single package)
-- `pnpm build`: tsdown for all packages
-- `pnpm dev` starts the apps from the workspace root. Run the same command in an app directory to start just that app.
-- `pnpm build:apps` / `pnpm test:e2e`: build the apps or run their Playwright suites
-- `pnpm storybook`: interactive Storybook on port 6006
-- `pnpm verify`: everything, in CI order
+| Command | What it does |
+| --- | --- |
+| `pnpm check` | Check types in every package. |
+| `pnpm lint` / `pnpm format` | Run Oxlint or Oxfmt. |
+| `pnpm test` | Run unit tests and story tests. For stories from one package, run `cd apps/storybook && pnpm exec vitest run --project storybook ../../packages/<pkg>`. |
+| `pnpm build` | Build the library packages with tsdown. |
+| `pnpm dev` | Start all four demos. Run it in an app folder to start only that app. |
+| `pnpm build:apps` / `pnpm test:e2e` | Build the apps and Storybook, or run the Playwright suites for the apps. |
+| `pnpm storybook` | Build the demos and start interactive Storybook on port 6006. |
+| `pnpm verify` | Run all checks, builds, and tests in order. |

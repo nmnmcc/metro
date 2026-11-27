@@ -15,7 +15,7 @@ export interface GridLayout {
   readonly columns: number;
   /** For each column, the index of the group it belongs to. */
   readonly columnGroups: readonly number[];
-  /** Line (column) and lane (row) of every item, in flat order. */
+  /** The column (line) and row (lane) of each item in the flat list. */
   readonly cells: readonly Cell[];
 }
 
@@ -41,7 +41,7 @@ export function layoutGrid(counts: readonly number[], rows: number, showEmptyGro
   return { groups, columns: column, columnGroups, cells };
 }
 
-/** Number of rows that fit in `available` px for cells of `size` px separated by `gap` px (at least one). */
+/** How many rows that fit in `available` px for cells of `size` px separated by `gap` px (at least one). */
 export function fitLanes(available: number, size: number, gap: number, maximum?: number): number {
   const fit = size > 0 ? Math.floor((available + gap) / (size + gap)) : 1;
   const limit = maximum !== undefined && maximum > 0 ? Math.floor(maximum) : Number.POSITIVE_INFINITY;

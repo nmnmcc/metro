@@ -5,13 +5,13 @@ import { Children, useCallback, useLayoutEffect, useRef, useState } from "react"
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 
 export interface ExpanderProps extends Omit<ComponentPropsWithRef<"details">, "open" | "children"> {
-  /** Title row (non-interactive content), e.g. a conversation's subject. */
+  /** Title row (non-interactive content), for example, a conversation's subject. */
   header: ReactNode;
-  /** Line under the header, beside the tree line, e.g. "3 messages". */
+  /** Line under the header, beside the tree line, for example, "3 messages". */
   description?: ReactNode;
   /** Shown instead of the header and description when the expander cannot expand. */
   nonExpandableHeader?: ReactNode;
-  /** Whether the items can be shown. Defaults to whether there are any. */
+  /** Whether the items can be shown. The default is whether there are any. */
   expandable?: boolean | undefined;
   expanded?: boolean | undefined;
   defaultExpanded?: boolean | undefined;
@@ -21,10 +21,10 @@ export interface ExpanderProps extends Omit<ComponentPropsWithRef<"details">, "o
 }
 
 /**
- * Metro Expander: a header that reveals a list of items, indented beside a vertical tree line, like a
- * conversation thread. Built on the native disclosure (`<details>`), so the header is a keyboard-operable
- * button that exposes its expanded state, and find-in-page opens it. Items unfold in 150 ms (quadratic
- * ease-out) and fold away rising 35 px as they fade; the header tilts when pressed.
+ * Metro Expander: a header that reveals a list of items, indented beside a vertical tree line, like a conversation
+ * thread. Built on the native disclosure (`<details>`), so the header is a usable with a keyboard button that
+ * exposes its expanded state, and find-in-page opens it. Items unfold in 150 ms (quadratic ease-out) and fold away
+ * rising 35 px as they fade; the header tilts when pressed.
  */
 export function Expander({
   header,
@@ -127,7 +127,7 @@ export function Expander({
           setExpanded(!open);
         }}
         onKeyDown={(event) => {
-          // Enter and Space toggle on key down for immediate feedback; the native activation is suppressed.
+          // Enter and Space toggle on key down for immediate feedback; the native activation is blocked.
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
           if (!event.repeat) setExpanded(!open);

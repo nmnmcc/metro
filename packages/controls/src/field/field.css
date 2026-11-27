@@ -1,5 +1,5 @@
 @layer metro.controls {
-  /* Field: label, control, supporting text and inline error stacked on the 5px subgrid. */
+  /* Field: label, control, supporting text and inline error stacked on the 5 px subgrid. */
   .metro-field {
     display: flex;
     flex-direction: column;

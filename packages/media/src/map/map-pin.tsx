@@ -9,7 +9,7 @@ export interface MapPinProps extends Omit<ComponentPropsWithRef<"button">, "chil
   location: GeoPoint;
   /** Text in the callout. */
   title?: string;
-  /** Accessible name. Defaults to `title`. */
+  /** Accessible name. The default is `title`. */
   label?: string;
   /** Custom callout content (replaces `title` visually). */
   children?: ReactNode;
@@ -21,10 +21,9 @@ function formatLocation(point: GeoPoint, locale: string | undefined): string {
 }
 
 /**
- * A Metro pushpin: an accent rectangle callout with its title and a square pointer under its start edge whose
- * tip marks the location. Pins are buttons in reading order, so they take focus, show the focus outline and
- * activate with Enter or Space. Pins that leave the view are removed from the tab order. Without a drawable map
- * they appear as a list of places.
+ * Use an accent-colored rectangle with the place name. The tip of the square pointer under its start edge marks
+ * the place. The pins are buttons in reading order. They take focus, show a focus outline, and work with Enter or
+ * Space. Pins out of view leave the tab order. If the map cannot draw, show the pins as a list of places.
  */
 export function MapPin({
   location,

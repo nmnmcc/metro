@@ -15,7 +15,7 @@ export interface PopoverStateOptions {
   onShow?: ((element: HTMLElement) => void) | undefined;
   /** Runs synchronously while the popover is about to leave the top layer, before focus returns. */
   onBeforeHide?: ((element: HTMLElement) => void) | undefined;
-  /** Runs once the popover left the top layer. */
+  /** Runs after the popover leaves the top layer. */
   onHide?: ((element: HTMLElement) => void) | undefined;
 }
 

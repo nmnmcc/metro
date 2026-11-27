@@ -7,7 +7,10 @@ import { wheelPixels } from "../gesture/wheel.js";
 export type PanOrientation = "responsive" | "horizontal" | "vertical";
 
 export interface PanRegionProps extends ComponentPropsWithRef<"div"> {
-  /** Accessible name of the scroll region (it is a keyboard-focusable `region` while it pans sideways). */
+  /**
+   * Name that assistive technology reads for the scroll region (it is a keyboard-focusable `region` while it pans
+   * sideways).
+   */
   label: string;
   orientation?: PanOrientation;
   /** Receives the scrolling element (for view-state restore). */
@@ -56,11 +59,10 @@ function focusInView(item: HTMLElement, region: HTMLElement, horizontal: boolean
 }
 
 /**
- * Horizontal pan surface for wide Metro pages (METRO.md §2.2, §7.2, §9.1):
- * - the vertical mouse wheel pans sideways; Shift, Ctrl and Alt wheels and nested native scrollers keep theirs;
- * - while focused, Left/Right, Page Up/Down and Home/End pan the region;
- * - when the axis changes (window resize), the focused or first visible `data-metro-anchor` item is brought back
- *   into view so the user keeps their place. Resizing along the same axis keeps a visible focused item in view.
+ * Pan wide pages sideways. The vertical wheel pans except during Shift, Ctrl, or Alt input or over a nested native
+ * scroll area. When the region has focus, Left, Right, Page Up, Page Down, Home, and End pan it. After an axis
+ * change, bring the focused or first visible `data-metro-anchor` back into view. When the axis stays the same,
+ * keep the visible focused item in view.
  */
 export function PanRegion({
   label,

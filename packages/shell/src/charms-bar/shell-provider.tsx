@@ -45,7 +45,7 @@ export interface ShareTarget {
 }
 
 export interface ShareHandler {
-  /** The content to share: the selection or the content in view (METRO.md §9.2). `undefined` when there is none. */
+  /** The content to share: the selection or the content in view. `undefined` when there is none. */
   readonly data: () => ShareData | undefined;
   /** Destinations the app offers in its own share pane, used when the system share sheet is unavailable. */
   readonly targets?: readonly ShareTarget[];
@@ -59,7 +59,7 @@ export interface DeviceEntry {
 }
 
 export interface DevicesHandler {
-  /** Offers printing through the browser's print dialog. Defaults to `true`. */
+  /** Offers printing through the browser's print dialog. `true` by default. */
   readonly print?: boolean;
   /** Other devices the app can send to (a second screen, a speaker). */
   readonly devices?: readonly DeviceEntry[];
@@ -86,7 +86,7 @@ export type ShellPermission =
   | "clipboard-read"
   | "clipboard-write";
 
-/** Every permission the Settings charm can report, in display order. */
+/** Every permission the Settings charm can report, in the order shown. */
 export const permissionNames: readonly ShellPermission[] = [
   "notifications",
   "geolocation",
@@ -217,18 +217,17 @@ export interface ShellProviderProps {
   appName: string;
   /** The app's small logo (toasts and panes). */
   appIcon?: string;
-  /** Handlers used when no page registers its own with {@link useCharms}. */
+  /** Handlers used when no page registers its own with `useCharms`. */
   charms?: CharmHandlers;
-  /** The queue toasts are shown from; one is created when omitted. */
+  /** The queue toasts are shown from; one is created when left out. */
   toasts?: ToastQueue;
   labels?: Partial<ShellLabels>;
   children?: ReactNode;
 }
 
 /**
- * Shell services for an app: the charms (search, share, start, devices, settings) that pages contribute to
- * with {@link useCharms}, and the toast queue behind {@link useToasts}. Render `CharmsBar` and `ToastRegion`
- * once inside it.
+ * Shell services for an app: the charms (search, share, start, devices, settings) that pages contribute to with
+ * `useCharms`, and the toast queue behind `useToasts`. Render `CharmsBar` and `ToastRegion` once inside it.
  */
 export function ShellProvider({
   appName,
@@ -286,7 +285,7 @@ export function ShellProvider({
   return <ShellContext value={value}>{children}</ShellContext>;
 }
 
-/** Controls the charms from app code (an app's own entry point, METRO.md §5 "Shared host surface"). */
+/** Give app code a way to open, close, or switch the charms from its own controls. */
 export interface CharmsController {
   /** Whether the full charms bar is open. */
   readonly open: boolean;

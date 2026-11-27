@@ -295,8 +295,10 @@ body {
   }
 }
 
-/* These are native document navigations, so the root snapshot plays Metro's
- * 100px entrance and quick exit with the same curve as metro-motion's enterPage. */
+/*
+ * These are native document navigations, so the root snapshot plays Metro's 100 px entrance and quick exit with
+ * the same curve as metro-motion's enterPage.
+ */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;

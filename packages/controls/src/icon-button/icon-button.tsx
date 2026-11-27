@@ -4,12 +4,12 @@ import type { ComponentPropsWithRef, ReactElement } from "react";
 
 export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "children" | "aria-label"> {
   icon: IconName;
-  /** Accessible name; shown below the glyph when `showLabel` is set (app bar style). */
+  /** Accessible name; shown below the icon when `showLabel` is set (app bar style). */
   label: string;
   showLabel?: boolean;
 }
 
-/** A glyph in a round outline (Back button, app bar button), with a 48px input area. */
+/** A icon in a round outline (Back button, app bar button), with a 48 px input area. */
 export function IconButton({
   icon,
   label,

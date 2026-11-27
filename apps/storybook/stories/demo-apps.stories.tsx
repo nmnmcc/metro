@@ -13,7 +13,7 @@ function Demo({ app }: DemoProps) {
 const meta = {
   title: "Demo Apps",
   component: Demo,
-  parameters: { layout: "fullscreen", demoApp: true },
+  parameters: { layout: "fullscreen", demoApp: true, controls: { disable: true } },
   tags: ["!autodocs", "!test"],
 } satisfies Meta<typeof Demo>;
 

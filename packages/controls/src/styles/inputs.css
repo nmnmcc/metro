@@ -1,4 +1,4 @@
-/* Owned by the controls/inputs work stream. Each sheet wraps its rules in @layer metro.controls. */
+/* Owned by the controls/inputs group. Each sheet wraps its rules in @layer metro.controls. */
 @import "../field/field.css";
 @import "../text-field/text-field.css";
 @import "../combobox/combobox.css";

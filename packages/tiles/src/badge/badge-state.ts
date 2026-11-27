@@ -7,11 +7,11 @@ import type { BadgeContent } from "./badge-content.js";
 
 export interface BadgeStoreOptions {
   scheduler?: TileScheduler;
-  /** Mirrors every change to the host, e.g. `badgeAdapter()` for the Badging API. */
+  /** Mirrors every change to the host, for example, `badgeAdapter()` for the Badging API. */
   adapter?: BadgeAdapter;
 }
 
-/** A tile's badge (see {@link createBadgeStore}). */
+/** A tile's badge. */
 export interface BadgeStore {
   readonly get: () => BadgeContent | null;
   /** Shows a badge; with `expires` (ms since the epoch) it clears itself then. */

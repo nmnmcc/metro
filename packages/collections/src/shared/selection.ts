@@ -22,7 +22,7 @@ export interface SelectionState {
   readonly anchor: string | null;
 }
 
-/** Keys from `from` to `to` (inclusive) in display order. */
+/** Keys from `from` to `to` (inclusive) in the order shown. */
 export function keyRange(order: readonly string[], from: string, to: string): string[] {
   const start = order.indexOf(from);
   const end = order.indexOf(to);

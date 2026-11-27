@@ -61,7 +61,7 @@
     --metro-map-pin-padding: calc(4 * var(--metro-wp));
     font: 400 calc(18 * var(--metro-wp)) / 1.3 var(--metro-font);
   }
-  /* The input area grows to 48 × 48 around the visible pin (METRO.md §7.1). */
+  /* The input area grows to 48 × 48 around the visible pin. */
   .metro-map-pin::before {
     content: "";
     position: absolute;

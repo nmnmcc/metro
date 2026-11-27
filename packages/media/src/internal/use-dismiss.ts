@@ -3,9 +3,8 @@ import { useEffect } from "react";
 import type { RefObject } from "react";
 
 /**
- * Light dismiss for an anchored flyout (METRO.md §5) in addition to the Popover API's own: Esc and a press
- * outside close it, Esc returns focus to the control that opened it (METRO.md §10), and Tab out of it closes it.
- * Covers input the browser does not treat as a user gesture.
+ * Use the Popover API to close this flyout on an outside press or Esc. This hook also handles input the browser
+ * does not treat as a user gesture. Esc returns focus to the opener, and Tab out of the flyout closes it.
  */
 export function useDismiss(
   open: boolean,

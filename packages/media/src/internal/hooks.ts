@@ -16,8 +16,8 @@ export function useStableValue<T>(value: T): T {
 }
 
 /**
- * `true` once `active` has stayed true for `delay` ms within the episode named `episode`. Progress indicators use
- * it to appear only for waits longer than about 500 ms (METRO.md §6.3).
+ * Return `true` when `active` stays true for `delay` ms within the wait named by `episode`. Progress uses this to
+ * appear only when a wait lasts more than about 500 ms.
  */
 export function useDelayedFlag(active: boolean, episode: string | number, delay = 500): boolean {
   const [shownFor, setShownFor] = useState<string | number | null>(null);

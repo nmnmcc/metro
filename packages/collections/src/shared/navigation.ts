@@ -25,8 +25,8 @@ function nearestLane(cells: readonly Cell[], line: number, lane: number): number
 
 /**
  * Resolves keyboard movement in a one- or two-dimensional collection. Line moves keep the lane (falling back to
- * the nearest lane in a shorter line, e.g. the last column of a group); lane moves stay in the line; moves past
- * the edge stay put. Returns the target index or `index` when nothing moves.
+ * the nearest lane in a shorter line, for example, the last column of a group); lane moves stay in the line; moves
+ * past the edge stay put. Returns the target index or `index` when nothing moves.
  */
 export function moveFocus(cells: readonly Cell[], index: number, move: Move, page = 1): number {
   if (cells.length === 0) return -1;
@@ -110,7 +110,7 @@ export function keyToMove(key: string, axis: "vertical" | "horizontal", rtl: boo
 
 /**
  * Type-ahead: the next item (after `from`, wrapping) whose label starts with `query`. Repeating one character
- * cycles through items starting with it (WAI-ARIA listbox pattern).
+ * cycles through items starting with it.
  */
 export function typeahead(labels: readonly string[], from: number, query: string): number {
   const normalized = query.toLocaleLowerCase();

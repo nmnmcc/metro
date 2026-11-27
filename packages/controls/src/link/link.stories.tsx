@@ -37,7 +37,7 @@ export const Default: Story = {
   },
 };
 
-/** Links that leave the app say so (METRO.md §6.1) and open safely. */
+/** Links that leave the app say so and open safely. */
 export const External: Story = {
   args: {
     href: "https://example.com",

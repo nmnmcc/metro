@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-router",
   "version": "0.1.0",
-  "description": "Metro navigation framework on TanStack Router: Frame, BackButton, view state and page transitions",
+  "description": "Frame, BackButton, saved view state, and page motion for Metro with TanStack Router.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [

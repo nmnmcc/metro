@@ -17,7 +17,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A tile's count or status glyph. Supply a localized label for the count, or make the badge decorative when the tile already names it.",
+          "A badge shows a count or status icon. Give the count a label in the user's language. If the tile already names it, make the badge decorative.",
       },
     },
   },

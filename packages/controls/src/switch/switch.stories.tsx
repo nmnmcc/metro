@@ -213,7 +213,7 @@ export const Disabled: Story = {
   },
 };
 
-/** A disabled fieldset also disables the drag affordance and omits the value from submission. */
+/** A disabled fieldset also disables the drag control and omits the value from submission. */
 export const DisabledFieldset: Story = {
   args: { defaultChecked: true, name: "location" },
   render: (args) => (

@@ -199,7 +199,7 @@ export function SuggestField({
                     ? entries.find((item) => !item.disabled)
                     : undefined
                   : byValue.get(key);
-              // UI SDK emits a value change only when selection changes the text.
+              // UI SDK sends a value change only when selection changes the text.
               if (!entry || entry.disabled || (key !== null && entry.text !== text)) return;
               event.preventDefault();
               choose(entry);

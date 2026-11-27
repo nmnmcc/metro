@@ -25,12 +25,15 @@ export function toHex({ r, g, b }: Rgb): string {
 const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const gamma = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
-/** WCAG 2.x relative luminance. */
+/**
+ * Relative luminance puts a color’s light level on a 0 to 1 scale, after converting sRGB channels to linear light
+ * and weighting them.
+ */
 export function luminance({ r, g, b }: Rgb): number {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
-/** WCAG 2.x contrast ratio between two colors (1–21). */
+/** Contrast from 1 to 21. Divide the lighter luminance by the darker one after adding 0.05 to each. */
 export function contrast(a: Rgb, b: Rgb): number {
   const [la, lb] = [luminance(a), luminance(b)];
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);

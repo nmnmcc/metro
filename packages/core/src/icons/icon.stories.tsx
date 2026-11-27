@@ -13,7 +13,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Semantic Metro glyph names mapped to [Remix Icon](https://remixicon.com). Directional glyphs mirror in RTL. Icons are decorative by default and can be named with `label`, `aria-label`, or `aria-labelledby`.",
+          "Metro names each [Remix Icon](https://remixicon.com) icon for what it means. Arrows and other icons with a direction mirror in right-to-left layouts. Icons are decorative by default. Use `label`, `aria-label`, or `aria-labelledby` to name one.",
       },
     },
   },

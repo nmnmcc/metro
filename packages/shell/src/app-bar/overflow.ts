@@ -25,7 +25,7 @@ export interface OverflowInput {
 }
 
 export interface OverflowLayout {
-  /** Number of leading start commands that stay in the bar. */
+  /** Number of commands that stay on the start edge of the bar. */
   readonly start: number;
   /** Number of leading end commands that stay in the bar; the rest move into the "…" menu, in order. */
   readonly end: number;

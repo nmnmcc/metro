@@ -187,7 +187,7 @@ export function timeFieldOrder(locale: string, cycle: HourCycle): TimeField[] {
   return unique.filter((field) => cycle === "h12" || field !== "period");
 }
 
-/** Localized day-period name (`AM`, `上午`, `ص`). */
+/** Translated day-period name (`AM`, `上午`, `ص`). */
 export function formatPeriod(period: DayPeriod, locale: string): string {
   const sample = Temporal.PlainTime.from({ hour: period === "am" ? 9 : 15 });
   return (
@@ -218,7 +218,7 @@ export function formatTime(time: Temporal.PlainTime, locale: string, cycle: Hour
   }).format(time);
 }
 
-/** Localized field name (`hour`, `時`, `الساعات`). */
+/** Translated field name (`hour`, `時`, `الساعات`). */
 export function timeFieldName(field: TimeField, locale: string): string {
   return new Intl.DisplayNames(locale, { type: "dateTimeField" }).of(field === "period" ? "dayPeriod" : field) ?? field;
 }

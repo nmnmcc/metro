@@ -20,7 +20,7 @@ export interface RatingProps extends Omit<
   ComponentPropsWithRef<"div">,
   "children" | "role" | "onChange" | "defaultValue"
 > {
-  /** Number of stars. Defaults to 5. */
+  /** Number of stars. The default is 5. */
   max?: number;
   /** The user's own rating, 0 for none. */
   value?: number;
@@ -31,7 +31,7 @@ export interface RatingProps extends Omit<
   onPreview?: (value: number) => void;
   /** The user left without committing (Esc, or the pointer left the stars). */
   onCancel?: () => void;
-  /** Average of other people's ratings: shown, partially filled and in a distinct color, until the user rates. */
+  /** Show other users’ average in its own color with a partial fill until this user rates. */
   average?: number;
   /** The user can clear their rating: drag before the first star, arrow down to 0, Home, or the 0 key. */
   clearable?: boolean;
@@ -39,9 +39,9 @@ export interface RatingProps extends Omit<
   disabled?: boolean;
   /** Shows the rating; it can take focus to be read but not change. */
   readOnly?: boolean;
-  /** Label of each rating for the tool tip and assistive technology; 0 is "clear". Defaults to "1"…"max". */
+  /** Label of each rating for the tool tip and assistive technology; 0 is "clear". The default is "1"…"max". */
   getLabel?: (value: number) => string;
-  /** Spoken description of the average rating. Defaults to "Average rating 3.5". */
+  /** Spoken description of the average rating. The default is "Average rating 3.5". */
   getAverageLabel?: (average: number) => string;
   /** Form field name: the committed rating is submitted under it. */
   name?: string;
@@ -50,10 +50,10 @@ export interface RatingProps extends Omit<
 }
 
 /**
- * Metro rating: a row of stars for the user's rating. Until the user rates, it shows the average rating (partially
- * filled, in a distinct color). Hovering, dragging or keyboard navigation previews the rating with a tool tip.
- * Release commits a drag, Enter or Tab commits a keyboard preview, and Esc cancels. Exposed as a slider.
- * With `name`, the committed rating is submitted with its form.
+ * Show the user’s rating as a row of stars. Until they rate, show the average with a partial fill in its own
+ * color. Hover, drag, or use the keyboard to preview a rating with a tooltip. Release to save a drag. Enter or Tab
+ * saves a keyboard preview and Esc cancels it. Assistive technology sees a slider. With `name`, the form sends the
+ * saved rating.
  */
 export function Rating({
   max: maxProp = 5,
@@ -175,7 +175,7 @@ export function Rating({
     // The form value stays committed while the slider exposes the current preview to assistive technology.
     <div
       {...props}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- see above
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The slider shows a preview while the form keeps the saved value.
       role="slider"
       tabIndex={disabled ? -1 : (tabIndex ?? 0)}
       aria-valuemin={min}

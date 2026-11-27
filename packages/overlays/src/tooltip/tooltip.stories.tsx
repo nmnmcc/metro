@@ -28,7 +28,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Shows after hovering for 400 ms, 20px above the control, and hides when the pointer leaves. */
+/** Shows after hovering for 400 ms, 20 px above the control, and hides when the pointer leaves. */
 export const Hover: Story = {
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Favorite" });
@@ -87,7 +87,7 @@ export const DismissPending: Story = {
   },
 };
 
-/** A hint persists while either keyboard focus or pointer hover still applies. */
+/** A hint saves while either keyboard focus or pointer hover still applies. */
 export const MixedInput: Story = {
   args: { delay: testDelay },
   render: (args) => (
@@ -116,7 +116,7 @@ export const MixedInput: Story = {
   },
 };
 
-/** A start-side hint is placed on the right in RTL without sliding. */
+/** A start-side hint is placed on the right in right-to-left layouts without sliding. */
 export const RtlStart: Story = {
   globals: { locale: "ar", theme: "dark" },
   args: { placement: "start" },
@@ -163,7 +163,7 @@ function HoldCancellationExample(args: TooltipProps) {
   );
 }
 
-/** Pending hover and hold gestures end when disabled. Unmount also cancels a scheduled hold. */
+/** Pending hover and hold gestures end while disabled. Unmount also cancels a scheduled hold. */
 export const CancelPendingInteraction: Story = {
   args: { delay: testDelay },
   render: (args) => <HoldCancellationExample {...args} />,

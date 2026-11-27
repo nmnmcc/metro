@@ -289,7 +289,7 @@ export const ResizeDuringOpen: Story = {
 
 const privacy = "Datenschutzeinstellungsüberprüfung";
 
-/** Long names fit in a narrow RTL window with the desktop band and the phone layout. */
+/** Long names fit in a narrow right-to-left layouts window with the desktop band and the phone layout. */
 export const NarrowLocalized: Story = {
   args: {
     title: privacy,
@@ -403,7 +403,7 @@ export const NestedDialog: Story = {
 
 const onTab = fn();
 
-/** Keyboard traversal wraps at the modal boundary and honors the checked radio in a group. */
+/** Keyboard traversal wraps at the modal boundary and follows the checked radio in a group. */
 export const ModalTabOrder: Story = {
   args: {
     onKeyDown(event) {
@@ -445,7 +445,7 @@ export const ModalTabOrder: Story = {
   },
 };
 
-/** A controlled dialog can be removed immediately and return focus to its external trigger. */
+/** A controlled dialog can be removed at once and return focus to its external trigger. */
 export const UnmountWhileOpen: Story = {
   render: function Render() {
     const [show, setShow] = useState(false);

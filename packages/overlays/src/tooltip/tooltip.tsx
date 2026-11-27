@@ -46,23 +46,24 @@ export interface TooltipProps extends Omit<ComponentPropsWithRef<"div">, "childr
   content: ReactNode;
   /** Renders the described element. Spread the props on it. */
   trigger: (props: TooltipTriggerProps) => ReactNode;
-  /** Side of the trigger the tooltip prefers. Defaults to `top`; flips when there is no room. */
+  /** Side of the trigger the tooltip prefers. The default is `top`; flips when there is no room. */
   placement?: Placement | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
-  /** Delay before the tooltip shows on hover, keyboard focus or press-and-hold. Defaults to 400 ms. */
+  /** Delay before the tooltip shows on hover, keyboard focus or press-and-hold. The default is 400 ms. */
   delay?: number | undefined;
   disabled?: boolean | undefined;
 }
 
-/** Pointer leaving the trigger hides the tooltip after this grace period, so it can be hovered (WCAG 1.4.13). */
+/** Wait 100 ms after the pointer leaves the trigger so it can reach the tooltip before it closes. */
 const hideGrace = 100;
 
 /**
- * Metro tooltip: a small hint with square corners and a 2px border that names or explains a control. It shows after
- * 400 ms on hover, keyboard focus, or press-and-hold. It stays while the trigger has keyboard focus or the pointer is
- * over the trigger or hint. Esc dismisses it, and lifting the finger dismisses a hold. It never takes focus.
+ * Metro tooltip: a small hint with square corners and a 2 px border that names or explains a control. It shows
+ * after 400 ms on hover, keyboard focus, or press-and-hold. It stays while the trigger has keyboard focus or the
+ * pointer is over the trigger or hint. Esc dismisses it, and lifting the finger dismisses a hold. It never takes
+ * focus.
  */
 export function Tooltip({
   content,

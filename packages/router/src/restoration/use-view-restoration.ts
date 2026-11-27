@@ -21,9 +21,9 @@ function persist(key: string, snapshot: ViewSnapshot): void {
 }
 
 /**
- * Restores each history entry's view when the user returns to it: scroll position (both axes of a panning hub),
- * the content anchor, and focus (METRO.md §4). New pages move focus to their heading so screen readers announce
- * the page (METRO.md §10). Snapshots survive reloads through `sessionStorage`.
+ * On return to a history entry, restore its scroll position on both axes, content anchor, and focus. On a new
+ * page, focus the heading so screen readers announce the page. Store the saved views in `sessionStorage` so they
+ * last through reload.
  */
 export function useViewRestoration(viewRef: RefObject<HTMLElement | null>): void {
   const router = useRouter();

@@ -121,7 +121,7 @@ export const InterruptedPreview: Story = {
   },
 };
 
-/** Until the user rates, the average shows in the foreground color, partially filling a star. */
+/** Until the user rates, the average shows in the foreground color, partly filling a star. */
 export const Average: Story = {
   args: { average: 3.5, getAverageLabel: (average: number) => `Average ${average} stars` },
   play: async ({ canvas, canvasElement, userEvent }) => {

@@ -1,4 +1,4 @@
-/** Status glyphs a tile badge can show (desktop). The phone shows only `alert` and `attention`. */
+/** Status icons a tile badge can show (desktop). The phone shows only `alert` and `attention`. */
 export type BadgeGlyph =
   | "activity"
   | "alarm"
@@ -28,10 +28,10 @@ export const badgeGlyphs: readonly BadgeGlyph[] = [
   "unavailable",
 ];
 
-/** Glyphs the phone shows; it clears the badge for the others. */
+/** Icons the phone shows; it clears the badge for the others. */
 export const phoneBadgeGlyphs: readonly BadgeGlyph[] = ["alert", "attention"];
 
-/** A tile badge: a count or a status glyph. */
+/** A tile badge: a count or a status icon. */
 export type BadgeContent =
   | { readonly kind: "number"; readonly value: number }
   | { readonly kind: "glyph"; readonly glyph: BadgeGlyph };
@@ -56,12 +56,12 @@ export function normalizeBadge(value: unknown): BadgeContent | null {
   throw new TypeError(`Unknown badge kind "${String(badge["kind"])}"`);
 }
 
-/** Shorthand: a count badge. */
+/** Short form for a badge that shows a count. */
 export function countBadge(value: number): BadgeContent {
   return { kind: "number", value };
 }
 
-/** Shorthand: a glyph badge. */
+/** Shorthand: a icon badge. */
 export function glyphBadge(glyph: BadgeGlyph): BadgeContent {
   return { kind: "glyph", glyph };
 }
@@ -71,8 +71,8 @@ export type BadgeDisplay =
   | { readonly kind: "glyph"; readonly glyph: BadgeGlyph };
 
 /**
- * What a badge shows: counts 1–99 as-is, larger counts as "99+" (digits localized with Intl.NumberFormat);
- * `null` for no badge, or for a glyph the phone does not show.
+ * What a badge shows: counts 1–99 as-is, larger counts as "99+" (digits translated with Intl.NumberFormat); `null`
+ * for no badge, or for a icon the phone does not show.
  */
 export function badgeDisplay(
   value: BadgeContent | null | undefined,
@@ -93,7 +93,7 @@ export function badgeDisplay(
   return badge;
 }
 
-/** Default English descriptions of glyphs for accessible names. */
+/** Default English descriptions of icons for accessible names. */
 export const badgeGlyphLabels: Readonly<Record<BadgeGlyph, string>> = {
   activity: "Activity",
   alarm: "Alarm",

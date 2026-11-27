@@ -19,7 +19,7 @@ const recent = ["Coast", "Park", "Hills", "Lake", "Dunes", "Harbor"];
 const albumNames = ["Summer", "Winter", "Spring", "Autumn"];
 const placeNames = ["Riverside", "Mountains", "Coast", "Imports"];
 
-/** Reference layout (METRO.md §11.1): Recent 540 px, Albums 330 px, Places 380 px, 80 px apart. */
+/** Reference layout: Recent 540 px, Albums 330 px, Places 380 px, 80 px apart. */
 function Library({ onAlbums }: { onAlbums?: () => void }) {
   return (
     <Hub label="Browse photos">
@@ -302,7 +302,7 @@ function Resizable() {
   );
 }
 
-/** When the axis changes with the window, the focused item stays in view and keeps focus (METRO.md §9.1). */
+/** When the axis changes with the window, the focused item stays in view and keeps focus. */
 export const AxisChange: Story = {
   render: () => <Resizable />,
   play: async ({ canvas }) => {

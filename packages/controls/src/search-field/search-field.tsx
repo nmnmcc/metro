@@ -22,13 +22,13 @@ export interface SearchSeparator {
 /** A result suggestion: selecting it opens the result (`onResultSelect`) instead of submitting a query. */
 export interface SearchResultSuggestion {
   kind: "result";
-  /** Identifies the result to the app. */
+  /** Names the result to the app. */
   id: string;
   text: string;
   detail?: string;
   /** Image URL, shown at 40 × 40 px. */
   image?: string;
-  /** Alternative text for the image. Omit when `text` already identifies the result. */
+  /** Alternative text for the image. Omit when `text` already names the result. */
   imageAlt?: string;
 }
 
@@ -43,13 +43,13 @@ export interface SearchFieldProps extends FieldProps, SuggestInputProps {
   onValueChange?: (value: string) => void;
   /** Suggestions for the current query. Supply them from `onQueryChange`. */
   suggestions?: readonly SearchSuggestion[];
-  /** The user changed the query text. */
+  /** The text changed as the user entered a query. */
   onQueryChange?: (queryText: string) => void;
   /** The user submitted a query: Enter, the search button, or a selected query suggestion. */
   onQuerySubmit?: (queryText: string) => void;
   /** The user selected a result suggestion. */
   onResultSelect?: (result: SearchResultSuggestion) => void;
-  /** Enter selects the first suggestion when none is highlighted. Defaults to `false`. */
+  /** Enter selects the first suggestion when none is highlighted. `false` by default. */
   enterSelectsFirst?: boolean;
   /** Type to search: printable keys typed while no other text field has focus go into this box. */
   typeToSearch?: boolean;
@@ -60,9 +60,9 @@ export interface SearchFieldProps extends FieldProps, SuggestInputProps {
   history?: boolean;
   /** Keeps separate histories for different searches in one app. */
   historyKey?: string;
-  /** Accessible name of the search button. */
+  /** Name that assistive technology reads for the search button. */
   searchButtonLabel?: string;
-  /** Accessible name of the suggestion list. */
+  /** Name that assistive technology reads for the suggestion list. */
   suggestionsLabel?: string;
 }
 
@@ -79,10 +79,9 @@ function readHistory(key: string): string[] {
 }
 
 /**
- * Metro search field: an in-app search box with a search (magnifier) button at the inline end. Query
- * suggestions, labelled separators and result suggestions (image, text, detail) drop down below it. The arrow keys
- * write the highlighted suggestion into the box; Enter or the button submits the query, and selecting a result
- * suggestion opens that result.
+ * Put a search button with a magnifying glass at the end of the field. Show query suggestions, named separators,
+ * and result suggestions below the field. A result can show an image, text, and detail. Arrow keys copy the
+ * highlighted suggestion into the field. Enter or the button sends the query. Choosing a result opens it.
  */
 export function SearchField({
   id,

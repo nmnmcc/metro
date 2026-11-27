@@ -237,7 +237,7 @@ export const ReadOnlyAndDisabled: Story = {
   },
 };
 
-/** The phone editor scrolls long content and mirrors the toolbar navigation in RTL. */
+/** The phone editor scrolls long content and mirrors the toolbar navigation in right-to-left layouts. */
 export const Phone: Story = {
   args: { rows: 2, maxRows: 3 },
   globals: { locale: "ar", theme: "dark" },

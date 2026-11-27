@@ -1,5 +1,5 @@
 @layer metro.overlays {
-  /* Menu: 2px border, 5px above and below the items. */
+  /* Menu: 2 px border, 5 px above and below the items. */
   .metro-menu {
     padding-block: 5px;
     min-inline-size: 70px;
@@ -18,7 +18,7 @@
     outline-offset: -4px;
   }
 
-  /* Items: semibold 14.667px labels, padding 10 / 20 / 12 px, at least a 48px input area. */
+  /* Items: semibold 14.667 px labels, padding 10 / 20 / 12 px, at least a 48 px input area. */
   .metro-menu-item {
     display: flex;
     align-items: center;
@@ -54,7 +54,7 @@
     cursor: default;
   }
 
-  /* Check mark: a 16px glyph and 10px gap; when any item can be checked, every label keeps that indent. */
+  /* Check mark: a 16 px icon and 10 px gap; when any item can be checked, every label keeps that indent. */
   .metro-menu-item-check {
     --metro-icon-size: 16px;
     flex: none;
@@ -67,7 +67,7 @@
     padding-inline-start: calc(20px + 16px + 10px);
   }
 
-  /* Separator: a 1px rule with 9 / 20 / 10 px around it. */
+  /* Separator: a 1 px rule with 9 / 20 / 10 px around it. */
   .metro-menu-separator {
     flex: none;
     block-size: 1px;

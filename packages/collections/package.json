@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-collections",
   "version": "0.1.0",
-  "description": "Metro collection controls: ListView, GridView, LongListSelector and more",
+  "description": "Lists, grids, grouped lists, and expanders for Metro.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [

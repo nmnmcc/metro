@@ -2,7 +2,7 @@ import { classes, mergeRefs } from "@nmnmcc/metro-core";
 import { useCallback, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
-/** Metro type ramp roles (METRO.md §3.1). */
+/** Metro type ramp roles. */
 export type TextStyle = "header" | "subheader" | "title" | "subtitle" | "body" | "caption";
 
 export interface TextProps extends ComponentPropsWithRef<"span">, Pick<ComponentPropsWithRef<"label">, "htmlFor"> {

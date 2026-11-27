@@ -19,10 +19,10 @@ function viewportBox(): { left: number; top: number; width: number; height: numb
 const PAN_SLOP = 8;
 
 /**
- * Recognizes inward swipes from screen edges with Pointer Events (touch and pen; a mouse uses right-click,
- * hot corners and shortcuts). The swipe commits once it travels 45 px inward, mostly across
- * the edge. When the browser takes the gesture over for panning (`pointercancel`), a swipe that already moved
- * inward and across the edge still commits, because it began on the reserved edge band.
+ * Use Pointer Events to detect an inward edge swipe with a finger or pen. A mouse uses a right click, a corner, or
+ * a key shortcut. The swipe takes effect after it moves 45 px inward, mainly across the edge. If the browser takes
+ * over to pan and sends `pointercancel`, accept a swipe that has already moved far enough from the reserved edge
+ * area.
  */
 export function useEdgeSwipe(
   edges: readonly ShellEdge[],
@@ -123,7 +123,7 @@ export function useLightDismiss(
 // A single Windows shortcut may notify several app bars in the same document.
 const handledShortcuts = new WeakSet<KeyboardEvent>();
 
-/** Calls `onShortcut` for Win+`key` (see {@link isWindowsShortcut}). */
+/** Calls `onShortcut` for Win+`key`. */
 export function useWindowsShortcut(key: string, onShortcut: (event: KeyboardEvent) => void, enabled = true): void {
   const handler = useEvent(onShortcut);
   useEffect(() => {

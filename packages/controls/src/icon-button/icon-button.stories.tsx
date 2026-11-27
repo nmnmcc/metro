@@ -12,7 +12,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** A glyph in a round outline with a 48px input area; the label is its accessible name. */
+/** A icon in a round outline with a 48 px input area; the label is its accessible name. */
 export const Default: Story = {
   render: (args) => (
     <div style={{ display: "inline-flex" }}>
@@ -35,7 +35,7 @@ export const Default: Story = {
   },
 };
 
-/** With its label shown under the glyph, as on an app bar. */
+/** With its label shown under the icon, as on an app bar. */
 export const Labeled: Story = {
   args: { showLabel: true, icon: "share", label: "Share" },
   play: async ({ canvas }) => {
@@ -80,7 +80,7 @@ export const FocusableWhenDisabled: Story = {
   },
 };
 
-/** The glyph keeps its contrast when a selected action is hovered. */
+/** The icon keeps its contrast when a selected action is hovered. */
 export const Selected: Story = {
   args: { icon: "favorite", label: "Favorite", "aria-pressed": true },
   play: async ({ canvas }) => {

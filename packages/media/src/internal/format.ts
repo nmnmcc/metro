@@ -1,8 +1,8 @@
 /// <reference lib="es2025.intl" />
 
 /**
- * Locale-aware media times (METRO.md §10: numbers and units follow the language). Uses `Intl.DurationFormat`
- * where the browser has it and an equivalent `Intl.NumberFormat` composition otherwise.
+ * Format media times with numbers and units for the user’s language. Use `Intl.DurationFormat` when the browser
+ * has it. Otherwise build the same format with `Intl.NumberFormat`.
  */
 
 interface DurationParts {
@@ -16,13 +16,13 @@ function hasDurationFormat(): boolean {
   return "DurationFormat" in Intl;
 }
 
-/** Whole hours, minutes and seconds of a non-negative time. Non-finite input reads as zero. */
+/** Whole hours, minutes and seconds of a non-negative time. Non-finite input is read as zero. */
 export function splitTime(seconds: number): DurationParts {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
   return { hours: Math.floor(total / 3600), minutes: Math.floor((total % 3600) / 60), seconds: total % 60 };
 }
 
-/** The `Intl.NumberFormat` form of {@link formatClock}: `mm:ss`, or `h:mm:ss` when hours show. */
+/** The `Intl.NumberFormat` form of `formatClock`: `mm:ss`, or `h:mm:ss` when hours show. */
 export function composeClock(parts: DurationParts, locale: string | undefined, showHours: boolean): string {
   const plain = new Intl.NumberFormat(locale, { useGrouping: false });
   const padded = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false });
@@ -56,7 +56,7 @@ export function formatRemaining(seconds: number, locale?: string, reference = 0)
   return `−${formatClock(seconds, locale, reference)}`;
 }
 
-/** The `Intl.NumberFormat` form of {@link formatSpokenDuration}. */
+/** The `Intl.NumberFormat` form of `formatSpokenDuration`. */
 export function composeSpoken(parts: DurationParts, locale: string | undefined): string {
   const unit = (value: number, name: "hour" | "minute" | "second"): string =>
     new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "long" }).format(value);

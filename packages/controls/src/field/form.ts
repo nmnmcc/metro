@@ -30,9 +30,9 @@ export function useFormReset(
 }
 
 /**
- * Shows the browser's constraint validation message (`required`, `pattern`, `type`, `maxLength`…) as Metro inline
- * error text instead of the browser bubble (METRO.md §6.2). The message appears when the form is submitted or
- * `reportValidity()` runs, and goes away as soon as the value is valid again.
+ * Show the browser’s validation message for rules such as `required`, `pattern`, `type`, and `maxLength` as text
+ * next to the field. This replaces the browser bubble. The message shows on form submit or `reportValidity()` and
+ * clears when the value is valid.
  */
 export function useConstraintError(
   ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>,

@@ -38,16 +38,15 @@ export interface PinTileFlyoutProps extends Omit<ComponentPropsWithRef<"div">, "
   /** Sizes the user can pick from (desktop). Default: medium, plus every size the tile has a logo for. */
   sizes?: readonly TileSize[];
   store?: PinnedTileStore;
-  /** Called after the user confirms: `true` with the stored tile after pinning, `false` after unpinning. */
+  /** Runs after the user confirms: `true` with the stored tile after pinning, `false` after unpinning. */
   onPinnedChange?: (pinned: boolean, tile: PinnedTile | undefined) => void;
   labels?: Partial<PinTileFlyoutLabels>;
 }
 
 /**
- * Pin to Start confirmation. On the desktop a light-dismiss flyout attached to the pin button (Popover API with
- * CSS anchor positioning) previews the tile, lets the user rename it and pick its size, and pins it with
- * "Pin to Start" ("Unpin from Start" to remove it); Escape or a click outside cancels and focus returns to the
- * button. On the phone, pinning and unpinning happen at once, without a confirmation.
+ * On desktop, the Popover API and CSS anchor positioning place the confirmation by the pin button. Preview the
+ * tile, change its name or size, and choose "Pin to Start" or "Unpin from Start". Escape or an outside click
+ * cancels and returns focus to the pin button. On phone, pinning and unpinning take effect at once.
  */
 export function PinTileFlyout({
   tile,

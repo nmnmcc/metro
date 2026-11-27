@@ -91,7 +91,7 @@ export function useModalMotion(
     () => () => {
       previous.current = null;
       controller.cancel();
-      // Removing an open dialog directly bypasses the browser's focus restoration.
+      // Removing an open dialog directly bypasses the browser's returning focus.
       if (element?.open) element.close();
     },
     [element, controller],

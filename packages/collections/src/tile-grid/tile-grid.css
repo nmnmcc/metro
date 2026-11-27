@@ -1,5 +1,5 @@
 @layer metro.collections {
-  /* TileGrid: uniform cells, tiles span cells, dense placement fills holes; 10 px between tiles (METRO.md §2.1). */
+  /* In TileGrid, tiles cover one or more equal cells. Dense placement fills gaps. Leave 10 px between tiles. */
   .metro-tile-grid {
     --metro-tile-grid-gap: calc(10 * var(--metro-wp));
     display: grid;

@@ -210,7 +210,7 @@ export const Captions: Story = {
   },
 };
 
-/** Video captions are drawn by the browser (styled with ::cue) and lifted above the transport bar. */
+/** Video captions are drawn by the browser (styled with::cue) and lifted above the transport bar. */
 export const VideoCaptions: Story = {
   args: {
     src: tone,
@@ -284,7 +284,7 @@ export const LiveStream: Story = {
   },
 };
 
-/** During playback the transport bar hides after 3 s without input and returns on pointer movement. */
+/** While it plays the transport bar hides after 3 s without input and returns on pointer movement. */
 export const AutoHide: Story = {
   args: { muted: true, autoPlay: true, label: "Live camera" },
   render: (args) => <LiveVideo {...args} />,

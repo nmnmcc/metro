@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-overlays",
   "version": "0.1.0",
-  "description": "Metro flyouts, menus, dialogs and tooltips",
+  "description": "Flyouts, menus, dialogs, the settings pane, and tooltips for Metro.",
   "license": "UNLICENSED",
   "files": [
     "dist"

@@ -7,10 +7,10 @@
 
 @layer metro.tiles {
   /*
-   * Live tile. Desktop sizes in CSS px at 100 %: small 70, medium 150, wide 310 × 150, large 310 × 310.
-   * Phone sizes in phone px: small 99, medium 210, wide 432 × 210.
-   * The tile is a size container; its contents are drawn in tile units (`--u`): 1/150 of a medium or wide tile's
-   * height, 1/310 of a large tile's, so every layout scales exactly with the tile (Start may stretch tiles to its grid).
+   * At 100% scale, desktop tiles use CSS px. Small is 70, medium is 150, wide is 310 × 150, and large is 310 ×
+   * 310. In phone px, small is 99, medium is 210, and wide is 432 × 210. The tile is a size container. Its
+   * contents use `--u`, one part in 150 of a medium or wide tile’s height and one part in 310 of a large tile’s
+   * height. This keeps the layout in scale when Start stretches a tile to fit its grid.
    */
   .metro-live-tile {
     --metro-tile-inline: 9.375rem;
@@ -443,10 +443,7 @@
     margin-block-end: calc(10 * var(--metro-tile-u));
   }
 
-  /*
-   * Text over images sits on a scrim of the opposite of the text color at 60 % — at least 5.7:1 over any image
-   * (METRO.md §3.2).
-   */
+  /* Text over images has a 60% shade in the opposite text color. This gives at least 5.7:1 contrast over any image. */
   .metro-tile-face:is([data-layout="overlay"], [data-layout="block-image"]) {
     padding: 0;
   }

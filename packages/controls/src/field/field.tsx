@@ -2,13 +2,13 @@ import { Icon, classes } from "@nmnmcc/metro-core";
 import { useId } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-/** Props shared by every Metro input with a label above it and inline error text (METRO.md §6.2). */
+/** Props shared by every Metro input with a label above it and inline error text. */
 export interface FieldProps {
-  /** Text above the control. Names the control. */
+  /** Use this text above the control as its accessible name. */
   label?: ReactNode;
   /** Supporting text below the control. */
   description?: ReactNode;
-  /** Inline error for a local problem the user can fix: say how to fix it; remove it once fixed (METRO.md §6.2). */
+  /** Show what the user can do to fix this field. Clear the error when the value is valid. */
   error?: ReactNode;
 }
 

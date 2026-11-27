@@ -10,7 +10,7 @@ describe("tickValues", () => {
     expect(tickValues(0, 1, 0.1)).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]);
   });
   it("drops marks closer than the minimum spacing", () => {
-    // 100 marks on a 200px track would sit 2px apart; 20px spacing keeps every 10th.
+    // 100 marks on a 200 px track would sit 2 px apart; 20 px spacing keeps every 10th.
     expect(tickValues(0, 100, 1, 20 / 200)).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     expect(tickValues(0, 10, 4, 0.3)).toEqual([0, 4, 10]);
   });

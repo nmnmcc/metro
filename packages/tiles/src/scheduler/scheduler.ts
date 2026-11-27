@@ -1,7 +1,7 @@
 /**
- * Time source for everything in this package that changes on its own: update expiry and scheduled delivery,
- * queue cycling and peeks, flips, cycles and hub tile animation. Inject {@link createManualScheduler} to drive
- * them deterministically in tests and stories.
+ * Clock for everything in this package that changes on its own: update expiry and scheduled delivery, queue
+ * cycling and peeks, flips, cycles and hub tile animation. Inject `createManualScheduler` to drive them
+ * deterministically in tests and stories.
  */
 export interface TileScheduler {
   /** Current time in ms since the epoch. */
@@ -47,7 +47,7 @@ interface Task {
   readonly callback: () => void;
 }
 
-/** Creates a {@link ManualTileScheduler} starting at `now` (default 27 Nov 2026 09:00 UTC) with a mulberry32 `seed`. */
+/** Creates a `ManualTileScheduler` starting at `now` (default 27 Nov 2026 09:00 UTC) with a mulberry32 `seed`. */
 export function createManualScheduler(options: { now?: number; seed?: number } = {}): ManualTileScheduler {
   const state = { time: options.now ?? Date.UTC(2026, 10, 27, 9), seed: options.seed ?? 1, next: 0, tasks: [] as Task[] };
   const advance = (ms: number): void => {

@@ -16,7 +16,7 @@ export interface TileGridProps extends ComponentPropsWithRef<"div"> {
   /** Height of one cell in platform px (scaled on phone). */
   cellHeight?: number | undefined;
   /**
-   * Rows (vertical) or columns (horizontal) before wrapping. Defaults to as many as fit the panel's height
+   * Rows (vertical) or columns (horizontal) before wrapping. The default is as many as fit the panel's height
    * (vertical) or width (horizontal).
    */
   lanes?: number | undefined;
@@ -45,9 +45,9 @@ function whole(value: number): number {
 }
 
 /**
- * Metro TileGrid: a panel of mixed-size tiles on a uniform cell grid, like the tiles on Start. Tiles declare how
- * many rows and columns they span; each goes into the first free slot where it fits, so smaller tiles fill the
- * holes larger ones leave (CSS grid with dense auto-flow). Tiles are 10 px apart (METRO.md §2.1).
+ * TileGrid puts different tile sizes on a grid of equal cells, like Start. A tile sets how many rows and columns
+ * it covers. CSS grid uses dense auto-flow, so each tile takes the first open space it fits. Small tiles can fill
+ * gaps left by large ones. The gap is 10 px.
  */
 export function TileGrid({
   orientation = "vertical",

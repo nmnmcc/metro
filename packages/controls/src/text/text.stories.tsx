@@ -56,7 +56,7 @@ export const Ramp: Story = {
   },
 };
 
-/** Truncated text keeps one line with an ellipsis and shows in full on focus (METRO.md §3.1). */
+/** Text cut short keeps one line with an ellipsis and shows in full on focus. */
 export const Truncate: Story = {
   args: {
     truncate: true,

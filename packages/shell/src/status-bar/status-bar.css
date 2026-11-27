@@ -3,7 +3,7 @@
     padding-block-start: var(--metro-status-bar-inset, 0px);
   }
 
-  /* ── Status bar: 32 px at the top of the phone screen ─────────────────────────────────────────── */
+  /* Status bar: 32 px at the top of the phone screen */
   .metro-status-bar {
     --metro-status-bar-background: var(--metro-canvas);
     --metro-status-bar-offscreen: calc(-150% - env(safe-area-inset-top));

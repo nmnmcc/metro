@@ -4,15 +4,15 @@ import { useId } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
 
 export interface ContentTileProps extends Omit<ComponentPropsWithRef<"a">, "title" | "media"> {
-  /** Item title (METRO.md §3.1 item title role). */
+  /** Item title. */
   title: ReactNode;
   /** Supporting text under the title. */
   description?: ReactNode;
-  /** Thumbnail; keep one aspect ratio and crop rule for tiles of the same kind (METRO.md §3.2). */
+  /** Thumbnail; keep one aspect ratio and crop rule for tiles of the same kind. */
   media?: ReactNode;
-  /** Selected state (shown with an accent outline and selected caption fill). */
+  /** Selection (shown with an accent outline and selected caption fill). */
   selected?: boolean;
-  /** Accessible text for the selected state. Localize this with the tile's content. */
+  /** Accessible text for the selection. Localize this with the tile's content. */
   selectedLabel?: string;
 }
 
@@ -22,8 +22,8 @@ function preventActivation(event: MouseEvent<HTMLAnchorElement>): void {
 }
 
 /**
- * Content tile on the canvas (METRO.md §9.2): one target that opens its content, aligned to the content grid,
- * with a thumbnail, item title and supporting text. Flat, square, no shadow.
+ * Content tile on the canvas: one target that opens its content, aligned to the content grid, with a thumbnail,
+ * item title and supporting text. Flat, square, no shadow.
  */
 export function ContentTile({
   title,

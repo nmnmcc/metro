@@ -1,7 +1,7 @@
 @layer metro.collections {
   /*
-   * GridView (desktop): a horizontally panning grid. Blocks keep 10 px between them; groups are 80 px apart
-   * (METRO.md §2.1). Group headers sit above their columns.
+   * Desktop columns pan sideways. Leave 10 px between blocks and 80 px between groups. Place group headers above
+   * the columns.
    */
   .metro-grid-view {
     --metro-grid-view-gap: var(--metro-block-gap);
@@ -90,7 +90,7 @@
     position: relative;
   }
 
-  /* Off-screen measurement of the first item when no cell size is given. */
+  /* Off-screen measurement of the first item if you leave out the cell size. */
   .metro-collection-probe {
     position: absolute;
     inset-block-start: 0;

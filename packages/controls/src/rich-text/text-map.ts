@@ -42,9 +42,10 @@ export interface TextMap {
   readonly boundaries: Int32Array;
   readonly length: number;
   /**
-   * Clones `[start, end)` out of the source tree. Ancestors cut by a boundary are shallow-cloned, so a paragraph
-   * split across two boxes becomes two paragraphs marked `data-metro-continues` / `data-metro-continued`; empty
-   * remnants are dropped and `id`s stay on the first part only, so each source node is shown exactly once.
+   * Copy the span `[start, end)` from the source tree. Copy only the needed parts of parents split by a boundary.
+   * A paragraph split into two boxes has one part with `data-metro-continues` and the other with
+   * `data-metro-continued`. Drop empty parts and keep each `id` on the first part only, so no source content is
+   * shown twice.
    */
   slice(start: number, end: number, document: Document): Slice;
 }

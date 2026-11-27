@@ -146,7 +146,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "TanStack Router with Metro navigation: native view-transition page motion (desktop entrance, phone turnstile), continuum from the picked item to the next title, Back only when history exists, and focus plus position restored per history entry.",
+          "TanStack Router uses the browser's view transitions for Metro page motion. Desktop shows an entrance and phones use a turnstile. Continuum moves text from the chosen item to the next title. Back shows only when there is history. Each history entry keeps its own place and focus.",
       },
     },
   },

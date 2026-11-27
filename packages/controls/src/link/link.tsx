@@ -2,7 +2,7 @@ import { Icon, classes } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement } from "react";
 
 export interface LinkProps extends ComponentPropsWithRef<"a"> {
-  /** Accessible suffix for links that leave the app, e.g. "(opens in a new tab)". Adds an external glyph. */
+  /** Accessible suffix for links that leave the app, for example, "(opens in a new tab)". Adds an external icon. */
   externalLabel?: string;
 }
 
@@ -13,7 +13,7 @@ function preventActivation(event: MouseEvent<HTMLAnchorElement>): void {
 
 /**
  * Borderless text link in the accent color. A real anchor, so open-in-new-tab and other browser behaviors work;
- * `aria-disabled` keeps the link visible and prevents activation. `@nmnmcc/metro-router` provides a typed variant.
+ * `aria-disabled` keeps the link visible and keeps it from running. `@nmnmcc/metro-router` gives a typed variant.
  */
 export function Link({
   "aria-disabled": ariaDisabled,

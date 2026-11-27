@@ -75,7 +75,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A horizontally panning grid that fills columns top to bottom, with groups side by side. The mouse wheel pans it; arrow keys move in two dimensions; selected items show the accent border and corner check mark.",
+          "This grid fills columns from top to bottom and puts groups side by side. Turn the mouse wheel to pan sideways. Use arrows to move across rows and columns. A selected item has an accent border and a check mark in the corner.",
       },
     },
   },

@@ -33,10 +33,10 @@ const spans: Readonly<Record<Exclude<TileSize, "small">, readonly [number, numbe
 };
 
 /**
- * Lays out a group of tiles the way Start does: in order, row by row within a band of `bandColumns` medium cells,
- * never moving a tile ahead of an earlier one; consecutive small tiles share a medium cell (2 × 2). Wide and large
- * tiles in a band narrower than they are take the whole band. With `rows`, a tile that does not fit below starts a
- * new band at the inline end (Windows 8 groups grow sideways); without, the band grows downward (Windows Phone).
+ * Lay a group of tiles in order, row by row, in a band `bandColumns` medium cells wide. Up to four small tiles in
+ * a row share a medium cell in a 2 × 2 block. If a wide or large tile is wider than the band, it fills the band.
+ * When `rows` is set, a tile that cannot fit below starts a new band at the inline end, as in Windows 8. Without
+ * `rows`, the band grows down, as on Windows Phone.
  */
 export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: TileLayoutOptions): TileLayout {
   const width = Math.max(1, Math.floor(bandColumns));
@@ -122,9 +122,9 @@ export interface Box {
 }
 
 /**
- * The tile to move to with an arrow key: among boxes that lie in `direction` from `from`, the one whose near edge
- * is closest, preferring overlap on the cross axis, then the smallest cross-axis distance between centers.
- * Works on visual (screen) geometry, so it is correct in right-to-left layouts and across groups.
+ * Find the next tile for an arrow key. Look at boxes in `direction` from `from`. Prefer one that overlaps across
+ * the other axis, then the closest near edge, then the shortest distance between centers on the other axis. Use
+ * screen positions so this works in right-to-left layouts and across groups.
  */
 export function nearestInDirection(boxes: readonly Box[], from: number, direction: GridDirection): number | undefined {
   const origin = boxes[from];
@@ -209,7 +209,7 @@ export function moveTile<T extends { readonly id: string }>(
   });
 }
 
-/** Replaces one tile (e.g. after a resize) and drops groups left empty only when `prune` is set. */
+/** Replaces one tile (for example, after a resize) and drops groups left empty only when `prune` is set. */
 export function updateTile<T extends { readonly id: string }>(
   groups: readonly StartGroup<T>[],
   id: string,

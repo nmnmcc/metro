@@ -7,16 +7,16 @@ import { useGeoJsonLayers, useLayerId } from "./map-layers.js";
 export interface MapLineProps {
   /** Points along the line. */
   path: readonly GeoPoint[];
-  /** Any CSS color or Metro token. Defaults to the theme’s contrasting accent. */
+  /** Any CSS color or Metro token. The default is the theme’s contrasting accent. */
   color?: string;
-  /** Stroke width in CSS pixels. Defaults to 4 (6 for routes). */
+  /** Stroke width in CSS pixels. The default is 4 (6 for routes). */
   width?: number;
   dashed?: boolean;
   /** Draw as a route: an accent line on a contrasting casing so it reads over any map. */
   route?: boolean;
   /** Describes the line for assistive technology (it is listed with the map's places). */
   label?: string;
-  /** Source and layer id prefix; generated when omitted. */
+  /** Source and layer id prefix; generated when left out. */
   id?: string;
 }
 
@@ -75,10 +75,10 @@ export interface MapAreaProps {
   /** The outline. Further rings cut holes. */
   path: readonly GeoPoint[];
   holes?: readonly (readonly GeoPoint[])[];
-  /** Fill color (CSS color or Metro token). Defaults to the accent color at 25% opacity. */
+  /** Fill color (CSS color or Metro token). The default is the accent color at 25% opacity. */
   fill?: string;
   fillOpacity?: number;
-  /** Outline color. Defaults to the theme’s contrasting accent. */
+  /** Outline color. The default is the theme’s contrasting accent. */
   stroke?: string;
   strokeWidth?: number;
   /** Describes the area for assistive technology (it is listed with the map's places). */

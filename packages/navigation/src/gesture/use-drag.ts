@@ -6,11 +6,11 @@ import { createVelocityTracker, lockAxis, panSlop } from "./gesture.js";
 export interface DragHandlers {
   /** The control's main axis. Pans that start along the other axis are left to the browser (vertical scroll). */
   axis: "x" | "y";
-  /** Called once the pointer has moved past the pan slop along `axis`. Return `false` to refuse the pan. */
+  /** Runs once the pointer has moved past the pan slop along `axis`. Return `false` to refuse the pan. */
   onStart: (event: PointerEvent) => boolean | undefined;
   /** Physical delta along `axis` (px) since the pan started. */
   onMove: (delta: number, event: PointerEvent) => void;
-  /** Pan ended: physical delta (px) and release velocity (px/ms) along `axis`. */
+  /** Pan ended: physical delta (px) and speed at release (px/ms) along `axis`. */
   onEnd: (delta: number, velocity: number) => void;
   disabled?: boolean;
   /**
@@ -31,7 +31,7 @@ function swallowClick(event: MouseEvent): void {
 
 /**
  * Direct manipulation along one axis for Panorama, Pivot and FlipView: pans follow the pointer 1:1 after the pan
- * slop, report a release velocity, and swallow the click that ends a pan so a pan that starts on a link does not
+ * slop, report a speed at release, and swallow the click that ends a pan so a pan that starts on a link does not
  * open it.
  */
 export function useDrag(ref: RefObject<HTMLElement | null>, handlers: DragHandlers): void {

@@ -10,7 +10,7 @@ export interface MediaSliderProps {
   max: number;
   /** Arrow-key step. Pointer input is continuous. */
   step: number;
-  /** Page Up / Page Down step. Defaults to ten steps. */
+  /** Page Up / Page Down step. The default is ten steps. */
   largeStep?: number;
   /** Accessible name. */
   label: string;
@@ -22,9 +22,9 @@ export interface MediaSliderProps {
   className?: string | undefined;
   /** Called while the value changes (dragging, keys). */
   onValueChange: (value: number) => void;
-  /** Called when the user lets go of the thumb or after a key press. */
+  /** Runs when the user lets go of the thumb or after a key press. */
   onValueCommit?: (value: number) => void;
-  /** Called when the native pointer gesture starts or ends, even if the value did not change. */
+  /** Runs when the native pointer gesture starts or ends, even if the value did not change. */
   onScrubChange?: (scrubbing: boolean) => void;
 }
 
@@ -60,7 +60,7 @@ export function MediaSlider({
   const scrub = useEvent((active: boolean) => onScrubChange?.(active));
   const scrubbable = onScrubChange !== undefined;
 
-  // `change` fires once the pointer releases the thumb (React's onChange fires on every input).
+  // Desktop shows a thin track with accent fill up to a small square thumb. Show the value in a bubble above the thumb while it moves with a drag or keys. Phone uses a thick track and accent fill, with the thumb hidden. Both support steps, a large step, tick marks, vertical or reversed direction, and native forms.
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;

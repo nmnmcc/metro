@@ -11,7 +11,7 @@
 @import "@fontsource-variable/open-sans/wght.css" layer(metro.core);
 @import "@fontsource-variable/open-sans/wght-italic.css" layer(metro.core);
 
-/* Phone metrics are authored in phone layout units (480 per screen width); see .metro-provider. */
+/* Phone metrics are authored in phone layout units (480 per screen width); see.metro-provider. */
 @property --metro-wp {
   syntax: "<length>";
   inherits: true;
@@ -20,17 +20,17 @@
 
 @layer metro.core {
   .metro-provider {
-    /* Type: Segoe UI with Chinese and system fallbacks (METRO.md §3.1). */
+    /* Type: Segoe UI with Chinese and system fallbacks. */
     /* Segoe UI when installed; otherwise Open Sans. CJK and other scripts fall through to system fonts. */
     --metro-font:
       "Segoe UI", "Segoe WP", "Open Sans Variable", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
       "Noto Sans Arabic", system-ui, sans-serif;
-    /* Segoe ships Light and Semilight as separate families; Open Sans reaches them via font-weight. */
+    /* Segoe ships Light and Semilight as separate families; Open Sans reaches them through font-weight. */
     --metro-font-light: "Segoe UI Light", "Segoe WP Light", var(--metro-font);
     --metro-font-semilight: "Segoe UI Semilight", "Segoe WP SemiLight", var(--metro-font);
     --metro-font-symbol: "Segoe UI Symbol", var(--metro-font);
 
-    /* Grid (METRO.md §2.1). */
+    /* Grid. */
     --metro-grid: 1.25rem;
     --metro-subgrid: 0.3125rem;
     --metro-block-gap: 0.625rem;
@@ -43,7 +43,7 @@
     --metro-icon-size: 1.375rem;
     --metro-wp: 1px;
 
-    /* Desktop type ramp (size / line height; METRO.md §3.1). */
+    /* Desktop text sizes and line heights. */
     --metro-header-size: 3.5rem;
     --metro-header-leading: 4.25rem;
     --metro-subheader-size: 2.125rem;
@@ -171,7 +171,7 @@
   .metro-provider [dir="rtl"] {
     --metro-page-enter: -2.5rem;
   }
-  /* Win8 draws a dotted focus rectangle; 2px keeps it visible at every scale. */
+  /* Win8 draws a dotted focus rectangle; 2 px keeps it visible at every scale. */
   .metro-provider :where(:focus-visible) {
     outline: 2px dotted var(--metro-focus);
     outline-offset: 2px;
@@ -187,7 +187,7 @@
     scale: -1 1;
   }
 
-  /* Type ramp roles (METRO.md §3.1). */
+  /* Type ramp roles. */
   .metro-type--header {
     font: 300 var(--metro-header-size) / var(--metro-header-leading) var(--metro-font-light);
     font-feature-settings: "ss20" 1;
@@ -220,7 +220,7 @@
   .metro-muted {
     color: var(--metro-muted);
   }
-  /* Actual input area of at least 48 × 48 CSS px (METRO.md §7.1). */
+  /* Actual input area of at least 48 × 48 CSS px. */
   .metro-target {
     min-inline-size: min(var(--metro-target), 100%);
     min-block-size: var(--metro-target);

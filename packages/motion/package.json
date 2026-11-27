@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-motion",
   "version": "0.1.0",
-  "description": "Metro motion primitives: Turnstile, Continuum, Swivel, Tilt and entrance transitions",
+  "description": "Turnstile, Continuum, Swivel, Tilt, and entry motion for Metro.",
   "license": "UNLICENSED",
   "files": [
     "dist"

@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro",
   "version": "0.1.0",
-  "description": "Metro (Microsoft Design Language 1) application framework for React",
+  "description": "A React library for Metro, also called Microsoft Design Language 1.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [

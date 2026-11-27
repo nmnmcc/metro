@@ -28,16 +28,19 @@ export interface RichTextEditorProps
   value?: RichTextValue;
   /** The initial document (uncontrolled); a form reset restores it. */
   defaultValue?: RichTextValue;
-  /** Called with the new document after every edit (typing, formatting, paste, undo). */
+  /** Runs with the new document after every edit (typing, formatting, paste, undo). */
   onValueChange?: (value: RichTextValue) => void;
   /** Shown while the document is empty. */
   placeholder?: string;
   /** Selectable and focusable, but not editable. */
   readOnly?: boolean;
   disabled?: boolean;
-  /** Paragraphs and line breaks are allowed (Enter starts a paragraph, Shift+Enter breaks a line). Defaults to `true`. */
+  /**
+   * Paragraphs and line breaks are allowed (Enter starts a paragraph, Shift+Enter breaks a line). `true` by
+   * default.
+   */
   multiline?: boolean;
-  /** Visible lines of a multi-line editor before it scrolls. Defaults to `3`. */
+  /** Visible lines of a multi-line editor before it scrolls. The default is `3`. */
   rows?: number;
   /** Most visible lines before the editor scrolls; it grows with its content up to there. */
   maxRows?: number;
@@ -57,11 +60,11 @@ export interface RichTextEditorProps
 }
 
 /**
- * Metro rich text editor: a themed text box (2px border, square corners) with a
- * label, placeholder and inline error, for formatted text. Ctrl/Cmd+B, I and U toggle bold, italic and underline;
- * Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) undo and redo; paste keeps basic formatting. The optional command
- * row holds Bold / Italic / Underline toggle buttons that follow the selection. The editor takes part in native
- * forms (`name`, `required`, reset) through a proxy field carrying the serialized document.
+ * Metro rich text editor: a themed text box (2 px border, square corners) with a label, placeholder and inline
+ * error, for formatted text. Ctrl/Cmd+B, I and U toggle bold, italic and underline; Ctrl/Cmd+Z and
+ * Ctrl/Cmd+Shift+Z (or Ctrl+Y) undo and redo; paste keeps basic formatting. The optional command row holds Bold /
+ * Italic / Underline toggle buttons that follow the selection. The editor takes part in native forms (`name`,
+ * `required`, reset) through a proxy field carrying the serialized document.
  */
 export function RichTextEditor({
   value,

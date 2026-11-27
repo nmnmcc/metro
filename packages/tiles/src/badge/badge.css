@@ -1,5 +1,5 @@
 @layer metro.tiles {
-  /* Badge: a count or status glyph, drawn in the color of the text around it. */
+  /* Badge: a count or status icon, drawn in the color of the text around it. */
   .metro-badge {
     display: inline-flex;
     align-items: center;

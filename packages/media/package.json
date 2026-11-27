@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-media",
   "version": "0.1.0",
-  "description": "Metro media: MediaPlayer, CameraPreview and Map",
+  "description": "MediaPlayer, CameraPreview, and Map for Metro.",
   "license": "UNLICENSED",
   "files": [
     "dist"

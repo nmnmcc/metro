@@ -10,7 +10,7 @@ export const curves = {
 } as const;
 
 export const durations = {
-  /** Press feedback and popup exits. */
+  /** Feedback on press and popup exits. */
   quick: 167,
   /** Popups, flyouts and panels entering. */
   standard: 333,

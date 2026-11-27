@@ -5,11 +5,11 @@ import type { ButtonProps } from "../button/button.js";
 import { usePressRepeat } from "./use-press-repeat.js";
 
 export interface RepeatButtonProps extends Omit<ButtonProps, "onClick"> {
-  /** Time in ms between the press and the first repeat. Defaults to 250. */
+  /** Time in ms between the press and the first repeat. The default is 250. */
   delay?: number;
-  /** Time in ms between repeats. Defaults to 250. */
+  /** Time in ms between repeats. The default is 250. */
   interval?: number;
-  /** Called on press, then repeatedly while the button stays pressed. `count` is 1, 2, 3, … */
+  /** Runs on press, then repeatedly while the button stays pressed. `count` is 1, 2, 3, … */
   onRepeat: (count: number) => void;
 }
 

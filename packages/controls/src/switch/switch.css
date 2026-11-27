@@ -5,8 +5,8 @@
     initial-value: 0px;
   }
   /*
-   * Switch, desktop: label above; the state text (min-width 65px, semibold) 20px before a 50 × 19 track
-   * with a 2px border. A 12 × 19 thumb covers the border and slides 38px; the accent curtain fills up to it.
+   * Switch, desktop: label above; the state text (min-width 65 px, semibold) 20 px before a 50 × 19 track with a 2
+   * px border. A 12 × 19 thumb covers the border and slides 38 px; the accent curtain fills up to it.
    */
   .metro-switch {
     position: relative;
@@ -115,8 +115,9 @@
   }
 
   /*
-   * Phone: label (20 px, subtle) and state text (32 px, Light) on the start side, the switch at the end edge: an 89 × 34 track with a 3px border and a 4px gap around the accent fill, and a 20 × 38 thumb
-   * edged by 4px of the page color that slides 69px.
+   * Phone: label (20 px, subtle) and state text (32 px, Light) on the start side, the switch at the end edge: an
+   * 89 × 34 track with a 3 px border and a 4 px gap around the accent fill, and a 20 × 38 thumb edged by 4 px of
+   * the page color that slides 69 px.
    */
   :where([data-metro-platform="phone"]) .metro-switch {
     display: flex;

@@ -34,15 +34,15 @@ interface SelectionRequest {
 const PivotContext = createContext<PivotContextValue | null>(null);
 
 export interface PivotTabProps extends Omit<ComponentPropsWithRef<"div">, "title"> {
-  /** Identifies the tab for the pivot's `value` / `onValueChange`. */
+  /** Names the tab for the pivot's `value` / `onValueChange`. */
   value: string;
   /** Header shown in the pivot's header strip. */
   header: ReactNode;
 }
 
 /**
- * One page of a {@link Pivot}: a header in the strip and a tab panel. Content scrolls vertically inside the
- * panel; horizontal gestures belong to the pivot.
+ * One page of a `Pivot`: a header in the strip and a tab panel. Content scrolls vertically inside the panel;
+ * horizontal gestures belong to the pivot.
  */
 export function PivotTab({ value, header: _header, className, children, ...props }: PivotTabProps): ReactElement {
   const context = useContext(PivotContext);
@@ -67,7 +67,7 @@ export function PivotTab({ value, header: _header, className, children, ...props
 export interface PivotProps extends Omit<ComponentPropsWithRef<"div">, "title" | "defaultValue" | "onChange"> {
   /** Small title above the headers: the app or the item the tabs belong to. Shown in capitals. */
   title?: ReactNode;
-  /** Accessible name of the tab list (defaults to the title). */
+  /** Name that assistive technology reads for the tab list (defaults to the title). */
   label?: string;
   /** PivotTab elements. Keep to five or fewer so users keep their bearings. */
   children: ReactNode;
@@ -106,13 +106,12 @@ function animateHeaders(strip: HTMLElement, previous: ReadonlyMap<string, DOMRec
 }
 
 /**
- * Metro pivot: a few peer views behind a header strip (METRO.md §4 flat navigation). The selected header is
- * always first at the start edge in the text color; the others follow in order, muted, and the ones before the
- * selected header wrap around to the end. Swiping the content moves to the next or previous view and loops
- * from the last to the first; the header strip travels with the finger. Tapping a header switches directly.
+ * Use a pivot to switch between views at the same level. The selected header comes first in the text color. The
+ * rest use the muted color. Headers before the selected one wrap to the end. The header strip follows the finger.
+ * Swipes move to the next or previous view and wrap at the ends. Tapping a header opens it at once.
  *
- * Accessibility follows the tabs pattern: a `tablist` of `tab`s with automatic activation (Left/Right, mirrored
- * for right-to-left, wrap; Home/End), and one `tabpanel` per view.
+ * The `tablist` has one `tab` and `tabpanel` per view. Left and Right move and select a tab, mirror for
+ * right-to-left writing, and wrap. Home and End select the first and last tabs.
  */
 export function Pivot({
   title,
@@ -231,7 +230,7 @@ export function Pivot({
     return bindWrapLayers(element);
   }, [tabs, viewport]);
 
-  // Realign before paint when selection, controlled input or the scroller's measurements change.
+  // Realign before the browser draws when selection, controlled input or the scroller's measurements change.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || viewport === 0 || count === 0) return;
@@ -346,7 +345,7 @@ export function Pivot({
       settling.current = false;
       if (!element || viewport === 0) return;
       const rtl = isRtl(element);
-      // The edge copies are real snap slots. Using their indices preserves the exit direction with exactly two tabs.
+      // The edge copies are real snap slots. Using their indices keeps the exit direction with exactly two tabs.
       const firstSlot = Math.round(dragStart.current / viewport);
       const targetSlot = settlePage({
         index: firstSlot,

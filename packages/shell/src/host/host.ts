@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-/** Host services an app can call instead of building its own (METRO.md §1, §9.2). */
+/** Host services an app can call instead of building its own. */
 export interface HostServices {
   share?: (data: ShareData) => Promise<void>;
   print?: () => void;
@@ -10,8 +10,8 @@ export interface HostServices {
 }
 
 /**
- * The services the browser provides: Web Share (`navigator.share`) when available, and printing.
- * Prefer the host's standard steps for sharing and printing (METRO.md §9.2).
+ * The services the browser gives: Web Share (`navigator.share`) when available, and printing. Prefer the host's
+ * standard steps for sharing and printing.
  */
 export function browserHost(): HostServices {
   if (typeof window === "undefined") return {};
@@ -22,8 +22,8 @@ export function browserHost(): HostServices {
 }
 
 /**
- * Calls `refresh` when the app resumes: the page becomes visible again or is restored from the
- * back/forward cache. Return users to where they were first, then refresh (METRO.md §9.2).
+ * Calls `refresh` when the app resumes: the page becomes visible again or is restored from the back/forward cache.
+ * Return users to where they were first, then refresh.
  */
 export function useResume(refresh: () => void): void {
   useEffect(() => {
@@ -44,7 +44,7 @@ export function useResume(refresh: () => void): void {
 
 /** A notification published through the host (system notification center). */
 export interface HostNotice {
-  /** Repeated updates share a group and replace each other (METRO.md §9.2). */
+  /** Repeated updates share a group and replace each other. */
   group: string;
   title: string;
   body: string;
@@ -55,7 +55,7 @@ export interface HostNotice {
   icon?: string;
   /** Large image (ToastImageAndText templates). */
   image?: string;
-  /** Toast launch arguments, returned on activation. */
+  /** Toast launch arguments, returned when used. */
   launch?: string;
   /** Mutes the system sound (toast `<audio silent="true">`). */
   silent?: boolean;
@@ -68,7 +68,7 @@ export interface HostNotificationAdapter {
   clear: (group: string) => void | Promise<void>;
 }
 
-/** Publishes a notice, or clears its group when it is already out of date (METRO.md §9.2). */
+/** Publishes a notice, or clears its group when it is already out of date. */
 export async function publishHostNotice(
   adapter: HostNotificationAdapter,
   notice: HostNotice,
@@ -83,7 +83,7 @@ export interface HostStartAdapter {
   ready: () => void;
 }
 
-/** Shows the host's start (splash) screen with the brand color and mark until the UI is ready (METRO.md §9.2). */
+/** Shows the host's start (splash) screen with the brand color and mark until the UI is ready. */
 export function useHostStart(
   adapter: HostStartAdapter | undefined,
   brand: { color: string; mark: string },
@@ -116,10 +116,10 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 /**
- * Bridges host notices to system notifications through a service worker (`showNotification` and
- * `getNotifications`), so they persist and work while the page is in the background. Without a registration
- * argument it uses the page's active service worker; with no worker or no permission nothing is shown.
- * Activation reaches the worker's `notificationclick` event with `notification.data` = `{ href, launch, expiresAt }`.
+ * Use a service worker to show host notices as system notifications. `showNotification` and `getNotifications` let
+ * the notices last and work while the page is in the background. If no registration is passed, use the active
+ * worker. A worker and permission are both needed. Clicking a notice sends `notificationclick` to the worker with
+ * `{ href, launch, expiresAt }` in `notification.data`.
  */
 export function browserNotificationAdapter(registration?: ServiceWorkerRegistration): HostNotificationAdapter {
   const resolve = async (): Promise<ServiceWorkerRegistration | undefined> =>
@@ -164,7 +164,7 @@ export async function setAppBadge(count: number | null): Promise<void> {
   }
 }
 
-/** Clears a notice's group when it expires, so out-of-date notifications are removed promptly (METRO.md §9.2). */
+/** Clears a notice's group when it expires, so out-of-date notifications are removed promptly. */
 export function watchNoticeExpiry(
   adapter: HostNotificationAdapter,
   notice: HostNotice,

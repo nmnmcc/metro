@@ -121,7 +121,7 @@ export interface TileFaceProps {
   layout: TileLayout;
   size: TileSize;
   formFactor: FormFactor;
-  /** Badge text or glyph drawn beside a phone icon layout. */
+  /** Badge text or icon drawn beside a phone icon layout. */
   iconBadge?: ReactNode;
   /** Image index per phone mosaic cell. */
   mosaic?: readonly number[];

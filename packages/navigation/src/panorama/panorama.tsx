@@ -35,7 +35,7 @@ import { bindWrapLayers, refreshWrapLayers } from "../gesture/wrap-layers.js";
 const realSlots = ":scope > [data-metro-slot]:not([inert])";
 
 export interface PanoramaSectionProps extends Omit<ComponentPropsWithRef<"div">, "title"> {
-  /** Identifies the section for `value` / `onValueChange` of the panorama. */
+  /** Names the section for `value` / `onValueChange` of the panorama. */
   value: string;
   /** Section title. Optional: a section without one reserves no space for it. */
   header?: ReactNode;
@@ -49,8 +49,8 @@ export interface PanoramaSectionProps extends Omit<ComponentPropsWithRef<"div">,
 }
 
 /**
- * One section of a {@link Panorama}: an optional header and content that scrolls vertically inside the section
- * (never in parallel with the panorama's horizontal pan).
+ * One section of a `Panorama`: an optional header and content that scrolls vertically inside the section (never at
+ * the same time with the panorama's horizontal pan).
  */
 export function PanoramaSection({
   value,
@@ -89,7 +89,7 @@ export interface PanoramaProps extends Omit<
   ComponentPropsWithRef<"div">,
   "title" | "defaultValue" | "onChange" | "children"
 > {
-  /** Panorama title: identifies the app or hub and spans the whole canvas, moving slower than the sections. */
+  /** Panorama title: names the app or hub and spans the whole canvas, moving slower than the sections. */
   title: ReactNode;
   /** PanoramaSection elements. Keep to five or fewer. */
   children: ReactNode;
@@ -124,15 +124,14 @@ function restProgress(geometry: PanoramaGeometry, index: number, position: numbe
 }
 
 /**
- * Metro panorama: a long horizontal canvas of sections behind one title (METRO.md §4). Three layers move at
- * their own rates: the sections follow the finger 1:1, the background image and the title move slower in
- * proportion to their widths (parallax). Each section is narrower than the screen so the next one peeks in;
- * a flick moves exactly one section, a slow pan snaps to the nearest, and the canvas wraps from the last
- * section to the first with the title and background following without a jump.
+ * A panorama puts sections side by side under one title. Sections move 1:1 with the finger. The title and
+ * background move more slowly based on their widths. The next section starts to show at the edge. A flick moves
+ * one section. A slow pan snaps to the nearest one. The first and last sections join with no jump in the title or
+ * background.
  *
- * Touch and pen pan natively (scroll snapping with `scroll-snap-stop: always`, with scroll-linked layers);
- * mouse drags, the wheel and the keyboard (Left/Right, mirrored for right-to-left; Home/End) use the same
- * snapping rules. With reduced motion the layers hold still.
+ * Touch and pen use native scrolling with `scroll-snap-stop: always`. The layers follow the scroll position. Mouse
+ * drag, wheel, Left and Right (mirrored for right-to-left writing), Home, and End use the same snap rules. With
+ * reduced motion, the extra layers stay still.
  */
 export function Panorama({
   title,
@@ -336,7 +335,7 @@ export function Panorama({
     resetLayout(element);
   }, [layoutKey, resetLayout]);
 
-  // Controlled changes retarget in flight, except when the parent is echoing the selected section.
+  // If the caller picks another section during a scroll, change the target. Ignore a repeat of the section already picked.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || !geometry || lastSelected.current === selected) return;

@@ -94,8 +94,8 @@ import {
 import type { RemixiconComponentType } from "@remixicon/react";
 
 /**
- * Semantic icon names used across Metro, drawn with Remix Icon (https://remixicon.com, Remix Icon License 1.0).
- * Components refer to icons by meaning, so a glyph can be swapped here without touching any control.
+ * Metro uses Remix Icon glyphs under the Remix Icon License 1.0. Controls name each icon for its meaning so you
+ * can change the glyph here without changing the controls.
  */
 export type IconName =
   | "back"
@@ -309,7 +309,7 @@ export function iconComponent(name: IconName): RemixiconComponentType {
   return icons[name];
 }
 
-/** Glyphs whose meaning has a direction; mirrored in RTL (METRO.md §10). */
+/** Icons that show a direction mirror in right-to-left layouts. */
 export const directionalIcons: ReadonlySet<IconName> = new Set<IconName>([
   "back",
   "forward",

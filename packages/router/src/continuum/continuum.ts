@@ -4,9 +4,9 @@ const rootFlag = "metroContinuum";
 const session = { generation: 0 };
 
 /**
- * Continuum: the text the user picked flies to the next page's title. It is a native view-transition morph
- * between the source element and the incoming page heading (`[data-metro-page-heading]`), both named
- * `metro-continuum` for exactly one navigation.
+ * Continuum: the text the user picked flies to the next page's title. It is a native view-transition morph between
+ * the source element and the incoming page heading (`[data-metro-page-heading]`), both named `metro-continuum` for
+ * exactly one navigation.
  *
  * Call it synchronously from the click that starts the navigation, before the old view is captured.
  */
@@ -21,7 +21,7 @@ export function armContinuum(source: HTMLElement): void {
   root.dataset[rootFlag] = "";
 }
 
-/** Ends a continuum navigation (also called when another navigation starts without one). */
+/** Ends a continuum navigation (also runs when another navigation starts without one). */
 export function clearContinuum(): void {
   if (typeof document === "undefined") return;
   session.generation++;
@@ -32,7 +32,7 @@ export function clearContinuum(): void {
   }
 }
 
-/** Identifies the armed source so an older route cannot clear a new one. */
+/** Names the armed source so an older route cannot clear a new one. */
 export function continuumSession(): number | undefined {
   return typeof document !== "undefined" && rootFlag in document.documentElement.dataset
     ? session.generation

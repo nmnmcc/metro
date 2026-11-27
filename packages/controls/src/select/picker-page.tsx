@@ -15,7 +15,10 @@ export interface PickerPageProps {
   /** Commit command. When given, the page shows the bottom bar with done and cancel. */
   onDone?: (() => void) | undefined;
   strings: PickerStrings;
-  /** `tilt`: the page tilts up as one surface (date and time). `swivel`: the title and rows swivel in turn (lists). */
+  /**
+   * Put Back before the desktop title only when there is a history entry to return to. On phones, the system Back
+   * key handles this.
+   */
   motion: "tilt" | "swivel";
   children: ReactNode;
   className?: string | undefined;
@@ -24,9 +27,9 @@ export interface PickerPageProps {
   /** Invoking field, including on platforms that do not focus it on pointer activation. */
   returnFocus?: RefObject<HTMLElement | null> | undefined;
   id?: string | undefined;
-  /** Called once the native page is visible, before its entrance motion. */
+  /** Runs once the native page is visible, before its entrance motion. */
   onShown?: (() => void) | undefined;
-  /** Called after the exit motion, when the page has left the screen. */
+  /** Runs after the exit motion, when the page has left the screen. */
   onClosed?: (() => void) | undefined;
 }
 
@@ -60,9 +63,9 @@ function fitToSurface(dialog: HTMLDialogElement, surface: Element | null, view: 
 }
 
 /**
- * The Metro phone full-screen picker page: a modal `<dialog>` over the whole app with the page title at the top,
- * the picker in the middle and, for pages that need an explicit commit, a bottom bar with round done (✓) and
- * cancel (✕) commands. Escape and the back gesture cancel. Focus moves into the page and returns to the field.
+ * On phones, open the picker in a modal `<dialog>` that fills the app. Put the title at the top and picker in the
+ * middle. If the choice needs confirmation, put round Done (✓) and Cancel (✕) buttons in the bottom bar. Escape or
+ * the Back gesture cancels. Move focus into the picker, then back to the field when it closes.
  */
 export function PickerPage({
   open,

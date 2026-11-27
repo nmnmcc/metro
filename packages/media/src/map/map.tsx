@@ -19,7 +19,7 @@ export interface ThemedMapStyle {
   dark: MapStyle;
 }
 
-/** Camera movement for {@link MapHandle.flyTo}. */
+/** Camera movement for `MapHandle.flyTo`. */
 export interface MapCamera {
   center?: GeoPoint;
   zoom?: number;
@@ -58,26 +58,26 @@ export interface MapProps extends Omit<ComponentPropsWithRef<"div">, "ref" | "ch
   onPitchChange?: (pitch: number) => void;
   /** Style document (URL or object), or one per theme. Without it the map is a plain canvas-colored surface. */
   mapStyle?: MapStyle | ThemedMapStyle;
-  /** Which themed style to draw. Defaults to the Metro theme. */
+  /** Which themed style to draw. The default is the Metro theme. */
   colorScheme?: "light" | "dark";
   minZoom?: number;
   maxZoom?: number;
   maxPitch?: number;
-  /** Respond to pointer, touch and keyboard input. Read when the map is created. Defaults to `true`. */
+  /** Respond to pointer, touch and keyboard input. Read when the map is created. `true` by default. */
   interactive?: boolean;
-  /** Show the zoom in / zoom out buttons. Defaults to `true`. */
+  /** Show the zoom in / zoom out buttons. `true` by default. */
   zoomControls?: boolean;
-  /** Show the north arrow that resets rotation and tilt while the map is rotated. Defaults to `true`. */
+  /** Show the north arrow that resets rotation and tilt while the map is rotated. `true` by default. */
   rotationControl?: boolean;
   /**
    * URL of the engine's worker script (`maplibre-gl/dist/maplibre-gl-worker.mjs`), for bundlers that move the
    * library away from it. With Vite: `import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"`.
    */
   workerUrl?: string;
-  /** Accessible name. Defaults to `labels.map`. */
+  /** Accessible name. The default is `labels.map`. */
   label?: string;
   labels?: Partial<MapLabels>;
-  /** Imperative methods and the engine instance. */
+  /** Methods the app can call and the engine instance. */
   ref?: Ref<MapHandle>;
   /** A click or tap on the map (not on a pin). */
   onMapClick?: (location: GeoPoint) => void;
@@ -138,11 +138,11 @@ function cssColor(element: HTMLElement | null, value: string): string {
 }
 
 /**
- * An interactive Metro map drawn by MapLibre GL JS from any style provider. Pan by dragging, flicking or the
- * arrow keys; zoom by pinching, the wheel, double-tap, +/− keys or the zoom buttons; rotate and tilt with two
- * fingers or Shift+arrows, and return north with the north arrow. Pins are focusable buttons drawn as Metro
- * callouts; lines, areas and the user's location are declarative children. Light and dark styles follow the
- * Metro theme. Without WebGL the map explains why and lists its pins.
+ * MapLibre GL JS draws this map with a style from any provider. Drag, flick, or press an arrow to pan. Pinch,
+ * wheel, double-tap, use +/−, or use the zoom buttons to zoom. Use two fingers or Shift+arrow keys to turn and
+ * tilt. The north arrow restores north. Pins are buttons with callout text and take focus. Pass lines, areas, and
+ * the user’s location as children. The map follows the Metro light or dark theme. Without WebGL it gives a reason
+ * and lists its pins.
  */
 export function Map({
   center: centerProp,
@@ -388,7 +388,7 @@ export function Map({
     return () => observer.disconnect();
   }, [engine]);
 
-  // Progress appears only when loading takes longer than about 500 ms (METRO.md §6.3).
+  // Progress appears only when loading takes longer than about 500 ms.
   useEffect(() => {
     if (status !== "loading") {
       setShowProgress(false);

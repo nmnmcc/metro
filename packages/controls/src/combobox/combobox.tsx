@@ -21,13 +21,13 @@ export interface ComboboxProps<T = string> extends FieldProps, SuggestInputProps
    * responsive meanwhile.
    */
   suggestions: readonly T[] | Promise<readonly T[]>;
-  /** Text of a suggestion. Defaults to `String`. */
+  /** Text of a suggestion. The default is `String`. */
   getSuggestionText?: (suggestion: T) => string;
-  /** Stable key of a suggestion. Defaults to its position and text. */
+  /** A key that stays the same for a suggestion. The default is its position and text. */
   getSuggestionKey?: (suggestion: T) => string;
-  /** Content of a suggestion row. Defaults to the text with the typed part in bold. */
+  /** Content of a suggestion row. The default is the text with the typed part in bold. */
   renderSuggestion?: (suggestion: T, queryText: string) => ReactNode;
-  /** Selecting a suggestion writes its text into the box. Defaults to `true`. */
+  /** Selecting a suggestion writes its text into the box. `true` by default. */
   replaceTextOnSelect?: boolean;
   /** The text changed, with the reason. */
   onQueryChange?: (queryText: string, reason: QueryChangeReason) => void;
@@ -38,11 +38,11 @@ export interface ComboboxProps<T = string> extends FieldProps, SuggestInputProps
    * when they submitted their own text).
    */
   onQuerySubmit?: (queryText: string, suggestion: T | null) => void;
-  /** A glyph button at the inline end that submits the query. */
+  /** A icon button at the inline end that submits the query. */
   submitIcon?: IconName;
-  /** Accessible name of the submit button. */
+  /** Name that assistive technology reads for the submit button. */
   submitLabel?: string;
-  /** Accessible name of the suggestion list. */
+  /** Name that assistive technology reads for the suggestion list. */
   suggestionsLabel?: string;
   /** Spoken and shown while a suggestion promise is pending. */
   loadingLabel?: string;

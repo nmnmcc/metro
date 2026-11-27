@@ -1,4 +1,4 @@
-// Owned by the controls/inputs work stream: press-and-repeat, switches, choices, text input, sliders, rating,
+// Owned by the controls/inputs group: press-and-repeat, switches, choices, text input, sliders, rating,
 // progress, images and page-level notices.
 export { usePressRepeat } from "../repeat-button/use-press-repeat.js";
 export type { PressRepeat, PressRepeatOptions } from "../repeat-button/use-press-repeat.js";

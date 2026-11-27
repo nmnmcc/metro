@@ -37,7 +37,7 @@
   .metro-suggest-list[hidden] {
     display: none;
   }
-  /* Suggestion rows: padding 9px 18px 11px, 20px lines, at least the 48px input area. */
+  /* Suggestion rows: padding 9 px 18 px 11 px, 20 px lines, at least the 48 px input area. */
   .metro-suggest-item {
     display: flex;
     align-items: center;
@@ -58,7 +58,7 @@
   .metro-suggest-hit {
     font-weight: 700;
   }
-  /* Separator: a 40px row with its label and a rule to the end edge. */
+  /* Separator: a 40 px row with its label and a rule to the end edge. */
   .metro-suggest-separator {
     display: flex;
     align-items: center;
@@ -73,7 +73,7 @@
     flex: 1;
     border-block-start: 1px solid var(--metro-rule);
   }
-  /* Result suggestion: 60px row, 40 × 40 image, text and detail lines. */
+  /* Result suggestion: 60 px row, 40 × 40 image, text and detail lines. */
   .metro-suggest-item:has(.metro-suggest-result) {
     min-block-size: 3.75rem;
     padding-block: 0.3125rem;

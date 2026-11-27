@@ -51,7 +51,7 @@ export interface MapContextValue {
   /** The engine instance, once it is ready. */
   readonly map: MapLibreMap | null;
   readonly status: MapStatus;
-  /** Increments whenever a style finishes loading, so sources and layers are added again; `-1` while a style loads. */
+  /** Increments each time a style finishes loading, so sources and layers are added again; `-1` while a style loads. */
   readonly styleVersion: number;
   /** Element that holds extra map controls (the location button). */
   readonly controls: HTMLElement | null;

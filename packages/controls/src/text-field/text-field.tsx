@@ -21,16 +21,16 @@ import { useForwardedRef } from "../field/use-ref-callback.js";
 export interface TextFieldCounter {
   /**
    * The limit the counter shows. Unlike `maxLength` it does not stop typing; text past it is marked as over the
-   * limit and the field reports itself invalid. Defaults to `maxLength`.
+   * limit and the field reports itself invalid. The default is `maxLength`.
    */
   limit?: number;
-  /** The counter appears once the text is at least this long. Defaults to 0 (always). */
+  /** The counter appears once the text is at least this long. The default is 0 (always). */
   threshold?: number;
-  /** Spoken form of the counter. Defaults to "12 of 140 characters". */
+  /** Spoken form of the counter. The default is "12 of 140 characters". */
   label?: (length: number, limit: number) => string;
 }
 
-/** A glyph button inside the field at its inline end (for example "send" or "search"). */
+/** A icon button inside the field at its inline end (for example "send" or "search"). */
 export interface TextFieldAction {
   icon: IconName;
   /** Accessible name. */
@@ -47,21 +47,21 @@ export interface TextFieldProps
   type?: "text" | "email" | "url" | "tel" | "search" | "number";
   /** A multi-line field (Enter adds a line) that grows with its text. */
   multiline?: boolean;
-  /** Minimum number of lines shown by a multi-line field. */
+  /** The fewest lines shown by a multi-line field. */
   rows?: number;
   /**
    * Desktop: shows the clear button (×) at the inline end while a single-line field is focused and has text.
-   * Defaults to `true`.
+   * `true` by default.
    */
   clearButton?: boolean;
-  /** Accessible name of the clear button. */
+  /** Name that assistive technology reads for the clear button. */
   clearButtonLabel?: string;
   /** Shows a length counter ("12/140") below the field. `true` counts against `maxLength`. */
   counter?: boolean | TextFieldCounter;
-  /** A glyph button inside the field at its inline end. */
+  /** A icon button inside the field at its inline end. */
   action?: TextFieldAction;
   onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
-  /** Called with the new text whenever it changes (typing, paste, clear button). */
+  /** Runs with the new text whenever it changes (typing, paste, clear button). */
   onValueChange?: (value: string) => void;
   /** Extra content inside the field at its inline end, after the built-in buttons. */
   endContent?: ReactNode;
@@ -70,13 +70,11 @@ export interface TextFieldProps
 }
 
 /**
- * Metro text field: a themed input surface with a 2px border (3 px on phone), a label above it, a placeholder and
- * inline error text (METRO.md §6.2) — including the browser's own validation messages for `required`, `type`,
- * `pattern` and so on. On desktop a clear button (×) appears at the inline end while a single-line field is
- * focused and has text; it clears the text and keeps focus. On phone the placeholder is a hint that hides while
- * the field is focused. Optional: a multi-line field that grows with its text, a length counter ("12/140") and an
- * action glyph button inside the field. A native input, so names, constraint validation, form reset and form
- * actions work as usual.
+ * This field has a label above it, a placeholder, and a 2 px border (3 px on phones). Errors appear next to the
+ * field, including browser messages for `required`, `type`, and `pattern`. On desktop, an end-edge clear button
+ * (×) appears while a one-line field with text has focus. It clears the text and keeps focus. On phones the hint
+ * hides on focus. The field can grow to fit more lines and show a count such as "12/140" or an icon button inside
+ * the field. Native inputs keep names, validation, reset, and form actions working.
  */
 export function TextField({
   id,
@@ -254,7 +252,7 @@ export function TextField({
 /** Whether the browser sizes text areas to their content itself (CSS `field-sizing: content`). */
 const fieldSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
 
-/** Fallback for browsers without `field-sizing`: sets a text area's height to its content. */
+/** Alternative for browsers without `field-sizing`: sets a text area's height to its content. */
 function fitToContent(textarea: HTMLTextAreaElement): void {
   textarea.style.blockSize = "auto";
   textarea.style.blockSize = `${textarea.scrollHeight}px`;

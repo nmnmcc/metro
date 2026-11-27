@@ -3,9 +3,9 @@ import { useCallback, useState } from "react";
 import type { ReactElement } from "react";
 
 /**
- * Desktop selection visuals of list and grid items: a 4 px accent border
- * and a 40 × 40 accent triangle in the top end corner carrying a white check mark. The check also serves as the
- * cross-slide "selecting" glyph and the press-and-hold hint.
+ * Desktop selection visuals of list and grid items: a 4 px accent border and a 40 × 40 accent triangle in the top
+ * end corner carrying a white check mark. The check also serves as the cross-slide "selecting" icon and the
+ * press-and-hold hint.
  */
 export function SelectionCorner(): ReactElement {
   return (

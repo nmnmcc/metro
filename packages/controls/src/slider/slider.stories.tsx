@@ -90,7 +90,7 @@ export const StepsAndTicks: Story = {
   },
 };
 
-/** Tick marks closer than 20px are dropped. */
+/** Tick marks closer than 20 px are dropped. */
 export const DenseTicks: Story = {
   args: { label: "Precision", tickInterval: 1, ticks: "both" },
   play: async ({ canvasElement }) => {

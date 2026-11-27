@@ -1,4 +1,4 @@
-/** A key that moves focus between menu items (WAI-ARIA menu pattern). */
+/** A key that moves focus between menu items. */
 export type MenuKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
 
 /**

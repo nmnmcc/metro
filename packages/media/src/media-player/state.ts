@@ -1,7 +1,7 @@
 /**
- * Playback states of a MediaPlayer. `empty`: no source. `loading`: opening a source. `buffering`: waiting for
- * data during playback. `stopped`: paused at the start by `stop()`. `ended`: reached the end. `error`: the source
- * could not be opened or decoded.
+ * Playback states of a MediaPlayer. `empty`: no source. `loading`: opening a source. `buffering`: waiting for data
+ * while it plays. `stopped`: paused at the start by `stop()`. `ended`: reached the end. `error`: the source could
+ * not be opened or decoded.
  */
 export type MediaPlayerState = "empty" | "loading" | "buffering" | "playing" | "paused" | "stopped" | "ended" | "error";
 

@@ -44,18 +44,18 @@ export interface WheelPickerProps<T> extends Omit<
   ComponentPropsWithRef<"div">,
   "children" | "defaultValue" | "onChange" | "role"
 > {
-  /** The values on the wheel, in order. Use {@link numberRange} for numeric ranges. */
+  /** The values on the wheel, in order. Use `numberRange` for numeric ranges. */
   items: readonly T[];
   value?: T | undefined;
   defaultValue?: T | undefined;
   onValueChange?: ((value: T) => void) | undefined;
-  /** Text for an item: its accessible name and the key for type-to-find. Defaults to `String(item)`. */
+  /** Text for an item: its accessible name and the key for type-to-find. The default is `String(item)`. */
   getLabel?: ((item: T) => string) | undefined;
-  /** Identity of an item, when items are objects. Defaults to the label. */
+  /** Identity of an item, when items are objects. The default is the label. */
   getKey?: ((item: T) => string | number) | undefined;
   /** Wrap around from the last item to the first (months, days, hours). Off for bounded values (years). */
   loop?: boolean | undefined;
-  /** Cell content. Defaults to the label. */
+  /** Cell content. The default is the label. */
   renderItem?: ((item: T, state: WheelItemState) => ReactNode) | undefined;
   /** Expanded wheels show their neighbors; collapsed wheels show only the selected cell. */
   expanded?: boolean | undefined;
@@ -64,7 +64,7 @@ export interface WheelPickerProps<T> extends Omit<
   disabled?: boolean | undefined;
 }
 
-/** Inclusive numeric range, e.g. `numberRange(1, 12)` for months or `numberRange(0, 55, 5)` for minutes. */
+/** Inclusive numeric range, for example, `numberRange(1, 12)` for months or `numberRange(0, 55, 5)` for minutes. */
 export function numberRange(from: number, to: number, step = 1): number[] {
   const size = Math.max(Math.abs(step), Number.EPSILON);
   const values: number[] = [];
@@ -89,14 +89,14 @@ function cellSize(element: HTMLElement): number {
 }
 
 /**
- * Metro phone wheel: a vertical column of square cells with the selected value on the center line, filled
- * with the accent color. Touching the wheel expands it to reveal its neighbors; it follows the finger, carries
- * on with inertia after a flick and settles exactly on a cell. Looping wheels wrap around without end; bounded
- * wheels stop at their first and last values.
+ * Metro phone wheel: a vertical column of square cells with the selected value on the center line, filled with the
+ * accent color. Touching the wheel expands it to reveal its neighbors; it follows the finger, carries on with
+ * inertia after a flick and settles exactly on a cell. Looping wheels wrap around without end; bounded wheels stop
+ * at their first and last values.
  *
- * Keyboard: Up/Down move one value, Page Up/Page Down a page, Home/End to the first/last value, typing jumps to
- * a matching value, Enter/Space expand or collapse. Exposed as a single-select listbox whose active option is
- * the value on the center line.
+ * Keyboard: Up/Down move one value, Page Up/Page Down a page, Home/End to the first/last value, typing jumps to a
+ * matching value, Enter/Space expand or collapse. Exposed as a single-select listbox whose active option is the
+ * value on the center line.
  */
 export function WheelPicker<T>({
   items,
@@ -308,7 +308,7 @@ export function WheelPicker<T>({
     const threshold = (wheelMetrics.dragThreshold * gesture.cellPx) / wheelMetrics.itemSize;
     if (!gesture.dragging) {
       if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy)) {
-        // A sideways pan belongs to the page (e.g. a pivot); give the pointer back.
+        // A sideways pan belongs to the page (for example, a pivot); give the pointer back.
         releasePointer();
         settleSelection();
         return;

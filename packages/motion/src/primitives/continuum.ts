@@ -87,7 +87,7 @@ export async function landContinuum(
   }
 }
 
-/** Restores a source hidden by {@link captureContinuum} (e.g. when navigation is canceled). */
+/** Restores a source hidden by `captureContinuum` (for example, when navigation is canceled). */
 export function releaseContinuum(source: Element): void {
   if (source instanceof HTMLElement) source.style.visibility = "";
 }

@@ -5,7 +5,7 @@ import { curves, durations } from "./timing.js";
 const targetSelector = ".metro-press, .metro-context-menu[data-platform='phone'] .metro-menu-item";
 const disabledSelector = ":disabled, [aria-disabled='true'], [data-disabled]";
 
-/** Handles press feedback for controls and portaled menus inside a Metro provider. */
+/** Handles feedback on press for controls and portaled menus inside a Metro provider. */
 export function bindPressMotion(root: HTMLElement): () => void {
   const view = root.ownerDocument.defaultView;
   const presses = new Map<number, HTMLElement>();

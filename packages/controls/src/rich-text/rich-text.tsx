@@ -15,43 +15,43 @@ export type { RichTextRegion } from "./registry.js";
 export type RichTextAlign = "start" | "center" | "end" | "justify";
 
 export interface RichTextProps extends ComponentPropsWithRef<"div"> {
-  /** Type ramp style of the text (Segoe UI ramp, METRO.md §3.1). Defaults to `body`. */
+  /** Type ramp style of the text. The default is `body`. */
   textStyle?: TextStyle;
-  /** Users can select and copy the text. Defaults to `true`. */
+  /** Users can select and copy the text. `true` by default. */
   selectable?: boolean;
   /** Indent of the first line of each paragraph (CSS length, or px). A paragraph continued from a previous box is not indented again. */
   textIndent?: number | string;
   textAlign?: RichTextAlign;
-  /** Wrap lines at the box edge. `false` keeps each paragraph on one line. Defaults to `true`. */
+  /** Wrap lines at the box edge. `false` keeps each paragraph on one line. `true` by default. */
   wrap?: boolean;
   /** Most lines this box shows; the box is never taller than that. `0` (default) means no limit. */
   maxLines?: number;
-  /** How the end of the chain is cut when content is left over. Defaults to `none` (whole lines only). */
+  /** How the end of the chain is cut when content is left over. The default is `none` (whole lines only). */
   trimming?: TextTrimming;
   /**
    * `RichTextOverflow` regions (refs or ids), in reading order, that continue the content that does not fit in
    * this box: the Metro reading view that pans an article across columns of any size and position.
    */
   regions?: readonly RichTextRegion[];
-  /** Background of selected text. Defaults to the accent color. */
+  /** Background of selected text. The default is the accent color. */
   selectionColor?: string;
-  /** Called when content starts or stops continuing past this box. Mirrors `data-overflowing`. */
+  /** Runs when content starts or stops continuing past this box. Mirrors `data-overflowing`. */
   onOverflowChange?: (overflowing: boolean) => void;
-  /** Called when the end of the chain starts or stops being cut. Mirrors `data-trimmed`. */
+  /** Runs when the end of the chain starts or stops being cut. Mirrors `data-trimmed`. */
   onTrimmedChange?: (trimmed: boolean) => void;
 }
 
 const NO_REGIONS: readonly RichTextRegion[] = [];
 
 /**
- * Metro rich text: read-only formatted text (paragraphs, bold, italic, underline, links, line breaks, inline
- * UI) in the Segoe UI type ramp, selectable by default with accent-colored selection.
+ * Metro rich text: read-only formatted text (paragraphs, bold, italic, underline, links, line breaks, inline UI)
+ * in the Segoe UI type ramp, selectable by default with accent-colored selection.
  *
  * Children are ordinary HTML flow and phrasing content (`p`, `h1`–`h6`, `strong`, `em`, `u`, `a`, `br`, `img`,
  * `span`), plus `RichTextInlineUI` for live inline controls. With `regions`, `maxLines`, a `trimming` mode or a
  * layout callback, the text is fragmented at the lines the browser lays out: what does not fit in this box
- * continues in each `RichTextOverflow` region in turn, re-flowing on resize, font load and content change.
- * Every word is shown, and read by assistive technology, exactly once and in order.
+ * continues in each `RichTextOverflow` region in turn, re-flowing on resize, font load and content change. Every
+ * word is shown, and read by assistive technology, exactly once and in order.
  */
 export function RichText({
   textStyle = "body",

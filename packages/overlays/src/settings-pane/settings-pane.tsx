@@ -35,11 +35,11 @@ export interface SettingsPaneProps extends Omit<
   icon?: ReactNode;
   /** Header fill; defaults to the accent. Use the app's brand color, the same as its launch tile. */
   headerBackground?: string | undefined;
-  /** Header text and Back glyph color; defaults to the text color for the accent. */
+  /** Header text and Back icon color; defaults to the text color for the accent. */
   headerForeground?: string | undefined;
   /** Runs when Back is pressed, for example to return to the list of settings. Without it, Back closes the pane. */
   onBack?: (() => void) | undefined;
-  /** Accessible name of the Back button. Defaults to "Back". */
+  /** Name that assistive technology reads for the Back button. The default is "Back". */
   backLabel?: string | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
@@ -49,10 +49,10 @@ export interface SettingsPaneProps extends Omit<
 }
 
 /**
- * Metro settings pane: a full-height panel that slides in from the end edge (right in left-to-right layouts) for app
- * settings, account, help and about. Its header carries Back, the title and the app logo on the app's brand color.
- * The content scrolls; changes apply at once, so there is no Save button. Tapping outside, Esc or Back closes it, and
- * focus returns to where it was.
+ * Show app settings, account, help, or about in a full-height panel. It slides in from the end edge, on the right
+ * for left-to-right writing. The header shows Back, the title, and the logo on the app’s brand color. The content
+ * scrolls and changes take effect at once, without a Save button. Tap outside, press Esc, or use Back to close it
+ * and return focus.
  */
 export function SettingsPane({
   title,

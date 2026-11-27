@@ -34,18 +34,21 @@ export interface DatePickerProps extends Omit<
 > {
   /** The date, or `null` when none is chosen. */
   value?: Temporal.PlainDate | null | undefined;
-  /** Defaults to today. Pass `null` to start empty. */
+  /** The default is today. Pass `null` to start empty. */
   defaultValue?: Temporal.PlainDate | null | undefined;
   onValueChange?: ((value: Temporal.PlainDate | null) => void) | undefined;
   /** Earliest and latest dates offered. Default: 1 January 100 years ago to 31 December in 100 years. */
   min?: Temporal.PlainDate | undefined;
   max?: Temporal.PlainDate | undefined;
   label?: ReactNode;
-  /** Phone page title. Defaults to the localized "CHOOSE DATE". */
+  /** Phone page title. The default is the translated "CHOOSE DATE". */
   pageTitle?: string | undefined;
-  /** Which fields to offer, e.g. `["month", "year"]` for a card expiry. Ordered by the locale, not this list. */
+  /**
+   * Which fields to offer, for example, `["month", "year"]` for a card expiry. Ordered by the locale, not this
+   * list.
+   */
   fields?: readonly DateField[] | undefined;
-  /** Field styles as Intl options: e.g. `{ month: "short" }`, `{ day: "2-digit", weekday: "short" }`. */
+  /** Field styles as Intl options: for example, `{ month: "short" }`, `{ day: "2-digit", weekday: "short" }`. */
   dayFormat?: DayFormat | undefined;
   monthFormat?: MonthFormat | undefined;
   yearFormat?: YearFormat | undefined;
@@ -57,7 +60,7 @@ export interface DatePickerProps extends Omit<
   /** Form field name; submits the ISO 8601 date (`2026-03-05`). */
   name?: string | undefined;
   form?: string | undefined;
-  /** Language for names, digits and field order. Defaults to the document language. */
+  /** Language for names, digits and field order. The default is the document language. */
   locale?: string | undefined;
   invalid?: boolean | undefined;
 }
@@ -69,7 +72,7 @@ const allFields: readonly DateField[] = ["year", "month", "day"];
  *
  * - Desktop: side-by-side dropdowns for the date's fields (month, day, year in the locale's order and names).
  * - Phone: a field showing the date; tapping it opens the full-screen "CHOOSE DATE" page with a wheel per field
- *   (month and day loop, the year stops at the range) and done / cancel commands. Escape or back cancels.
+ * (month and day loop, the year stops at the range) and done / cancel commands. Escape or back cancels.
  *
  * Month lengths and leap years are handled (31 January becomes 28 or 29 February). The value is a
  * `Temporal.PlainDate`; forms receive the ISO date through a hidden native date input.

@@ -1,7 +1,7 @@
 @layer metro.media {
   /*
    * Thin Metro media slider on a native range input: flat track, accent fill up to the value, a lighter band for
-   * downloaded media, and a narrow rectangular thumb. The input area stays 48 px tall (METRO.md §7.1).
+   * downloaded media, and a narrow rectangular thumb. The input area stays 48 px tall.
    */
   .metro-media-slider {
     --metro-media-thumb-width: 0.5rem;

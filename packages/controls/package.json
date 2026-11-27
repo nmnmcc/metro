@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-controls",
   "version": "0.1.0",
-  "description": "Metro input, form, text and progress controls",
+  "description": "Metro controls for input, forms, text, and progress.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": [

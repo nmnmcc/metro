@@ -20,7 +20,7 @@
     ".devenv/**"
   ],
   "rules": {
-    // ── Pragmatic functional style ────────────────────────────────────────────────────────────
+    // Function style
     "no-param-reassign": "error",
     "prefer-const": "error",
     "no-var": "error",
@@ -43,7 +43,7 @@
     "unicorn/no-array-for-each": "off",
     "unicorn/no-array-callback-reference": "off",
 
-    // ── TypeScript ───────────────────────────────────────────────────────────────────────────
+    // TypeScript
     "typescript/consistent-type-imports": "error",
     "typescript/consistent-type-definitions": ["error", "interface"],
     "typescript/no-explicit-any": "error",
@@ -68,7 +68,7 @@
     // Strict-boolean-expressions forbids `cond && <jsx/>`, the idiomatic React conditional.
     "typescript/strict-boolean-expressions": "off",
 
-    // ── React ────────────────────────────────────────────────────────────────────────────────
+    // React
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/jsx-key": "error",
@@ -78,16 +78,15 @@
     "react/jsx-boolean-value": "error",
     "react/no-danger": "error",
     "react/react-in-jsx-scope": "off",
-    // Components spread Zag machine props (roles, ARIA, handlers) that static analysis cannot see; these
-    // rules then report false positives. Accessibility is verified at runtime by axe on every story and
-    // in the Playwright suite, which sees the rendered DOM.
+    // The checker cannot see roles, ARIA, and handlers passed through props.
+    // Axe checks the built DOM in Storybook and the Playwright app tests.
     "jsx-a11y/no-static-element-interactions": "off",
     "jsx-a11y/click-events-have-key-events": "off",
     "jsx-a11y/label-has-associated-control": "off",
     "jsx-a11y/no-noninteractive-element-interactions": "off",
     "jsx-a11y/role-has-required-aria-props": "off",
 
-    // ── Imports ──────────────────────────────────────────────────────────────────────────────
+    // Imports
     "import/no-cycle": "error",
     "import/no-self-import": "error",
     "import/no-duplicates": "error",
@@ -95,8 +94,8 @@
     // Stylesheets are imported for their side effects.
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/**"] }],
 
-    // ── Pedantic adjustments (each with a reason) ────────────────────────────────────────────
-    // Components and machines are naturally long; size is reviewed, not counted.
+    // Extra lint rules
+    // Review the length of components and state machines by hand.
     "max-lines-per-function": "off",
     "max-lines": "off",
     "max-depth": ["error", 4],

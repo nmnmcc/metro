@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-navigation",
   "version": "0.1.0",
-  "description": "Metro information architecture containers: Panorama, Pivot, Hub, SemanticZoom, FlipView and Page",
+  "description": "Metro page and view controls, including Page, Hub, Panorama, Pivot, SemanticZoom, and FlipView.",
   "license": "UNLICENSED",
   "files": [
     "dist"

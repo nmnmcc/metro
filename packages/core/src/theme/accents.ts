@@ -24,7 +24,7 @@ export const accentColors = {
 
 export type AccentName = keyof typeof accentColors;
 
-/** An accent name from {@link accentColors} or any `#rgb` / `#rrggbb` color. */
+/** An accent name from `accentColors` or any `#rgb` / `#rrggbb` color. */
 export type Accent = AccentName | `#${string}`;
 
 export function isAccentName(value: string): value is AccentName {

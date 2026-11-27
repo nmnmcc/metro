@@ -10,14 +10,14 @@ export interface BadgingNavigator {
 export interface BadgeAdapter {
   /** `true` when the host exposes the Badging API (installed web apps). */
   readonly supported: boolean;
-  /** Mirrors a badge on the app icon: counts as counts, glyphs as the flag dot, no badge clears. */
+  /** Mirrors a badge on the app icon: counts as counts, icons as the flag dot, no badge clears. */
   set(badge: BadgeContent | null): Promise<void>;
   clear(): Promise<void>;
 }
 
 /**
  * Bridges tile badges to the Badging API (`navigator.setAppBadge` / `clearAppBadge`), the host's badge on the
- * installed app's icon. Counts set a number (the host abbreviates), glyphs — which the API cannot draw — set the
+ * installed app's icon. Counts set a number (the host abbreviates), icons — which the API cannot draw — set the
  * flag badge, and no badge clears it. Without the API every call resolves without effect.
  */
 export function badgeAdapter(

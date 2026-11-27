@@ -3,8 +3,8 @@ import type { Context } from "react";
 
 /**
  * How a command renders in its bar:
- * - `bar`: desktop bar button (round glyph above a label, 100 px wide; 60 px without the label when compact).
- * - `phone`: phone bar button (round glyph; its lowercase label shows while the bar is expanded).
+ * - `bar`: desktop bar button (round icon above a label, 100 px wide; 60 px without the label when compact).
+ * - `phone`: phone bar button (round icon; its lowercase label shows while the bar is expanded).
  * - `menu`: an item of the desktop "…" menu.
  * - `phone-menu`: a lowercase text item of the expanded phone bar.
  * - `measure`: an inert copy used to measure the command for overflow.
@@ -14,7 +14,7 @@ export type CommandMode = "bar" | "phone" | "menu" | "phone-menu" | "measure";
 export interface CommandHost {
   readonly mode: CommandMode;
   readonly compact: boolean;
-  /** Called after a command runs; closes the menu and a light-dismiss bar unless the command keeps it open. */
+  /** Runs after a command runs; closes the menu and a light-dismiss bar unless the command keeps it open. */
   readonly invoked: (keepOpen: boolean) => void;
 }
 

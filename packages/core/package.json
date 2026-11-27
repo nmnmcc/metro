@@ -1,7 +1,7 @@
 {
   "name": "@nmnmcc/metro-core",
   "version": "0.1.0",
-  "description": "Theme, tokens, icons, portals and shared hooks for the Metro framework",
+  "description": "Themes, design tokens, icons, portals, and shared hooks for Metro.",
   "license": "UNLICENSED",
   "files": [
     "dist"

@@ -1,7 +1,7 @@
 @layer metro.controls {
   /*
    * Rating: a row of stars. The user's rating fills stars with the accent color; the average rating (shown until
-   * the user rates) fills them, partially for fractions, in the foreground color; empty stars are outlined.
+   * the user rates) fills them, partly for fractions, in the foreground color; empty stars are outlined.
    */
   .metro-rating {
     position: relative;

@@ -8,7 +8,7 @@ export interface PhoneFaceProps {
   size: "small" | "medium" | "wide";
   /** Index of the photo a cycle tile shows. */
   cycleIndex: number;
-  /** Localized count text. */
+  /** Translated count text. */
   formatCount: (count: number) => string;
 }
 

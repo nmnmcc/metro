@@ -286,7 +286,7 @@ export const Phone: Story = {
   },
 };
 
-/** Closing during entry and reopening reuses the phone backdrop and preserves the menu's focus. */
+/** Closing during entry and reopening reuses the phone backdrop and keeps the menu's focus. */
 export const PhoneInterrupted: Story = {
   parameters: { platform: "phone" },
   play: async ({ canvas, canvasElement }) => {

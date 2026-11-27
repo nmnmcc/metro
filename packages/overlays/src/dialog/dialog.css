@@ -65,8 +65,9 @@
   }
 
   /*
-   * Phone: a band across the top of the screen in the chrome color. Title semibold 32, message semilight 22.667, two
-   * half-width buttons with 3px borders, all inset 24 phone pixels. It swivels in and out; only the scrim fades.
+   * Phone: a band across the top of the screen in the chrome color. Title semibold 32, message semilight 22.667,
+   * two half-width buttons with 3 px borders, all inset 24 phone pixels. It swivels in and out; only the scrim
+   * fades.
    */
   .metro-dialog[data-platform="phone"] {
     bottom: auto;

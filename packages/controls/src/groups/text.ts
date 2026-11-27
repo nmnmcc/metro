@@ -1,4 +1,4 @@
-// Owned by the controls/text work stream.
+// Owned by the controls/text group.
 export { RichText } from "../rich-text/rich-text.js";
 export type { RichTextAlign, RichTextProps, RichTextRegion, TextTrimming } from "../rich-text/rich-text.js";
 export { RichTextInlineUI } from "../rich-text/inline-ui.js";

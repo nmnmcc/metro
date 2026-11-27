@@ -97,7 +97,7 @@ export function monthValues(year: number, { min, max }: DateRange): number[] {
   return span(first, last);
 }
 
-/** Days of `year`-`month` inside the range; month lengths and leap years come from the calendar. */
+/** Days of the given year and month within the range. Get month lengths and leap years from the calendar. */
 export function dayValues(year: number, month: number, { min, max }: DateRange): number[] {
   const first = year === min.year && month === min.month ? min.day : 1;
   const last = year === max.year && month === max.month ? max.day : daysInMonth(year, month);
@@ -153,8 +153,8 @@ function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): Da
 }
 
 /**
- * Field order for `locale` (e.g. month-day-year in en-US, day-month-year in en-GB and Arabic, year-month-day in
- * Chinese), read from a full date formatted with the given styles. Only `fields` are returned.
+ * Field order for `locale` (for example, month-day-year in en-US, day-month-year in en-GB and Arabic,
+ * year-month-day in Chinese), read from a full date formatted with the given styles. Only `fields` are returned.
  */
 export function dateFieldOrder(
   locale: string,
@@ -219,7 +219,7 @@ export function formatDate(
   }).format(date);
 }
 
-/** Localized field name (`"month"`, `"月"`, `"الشهر"`) for labels and placeholders. */
+/** Translated field name (`"month"`, `"月"`, `"الشهر"`) for labels and placeholders. */
 export function dateFieldName(field: DateField, locale: string): string {
   return new Intl.DisplayNames(locale, { type: "dateTimeField" }).of(field) ?? field;
 }

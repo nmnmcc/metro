@@ -8,9 +8,9 @@ export interface RichTextInlineUIProps extends ComponentPropsWithRef<"span"> {}
 
 /**
  * Interactive UI (a button, an image with a caption, a control) placed inline in rich text. It sits on the
- * baseline like a glyph and never splits across boxes. Its children stay live React content even when the
- * RichTextBlock lays its text out across linked overflow boxes: they render into one host element that moves
- * into whichever box shows this inline, so state, focus and handlers are kept.
+ * baseline like a icon and never splits across boxes. Its children stay live React content even when the
+ * RichTextBlock lays its text out across linked overflow boxes: they render into one host element that moves into
+ * whichever box shows this inline, so state, focus and handlers are kept.
  */
 export function RichTextInlineUI({ children, className, ref, ...props }: RichTextInlineUIProps): ReactElement {
   const [host] = useState(() => {

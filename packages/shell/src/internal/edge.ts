@@ -59,7 +59,7 @@ export function edgeAt(
 
 /**
  * Whether a touch that started on `edge` and ended at `end` is an inward edge swipe: it travelled at least
- * `travel` away from the edge, mostly perpendicular to it.
+ * `travel` away from the edge, mostly at a right angle to it.
  */
 export function isEdgeSwipe(
   start: Point,

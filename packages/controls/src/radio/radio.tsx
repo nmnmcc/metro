@@ -22,9 +22,9 @@ export interface RadioGroupProps extends Omit<
   ComponentPropsWithRef<"fieldset">,
   "onChange" | "defaultValue" | "children" | "disabled" | "form"
 > {
-  /** The group's label (METRO.md §6.1), shown above the options. */
+  /** The group's label, shown above the options. */
   label: ReactNode;
-  /** Form field name shared by the radios. Defaults to a generated name. */
+  /** Form field name shared by the radios. The default is a generated name. */
   name?: string;
   value?: string | null;
   defaultValue?: string | null;
@@ -34,7 +34,7 @@ export interface RadioGroupProps extends Omit<
   disabled?: boolean;
   /** One option must be selected before the form submits. */
   required?: boolean;
-  /** Inline error that says how to fix the choice (METRO.md §6.2). */
+  /** Inline error that says how to fix the choice. */
   error?: ReactNode;
   /** Associates the radios with a form elsewhere in the document. */
   form?: string;

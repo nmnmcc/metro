@@ -281,7 +281,7 @@
     position: relative;
   }
 
-  /* Failure surface (METRO.md §6.2): what happened and how to try again. */
+  /* Failure surface: what happened and how to try again. */
   .metro-media-player-error {
     display: flex;
     flex-direction: column;

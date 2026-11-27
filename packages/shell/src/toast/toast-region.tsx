@@ -12,9 +12,9 @@ import type { ToastEntry, ToastQueue } from "./queue.js";
 export interface ToastRegionProps extends Omit<ComponentPropsWithRef<"section">, "children"> {
   /** The queue to show; defaults to the ShellProvider's (see `useToasts`). */
   queue?: ToastQueue;
-  /** Accessible name of the region. Defaults to "Notifications". */
+  /** Name that assistive technology reads for the region. The default is "Notifications". */
   label?: string;
-  /** Accessible name of each toast's close button. Defaults to "Close". */
+  /** Accessible name of each toast's close button. The default is "Close". */
   closeLabel?: string;
   /** App name and small logo shown on each toast; default to the ShellProvider's. */
   appName?: string;
@@ -238,10 +238,10 @@ function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateE
 }
 
 /**
- * Where toasts appear. On desktop they slide in from the end edge at the top-end corner, up to three stacked,
- * with their image, up to three lines and the app logo; a tap activates, the close button or a swipe toward the
- * end edge dismisses. On phones one toast at a time slides down across the top: app icon, bold title and text
- * on one line. Toasts stay while pointed at or focused, and each new one is announced politely.
+ * On desktop, toasts slide in from the end edge at the top end corner. Up to three stack. Each can show its image,
+ * up to three lines, and the app logo. Tap to open it. Close it with the close button or a swipe toward the end
+ * edge. On phone, one toast at a time slides down across the top, with an app icon, bold title, and one line of
+ * text. A toast stays while the pointer or focus is on it. An ARIA live region announces new toasts.
  */
 export function ToastRegion({
   queue: queueProp,

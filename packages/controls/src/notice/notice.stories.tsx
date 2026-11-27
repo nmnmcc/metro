@@ -26,7 +26,7 @@ export const Success: Story = { args: { kind: "success", children: "Collection s
 const dismiss = fn();
 const retry = fn();
 
-/** A close control with a text label (METRO.md §6.2). */
+/** A close control with a text label. */
 export const Warning: Story = {
   args: {
     kind: "warning",
@@ -74,7 +74,7 @@ export const ErrorWithAction: Story = {
   },
 };
 
-/** An initially open notice is immediately visible. A new request reverses the current transition. */
+/** An at first open notice is at once visible. A new request reverses the current transition. */
 export const Dismissible: Story = {
   render: function Render(args) {
     const [open, setOpen] = useState(true);

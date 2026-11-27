@@ -25,13 +25,13 @@ export interface UserPosition {
 }
 
 export interface MapUserLocationProps {
-  /** Watch the device position. Defaults to `true`. */
+  /** Watch the device position. `true` by default. */
   active?: boolean;
-  /** Keep the map centered on the position as it changes. Defaults to `false`. */
+  /** Keep the map centered on the position as it changes. `false` by default. */
   follow?: boolean;
   /** Ask for the most accurate position (uses more power). */
   highAccuracy?: boolean;
-  /** Show the "Show my location" button with the map controls. Defaults to `true`. */
+  /** Show the "Show my location" button with the map controls. `true` by default. */
   button?: boolean;
   onLocationChange?: (position: UserPosition) => void;
   onStatusChange?: (status: UserLocationStatus) => void;

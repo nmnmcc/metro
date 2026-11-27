@@ -1,6 +1,6 @@
 @layer metro.controls {
   /*
-   * Slider, desktop: rows of 17 / 11 / 32 px around an 11px track in the rule color, the part below the value
+   * Slider, desktop: rows of 17 / 11 / 32 px around an 11 px track in the rule color, the part below the value
    * filled with the accent color, and an 11 × 11 thumb in the foreground color.
    */
   .metro-slider {
@@ -36,7 +36,7 @@
     background: var(--metro-text);
     z-index: 1;
   }
-  /* A 48px input area around the small thumb (METRO.md §7.1). */
+  /* A 48 px input area around the small thumb. */
   .metro-slider-thumb::before {
     content: "";
     position: absolute;
@@ -66,7 +66,7 @@
     z-index: var(--metro-z-tooltip);
   }
 
-  /* Tick marks: 1px marks, 6px tall outside the track with a 2px gap, or across it when inline. */
+  /* Tick marks: 1 px marks, 6 px tall outside the track with a 2 px gap, or across it when inline. */
   .metro-slider-ticks {
     position: absolute;
     inset-inline: 0;
@@ -93,7 +93,7 @@
     inset-block-start: calc(var(--metro-slider-before) + var(--metro-slider-track) + 0.125rem);
   }
 
-  /* Vertical: the minimum at the bottom; tool tip at the inline start of the thumb. */
+  /* Vertical: the least at the bottom; tool tip at the inline start of the thumb. */
   .metro-slider[data-orientation="vertical"] {
     display: inline-flex;
     block-size: 12.5rem;

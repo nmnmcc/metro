@@ -182,7 +182,7 @@ export const PhoneCancel: Story = {
   },
 };
 
-/** Phone in Traditional Chinese: localized page title and commands, year-month-day wheels. */
+/** Phone in Traditional Chinese: translated page title and commands, year-month-day wheels. */
 export const PhoneTraditionalChinese: Story = {
   args: {
     label: "出生日期",

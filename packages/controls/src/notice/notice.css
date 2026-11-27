@@ -1,7 +1,7 @@
 @layer metro.controls {
   /*
-   * Notice: a page-level message bar (METRO.md §6.2). Flat, square, the state color on its tinted surface; it
-   * slides in from the top edge it is attached to and back out through it.
+   * The notice is a flat bar with square corners. It uses the state color on a tinted surface and moves in and out
+   * through its top edge.
    */
   .metro-notice {
     --metro-notice-color: var(--metro-text);

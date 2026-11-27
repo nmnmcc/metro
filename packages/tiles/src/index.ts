@@ -1,6 +1,6 @@
 "use client";
 
-// Time source
+// Clock
 export { createManualScheduler, systemScheduler } from "./scheduler/scheduler.js";
 export type { ManualTileScheduler, TileScheduler } from "./scheduler/scheduler.js";
 

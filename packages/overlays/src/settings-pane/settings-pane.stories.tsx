@@ -29,7 +29,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Slides in at the end edge at 346px, full height; Back and Esc close it and focus returns. */
+/** Slides in at the end edge at 346 px, full height; Back and Esc close it and focus returns. */
 export const Narrow: Story = {
   play: async ({ canvas, step }) => {
     const trigger = canvas.getByRole("button", { name: "Settings" });
@@ -66,7 +66,7 @@ export const Narrow: Story = {
 
 const onBack = fn();
 
-/** 646px wide; Back runs `onBack`, for example to return to a list of settings. */
+/** 646 px wide; Back runs `onBack`, for example to return to a list of settings. */
 export const Wide: Story = {
   args: { width: "wide", title: "Account", onBack, defaultOpen: true },
   play: async ({ canvas }) => {

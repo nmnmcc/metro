@@ -31,8 +31,8 @@ export interface BackAction {
 }
 
 /**
- * A Back action that follows the user's actual history, or `undefined` when there is no entry to return to
- * (METRO.md §4: show Back only when it has a valid history entry). Pass it to `<Page back={…}>`.
+ * Pass this Back action to `<Page back={…}>`. It follows browser history. With no entry to return to, it gives
+ * `undefined` so the page can hide Back.
  */
 export function useBackAction(label = "Back"): BackAction | undefined {
   const { history } = useRouter<Router<AnyRoute>>();

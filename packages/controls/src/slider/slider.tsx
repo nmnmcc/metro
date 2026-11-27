@@ -25,24 +25,24 @@ export interface SliderProps {
   defaultValue?: number;
   /** Called continuously while the value changes. */
   onValueChange?: (value: number) => void;
-  /** Called when a drag or key press ends. */
+  /** Runs when a drag or key press ends. */
   onValueCommit?: (value: number) => void;
-  /** Defaults to 0. */
+  /** The default is 0. */
   min?: number;
-  /** Defaults to 100. */
+  /** The default is 100. */
   max?: number;
-  /** Values snap to multiples of `step` and the arrow keys move by it. Defaults to 1. */
+  /** Values snap to multiples of `step` and the arrow keys move by it. The default is 1. */
   step?: number;
-  /** Page Up / Page Down step. Defaults to 10. */
+  /** Page Up / Page Down step. The default is 10. */
   largeStep?: number;
-  /** Distance between tick marks, in value units. No ticks unless it is set. Marks closer than 20px are dropped. */
+  /** Distance between tick marks, in value units. No ticks unless it is set. Marks closer than 20 px are dropped. */
   tickInterval?: number;
-  /** Where tick marks are drawn. Defaults to `"inline"`. */
+  /** Where tick marks are drawn. The default is `"inline"`. */
   ticks?: SliderTicks;
   orientation?: "horizontal" | "vertical";
   /** Maximum at the start (horizontal) or the bottom (vertical). */
   reversed?: boolean;
-  /** Shows the value in a bubble above the thumb while it moves. Defaults to `true` on desktop, `false` on phone. */
+  /** Shows the value in a bubble above the thumb while it moves. The default is `true` on desktop, `false` on phone. */
   valueTooltip?: boolean;
   /** Formats the value bubble and the spoken value. */
   formatValue?: (value: number) => string;
@@ -61,9 +61,9 @@ const keyboardTooltipMs = 1000;
 const minTickSpacing = 20;
 
 /**
- * Metro slider. Desktop: a thin track filled with the accent color up to a small square thumb, and a value bubble
- * above the thumb while it moves (by drag or keyboard). Phone: a thick track with the accent fill and no visible
- * thumb. Supports steps, a large step, tick marks, vertical and reversed orientations, and native forms.
+ * Desktop shows a thin track with accent fill up to a small square thumb. Show the value in a bubble above the
+ * thumb while it moves with a drag or keys. Phone uses a thick track and accent fill, with the thumb hidden. Both
+ * support steps, a large step, tick marks, vertical or reversed direction, and native forms.
  */
 export function Slider({
   id,

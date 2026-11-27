@@ -40,7 +40,7 @@ export interface ListCollectionProps<T> extends ListViewCommonProps<T> {
   onSelectingChange?: ((selecting: boolean) => void) | undefined;
   /** Leave out groups that have no items (by default their headers show). */
   hideEmptyGroups?: boolean | undefined;
-  /** Called with the keys of items currently rendered (they enter and leave as the list is virtualized). */
+  /** Runs with the keys of items currently rendered (they enter and leave as the list is virtualized). */
   onRenderedItemsChange?: ((keys: readonly string[]) => void) | undefined;
 }
 
@@ -262,7 +262,7 @@ export function ListCollection<T>({
   });
   pinned.current = { focus: view.focusIndex, drag: view.drag?.from ?? -1 };
 
-  // Edge entry: leaving selection mode clears the selection; a selection made from outside (e.g. Select all)
+  // Edge entry: leaving selection mode clears the selection; a selection made from outside (for example, Select all)
   // enters selection mode.
   const { selectedKeys: currentKeys, setSelectedKeys } = view;
   const previous = useRef({ selecting, count: currentKeys.length });
@@ -494,7 +494,7 @@ export function ListCollection<T>({
         </div>
       </div>
       {needsProbe && flat.entries[0] && (
-        // The first item, measured off-screen, sizes every cell when no cell size is given.
+        // The first item, measured off-screen, sizes every cell if you leave out the cell size.
         <div ref={probeRef} className="metro-collection-probe" aria-hidden="true" inert>
           <div className="metro-collection-item-body">
             {renderItem(flat.entries[0].item, { index: 0, selected: false, focused: false, dragging: false })}

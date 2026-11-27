@@ -24,9 +24,9 @@ const slowBars: Readonly<Partial<Record<string, number>>> = { "slow-2g": 1, "2g"
 const dataLabels: Readonly<Partial<Record<string, string>>> = { "4g": "4G", "3g": "3G", "2g": "E", "slow-2g": "G" };
 
 /**
- * Approximates signal strength in bars from the connection quality the browser estimates. The web exposes
- * no radio signal strength, so this reflects effective throughput: offline 0, slow-2g 1, 2g 2, 3g 3, 4g 4,
- * and 4g with a round trip of 100 ms or less 5. Unknown quality on an online device reads as full strength.
+ * Approximates signal strength in bars from the connection quality the browser estimates. The web exposes no radio
+ * signal strength, so this reflects effective throughput: offline 0, slow-2g 1, 2g 2, 3g 3, 4g 4, and 4g with a
+ * round trip of 100 ms or less 5. Unknown quality on an online device is read as full strength.
  */
 export function signalBars(network: NetworkState): number {
   if (!network.online) return 0;

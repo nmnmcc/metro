@@ -1,20 +1,10 @@
 # @nmnmcc/metro-navigation
 
-Metro information architecture for React 19: `Page`, `Hub` + `HubSection`, `PanRegion`, `Panorama` +
-`PanoramaSection`, `Pivot` + `PivotTab`, `SemanticZoom` and `FlipView`. Styles live in `@layer metro.navigation`
-(`@nmnmcc/metro-navigation/styles.css`).
+This React 19 package provides `Page`, `Hub` and `HubSection`, `PanRegion`, `Panorama` and `PanoramaSection`, `Pivot` and `PivotTab`, `SemanticZoom`, and `FlipView`. Import `@nmnmcc/metro-navigation/styles.css` for the `metro.navigation` CSS layer.
 
-All components read `useMetroPlatform()`: `desktop` uses the 20 px wide-page grid, `phone` uses logical pixels of
-a 480 px screen (`calc(n * var(--metro-wp))`). Everything mirrors for right-to-left through logical properties and
-direction-aware gesture math. Breakpoints are container queries on the `MetroProvider` (`container: metro`), so a
-page lays out for the space available to the app (METRO.md §2, §9.1).
+Each component reads `useMetroPlatform()`. Desktop uses the 20 px wide-page grid. Phone sizes use logical pixels on a 480-unit screen, written as `calc(n * var(--metro-wp))`. CSS logical properties and gesture rules mirror the layout and input for right-to-left writing. Container queries on `MetroProvider` (`container: metro`) use the space the app actually has.
 
-Touch and pen pan native scroll-snap containers with oversized snap areas for wide sections. Motion drives
-programmatic scrolling and view switches, and scroll-linked effects follow the same position for Panorama
-parallax and the Pivot header. New input can retarget an active scroll from its current position. Native
-`scrollend` commits touch and pen selection, while Motion completion commits programmatic selection.
-Wraparound, release velocity, wheel stepping, and the semantic pinch use gesture math tested in
-`src/gesture/gesture.test.ts`.
+Touch and pen use native scroll snapping. A wide section has a snap area large enough to pan within it. Motion scrolls from code and animates view changes. Panorama and Pivot use the scroll position to move the extra layers and the header. New input can change the scroll target from its current position. Native `scrollend` sets the selection for touch and pen. Motion sets it when a scroll from code ends. Gesture tests in `src/gesture/gesture.test.ts` cover wrapping, speed at release, wheel steps, and the Semantic Zoom pinch.
 
 ## Page
 
@@ -24,26 +14,28 @@ Wraparound, release velocity, wheel stepping, and the semantic pinch use gesture
 </Page>
 ```
 
-| Prop | |
+| Prop | What it does |
 | --- | --- |
-| `title` | The `h1` (`tabIndex=-1`, `data-metro-page-heading`) that names where the user is. |
-| `appTitle` | Phone only: the application title in capitals above the page title. |
-| `back` | `{ label, onBack }` for the round Back button, or a ready-made element (the router's Back). Desktop only; on phone the system Back key goes back. |
-| `utilities` | Commands aligned to the end of the header. |
-| `axis` | `vertical` (default) or `responsive` (content runs edge to edge so a hub can pan). |
-| `pageKey` / `animate` | When `pageKey` changes, header and content enter against the reading direction (`enterPage`). Pass `animate={false}` when a router runs its own transition. |
+| `title` | The `h1` names the current page and has `tabIndex=-1` and `data-metro-page-heading`. |
+| `appTitle` | On phones, the app name in capitals above the page title. |
+| `back` | Pass `{ label, onBack }` for a round Back button, or an element such as the router's Back button. Phones use the system Back key. |
+| `utilities` | Commands at the end edge of the header. |
+| `axis` | `vertical` by default. Use `responsive` for content that runs edge to edge so a hub can pan. |
+| `pageKey` / `animate` | When `pageKey` changes, `enterPage` brings the heading and content in against the reading direction. Set `animate={false}` when a router handles the transition. |
 
-`PageHeader` is exported for custom page layouts.
+Use the exported `PageHeader` to build a custom layout.
 
-Desktop metrics (container width): wide ≥ 80em — title start 120 px, baseline 100 px, content top 140 px, bottom
-space 60 px (so content ends at y = 708 in a 1366 × 768 window), title 56/68 Light; medium 48–80em — 60 / 90 /
-120 px, title 48/60; narrow < 48em — 20 / 64 / 88 px, title 38/48; below 36em a title next to Back keeps a 58 px
-inset. The Back button sits in the margin 20 px before the title guide on wide pages and before the title
-elsewhere. Phone: title panel 12,17,0,28; application title 20 px in capitals at x = 24; page title 72 px
-SemiLight at x = 21 (its side bearing lands on the 24 px guide), −7 px below the application title; content on the
-24 px guide.
+| Desktop container width | Title start, baseline, content top | Title size / line height |
+| --- | --- | --- |
+| ≥ 80em | 120 / 100 / 140 px | 56/68 px, Light |
+| 48em to below 80em | 60 / 90 / 120 px | 48/60 px |
+| < 48em | 20 / 64 / 88 px | 38/48 px |
 
-## Hub, HubSection and PanRegion
+A wide page leaves 60 px below its content, so content ends at y = 708 in a 1366 × 768 window. Back sits in the margin, 20 px before the title guide on a wide page. At other sizes it sits before the title. Below 36em a title beside Back keeps a 58 px inset.
+
+On phones, the title panel padding is 12 / 17 / 0 / 28. The app title is 20 px in capitals at x = 24. The page title is 72 px SemiLight at x = 21, so the space at the side of the letters puts them on the 24 px guide. It starts 7 px above the bottom of the app title. Content starts on the 24 px guide.
+
+## Hub, HubSection, and PanRegion
 
 ```tsx
 <Hub label="Browse photos">
@@ -52,22 +44,11 @@ SemiLight at x = 21 (its side bearing lands on the 24 px guide), −7 px below t
 </Hub>
 ```
 
-- Wide views (≥ 80em) pan sideways: sections side by side, 80 px apart, starting on the page's start guide; the
-  end padding is part of the scroll range so the last section ends on the same margin. Below 80em the sections
-  stack and scroll down (METRO.md §11.2). `orientation` forces `horizontal` or `vertical`.
-- The vertical wheel pans sideways (not with Shift/Ctrl/Alt, nor over `textarea`, `select` or
-  `[data-metro-native-scroll]`). The focused region pans with Left/Right (60 px), Page Up/Down (one viewport)
-  and Home/End.
-- Section headers: a `headerLink` element (cloned with the header text and a chevron) or `onHeaderClick` (a
-  button) makes the header interactive and opens the full section (METRO.md §4); otherwise it is static text.
-  On a header, Left/Right (mirrored for RTL; Up/Down when stacked) move focus to the previous/next interactive
-  header and bring its section into view; Page Up/Down do the same and align it with the start guide; Home/End pan
-  to the ends and leave focus.
-- `value` becomes the section's `data-metro-anchor`, so `SemanticZoom` and view restore can find it. When the axis
-  changes with the window, the focused (or first visible) `data-metro-anchor` item is scrolled back into view and
-  keeps focus.
-- `PanRegion` is the bare pan surface (the hub without section keyboard handling), for wide content that is not a
-  hub.
+- At 80em and wider, sections sit side by side, 80 px apart, from the page's start guide. The end padding is part of the scroll range, so the last section can end at the same margin. Below 80em, sections stack and scroll down. Set `orientation` to `horizontal` or `vertical` to pick the axis yourself.
+- The vertical wheel pans sideways. Shift, Ctrl, and Alt keep their usual wheel behavior, as do `textarea`, `select`, and `[data-metro-native-scroll]`. When the region has focus, Left and Right move 60 px, Page Up and Page Down move one viewport, and Home and End go to the ends.
+- A section header is plain text by default. Add `headerLink` to open the full section as a link, or `onHeaderClick` to use a button. The link gets the header text and a chevron. From a header, Left and Right move focus between interactive headers and bring their sections into view. The keys mirror in right-to-left layouts. When sections stack, use Up and Down. Page Up and Page Down also line the header up with the start guide. Home and End pan to the ends and keep focus where it is.
+- The section's `value` becomes its `data-metro-anchor` for Semantic Zoom and view restore. When the scroll axis changes, the hub brings the focused anchor, or the first visible anchor, back into view and keeps focus.
+- Use `PanRegion` for wide content that pans without the Hub's section keys.
 
 ## Panorama
 
@@ -78,34 +59,16 @@ SemiLight at x = 21 (its side bearing lands on the 24 px guide), −7 px below t
 </Panorama>
 ```
 
-Behavior:
+- Three layers move at different speeds. Sections follow the finger 1:1. The title and background move at a rate of `(layerWidth − viewport) / (last section position)` compared with the sections. A title narrower than the screen stays still. On a phone with four 432 px sections, a 1024 px background, and a 700 px title, the background moves at 0.42× and the title at 0.17× the section speed.
+- Sections are `min(viewport − 48, 432)` logical px wide. This leaves 48 px of the next section in view on a phone. Wider screens show more sections.
+- A flick moves one section through `scroll-snap-stop: always`. A slow pan snaps to the nearest section. A `wide` section can be wider than the screen. It pans freely inside its edges, snaps to either edge, and moves its header at half speed.
+- After the last section comes the first. Before the first comes the last. The background repeats without a visible join. The title leaves at the start edge while its copy enters from the end. Wrapping turns off when all sections fit.
+- A mouse drag uses speed at release to follow the same snap rules. Each vertical wheel step moves one section unless a list inside it can scroll. When the region has focus, Left and Right move one section and mirror for right-to-left layouts. A wide section first stops at its far edge. Home and End go to the first and last sections.
+- With reduced motion, pans happen at once and the extra layers stay still.
 
-- Three layers move at their own rates: sections 1:1 with the finger; the title and the background in
-  proportion to their extra width (`(layerWidth − viewport) / (last section position)`), so the rate of motion is
-  set by the width of the content relative to the width of the layer. A title narrower than the screen stays
-  still. Typical phone values (four 432 px sections, 1024 px background, 700 px title): background 0.42×, title
-  0.17× the section speed.
-- Sections are `min(viewport − 48, 432)` logical px wide, so 48 px of the next section peeks in; wider screens
-  show more sections.
-- A flick moves exactly one section (`scroll-snap-stop: always`); a slow pan snaps to the nearest section. A
-  `wide` section is laid out sideways and may exceed the screen: it pans freely inside and snaps to either edge,
-  and its header drifts at half speed.
-- Wraparound: from the last section the first follows (and the last precedes the first). The background
-  repeats seamlessly; the title leaves through the start edge while its copy enters from the end. Wrapping turns
-  off when all sections fit on the screen.
-- Mouse: drag with release velocity (same snapping rules); vertical wheel moves one section per notch unless a
-  list inside the section can scroll. Keyboard on the focused region: Left/Right (mirrored for RTL) move one
-  section (a wide section first stops at its far edge), Home/End go to the first/last.
-- Reduced motion: smooth pans become instant and the layers hold still.
+On phones, the title is 186.667 px Light with a 10 px start inset. Sections start 196 px from the top. Section headers are 72 px SemiLight with 26 px below. Content starts at a 24 px inset and scrolls down within its section.
 
-Phone metrics: title 186.667 px Light, 10 px start inset; sections start 196 px from the top; section headers 72 px
-SemiLight with 26 px below; section content on a 24 px start inset, scrolling vertically inside the section.
-
-Accessibility: the canvas is a focusable `region` named by the title, each section a `group` named by its header.
-A panorama is one continuous page of peer sections that are all present and readable in order, not a set of
-mutually exclusive panels, so it is not a tab list: there are no tab headers, and every section's content stays
-in the reading and focus order (focusing into a section brings it into view). The current section is announced
-politely ("history 2 of 4", `positionLabel`). Wrap copies are `inert` and hidden from assistive technology.
+The canvas is a focusable `region` named by the title. Each section is a `group` named by its header. Every section stays in the reading and focus order on one long page. Focus within a section brings it into view. An ARIA live region announces the current section with `positionLabel`, for example "history 2 of 4". Wrap copies are `inert` and hidden from assistive technology.
 
 ## Pivot
 
@@ -116,24 +79,14 @@ politely ("history 2 of 4", `positionLabel`). Wrap copies are `inert` and hidden
 </Pivot>
 ```
 
-`PivotTab` children (composition, like the tabs it renders) rather than an `items` array: each tab owns arbitrary
-React content and its own panel props, headers are React nodes, and `value` keys selection, so composition reads
-naturally and keeps content colocated.
+Use `PivotTab` children to keep the React header, content, and panel props together for each tab. Use `value` as the selection key.
 
-- Header strip: the selected header is first at the start edge in the text color; the others follow in order in
-  the muted color, and the ones before the selected header wrap to the end. Headers that do not fit are clipped.
-  While swiping, the strip travels with the content (one page of swipe moves it by one header) and the previous
-  header waits just before the start edge.
-- Swiping moves to the next/previous view and loops from the last to the first. Tapping a header switches
-  directly: the strip slides to its new order and the new content enters (`enterContent`).
-- Tabs pattern: `tablist` / `tab` / `tabpanel`, automatic activation, Left/Right (mirrored) with wrap, Home/End.
-  Unselected panels are `inert`.
-- `lazy`: content renders once shown, plus the neighbors of the selected tab so a swipe never shows an empty page.
-- Phone metrics: title 20 px in capitals at x = 24, 17 px from the top; headers 72 px SemiLight, first header text
-  on the 24 px guide, 22 px between headers; panels 28 px below the headers on the 24 px guide. Desktop: the pivot
-  sits on the page guide; caption-size title, 34 px Light headers.
-- The muted header color is the theme's `--metro-muted` token (4.5:1 against the canvas), which keeps the
-  selected/unselected contrast while meeting METRO.md §3.2.
+- The selected header comes first at the start edge in the text color. The rest follow in muted color. Headers before the selected one wrap to the end. Headers that do not fit are cut off. Swiping one view moves the strip by one header. The previous header waits just before the start edge.
+- Swipe to go to the next or previous view. The views wrap between the first and last. Tap a header to switch straight to it. The strip slides into its new order and the content enters with `enterContent`.
+- The tabs use `tablist`, `tab`, and `tabpanel`. Left and Right move and select a tab. They mirror for right-to-left writing and wrap at the ends. Home and End go to the first and last tabs. Unselected panels are `inert`.
+- With `lazy`, the current tab and its neighbors render so a swipe has content to show. A tab stays rendered after it has been shown.
+- On phones, the title is 20 px in capitals at x = 24 and 17 px from the top. Headers are 72 px SemiLight, with the first text on the 24 px guide and 22 px between headers. Panels are 28 px below the headers, on the 24 px guide. On desktop the pivot sits on the page guide, with a caption-size title and 34 px Light headers.
+- The `--metro-muted` color sets unselected headers apart from the selected header and keeps 4.5:1 contrast against the canvas.
 
 ## SemanticZoom
 
@@ -144,23 +97,12 @@ naturally and keeps content colocated.
 </SemanticZoom>
 ```
 
-- Item view (`children`) and overview (`overview`, or the standard tile overview built from `groups`) share
-  `data-metro-anchor` values.
-- Zoom out: pinch closed (two touch contacts whose distance shrinks on two consecutive moves and by ≥ 10 px),
-  Ctrl + wheel down (also touchpad pinch), Ctrl + Minus, the desktop zoom-out button, or the optional visible switch.
-  Zoom in: spread, Ctrl + wheel up, Ctrl + Plus, or pick a group.
-- The anchor in view (the focused one, else the first visible) is scrolled into view in the other view and focus
-  moves to its first focusable element (a group heading with `tabIndex=-1` works). Picking a group opens the item
-  view at that group (METRO.md §4).
-- Transition: desktop scales the outgoing view to 0.65 (`zoomFactor`, 0.2–0.8) and the incoming one from 1/0.65,
-  cross-fading, 333 ms ease-in-out, around the point of the gesture; phone cross-fades; reduced motion switches at
-  once. Trying to zoom past the last view nudges it.
-- Desktop zoom-out button: a 25 px square 21 px above the bottom and 4 px from the end edge (48 px input area); it
-  fades in when the mouse moves more than 8 px and fades out 3 s after it rests. It is a pointer affordance
-  (`aria-hidden`, out of the tab order) because Ctrl + Minus/Plus and the optional visible switch cover keyboard
-  and assistive technology users.
-- `locked` keeps the current view; `zoomedOut` / `defaultZoomedOut` / `onZoomedOutChange` control it; `axis`
-  keeps the overview on the same pan axis as the items.
+- The item view (`children`) and overview (`overview` or the tiles built from `groups`) use matching `data-metro-anchor` values.
+- To zoom out, pinch closed, use Ctrl + wheel down or Ctrl + Minus, or use the desktop zoom-out button or optional visible switch. A pinch needs two touch contacts that move closer twice in a row and shrink the gap by at least 10 px. A touchpad pinch also works through Ctrl + wheel.
+- To zoom in, spread, use Ctrl + wheel up or Ctrl + Plus, or pick a group. The switch also works in either direction. The focused anchor, or first visible anchor, comes into view in the other view. Focus moves to its first focusable element, such as a heading with `tabIndex=-1`. Picking a group opens the item view at that group.
+- On desktop, the outgoing view scales to 0.65 and the incoming view starts at 1/0.65. Set `zoomFactor` from 0.2 to 0.8 to change these sizes. The two views fade and scale around the gesture point over 333 ms with ease-in-out. Phones use a cross-fade. Reduced motion switches at once. Trying to zoom past the last view moves it a little.
+- The desktop zoom-out button is a 25 px square with a 48 px input area. It sits 21 px above the bottom and 4 px from the end edge. It fades in after more than 8 px of mouse movement and fades out after 3 s at rest. It uses `aria-hidden` and stays out of the tab order. Ctrl + Minus or Plus and the optional visible switch give keyboard and assistive technology users a way to switch.
+- Use `locked` to keep the current view. Use `zoomedOut`, `defaultZoomedOut`, and `onZoomedOutChange` to set or track it. Set `axis` to keep the overview and item view on the same pan axis.
 
 ## FlipView
 
@@ -168,20 +110,15 @@ naturally and keeps content colocated.
 <FlipView label="Trip photos" items={photos} getKey={(photo) => photo.id} renderItem={(photo) => <img … />} indicator />
 ```
 
-- One item at a time; touch swipes follow the finger and snap one item per flick; no wrap.
-- Mouse: the previous/next buttons (20 × 36 px squares centered on the side edges, 70 × 16 px on the top and
-  bottom when vertical, in 48 px input areas) fade in while the mouse moves, hide 3 s after it rests, hide on touch,
-  and are absent on the first/last item. Mouse drag flicks with release velocity.
-- Keyboard on the focused view: Left/Right (mirrored) or Up/Down when vertical, Page Up/Down, Home/End.
-- `transition`: `fade` (desktop default) — the current item fades out (167 ms) while the next enters 40 px against
-  the reading direction (1 s decelerate); `slide` (phone default) — the items slide like a swipe.
-- Only `overscan` (default 1) items on each side of the current one are rendered.
-- Accessibility: a focusable `region`; each item a `group` named "2 of 5" (`positionLabel`); items out of view are
-  `inert`; the position is announced politely. The edge buttons are pointer affordances (`aria-hidden`, out of the
-  tab order) because the keys do the same.
-- `indicator` draws a context indicator (one square per item, the current one filled).
+- Show one item at a time. Touch follows the finger and each flick snaps one item. The first and last items are the ends.
+- The mouse can drag with speed at release. Previous and Next buttons are 20 × 36 px, centered on the side edges, or 70 × 16 px at the top and bottom in a vertical view. Each has a 48 px input area. They fade in while the mouse moves and hide after 3 s at rest or on touch. Each button appears only when there is an item in its direction.
+- When the view has focus, use Left and Right (mirrored for right-to-left writing), or Up and Down for a vertical view. Page Up, Page Down, Home, and End also work.
+- With `transition="fade"`, the desktop default, the current item fades over 167 ms and the next enters 40 px against the reading direction over 1 s with a slowing curve. With `transition="slide"`, the phone default, items slide like a swipe.
+- The view renders only `overscan` items on each side of the current item. The default is 1.
+- The view is a focusable `region`. Each item is a `group` named by `positionLabel`, such as "2 of 5". Items out of view are `inert`. An ARIA live region announces the position. The edge buttons use `aria-hidden` and stay out of the tab order because the view has keys for the same actions.
+- `indicator` draws one square per item and fills the current square.
 
-## Migrating from the previous Page / PanRegion / HubSection / SemanticZoom
+## Update older Page, PanRegion, HubSection, and SemanticZoom code
 
 | Before | Now |
 | --- | --- |
@@ -199,21 +136,19 @@ naturally and keeps content colocated.
 
 ## References
 
-Experience references (behavior and metrics were recorded from these; no API shapes or names were taken):
+These sources show the behavior and sizes that Metro follows. Metro uses React and web APIs and names.
 
-- https://learn.microsoft.com/en-us/previous-versions/windows/apps/hh202912(v=vs.105) — phone panorama design
-  guidance: wraparound, five sections or fewer, title rate slower than the content and the background, section
+- https://learn.microsoft.com/en-us/previous-versions/windows/apps/hh202912(v=vs.105) — phone panorama design. It covers wraparound, five sections or fewer, title rate slower than the content and the background, section
   title behavior for sections wider than the screen, background art sizes (480–1024 × 800).
 - https://learn.microsoft.com/en-us/previous-versions/windows/apps/ff941126(v=vs.105) — panorama anatomy: three
   layers moving in unison from a pan on any layer, title leaving in its direction of travel and re-entering from the
   other side on wrap, sections moving 1:1, background stretched to the height, wide sections snapping to both
   edges and panning freely, optional section headers that take no space when absent.
-- https://learn.microsoft.com/en-us/previous-versions/windows/apps/hh202919(v=vs.105) — phone pivot guidance:
-  looping from the last view to the first, fixed header height, no nesting.
-- https://learn.microsoft.com/en-us/previous-versions/windows/apps/ff941097(v=vs.105) — pivot anatomy: current
+- https://learn.microsoft.com/en-us/previous-versions/windows/apps/hh202919(v=vs.105) — phone pivot design. It covers looping from the last view to the first, fixed header height, no nesting.
+- https://learn.microsoft.com/en-us/previous-versions/windows/apps/ff941097(v=vs.105) — pivot layout. It shows the current
   header highlighted, headers shown until they exceed the width.
-- https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/pivot — pivot header carousel: the active
-  header moves into the first position; tapping a header navigates.
+- https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/pivot — pivot header strip. The active
+  header moves into the first position. Tapping a header navigates.
 - https://jeffwilcox.blog/2010/08/looking-ahead-at-panorama-and-pivot/ — panorama and pivot behavior: flicks move
   quickly between items, panning past a threshold snaps, both wrap, returning users to the last section.
 - http://tableless.github.io/exemplos/pdf/guidelines-interface-mobiles/UI%20Design%20and%20Interaction%20Guide%20for%20Windows%20Phone%207%20v2.0.pdf
@@ -225,11 +160,11 @@ Experience references (behavior and metrics were recorded from these; no API sha
 - https://learn.microsoft.com/en-us/windows/apps/design/controls/semantic-zoom — semantic zoom experience: the
   same collection in two views, pinch, Ctrl + wheel and Ctrl + Plus/Minus switching, picking a group jumps to it,
   a zoom-out button for mouse users. The 0.65 zoom factor, 333 ms scale and cross-fade, two-move pinch
-  recognition and the button's 8 px / 3 s show and hide rules were observed on the desktop experience.
+  recognition and the button's 8 px / 3 s show and hide rules come from observations of the desktop UI.
 - https://learn.microsoft.com/en-us/windows/apps/design/controls/flipview — flip view experience: one item at a
   time, previous/next buttons on mouse hover, keyboard stepping, context indicator. The 20 × 36 and 70 × 16 px
   buttons, their 3 s fade, the fade-out/enter-content navigation and the keyboard map (arrows, Page Up/Down,
-  Home/End, no wrap) were observed on the desktop experience; the hub's header keyboard navigation (arrows move
+  Home/End, no wrap) come from observations of the desktop UI; the hub's header keyboard navigation (arrows move
   between headers, Page Up/Down align a header with the start, Home/End pan without moving focus) likewise.
-- `docs/METRO.md` — the binding grid (§2), navigation and Semantic Zoom rules (§4), gestures (§7), motion (§8),
+- `docs/METRO.md` — the required grid (§2), navigation and Semantic Zoom rules (§4), gestures (§7), motion (§8),
   layout changes (§9.1), RTL (§10) and reference layouts (§11).

@@ -1,7 +1,7 @@
 @layer metro.collections {
   /*
-   * ListView (and GroupedList, which shares its structure). Rows of text or blocks keep a 20 px clear gap
-   * between content boxes (METRO.md §2.1); each item insets its content 4 px inside the selection border.
+   * ListView and GroupedList share this layout. Leave 20 px between row content boxes for text or blocks. Each row
+   * puts its content 4 px inside the selection border.
    */
   .metro-list-view,
   .metro-grouped-list {

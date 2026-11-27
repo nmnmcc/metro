@@ -118,7 +118,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A long grouped list with a pinned group header. Tap a header to open the jump list of every group (empty ones dimmed); choose one to bring it to the top.",
+          "The current group heading stays in view as the list scrolls. Tap a heading to show all groups in the jump list. Empty groups are dim. Choose a group to bring it to the top.",
       },
     },
   },

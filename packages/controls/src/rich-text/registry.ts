@@ -38,7 +38,7 @@ export function registerRegion(box: Omit<OverflowRegion, "maxLines">): () => voi
   };
 }
 
-/** Refreshes layout and reading order without releasing a mounted region. */
+/** Update the layout and reading order and keep the region mounted. */
 export function updateRegion(root: HTMLElement, id: string, maxLines: number): void {
   const region = regions.get(root);
   if (!region || (region.id === id && region.maxLines === maxLines)) return;
@@ -47,7 +47,7 @@ export function updateRegion(root: HTMLElement, id: string, maxLines: number): v
   regionsChanged();
 }
 
-/** Subscribes to region registration changes. */
+/** Watches region registration changes. */
 export function subscribeRegions(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

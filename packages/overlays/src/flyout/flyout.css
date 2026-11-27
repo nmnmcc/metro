@@ -1,5 +1,5 @@
 @layer metro.overlays {
-  /* Flyout: 2px border, 20px content padding (17px above), 70 × 54 to 450 × 718 px. */
+  /* Flyout: 2 px border, 20 px content padding (17 px above), 70 × 54 to 450 × 718 px. */
   .metro-flyout {
     padding: 17px 20px 20px;
     min-inline-size: 70px;

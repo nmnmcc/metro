@@ -141,7 +141,7 @@ export const Controlled: Story = {
   },
 };
 
-/** A one-shot command closes the flyout as soon as it runs (METRO.md §5). */
+/** A one-shot command closes the flyout as soon as it runs. */
 export const Confirmation: Story = {
   args: {
     children: (close) => (

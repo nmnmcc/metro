@@ -50,7 +50,7 @@ export function BatteryGlyph({ level, charging }: { level: number; charging: boo
   );
 }
 
-/** Wi‑Fi glyph; the strength is announced, the glyph keeps the Metro icon. */
+/** Wi‑Fi icon; the strength is announced, the icon keeps the Metro icon. */
 export function WifiGlyph(): ReactElement {
   return <Icon name="wifi" className="metro-status-bar-glyph" />;
 }

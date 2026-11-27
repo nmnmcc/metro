@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
-/** 2.7 mm at 96 CSS px per inch: the tap / pan / cross-slide threshold (METRO.md §7.2, Guidelines for cross-slide). */
+/** At 96 CSS px per inch, 2.7 mm of movement tells a tap from a pan or a cross-slide. */
 export const CROSS_SLIDE_SELECT = 10.2;
 /**
- * Rearrange threshold. Past the selection zone the item meets a "speed bump" (friction) and a longer slide turns
- * into a drag. 11 mm matches the base touch size of METRO.md §7.1.
+ * Past the selection zone, friction slows the item at a "speed bump." A slide beyond 11 mm starts a drag. This is
+ * also the base size of a touch target and its gap.
  */
 export const CROSS_SLIDE_REARRANGE = 41.6;
 /** Largest hint offset of an item following a cross-slide (desktop selection hint: 23 px). */
@@ -14,7 +14,7 @@ const HINT = 23;
 export type CrossSlideState = "idle" | "selecting" | "speed-bump";
 
 export interface CrossSlideOptions {
-  /** Scroll axis of the collection; the cross-slide runs perpendicular to it. */
+  /** Scroll axis of the collection; the cross-slide runs at a right angle to it. */
   axis: "horizontal" | "vertical";
   /** Commits a selection when the finger lifts inside the selection zone. */
   onSelect: () => void;
@@ -39,9 +39,9 @@ export interface CrossSlide {
 }
 
 /**
- * Metro cross-slide for touch: a short slide perpendicular to the scroll axis selects the item (applied
- * when the finger lifts), within a 90° zone; moving along the scroll axis first pans instead; a longer slide
- * past the speed bump starts a drag when reordering is allowed (METRO.md §7.2).
+ * With touch, slide across the scroll axis within a 90° zone to preview selection. Lifting the finger applies the
+ * choice. Moving along the scroll axis first pans the list. A longer slide past the speed bump starts a drag when
+ * the item can move.
  */
 export function useCrossSlide({ axis, onSelect, onRearrange, disabled = false }: CrossSlideOptions): CrossSlide {
   const [state, setState] = useState<CrossSlideState>("idle");
@@ -85,7 +85,7 @@ export function useCrossSlide({ axis, onSelect, onRearrange, disabled = false }:
         const across = Math.abs(delta.across);
         if (!start.cross) {
           if (Math.max(along, across) < CROSS_SLIDE_SELECT) return;
-          // Movement along the scroll axis first: this is a pan. Hand it to the browser.
+          // The first move is along the scroll axis. Let the browser pan.
           if (along >= across) {
             clear();
             return;

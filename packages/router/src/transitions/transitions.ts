@@ -40,6 +40,6 @@ export const metroViewTransition: ViewTransitionOptions = {
 /** Router options that enable Metro navigation behavior. Spread into `createRouter({ routeTree, ...metroRouterDefaults })`. */
 export const metroRouterDefaults: { defaultViewTransition: ViewTransitionOptions; scrollRestoration: false } = {
   defaultViewTransition: metroViewTransition,
-  // `<Frame>` restores scroll position, content anchor and focus per history entry (METRO.md §4).
+  // `<Frame>` restores scroll position, content anchor and focus per history entry.
   scrollRestoration: false,
 };

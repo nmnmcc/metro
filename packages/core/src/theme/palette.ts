@@ -12,9 +12,9 @@ export function canvasColor(theme: Theme, platform: Platform): string {
 export interface AccentTokens {
   /** The accent as chosen. Used for fills (selected tiles, toggles, progress). */
   "--metro-accent": string;
-  /** Text and glyphs drawn on an accent fill (≥ 4.5:1). */
+  /** Text and icons drawn on an accent fill (≥ 4.5:1). */
   "--metro-on-accent": string;
-  /** Accent used as text or a thin glyph on neutral theme surfaces, adjusted to ≥ 4.5:1 (links, Pivot headers). */
+  /** Accent used as text or a thin icon on neutral theme surfaces, adjusted to ≥ 4.5:1 (links, Pivot headers). */
   "--metro-accent-text": string;
   "--metro-accent-hover": string;
   "--metro-accent-pressed": string;
@@ -25,8 +25,8 @@ export function resolveAccent(accent: Accent): string {
 }
 
 /**
- * Derives the accent tokens for a theme so labels keep a 4.5:1 contrast ratio in every state (METRO.md §3.2).
- * The fill keeps the exact Metro accent; only text-bearing variants are adjusted.
+ * Set theme accent colors so labels have at least 4.5:1 contrast in every state. Accent fills keep the exact Metro
+ * color. Only colors used for or with text change.
  */
 export function accentTokens(accent: Accent, theme: Theme, platform: Platform): AccentTokens {
   const fill = parseHex(resolveAccent(accent));

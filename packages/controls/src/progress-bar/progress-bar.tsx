@@ -15,30 +15,30 @@ function percent(current: number, low: number, high: number): string {
 export interface ProgressBarProps extends Omit<ComponentPropsWithRef<"div">, "children" | "role"> {
   /** Progress so far. Ignored while `indeterminate`. */
   value?: number;
-  /** Defaults to 0. */
+  /** The default is 0. */
   min?: number;
-  /** Defaults to 100. */
+  /** The default is 100. */
   max?: number;
-  /** The five running dots, for work of unknown length that does not block input (METRO.md §6.3). */
+  /** The five running dots, for work with an unknown wait time that does not block input. */
   indeterminate?: boolean;
   /** The work is paused: the bar dims to half opacity. */
   paused?: boolean;
   /** The work failed: the fill is hidden. Say what went wrong, and how to retry, in nearby text. */
   error?: boolean;
-  /** Spoken state while paused. Defaults to "Paused". */
+  /** Spoken state while paused. The default is "Paused". */
   pausedLabel?: string;
-  /** Spoken state on error. Defaults to "Error". */
+  /** Spoken state on error. The default is "Error". */
   errorLabel?: string;
-  /** Formats the spoken value. Defaults to a whole percentage. */
+  /** Formats the spoken value. The default is a whole percentage. */
   formatValue?: (value: number, min: number, max: number) => string;
 }
 
 /**
- * Metro progress bar. Determinate: a 6px track with a solid accent fill. Indeterminate: five dots that rush in
+ * Metro progress bar. Determinate: a 6 px track with a solid accent fill. Indeterminate: five dots that rush in
  * from the start edge, drift slowly through the middle and rush out at the end edge, 167 ms apart, looping every
- * 3.917 s. Each dot follows the Metro motion curve, mirrored in right-to-left
- * layouts and shown still with reduced motion. `paused` dims the fill and `error` hides it. A native `<progress>`
- * carries the semantics; name it with `aria-label` or `aria-labelledby`.
+ * 3.917 s. Each dot follows the Metro motion curve, mirrored in right-to-left layouts and shown still with reduced
+ * motion. `paused` dims the fill and `error` hides it. A native `<progress>` carries the semantics; name it with
+ * `aria-label` or `aria-labelledby`.
  */
 export function ProgressBar({
   value = 0,

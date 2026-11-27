@@ -15,7 +15,7 @@
     white-space: normal;
   }
 
-  /* Button: square corners, 2px border, inverted when pressed (high-contrast two-state). */
+  /* Button: square corners, 2 px border, inverted when pressed (high-contrast two-state). */
   .metro-button {
     display: inline-flex;
     align-items: center;
@@ -62,7 +62,7 @@
     border-color: var(--metro-disabled);
   }
 
-  /* IconButton: glyph inside a round outline; the outline fills when pressed. */
+  /* IconButton: icon inside a round outline; the outline fills when pressed. */
   .metro-icon-button {
     display: inline-flex;
     flex-direction: column;

@@ -43,9 +43,9 @@ const defaultLabels: CameraPreviewLabels = {
   errorMessage: "Something went wrong while starting the camera.",
 };
 
-/** Options for {@link CameraPreviewHandle.capturePhoto}. */
+/** Options for `CameraPreviewHandle.capturePhoto`. */
 export interface CapturePhotoOptions {
-  /** Image type when the frame is encoded from the preview (no full-resolution photo capture). Defaults to PNG. */
+  /** Image type when the frame is encoded from the preview (no full-resolution photo capture). The default is PNG. */
   type?: string;
   /** Encoder quality 0–1 for lossy types. */
   quality?: number;
@@ -64,34 +64,34 @@ export interface CameraPreviewHandle {
   capturePhoto(options?: CapturePhotoOptions): Promise<Blob>;
 }
 
-/** How the preview fills the element (CSS `object-fit`). */
+/** Finish animations that have an end before the contrast check. Axe then checks the final colors after the fade. */
 export type CameraFit = "contain" | "cover" | "fill" | "none";
 
 export interface CameraPreviewProps extends Omit<ComponentPropsWithRef<"section">, "ref" | "children" | "onError"> {
   /** A stream to show instead of opening a camera. The preview does not stop tracks it did not open. */
   stream?: MediaStream | null;
-  /** Show the camera. Turning it off stops internally opened tracks and detaches supplied streams. Defaults to `true`. */
+  /** Show the camera. Turning it off stops internally opened tracks and removes supplied streams. `true` by default. */
   active?: boolean;
   /** Camera to open (`MediaDeviceInfo.deviceId`). Without one, `facingMode` chooses. */
   deviceId?: string;
   defaultDeviceId?: string;
   onDeviceIdChange?: (deviceId: string) => void;
-  /** Preferred camera direction when no device is chosen. Defaults to `user` (front). */
+  /** Preferred camera direction when no device is chosen. The default is `user` (front). */
   facingMode?: "user" | "environment";
   /** Extra video constraints (resolution, frame rate). */
   constraints?: MediaTrackConstraints;
-  /** Also open the microphone (for recording the stream). Defaults to `false`. */
+  /** Also open the microphone (for recording the stream). `false` by default. */
   audio?: boolean;
   /** Mirror the picture. `auto` mirrors front-facing cameras, like a mirror. */
   mirrored?: boolean | "auto";
-  /** How the picture fills the element. Defaults to `contain`. */
+  /** How the picture fills the element. The default is `contain`. */
   fit?: CameraFit;
-  /** Offer a "Change camera" button when more than one camera is connected. Defaults to `true`. */
+  /** Offer a "Change camera" button when more than one camera is connected. `true` by default. */
   deviceSwitcher?: boolean;
-  /** Accessible name. Defaults to `labels.preview`. */
+  /** Accessible name. The default is `labels.preview`. */
   label?: string;
   labels?: Partial<CameraPreviewLabels>;
-  /** Imperative methods (`capturePhoto`) and the underlying elements. */
+  /** Methods the app can call (`capturePhoto`) and the underlying elements. */
   ref?: Ref<CameraPreviewHandle>;
   onStatusChange?: (status: CameraPreviewStatus) => void;
   /** The opened stream, or `null` when it stops. */
@@ -139,10 +139,9 @@ function cameraDevices(): MediaDevices | undefined {
 }
 
 /**
- * A live camera viewfinder. Opens the camera with `getUserMedia`, mirrors front-facing cameras, lets the user
- * change camera, and explains in Metro type when access is being requested, was denied, or no camera is
- * available, with a way to try again. Stops the camera when it unmounts or switches. `ref.capturePhoto()` takes a
- * still photo as a Blob.
+ * Show live video with `getUserMedia`. Mirror front cameras and let users switch cameras. Use Metro text to show
+ * when access is pending, access was blocked, or there is no camera. Give users a way to try again. Stop the
+ * camera when the view unmounts or switches cameras. `ref.capturePhoto()` takes a still photo as a Blob.
  */
 export function CameraPreview({
   stream: externalStream,
@@ -209,7 +208,7 @@ export function CameraPreview({
       setDevices(list);
       onDevicesChange?.(list);
     } catch {
-      // Enumeration can fail while the document is hidden; the next devicechange retries.
+      // Enumeration can fail while the document is hidden; the next devicechange tries again.
     }
   });
 
