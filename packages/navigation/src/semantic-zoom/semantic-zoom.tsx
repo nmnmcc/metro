@@ -386,7 +386,6 @@ export function SemanticZoom({
             title={zoomOutLabel}
             data-state={showZoomButton ? "visible" : "hidden"}
             hidden={!zoomButtonPresent}
-            inert={!showZoomButton}
             className="metro-semantic-zoom-button"
             onClick={() => change(true, null)}
           >

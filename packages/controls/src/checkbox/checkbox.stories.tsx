@@ -1,5 +1,6 @@
+import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import { Checkbox } from "./checkbox.js";
 
 const meta = {
@@ -44,5 +45,30 @@ export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("checkbox", { name: "Include videos" })).toBeDisabled();
+  },
+};
+
+const agent = createAgent();
+
+export const Form: Story = {
+  args: { name: "videos", value: "included" },
+  render: (args) => (
+    <form aria-label="Media preferences">
+      <Checkbox {...args} />
+    </form>
+  ),
+  play: async ({ canvas }) => {
+    const box = canvas.getByRole("checkbox", { name: "Include videos" });
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "Media preferences" });
+    const control = agent.snapshot().find((entry) => !entry.offPage && entry.label === "Include videos");
+    await expect(control?.component).toBe("checkbox");
+    await expect(control?.actions).toContain("setChecked");
+    const result = await agent.act({ steps: [{ ref: "Include videos", action: "setChecked", args: [true] }] });
+    await expect(result.ok, result.error?.message).toBe(true);
+    await expect(box).toBeChecked();
+    await expect(new FormData(form).get("videos")).toBe("included");
+    form.reset();
+    await waitFor(() => expect(box).not.toBeChecked());
+    await expect(new FormData(form).has("videos")).toBe(false);
   },
 };

@@ -1,8 +1,8 @@
-import { Icon } from "@nmnmcc/metro-core";
+import { Icon, focusMenuEdge, useMenuKeyboard } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion } from "@nmnmcc/metro-motion";
 import { useEffect, useId, useRef } from "react";
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { CommandContext } from "./command-context.js";
 
 export interface OverflowMenuProps {
@@ -13,8 +13,6 @@ export interface OverflowMenuProps {
   invoked: (keepOpen: boolean) => void;
   children: ReactNode;
 }
-
-const ITEMS = "[role='menuitem'], [role='menuitemcheckbox']";
 
 /**
  * The bar's "…" button and its menu of commands that did not fit, then the menu-only items. The menu is an
@@ -33,7 +31,7 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
     return bindPopoverMotion(element, {
       play: (open) => startPopoverMotion(element, open, { from: edge === "top" ? "0 -0.75rem" : "0 0.75rem" }),
       onToggle(open) {
-        if (open) element.querySelector<HTMLElement>(`${ITEMS}:not(:disabled)`)?.focus();
+        if (open) focusMenuEdge(element, "first");
       },
     });
   }, [edge]);
@@ -41,31 +39,10 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
   const close = (): void => {
     if (menu.current?.matches(":popover-open")) menu.current.hidePopover();
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)).filter(
-      (item) => !item.matches(":disabled"),
-    );
-    const index = items.findIndex((item) => item === document.activeElement);
-    let next: number | undefined;
-    if (event.key === "ArrowDown") next = (index + 1) % items.length;
-    else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = items.length - 1;
-    else if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      close();
-      button.current?.focus();
-      return;
-    } else if (event.key.length === 1 && /\S/u.test(event.key)) {
-      const key = event.key.toLocaleLowerCase();
-      const order = [...items.slice(index + 1), ...items.slice(0, index + 1)];
-      const match = order.find((item) => item.textContent.trim().toLocaleLowerCase().startsWith(key));
-      if (match) next = items.indexOf(match);
-    }
-    if (next === undefined) return;
-    event.preventDefault();
-    items[next]?.focus();
-  };
+  const onKeyDown = useMenuKeyboard(() => {
+    close();
+    button.current?.focus();
+  });
 
   const style: MetroStyle = { "--metro-anchor": anchor };
   return (

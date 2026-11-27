@@ -129,11 +129,11 @@
     cursor: pointer;
     overflow-wrap: anywhere;
   }
-  .metro-choice:has(input:focus-visible) {
+  .metro-choice:has(.metro-checkbox-control:focus-visible, input:focus-visible) {
     outline: 2px dotted var(--metro-focus);
     outline-offset: 2px;
   }
-  .metro-choice[data-disabled] {
+  .metro-choice:is([data-disabled], :has(> .metro-checkbox-control[data-disabled])) {
     color: var(--metro-disabled);
     cursor: default;
   }
@@ -141,6 +141,8 @@
     flex: none;
     display: grid;
     place-items: center;
+    padding: 0;
+    cursor: inherit;
     inline-size: 1.25rem;
     block-size: 1.25rem;
     border: var(--metro-border-width) solid var(--metro-text);
@@ -148,15 +150,24 @@
     background: transparent;
     --metro-icon-size: 1rem;
   }
-  .metro-choice:active:not([data-disabled]) .metro-checkbox-control {
+  .metro-checkbox-control:focus-visible {
+    outline: none;
+  }
+  .metro-choice:active:not([data-disabled]) .metro-checkbox-control:not([data-disabled]) {
     background: var(--metro-hover);
   }
-  .metro-checkbox-control:is([data-state="checked"], [data-state="indeterminate"]) {
+  .metro-checkbox-control:is(
+    [data-checked],
+    [data-indeterminate],
+    [data-state="checked"],
+    [data-state="indeterminate"]
+  ) {
     color: var(--metro-on-accent);
     background: var(--metro-accent);
     border-color: var(--metro-accent);
   }
-  .metro-choice[data-disabled] .metro-checkbox-control {
+  .metro-choice[data-disabled] .metro-checkbox-control,
+  .metro-checkbox-control[data-disabled] {
     border-color: var(--metro-disabled);
     color: var(--metro-disabled);
     background: transparent;
@@ -185,7 +196,12 @@
     }
     .metro-button:active,
     .metro-toggle-button[aria-pressed="true"],
-    .metro-checkbox-control:is([data-state="checked"], [data-state="indeterminate"]) {
+    .metro-checkbox-control:is(
+      [data-checked],
+      [data-indeterminate],
+      [data-state="checked"],
+      [data-state="indeterminate"]
+    ) {
       forced-color-adjust: none;
       color: HighlightText;
       background: Highlight;

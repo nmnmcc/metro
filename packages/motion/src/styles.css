@@ -5,6 +5,18 @@
 }
 
 @layer metro.motion {
+  [data-metro-fade] {
+    transition: opacity var(--metro-fade-duration) linear;
+  }
+  [data-metro-fade]:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-metro-fade] {
+      transition: none;
+    }
+  }
+
   /* Pointer-down feedback: pressed controls shrink slightly toward their center. */
   .metro-press {
     scale: var(--metro-press-scale);

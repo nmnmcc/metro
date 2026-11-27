@@ -59,7 +59,7 @@
   .metro-popup[data-placement="end"]:dir(rtl) {
     --metro-popup-from: 0.75rem 0;
   }
-  /* Native display and overlay transitions keep the top-layer box rendered through the Motion exit. */
+  /* Native display and overlay transitions keep the top-layer box rendered through the exit animation. */
   .metro-popup:popover-open {
     opacity: 1;
     translate: 0 0;

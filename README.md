@@ -1,6 +1,6 @@
 # Metro UI
 
-依据 [METRO.md](METRO.md) 构建的 React 19 组件库。Zag.js 处理复杂控件的状态、键盘交互和 ARIA 属性，浏览器原生元素负责链接、按钮、输入和文件选择。
+依据 [METRO.md](docs/METRO.md) 构建的 React 19 组件库。UI SDK 提供复杂控件的状态、键盘交互和 ARIA 行为，浏览器原生元素负责链接、按钮、输入和文件选择。动效使用 UI SDK 的生命周期、CSS 过渡及浏览器原生动画。
 
 ## 在本地查看
 
@@ -77,4 +77,4 @@ export function ImportPage() {
 
 使用宿主通知时由应用决定哪些事件需要及时通知。以时间窗口和事件类型为基础设置 `group`，同组通知使用同一个键替换。应用应在更新同组通知前停止上一次过期监听，并由宿主的通知点击入口打开 `href`。浏览器适配器使用应用已安装的 Service Worker，支持按组撤销通知。宿主休眠期间的到期处理由应用的后台运行能力决定。
 
-[规范对应、约束和验证记录](CONFORMANCE.md) · [Zag 官方接入文档](https://zagjs.com/overview/installation)
+[规范对应、约束和验证记录](docs/CONFORMANCE.md) · [UI SDK 文档](https://ui-sdk.dev/docs)

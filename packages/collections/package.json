@@ -35,8 +35,7 @@
     "@nmnmcc/metro-core": "workspace:^",
     "@nmnmcc/metro-motion": "workspace:^",
     "@tanstack/react-virtual": "3.14.28",
-    "@zag-js/collapsible": "1.49.0",
-    "@zag-js/react": "1.49.0"
+    "@ui-sdk/core": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

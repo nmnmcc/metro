@@ -1,4 +1,12 @@
-import { MetroPortal, classes, mergeRefs, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
+import {
+  focusMenuEdge,
+  useMenuKeyboard,
+  MetroPortal,
+  classes,
+  mergeRefs,
+  useEvent,
+  useMetroPlatform,
+} from "@nmnmcc/metro-core";
 import { useCallback, useId, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { anchorName, domId } from "../shared/dom.js";
@@ -7,7 +15,6 @@ import { LightSurface } from "../shared/theme-scope.js";
 import type { PopoverTriggerProps } from "../shared/trigger.js";
 import { usePopoverState } from "../shared/use-popover.js";
 import { MenuContext } from "./menu-context.js";
-import { focusMenuEdge, useMenuKeyboard } from "./use-menu-keyboard.js";
 
 export interface MenuProps extends Omit<ComponentPropsWithRef<"div">, "children" | "popover" | "role"> {
   /** Renders the button that opens the menu and anchors it. Spread the props on a `<button>`. */

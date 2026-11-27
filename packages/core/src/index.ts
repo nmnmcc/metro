@@ -33,6 +33,7 @@ export type { IconName } from "./icons/paths.js";
 // Hooks
 export { useControllableState } from "./hooks/use-controllable-state.js";
 export type { ControllableStateOptions } from "./hooks/use-controllable-state.js";
+export { focusMenuEdge, menuItems, useMenuKeyboard } from "./hooks/use-menu-keyboard.js";
 export { useEvent } from "./hooks/use-event.js";
 export { prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from "./hooks/use-media-query.js";
 export { usePressAndHold } from "./hooks/use-press-and-hold.js";

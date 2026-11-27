@@ -2,7 +2,7 @@
  * Cascade layers for the whole framework, lowest priority first.
  * Every package wraps its rules in its own layer, so unlayered application styles always win.
  */
-@layer metro.core, metro.motion, metro.controls, metro.overlays, metro.collections, metro.navigation, metro.tiles, metro.shell, metro.media, metro.router;
+@layer ui-sdk, metro.core, metro.motion, metro.controls, metro.overlays, metro.collections, metro.navigation, metro.tiles, metro.shell, metro.media, metro.router;
 
 /*
  * Open Sans (variable, 300–800, upright and italic) is the equivalent substitute when Segoe UI is not installed.

@@ -23,22 +23,26 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     const thumb = canvas.getByRole("slider", { name: "Volume" });
-    await expect(thumb).toHaveAttribute("aria-valuenow", "30");
+    await expect(thumb).toHaveValue("30");
     thumb.focus();
     await userEvent.keyboard("{ArrowRight}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "31");
+    await expect(thumb).toHaveValue("31");
     await expect(args.onValueChange).toHaveBeenLastCalledWith(31);
     const bubble = canvasElement.querySelector(".metro-slider-tooltip");
     await expect(bubble).toHaveTextContent("31");
     const bubbleBox = bubble?.getBoundingClientRect();
-    await expect(bubbleBox?.bottom ?? 0).toBeLessThanOrEqual(thumb.getBoundingClientRect().top);
+    await expect(bubbleBox?.bottom ?? 0).toBeLessThanOrEqual(
+      thumb.closest(".metro-slider-thumb")?.getBoundingClientRect().top ?? 0,
+    );
     await userEvent.keyboard("{PageUp}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "41");
+    await expect(thumb).toHaveValue("41");
     await userEvent.keyboard("{End}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "100");
+    await expect(thumb).toHaveValue("100");
     await userEvent.keyboard("{Home}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "0");
-    await waitFor(() => expect(canvasElement.querySelector(".metro-slider-tooltip")).toBeNull(), { timeout: 2000 });
+    await expect(thumb).toHaveValue("0");
+    await waitFor(() => expect(canvasElement.querySelector(".metro-slider-tooltip")).not.toBeVisible(), {
+      timeout: 2000,
+    });
   },
 };
 
@@ -56,7 +60,7 @@ export const Pointer: Story = {
       },
       { keys: "[/MouseLeft]" },
     ]);
-    const value = Number(canvas.getByRole("slider", { name: "Volume" }).getAttribute("aria-valuenow"));
+    const value = canvas.getByRole<HTMLInputElement>("slider", { name: "Volume" }).valueAsNumber;
     await expect(value).toBeGreaterThan(65);
     await expect(value).toBeLessThan(85);
     await waitFor(() => expect(args.onValueCommit).toHaveBeenCalled());
@@ -78,7 +82,7 @@ export const StepsAndTicks: Story = {
     await expect(canvasElement.querySelectorAll(".metro-slider-tick")).toHaveLength(5);
     thumb.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "45");
+    await expect(thumb).toHaveValue("45");
     await expect(thumb).toHaveAttribute("aria-valuetext", "45%");
   },
 };
@@ -100,7 +104,7 @@ export const Vertical: Story = {
     await expect(thumb).toHaveAttribute("aria-orientation", "vertical");
     thumb.focus();
     await userEvent.keyboard("{ArrowUp}");
-    await expect(thumb).toHaveAttribute("aria-valuenow", "31");
+    await expect(thumb).toHaveValue("31");
   },
 };
 
@@ -117,6 +121,19 @@ export const Phone: Story = {
 export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("slider", { name: "Volume" })).toBeDisabled();
+  },
+};
+
+export const ReversedVertical: Story = {
+  args: { orientation: "vertical", reversed: true, label: "Reversed level" },
+  play: async ({ canvas, userEvent }) => {
+    const slider = canvas.getByRole("slider", { name: "Reversed level" });
+    const thumb = slider.closest(".metro-slider-thumb");
+    const first = thumb?.getBoundingClientRect().top ?? 0;
+    slider.focus();
+    await userEvent.keyboard("{ArrowUp}{PageUp}");
+    await expect(slider).toHaveValue("41");
+    await expect(thumb?.getBoundingClientRect().top ?? 0).toBeGreaterThan(first);
   },
 };

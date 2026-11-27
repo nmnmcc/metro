@@ -128,3 +128,12 @@ export const WithSubmitIcon: Story = {
 };
 
 export const Phone: Story = { parameters: { platform: "phone" } };
+
+export const SelectMatchingText: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "City" });
+    await userEvent.type(input, "Seattle{ArrowDown}{Enter}");
+    await expect(args.onSuggestionSelect).toHaveBeenLastCalledWith("Seattle");
+    await expect(args.onQuerySubmit).toHaveBeenLastCalledWith("Seattle", "Seattle");
+  },
+};

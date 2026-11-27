@@ -1,6 +1,7 @@
-import { classes, useControllableState } from "@nmnmcc/metro-core";
-import { groupMotion, startMotion, useOpenMotion, useTilt } from "@nmnmcc/metro-motion";
-import { Children, useRef, useState } from "react";
+import { classes, useControllableState, useEvent } from "@nmnmcc/metro-core";
+import { useTilt } from "@nmnmcc/metro-motion";
+import { bindPanel } from "@ui-sdk/core";
+import { Children, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 
 export interface ExpanderProps extends Omit<ComponentPropsWithRef<"details">, "open" | "children"> {
@@ -49,33 +50,44 @@ export function Expander({
   const open = canExpand && expanded;
   const [retained, setRetained] = useState(open);
   if (open && !retained) setRetained(true);
-  const content = useRef<HTMLDivElement>(null);
-  const items = useRef<HTMLDivElement>(null);
-  useOpenMotion(content, open, (element, opening) => {
-    const body = items.current;
-    if (!body) return;
-    const full = `${body.offsetHeight}px`;
-    const sizing = startMotion(
-      element,
-      [{ blockSize: opening ? "0px" : full }, { blockSize: opening ? full : "0px" }],
-      {
-        duration: 150,
-        easing: opening ? "cubic-bezier(0.25, 0.46, 0.45, 0.94)" : "cubic-bezier(0.455, 0.03, 0.515, 0.955)",
-        fill: opening ? "none" : "forwards",
-      },
-    );
-    const visible = { opacity: 1, translate: "0 0" };
-    const hidden = { opacity: 0, translate: "0 calc(-35 * var(--metro-wp))" };
-    const slide = opening
-      ? startMotion(body, [visible, visible], { duration: 150 })
-      : startMotion(body, [visible, hidden], { duration: 150, easing: "ease-in-out", fill: "forwards" });
-    const playback = groupMotion([sizing, slide]);
-    if (!opening)
-      void (async () => {
-        if (await playback.finished) setRetained(false);
-      })();
-    return playback;
+  const state = useRef<{ open: boolean; opening: "mount" | "animate"; exiting: boolean }>({
+    open,
+    opening: "mount",
+    exiting: false,
   });
+  const notify = useRef<(() => void) | undefined>(undefined);
+  const reveal = useEvent(() => setExpanded(true));
+  const content = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      return bindPanel(element, {
+        size: (panel, height) => panel.style.setProperty("--metro-expander-size", height),
+        isOpen: () => state.current.open,
+        isExiting: () => state.current.exiting,
+        isFindable: () => false,
+        opening: () => state.current.opening,
+        reveal,
+        trigger: () => element.parentElement?.querySelector("summary") ?? undefined,
+        subscribe(listener) {
+          notify.current = listener;
+          return () => {
+            notify.current = undefined;
+          };
+        },
+        settled() {},
+        exited() {
+          state.current.exiting = false;
+          setRetained(false);
+        },
+      });
+    },
+    [reveal],
+  );
+  useLayoutEffect(() => {
+    if (open === state.current.open) return;
+    state.current = { open, opening: "animate", exiting: !open };
+    notify.current?.();
+  }, [open]);
 
   if (!canExpand)
     return (
@@ -122,10 +134,8 @@ export function Expander({
         <span className="metro-expander-header">{header}</span>
         {description && <span className="metro-expander-description">{description}</span>}
       </summary>
-      <div ref={content} className="metro-expander-content" inert={!open && retained}>
-        <div ref={items} className="metro-expander-items">
-          {children}
-        </div>
+      <div ref={content} className="metro-expander-content">
+        <div className="metro-expander-items">{children}</div>
       </div>
     </details>
   );

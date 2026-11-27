@@ -30,7 +30,7 @@
     "@fontsource-variable/open-sans": "5.3.0",
     "@nmnmcc/metro-motion": "workspace:^",
     "@remixicon/react": "4.9.0",
-    "@zag-js/react": "1.49.0"
+    "@ui-sdk/core": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

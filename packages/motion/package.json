@@ -27,7 +27,7 @@
     "check": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "motion": "14.14.0"
+    "@ui-sdk/core": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

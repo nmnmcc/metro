@@ -74,7 +74,7 @@ export function animateScroll(element: HTMLElement, axis: ScrollAxis, target: nu
 }
 
 /**
- * Links a layer to the source scroll position through Motion. Keyframe values are translations toward
+ * Links a layer to the source scroll position. Keyframe values are translations toward
  * the start edge in px. Returns a cleanup function.
  */
 export function linkToScroll(

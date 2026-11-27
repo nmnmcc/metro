@@ -1,49 +1,59 @@
-import { animate, cancelFrame, frame, scroll } from "motion";
-import type { Easing } from "motion";
-import { ignoreResult, motionEase, reducedMotion } from "./run.js";
+import { playbackResult, reducedMotion } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
-/** Starts a cancellable position tween. Canceling leaves the most recently rendered position in place. */
+/** Starts a cancellable position tween. Canceling leaves the last rendered position in place. */
 export function animatePosition(
   from: number,
   to: number,
   update: (position: number) => void,
   duration = 333,
-  ease: Easing = motionEase(curves.decelerate),
+  ease: string | readonly [number, number, number, number] | ((progress: number) => number) = curves.decelerate,
 ): MotionPlayback {
   if (reducedMotion() || to === from || duration <= 0) {
     update(to);
     return { finished: Promise.resolve(true), cancel() {} };
   }
-  let resolve: (finished: boolean) => void = ignoreResult;
-  const promise = new Promise<boolean>((settle) => {
-    resolve = settle;
-  });
-  const animation = animate(from, to, {
-    duration: duration / 1000,
-    ease,
-    onUpdate: update,
-    onComplete: () => resolve(true),
-  });
+  const completion = playbackResult();
+  // Use the browser's CSS timing model for the same curves on scroll positions and animated elements.
+  const easing =
+    typeof ease === "function" ? undefined : typeof ease === "string" ? ease : `cubic-bezier(${ease.join(",")})`;
+  const effect = easing === undefined ? undefined : new KeyframeEffect(null, [], { duration, easing });
+  const timing = effect ? new Animation(effect) : undefined;
+  let started: number | undefined;
+  let frame = requestAnimationFrame(tick);
+  function tick(time: number): void {
+    started ??= time;
+    const elapsed = time - started;
+    if (elapsed >= duration) {
+      update(to);
+      completion.resolve(true);
+      return;
+    }
+    if (timing) timing.currentTime = elapsed;
+    const progress =
+      typeof ease === "function" ? ease(elapsed / duration) : (effect?.getComputedTiming().progress ?? 0);
+    frame = requestAnimationFrame(tick);
+    update(from + (to - from) * progress);
+  }
   return {
-    finished: promise,
+    finished: completion.promise,
     cancel() {
-      animation.stop();
-      resolve(false);
+      cancelAnimationFrame(frame);
+      completion.resolve(false);
     },
   };
 }
 
-/** Subscribes a scroll-linked effect to a native scroller through Motion. */
-export function observeScroll(element: HTMLElement, axis: "x" | "y", update: () => void): () => void {
+/** Tracks native scroll in logical coordinates through the caller's update. */
+export function observeScroll(element: HTMLElement, _axis: "x" | "y", update: () => void): () => void {
   update();
-  // Read the position from the scroller so its logical RTL coordinates match pointer and keyboard navigation.
-  return scroll((_progress, _info) => update(), { container: element, axis });
+  element.addEventListener("scroll", update, { passive: true });
+  return () => element.removeEventListener("scroll", update);
 }
 
-/** Schedules one update on Motion's frame loop. */
+/** Schedules one update before the next paint. */
 export function scheduleMotionFrame(update: () => void): () => void {
-  frame.update(update);
-  return () => cancelFrame(update);
+  const frame = requestAnimationFrame(update);
+  return () => cancelAnimationFrame(frame);
 }

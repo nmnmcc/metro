@@ -55,7 +55,8 @@ type Story = StoryObj<typeof meta>;
 export const Conversation: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     const details = canvasElement.querySelector("details");
-    const summary = canvasElement.querySelector("summary") as HTMLElement;
+    const summary = canvasElement.querySelector("summary");
+    if (!summary) throw new Error("Expected disclosure trigger");
     await expect(details?.open).toBe(false);
     await userEvent.click(summary);
     await waitFor(() => expect(details?.open).toBe(true));
@@ -129,10 +130,13 @@ export const Interrupted: Story = {
     await expect(details.open).toBe(true);
     await expect(details.getAnimations({ subtree: true })).toHaveLength(0);
 
+    content.tabIndex = -1;
+    content.focus();
     canvas.getByRole("button", { name: "Collapse thread" }).click();
     await waitFor(() => expect(summary).toHaveAttribute("aria-expanded", "false"));
     await expect(details.open).toBe(true);
     await expect(content.inert).toBe(true);
+    await expect(summary).toHaveFocus();
 
     const exit = content.getAnimations().at(0);
     if (!exit) throw new Error("Expected exit playback");

@@ -68,14 +68,16 @@ packages/<pkg>/src/
 
 Use the platform for `<dialog>`, the Popover API, CSS anchor positioning, view-transition snapshots, scroll
 snapping, container queries, `:has()`, `field-sizing`, `interpolate-size`, `inert`, Intl, and the Pointer,
-Resize and Intersection observers. Use Zag.js where the platform lacks an accessible behavior.
+Resize and Intersection observers. Compose UI SDK's unstyled React parts and Core behaviors where a component
+needs form, focus, selection or keyboard logic. Keep the `ui-sdk` cascade layer before Metro's regular layers.
 
-`@nmnmcc/metro-motion` uses Motion for component playback and programmatic scrolling. Playback owns the
-properties it animates. A replacement starts from the currently rendered value, cancellation releases owned
-styles, and `finished` reports whether playback reached its destination. A component's exit or scroll completion
-must still belong to the current request before it can close a surface or change selection. Touch and pen use
-native scrolling and snap points. Motion follows that scroll position for parallax and owns keyboard, wheel
-and mouse-drag settling.
+Use UI SDK's presence and panel bindings with CSS transition state attributes for entering and leaving.
+`@nmnmcc/metro-motion` plays Metro's measured and sequenced keyframes with the Web Animations API. Each
+playback owns its properties, samples the visible value on interruption, and reports whether it reached its
+destination. An exit or scroll completion must belong to the current request before it can close a surface or
+change selection. Touch and pen use native scrolling and snap points. Scroll listeners follow that position for
+parallax, and programmatic scrolling uses frame callbacks and Metro timing. UI SDK samples release velocity,
+while Metro defines the paging thresholds, snap points and parallax distances.
 
 ### Styling
 

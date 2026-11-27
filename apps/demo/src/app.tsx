@@ -17,7 +17,7 @@ import {
   useResume,
   useTask,
 } from "@nmnmcc/metro";
-import { mergeProps } from "@zag-js/react";
+import { mergeProps } from "@ui-sdk/react/primitive";
 import type { ReactElement } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Language, Photo, Translate } from "./data.js";

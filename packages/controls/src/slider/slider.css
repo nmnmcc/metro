@@ -41,7 +41,7 @@
     position: absolute;
     inset: calc((var(--metro-slider-thumb) - var(--metro-target)) / 2);
   }
-  .metro-slider-thumb:focus-visible {
+  .metro-slider-thumb:has(:focus-visible) {
     outline: 2px dotted var(--metro-focus);
     outline-offset: 3px;
   }
@@ -49,18 +49,11 @@
     border-color: var(--metro-accent);
   }
 
-  /*
-   * Value bubble: a flat surface above the thumb while it moves. It follows the same offset variable that places
-   * the thumb, so it stays exactly centred over it (anchor positioning would ignore the thumb's centring
-   * transform and is bounded by the control's box, which has no room above the thumb).
-   */
   .metro-slider-tooltip {
+    display: none;
     position: absolute;
-    inset-inline-start: var(--slider-thumb-offset-0);
-    /* The thumb is centred on the track, whose top sits at the control's block-start padding. */
-    inset-block-end: calc(
-      100% - var(--metro-slider-before) + (var(--metro-slider-track) - var(--metro-slider-thumb)) / 2 + 0.75rem
-    );
+    inset-inline-start: 50%;
+    inset-block-end: calc(100% + 0.75rem);
     translate: -50% 0;
     padding: 0.3125rem 0.5rem 0.4375rem;
     border: var(--metro-border-width) solid var(--metro-rule);
@@ -80,6 +73,7 @@
     pointer-events: none;
   }
   .metro-slider-tick {
+    position: absolute;
     inline-size: 1px;
     block-size: 100%;
     background: var(--metro-muted);
@@ -118,15 +112,21 @@
     inline-size: 100%;
     block-size: auto;
   }
+  .metro-slider:is([data-keyboard-tip], [data-dragging]) .metro-slider-tooltip {
+    display: block;
+  }
   :dir(rtl) .metro-slider-tooltip {
     translate: 50% 0;
   }
-  /* Vertical: beside the thumb, toward the start edge. */
   .metro-slider[data-orientation="vertical"] .metro-slider-tooltip {
     inset-inline-start: auto;
-    inset-inline-end: calc(50% + var(--metro-slider-thumb) / 2 + 0.75rem);
-    inset-block-end: var(--slider-thumb-offset-0);
+    inset-inline-end: calc(100% + 0.75rem);
+    inset-block-end: 50%;
     translate: 0 50%;
+  }
+  .metro-slider[data-orientation="vertical"][data-reversed] .metro-slider-control,
+  .metro-slider[data-orientation="vertical"][data-reversed] .metro-slider-tooltip {
+    scale: 1 -1;
   }
   .metro-slider[data-orientation="vertical"] .metro-slider-ticks {
     inset-block: 0;

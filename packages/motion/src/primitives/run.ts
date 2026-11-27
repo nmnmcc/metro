@@ -1,6 +1,3 @@
-import { animate } from "motion/mini";
-import type { Easing } from "motion";
-
 /** Discards the results of a batch of animations (`Promise.all(…).then(ignoreResult)`). */
 export function ignoreResult(): void {
   // Intentionally empty: a sequence resolves to void once every animation has settled.
@@ -32,13 +29,12 @@ export function groupMotion(playbacks: readonly MotionPlayback[]): MotionPlaybac
   const completion = playbackResult();
   let pending = playbacks.length;
   if (pending === 0) completion.resolve(true);
-  for (const playback of playbacks) {
-    void (async () => {
-      const finished = await playback.finished;
-      pending -= 1;
-      if (!finished || pending === 0) completion.resolve(finished);
-    })();
-  }
+  const observe = async (playback: MotionPlayback): Promise<void> => {
+    const finished = await playback.finished;
+    pending -= 1;
+    if (!finished || pending === 0) completion.resolve(finished);
+  };
+  for (const playback of playbacks) void observe(playback);
   return {
     finished: completion.promise,
     cancel() {
@@ -50,48 +46,14 @@ export function groupMotion(playbacks: readonly MotionPlayback[]): MotionPlaybac
 interface PropertyMotion extends MotionPlayback {
   readonly original: string;
   readonly priority: string;
-  readonly running: boolean;
+  readonly animation: Animation | undefined;
 }
 
 const propertiesByElement = new WeakMap<Element, Map<string, PropertyMotion>>();
 
-/** Adapts CSS timings used by Metro's motion primitives to Motion easing definitions. */
-export function motionEase(easing = "linear"): Easing {
-  if (easing === "ease") return [0.25, 0.1, 0.25, 1];
-  if (easing === "ease-in") return "easeIn";
-  if (easing === "ease-out") return "easeOut";
-  if (easing === "ease-in-out") return "easeInOut";
-  if (easing.startsWith("cubic-bezier(")) {
-    const [a, b, c, d] = easing.slice(13, -1).split(",").map(Number);
-    if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) return [a, b, c, d];
-  }
-  if (easing.startsWith("linear(")) {
-    const stops = easing.slice(7, -1).split(",");
-    const points = stops.map((stop, index) => {
-      const [value, location] = stop.trim().split(/\s+/u);
-      return {
-        value: Number(value),
-        at: location ? Number(location.replace("%", "")) / 100 : index / (stops.length - 1),
-      };
-    });
-    if (points.length > 1 && points.every(({ value, at }) => Number.isFinite(value) && Number.isFinite(at))) {
-      return (progress) => {
-        const index = points.findIndex((point) => progress <= point.at);
-        const high = points[index] ?? points.at(-1);
-        const low = points[index - 1] ?? high;
-        if (!low || !high) return progress;
-        return high.at === low.at
-          ? high.value
-          : low.value + (high.value - low.value) * ((progress - low.at) / (high.at - low.at));
-      };
-    }
-  }
-  return "linear";
-}
-
 function keyframeOffsets(keyframes: Keyframe[]): number[] {
   const offsets = keyframes.map((frame) => frame.offset ?? -1);
-  if (offsets.length < 2) return offsets;
+  if (offsets.length < 2) return [offsets[0] === -1 ? 1 : (offsets[0] ?? 1)];
   if (offsets[0] === -1) offsets[0] = 0;
   if (offsets.at(-1) === -1) offsets[offsets.length - 1] = 1;
   let previous = 0;
@@ -106,7 +68,7 @@ function keyframeOffsets(keyframes: Keyframe[]): number[] {
   return offsets;
 }
 
-function playbackResult(): { promise: Promise<boolean>; resolve: (finished: boolean) => void } {
+export function playbackResult(): { promise: Promise<boolean>; resolve: (finished: boolean) => void } {
   let resolve: (finished: boolean) => void = ignoreResult;
   const promise = new Promise<boolean>((settle) => {
     resolve = settle;
@@ -115,7 +77,7 @@ function playbackResult(): { promise: Promise<boolean>; resolve: (finished: bool
 }
 
 /**
- * Starts Motion playback, taking ownership per CSS property. A replacement starts at the visible value
+ * Starts browser playback, taking ownership per CSS property. A replacement starts at the visible value
  * and inherits the original inline style, so cleanup of a superseded animation cannot change the new one.
  */
 export function startMotion(
@@ -151,28 +113,33 @@ export function startMotion(
     const last = frames.at(-1);
     if (!last) continue;
     const previous = owned.get(key);
-    const current = previous?.running && !instant ? getComputedStyle(element, pseudo).getPropertyValue(property) : null;
+    const activeAnimation = previous?.animation;
+    const current =
+      !instant &&
+      activeAnimation &&
+      (activeAnimation.pending || activeAnimation.playState === "running" || activeAnimation.playState === "paused")
+        ? getComputedStyle(element, pseudo).getPropertyValue(property)
+        : "";
     const original = previous?.original ?? (pseudo ? "" : element.style.getPropertyValue(property));
     const priority = previous?.priority ?? (pseudo ? "" : element.style.getPropertyPriority(property));
     previous?.cancel();
 
-    const values = current ? [current, last.value] : frames.map(({ value }) => value);
-    const hasSegmentEase = !current && frames.some(({ ease }) => ease !== undefined);
-    let animation: ReturnType<typeof animate> | undefined;
+    let animation: Animation | undefined;
+    const writesStyle = instant && hold && !pseudo;
     const restore = (): void => {
       if (owned.get(key) !== playback) return;
-      if (!pseudo) element.style.setProperty(property, original, priority);
+      if (writesStyle) element.style.setProperty(property, original, priority);
       owned.delete(key);
     };
     const completion = playbackResult();
-    let running = !instant;
     const playback: PropertyMotion = {
-      get running() { return running; },
+      get animation() {
+        return animation;
+      },
       original,
       priority,
       finished: completion.promise,
       cancel() {
-        running = false;
         animation?.cancel();
         restore();
         completion.resolve(false);
@@ -181,35 +148,35 @@ export function startMotion(
     owned.set(key, playback);
     playbacks.push(playback);
     if (instant) {
-      if (hold && !pseudo) element.style.setProperty(property, String(last.value));
+      if (writesStyle) element.style.setProperty(property, String(last.value));
       else restore();
       completion.resolve(true);
       continue;
     }
+    const track = current
+      ? [{ [name]: current }, { [name]: last.value }]
+      : frames.map(({ value, time, ease }) => ({ [name]: value, offset: time, easing: ease ?? "linear" }));
+    const settle = async (native: Animation): Promise<void> => {
+      try {
+        await native.finished;
+      } catch {
+        restore();
+        completion.resolve(false);
+        return;
+      }
+      if (!hold) restore();
+      completion.resolve(true);
+    };
     try {
-      animation = animate(
-        element,
-        { [name]: values },
-        {
-          duration: duration / 1000,
-          delay: current ? 0 : delay / 1000,
-          repeat: Math.max(0, (timing.iterations ?? 1) - 1),
-          repeatType: timing.direction === "alternate" ? "reverse" : "loop",
-          ...(pseudo ? { pseudoElement: pseudo } : {}),
-          ...(!current && frames.length > 1 ? { times: frames.map(({ time }) => time) } : {}),
-          ease: hasSegmentEase ? frames.map(({ ease }) => motionEase(ease)) : motionEase(timing.easing),
-          onComplete() {
-            running = false;
-            if (!hold) {
-              if (pseudo) animation?.cancel();
-              restore();
-            }
-            completion.resolve(true);
-          },
-        },
-      );
+      animation = element.animate(track, {
+        ...timing,
+        duration,
+        delay: current ? 0 : delay,
+        ...(pseudo ? { pseudoElement: pseudo } : {}),
+      });
+      void settle(animation);
     } catch (error) {
-      for (const track of playbacks) track.cancel();
+      for (const started of playbacks) started.cancel();
       throw error;
     }
   }
@@ -229,7 +196,7 @@ export function startMotion(
   return { finished, cancel };
 }
 
-/** Runs a Motion animation with Metro keyframes and millisecond timings. */
+/** Runs a browser animation with Metro keyframes and millisecond timings. */
 export async function run(
   element: Element,
   keyframes: Keyframe[],

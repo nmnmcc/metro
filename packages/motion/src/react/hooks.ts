@@ -1,7 +1,7 @@
+import { animateIn, animateOut } from "@ui-sdk/core";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { RefCallback, RefObject } from "react";
 import { createMotionController } from "../primitives/controller.js";
-import { startMotion } from "../primitives/run.js";
 import type { MotionPlayback } from "../primitives/run.js";
 import { durations } from "../primitives/timing.js";
 import { attachTilt } from "../primitives/tilt.js";
@@ -35,7 +35,7 @@ export function useMotionChange<T extends Element, Value>(
     previous.current = value;
     if (element) controller.replace(play(element, value, before), () => onFinished?.(value));
   });
-  useLayoutEffect(() => controller.cancel, [controller]);
+  useLayoutEffect(() => () => controller.cancel(), [controller]);
 }
 
 export { useMotionChange as useOpenMotion };
@@ -48,17 +48,36 @@ export function useFadePresence<T extends HTMLElement>(
 ): boolean {
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
-  useMotionChange(
-    ref,
-    open,
-    (element, showing) =>
-      startMotion(element, [{ opacity: showing ? 0 : 1 }, { opacity: showing ? 1 : 0 }], {
-        duration,
-        fill: showing ? "none" : "forwards",
-      }),
-    (showing) => { if (!showing) setPresent(false); },
-  );
-  return open || present;
+  const shown = open || present;
+  const previous = useRef(open);
+  const hidden = useRef(!open);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !shown) return;
+    element.dataset["metroFade"] = "";
+    element.style.setProperty("--metro-fade-duration", `${duration}ms`);
+    return () => {
+      delete element.dataset["metroFade"];
+      element.style.removeProperty("--metro-fade-duration");
+    };
+  }, [duration, ref, shown]);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const changed = open !== previous.current;
+    previous.current = open;
+    if (!element || !changed) return;
+    if (open) {
+      const entering = hidden.current;
+      hidden.current = false;
+      if (entering) return animateIn(element);
+      return;
+    }
+    return animateOut(element, () => {
+      hidden.current = true;
+      setPresent(false);
+    });
+  }, [open, ref]);
+  return shown;
 }
 
 /** Applies the Metro tilt effect to an element: `<div ref={useTilt()} />`. Re-attaches when options change. */

@@ -30,10 +30,7 @@
     "@nmnmcc/metro-controls": "workspace:^",
     "@nmnmcc/metro-core": "workspace:^",
     "@nmnmcc/metro-motion": "workspace:^",
-    "@nmnmcc/metro-overlays": "workspace:^",
-    "@zag-js/dialog": "1.49.0",
-    "@zag-js/menu": "1.49.0",
-    "@zag-js/react": "1.49.0"
+    "@nmnmcc/metro-overlays": "workspace:^"
   },
   "devDependencies": {
     "@types/react": "catalog:",

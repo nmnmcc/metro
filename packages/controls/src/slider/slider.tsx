@@ -1,8 +1,15 @@
 import { classes, useMetroDirection, useMetroPlatform, useSize } from "@nmnmcc/metro-core";
-import { normalizeProps, useMachine } from "@zag-js/react";
-import * as slider from "@zag-js/slider";
+import {
+  Slider as SdkSlider,
+  SliderControl,
+  SliderIndicator,
+  SliderThumb,
+  SliderTrack,
+  SliderValue,
+  createSliderController,
+} from "@ui-sdk/react/slider";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { PointerEvent, ReactElement, ReactNode } from "react";
 import { tickValues } from "./ticks.js";
 
 /** Where tick marks are drawn: across the track, before it (above / start side), after it, or on both sides. */
@@ -91,114 +98,135 @@ export function Slider({
   const control = useRef<HTMLDivElement | null>(null);
   const size = useSize(control);
 
-  // The machine puts the minimum at the start (or bottom); a reversed slider mirrors the direction instead.
-  const effectiveDir = reversed && orientation === "horizontal" ? (dir === "rtl" ? "ltr" : "rtl") : dir;
-  const service = useMachine(slider.machine, {
-    id: id ?? fallbackId,
-    dir: effectiveDir,
-    min,
-    max,
-    step,
-    largeStep,
-    orientation,
-    origin: reversed && orientation === "vertical" ? "end" : "start",
-    thumbAlignment: "contain",
-    ...(name !== undefined && { name }),
-    ...(form !== undefined && { form }),
-    ...(disabled !== undefined && { disabled }),
-    ...(readOnly !== undefined && { readOnly }),
-    ...(value !== undefined && { value: [value] }),
-    defaultValue: [defaultValue ?? min],
-    onValueChange: ({ value: values }) => {
-      const next = values[0];
-      if (next !== undefined) onValueChange?.(next);
-    },
-    onValueChangeEnd: ({ value: values }) => {
-      const next = values[0];
-      if (next !== undefined) onValueCommit?.(next);
-    },
-    getAriaValueText: ({ value: current }) => formatValue(current),
-  });
-  const api = slider.connect(service, normalizeProps);
-  const thumb = { index: 0 };
-  const current = api.getThumbValue(0);
-  const thumbProps = api.getThumbProps(thumb);
+  const [controller] = useState(() => createSliderController<number>());
+  const flipVertical = reversed && orientation === "vertical";
+  const sliderDir = reversed && orientation === "horizontal" ? (dir === "rtl" ? "ltr" : "rtl") : dir;
   const length = orientation === "horizontal" ? size.width : size.height;
   const marks =
     ticks === "none" || !tickInterval || tickInterval <= 0
       ? []
       : tickValues(min, max, tickInterval, length > 0 ? minTickSpacing / length : 0);
   const sides = ticks === "both" ? (["before", "after"] as const) : ticks === "none" ? [] : [ticks];
-  const showTip = showTooltips && (api.dragging || keyboardTip);
-  const labelProps = api.getLabelProps();
+  const labelId = `${id ?? fallbackId}-label`;
+
+  const endKeyboardTip = (): void => {
+    clearTimeout(tipTimer.current);
+    setKeyboardTip(false);
+  };
+  const showKeyboardTip = (): void => {
+    if (!showTooltips) return;
+    setKeyboardTip(true);
+    clearTimeout(tipTimer.current);
+    tipTimer.current = setTimeout(endKeyboardTip, keyboardTooltipMs);
+  };
+
+  const [reversedDrag, setReversedDrag] = useState(false);
+  const reflectedDrag = useRef<{ id: number; initial: number } | null>(null);
+  const updateReversed = (event: PointerEvent<HTMLDivElement>, reason: "track-press" | "drag"): void => {
+    const rail = control.current?.querySelector(".metro-slider-track")?.getBoundingClientRect();
+    if (rail?.height)
+      controller.setValue(min + ((event.clientY - rail.top) / rail.height) * (max - min), {
+        reason,
+        event: event.nativeEvent,
+      });
+  };
+  const endReversed = (event: PointerEvent<HTMLDivElement>): void => {
+    const drag = reflectedDrag.current;
+    if (drag?.id !== event.pointerId) return;
+    reflectedDrag.current = null;
+    setReversedDrag(false);
+    const current = controller.getValue();
+    if (drag.initial !== current) onValueCommit?.(current);
+  };
 
   return (
-    <div
-      {...api.getRootProps()}
+    <SdkSlider<number>
+      id={id ?? fallbackId}
+      dir={sliderDir}
       data-platform={platform}
       data-reversed={reversed || undefined}
+      data-keyboard-tip={keyboardTip || reversedDrag || undefined}
       className={classes("metro-field", "metro-slider", className)}
+      aria-labelledby={label ? labelId : undefined}
+      aria-label={label ? undefined : ariaLabel}
+      controller={controller}
+      {...(value !== undefined && { value })}
+      defaultValue={defaultValue ?? min}
+      min={min}
+      max={max}
+      step={step}
+      largeStep={largeStep}
+      orientation={orientation}
+      {...(disabled !== undefined && { disabled })}
+      {...(readOnly !== undefined && { readOnly })}
+      {...(name !== undefined && { name })}
+      {...(form !== undefined && { form })}
+      format={formatValue}
+      onValueChange={(next, details) => {
+        if (details.reason === "step-key") showKeyboardTip();
+        onValueChange?.(next);
+      }}
+      onValueCommit={(next) => onValueCommit?.(next)}
     >
       {label && (
-        <label {...labelProps} className="metro-field-label">
+        <span id={labelId} dir={dir} className="metro-field-label">
           {label}
-        </label>
+        </span>
       )}
-      <div {...api.getControlProps()} ref={control} className="metro-slider-control">
-        <div {...api.getTrackProps()} className="metro-slider-track">
-          <div {...api.getRangeProps()} className="metro-slider-range" />
-        </div>
+      <SliderControl
+        ref={control}
+        className="metro-slider-control"
+        onPointerDownCapture={(event) => {
+          if (
+            !flipVertical ||
+            event.button !== 0 ||
+            !event.isPrimary ||
+            readOnly ||
+            Object.hasOwn(event.currentTarget.dataset, "disabled")
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          reflectedDrag.current = { id: event.pointerId, initial: controller.getValue() };
+          controller.focus();
+          setReversedDrag(true);
+          updateReversed(event, "track-press");
+        }}
+        onPointerMove={(event) => {
+          if (reflectedDrag.current?.id === event.pointerId) updateReversed(event, "drag");
+        }}
+        onPointerUp={endReversed}
+        onPointerCancel={endReversed}
+        onLostPointerCapture={endReversed}
+      >
+        <SliderTrack className="metro-slider-track">
+          <SliderIndicator className="metro-slider-range" />
+          <SliderThumb
+            aria-label={label ? undefined : ariaLabel}
+            aria-labelledby={label ? labelId : undefined}
+            className="metro-slider-thumb"
+            onBlur={endKeyboardTip}
+          >
+            {showTooltips && <SliderValue className="metro-slider-tooltip" aria-hidden="true" />}
+          </SliderThumb>
+        </SliderTrack>
         {marks.length > 0 &&
           sides.map((side) => (
-            <div
-              key={side}
-              {...api.getMarkerGroupProps()}
-              data-side={side}
-              className="metro-slider-ticks"
-              aria-hidden="true"
-            >
-              {marks.map((mark) => (
-                <span key={mark} {...api.getMarkerProps({ value: mark })} className="metro-slider-tick" />
-              ))}
+            <div key={side} data-side={side} className="metro-slider-ticks" aria-hidden="true">
+              {marks.map((mark) => {
+                const position = `${((mark - min) / (max - min || 1)) * 100}%`;
+                return (
+                  <span
+                    key={mark}
+                    className="metro-slider-tick"
+                    style={orientation === "vertical" ? { insetBlockEnd: position } : { insetInlineStart: position }}
+                  />
+                );
+              })}
             </div>
           ))}
-        <div
-          {...thumbProps}
-          aria-label={label ? undefined : ariaLabel}
-          aria-labelledby={label ? labelProps.id : undefined}
-          className="metro-slider-thumb"
-          onKeyDown={(event) => {
-            if ((event.key === "PageUp" || event.key === "PageDown") && !disabled && !readOnly) {
-              // Page keys add the large step to the current value (31 → 41), rather than snapping to its grid.
-              event.preventDefault();
-              const delta = (event.key === "PageUp" ? 1 : -1) * largeStep;
-              const next = Math.min(max, Math.max(min, current + delta));
-              if (next !== current) {
-                api.setThumbValue(0, next);
-                onValueCommit?.(next);
-              }
-            } else {
-              thumbProps.onKeyDown?.(event);
-            }
-            if (!showTooltips || !event.defaultPrevented) return;
-            setKeyboardTip(true);
-            clearTimeout(tipTimer.current);
-            tipTimer.current = setTimeout(() => setKeyboardTip(false), keyboardTooltipMs);
-          }}
-          onBlur={(event) => {
-            thumbProps.onBlur?.(event);
-            clearTimeout(tipTimer.current);
-            setKeyboardTip(false);
-          }}
-        >
-          <input {...api.getHiddenInputProps(thumb)} />
-        </div>
-        {showTip && (
-          <output className="metro-slider-tooltip" aria-hidden="true">
-            {formatValue(current)}
-          </output>
-        )}
-      </div>
-    </div>
+      </SliderControl>
+    </SdkSlider>
   );
 }

@@ -1,8 +1,17 @@
-import { MetroPortal, classes, composeHandlers, mergeRefs, useMetro, usePressAndHold } from "@nmnmcc/metro-core";
+import {
+  focusMenuEdge,
+  menuItems,
+  useMenuKeyboard,
+  MetroPortal,
+  classes,
+  composeHandlers,
+  mergeRefs,
+  useMetro,
+  usePressAndHold,
+} from "@nmnmcc/metro-core";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode, RefObject } from "react";
 import { MenuContext } from "../menu/menu-context.js";
-import { focusMenuEdge, menuItems, useMenuKeyboard } from "../menu/use-menu-keyboard.js";
 import { anchorName, domId, screenRect } from "../shared/dom.js";
 import { LightSurface } from "../shared/theme-scope.js";
 import { usePopoverState } from "../shared/use-popover.js";

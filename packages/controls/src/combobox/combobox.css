@@ -1,13 +1,28 @@
 @layer metro.controls {
   /* Combobox and SearchField suggestion list: a flat surface directly below the field, as wide as it. */
-  .metro-suggest-root {
-    position: relative;
+  .metro-suggest-popover {
+    width: var(--anchor-width);
+    --metro-suggest-height: var(--available-height);
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity var(--metro-quick) linear,
+      translate var(--metro-motion) var(--metro-ease);
   }
-  .metro-suggest-positioner {
-    z-index: var(--metro-z-overlay);
+  .metro-suggest-popover[data-starting-style] {
+    opacity: 0;
+    translate: 0 -0.25rem;
+  }
+  .metro-suggest-popover[data-ending-style] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .metro-suggest-popover {
+      transition: none;
+    }
   }
   .metro-suggest-list {
-    max-block-size: min(22.5rem, 60dvh);
+    max-block-size: min(22.5rem, var(--metro-suggest-height, 60dvh));
     overflow-y: auto;
     overscroll-behavior: contain;
     border: var(--metro-border-width) solid var(--metro-surface-border);

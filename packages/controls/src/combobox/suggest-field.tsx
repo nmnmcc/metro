@@ -1,8 +1,16 @@
-import { classes, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
-import * as combobox from "@zag-js/combobox";
-import { normalizeProps, useMachine } from "@zag-js/react";
-import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
-import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
+import { classes, useMetroPlatform } from "@nmnmcc/metro-core";
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteGroup,
+  AutocompleteGroupLabel,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+  createAutocompleteController,
+} from "@ui-sdk/react/autocomplete";
+import { Fragment, useMemo, useState } from "react";
+import type { ComponentPropsWithRef, ReactElement, ReactNode, Ref } from "react";
 import { FieldFrame, useFieldIds } from "../field/field.js";
 import { ProgressBar } from "../progress-bar/progress-bar.js";
 import type { FieldProps } from "../field/field.js";
@@ -51,9 +59,7 @@ export interface SuggestFieldProps extends FieldProps {
 }
 
 /**
- * Text box with a live suggestion list (Zag combobox for the keyboard and ARIA model). Suggestions come from the
- * app as the user types; nothing is filtered here. The list is a manual popover in the top layer, placed under
- * the box with CSS anchor positioning (flipping above it when there is no room below).
+ * Free-text input with app-supplied suggestions in a top-layer list aligned to the field.
  */
 export function SuggestField({
   id,
@@ -76,76 +82,22 @@ export function SuggestField({
   loadingLabel = "Loading",
   disabled,
 }: SuggestFieldProps): ReactElement {
-  const dir = useMetroDirection();
   const platform = useMetroPlatform();
   const ids = useFieldIds(id, { label, description, error }, inputProps["aria-describedby"]);
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
-  const collection = useMemo(
-    () =>
-      combobox.collection<SuggestEntry>({
-        items: entries,
-        itemToValue: (entry) => entry.value,
-        itemToString: (entry) => entry.text,
-        isItemDisabled: (entry) => entry.disabled ?? false,
-      }),
-    [entries],
-  );
   const byValue = useMemo(() => new Map(entries.map((entry) => [entry.value, entry])), [entries]);
+  const [controller] = useState(createAutocompleteController);
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const [requestedOpen, setRequestedOpen] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const open = requestedOpen && (entries.length > 0 || loading);
+  const preview = autocomplete && open && highlight !== null ? byValue.get(highlight)?.text : undefined;
+  const { name, form, required, readOnly, style, className: inputClass, ...input } = inputProps;
 
-  const service = useMachine(combobox.machine as combobox.Machine<SuggestEntry>, {
-    id: ids.control,
-    ids: { input: ids.control, label: ids.label ?? `${ids.control}-label` },
-    dir,
-    collection,
-    inputValue: text,
-    value: [],
-    disabled,
-    invalid: Boolean(error),
-    allowCustomValue: true,
-    inputBehavior: autocomplete ? "autocomplete" : "none",
-    selectionBehavior: "preserve",
-    openOnClick: false,
-    openOnKeyPress: true,
-    loopFocus: true,
-    loading,
-    translations: { triggerLabel: listLabel },
-    onInputValueChange: ({ inputValue, reason }) => {
-      // Typed text is reported synchronously by the input's own change handler (below), so the controlled value
-      // never lags a keystroke. Only machine-driven changes (clearing) are forwarded here.
-      if (reason === "clear-trigger") onTextChange(inputValue);
-    },
-    onSelect: ({ itemValue }) => {
-      const entry = byValue.get(itemValue);
-      if (entry) onSelect(entry);
-    },
-  });
-  const api = combobox.connect(service, normalizeProps);
-  const { defaultValue: _initialValue, ...zagInput } = api.getInputProps();
-  const open = api.open && (entries.length > 0 || loading);
-  const highlighted = autocomplete && open && api.highlightedValue ? byValue.get(api.highlightedValue) : undefined;
-
-  // The list lives in the top layer while open, so no ancestor can clip it.
-  const popover = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const element = popover.current;
-    if (!element || typeof element.showPopover !== "function") return;
-    const shown = element.matches(":popover-open");
-    if (open && !shown) element.showPopover();
-    else if (!open && shown) element.hidePopover();
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    inputProps.onKeyDown?.(event);
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (event.key === "Enter" && !(api.open && api.highlightedValue)) {
-      const first = entries.find((entry) => !entry.disabled);
-      event.preventDefault();
-      api.setOpen(false);
-      if (enterSelectsFirst && open && first) onSelect(first);
-      else onSubmit(event.currentTarget.value);
-      return;
-    }
-    zagInput.onKeyDown?.(event);
+  const choose = (entry: SuggestEntry): void => {
+    setRequestedOpen(false);
+    setHighlight(null);
+    onSelect(entry);
   };
 
   return (
@@ -158,90 +110,129 @@ export function SuggestField({
       className={classes("metro-text-field", "metro-suggest", className)}
       data-platform={platform}
     >
-      <div {...api.getRootProps()} className="metro-suggest-root">
-        <div {...api.getControlProps()} className="metro-text-field-frame" data-invalid={error ? true : undefined}>
-          <input
-            {...zagInput}
-            {...inputProps}
-            role="combobox"
-            value={highlighted?.text ?? text}
-            onChange={(event) => {
-              onTextChange(event.currentTarget.value);
-              zagInput.onChange?.(event);
-              if (!api.open && event.currentTarget.value.trim()) api.setOpen(true);
-            }}
-            aria-expanded={open}
-            aria-invalid={error ? true : inputProps["aria-invalid"]}
-            disabled={disabled}
-            autoComplete="off"
+      <Autocomplete
+        controller={controller}
+        value={text}
+        onValueChange={(next, details) => {
+          if (details.reason === "item-press") {
+            const entry = details.item && byValue.get(details.item.value);
+            details.cancel();
+            if (entry) choose(entry);
+          } else {
+            setHighlight(null);
+            onTextChange(next);
+          }
+        }}
+        open={open}
+        onOpenChange={(next) => {
+          setRequestedOpen(next);
+          if (!next) setHighlight(null);
+        }}
+        onHighlight={setHighlight}
+        status={loading ? "loading" : "idle"}
+        filter={false}
+        loop
+        onSubmit={(value, details) => {
+          details.event?.preventDefault();
+          onSubmit(value);
+        }}
+        {...(name !== undefined && { name })}
+        {...(form !== undefined && { form })}
+        {...(required !== undefined && { required })}
+        {...(readOnly !== undefined && { readOnly })}
+        {...(disabled !== undefined && { disabled })}
+      >
+        <div ref={setAnchor} className="metro-text-field-frame" data-invalid={error ? true : undefined}>
+          <AutocompleteInput
+            {...input}
+            {...(style !== undefined && { style })}
             ref={inputRef}
             id={ids.control}
             type="search"
             enterKeyHint="search"
+            aria-invalid={error ? true : input["aria-invalid"]}
             aria-describedby={ids.describedBy}
-            aria-labelledby={ids.label ?? inputProps["aria-labelledby"]}
-            aria-label={inputProps["aria-label"]}
-            className={classes("metro-text-field-input", inputProps.className)}
-            onKeyDown={onKeyDown}
+            aria-labelledby={ids.label ?? input["aria-labelledby"]}
+            className={classes("metro-text-field-input", inputClass)}
+            render={(props) => (
+              <input {...props} value={preview ?? text} aria-autocomplete={autocomplete ? "both" : "list"} />
+            )}
             onBlur={(event) => {
-              zagInput.onBlur?.(event);
-              inputProps.onBlur?.(event);
+              input.onBlur?.(event);
+              if (!open) setRequestedOpen(false);
             }}
-            onFocus={(event) => {
-              zagInput.onFocus?.(event);
-              inputProps.onFocus?.(event);
+            onKeyDown={(event) => {
+              input.onKeyDown?.(event);
+              if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" && !open && requestedOpen) setRequestedOpen(false);
+              if (event.key !== "Enter" || !open) return;
+              const key = controller.getHighlighted();
+              const entry =
+                key === null
+                  ? enterSelectsFirst
+                    ? entries.find((item) => !item.disabled)
+                    : undefined
+                  : byValue.get(key);
+              // UI SDK emits a value change only when selection changes the text.
+              if (!entry || entry.disabled || (key !== null && entry.text !== text)) return;
+              event.preventDefault();
+              choose(entry);
             }}
           />
           {endContent}
         </div>
-        <div ref={popover} popover="manual" className="metro-suggest-popover">
+        <AutocompleteContent anchor={anchor} align="start" sideOffset={0} className="metro-suggest-popover">
           {loading && (
             <div className="metro-suggest-loading">
               <ProgressBar indeterminate aria-label={loadingLabel} />
             </div>
           )}
-          <div
-            {...api.getContentProps()}
-            aria-labelledby={undefined}
+          <AutocompleteList
+            tabIndex={-1}
             aria-label={listLabel}
-            hidden={!open || entries.length === 0}
+            hidden={entries.length === 0}
             className="metro-suggest-list"
+            render={(props) => <div {...props} aria-labelledby={undefined} />}
           >
             {groups.map((group) =>
-              group.entries.length === 0 && !group.label ? null : group.label ? (
-                <div key={group.id} {...api.getItemGroupProps({ id: group.id })} className="metro-suggest-group">
-                  <div {...api.getItemGroupLabelProps({ htmlFor: group.id })} className="metro-suggest-separator">
-                    <span>{group.label}</span>
-                  </div>
-                  {group.entries.map((entry) => (
-                    <SuggestItem key={entry.value} api={api} entry={entry} />
-                  ))}
-                </div>
+              group.label ? (
+                <AutocompleteGroup key={group.id} className="metro-suggest-group">
+                  <AutocompleteGroupLabel className="metro-suggest-separator">{group.label}</AutocompleteGroupLabel>
+                  {suggestItems(group.entries, text, choose)}
+                </AutocompleteGroup>
               ) : (
-                <Fragment key={group.id}>
-                  {group.entries.map((entry) => (
-                    <SuggestItem key={entry.value} api={api} entry={entry} />
-                  ))}
-                </Fragment>
+                <Fragment key={group.id}>{suggestItems(group.entries, text, choose)}</Fragment>
               ),
             )}
-          </div>
-        </div>
-      </div>
+          </AutocompleteList>
+        </AutocompleteContent>
+      </Autocomplete>
     </FieldFrame>
   );
 }
 
-function SuggestItem({ api, entry }: { api: combobox.Api; entry: SuggestEntry }): ReactElement {
-  return (
-    <div
-      {...api.getItemProps({ item: entry, persistFocus: true })}
+function suggestItems(
+  entries: readonly SuggestEntry[],
+  text: string,
+  choose: (entry: SuggestEntry) => void,
+): ReactNode {
+  return entries.map((entry) => (
+    <AutocompleteItem
+      key={entry.value}
+      value={entry.value}
+      label={entry.text}
       aria-label={entry.text}
       className="metro-suggest-item"
+      onClick={(event) => {
+        if (entry.disabled || entry.text !== text) return;
+        event.preventDefault();
+        choose(entry);
+      }}
+      {...(entry.disabled !== undefined && { disabled: entry.disabled })}
     >
       {entry.content}
-    </div>
-  );
+    </AutocompleteItem>
+  ));
 }
 
 /** Splits `text` around the first case-insensitive match of `query`, so the typed part stands out. */

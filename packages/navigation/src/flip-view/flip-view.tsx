@@ -346,7 +346,6 @@ export function FlipView<T>({
             className="metro-flip-view-button metro-flip-view-button--previous"
             data-state={showPrevious ? "visible" : "hidden"}
             hidden={!previousPresent}
-            inert={!showPrevious}
             onClick={() => go(navigationIndex() - 1)}
           >
             <Icon name={horizontal ? "previous" : "up"} />
@@ -359,7 +358,6 @@ export function FlipView<T>({
             className="metro-flip-view-button metro-flip-view-button--next"
             data-state={showNext ? "visible" : "hidden"}
             hidden={!nextPresent}
-            inert={!showNext}
             onClick={() => go(navigationIndex() + 1)}
           >
             <Icon name={horizontal ? "next" : "down"} />

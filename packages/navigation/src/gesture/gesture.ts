@@ -1,3 +1,5 @@
+import { createVelocityTracker as trackVelocity } from "@ui-sdk/core/gesture";
+
 /**
  * Pure gesture math shared by Panorama, Pivot and FlipView: axis locking, velocity tracking, inertia, snapping,
  * wrapping and parallax. Positions are in CSS px along the control's forward axis (the reading direction for
@@ -29,23 +31,15 @@ export interface VelocityTracker {
 
 /** Tracks pointer samples; only those within the last `window` ms count toward the release velocity. */
 export function createVelocityTracker(window = 100): VelocityTracker {
-  let samples: { t: number; x: number }[] = [];
+  const tracker = trackVelocity({ horizon: window, staleAfter: window, maxSpeed: Infinity });
+  let latest = 0;
   return {
-    add: (t, x) => {
-      samples.push({ t, x });
-      while (samples.length > 2 && (samples[0]?.t ?? t) < t - window) samples.shift();
+    add(time, position) {
+      latest = time;
+      tracker.add(time, position);
     },
-    velocity: (now) => {
-      const last = samples.at(-1);
-      const first = samples.find((sample) => sample.t >= (last?.t ?? 0) - window);
-      if (!first || !last || last === first) return 0;
-      if (now !== undefined && now - last.t > window) return 0;
-      const dt = last.t - first.t;
-      return dt > 0 ? (last.x - first.x) / dt : 0;
-    },
-    reset: () => {
-      samples = [];
-    },
+    velocity: (now = latest) => tracker.velocity(now),
+    reset: tracker.reset,
   };
 }
 
@@ -163,7 +157,7 @@ export function restRange(geometry: PanoramaGeometry, index: number): readonly [
 /** Index of the section that owns `position` (normalized into one turn when wrapping). */
 export function sectionAt(geometry: PanoramaGeometry, position: number): number {
   const { sections, total } = geometry;
-  if (!sections.length) return 0;
+  if (sections.length === 0) return 0;
   const p = geometry.wrap ? wrapPosition(position, total) : position;
   let index = 0;
   for (let i = 0; i < sections.length; i++) {
@@ -356,7 +350,7 @@ export function linearKeyframes(
   max: number,
 ): LinearKeyframe[] {
   if (max <= min) return [{ offset: 0, value: fn(min) }];
-  const points = [min, max, ...breakpoints.filter((point) => point > min && point < max)].sort((a, b) => a - b);
+  const points = [min, max, ...breakpoints.filter((point) => point > min && point < max)].toSorted((a, b) => a - b);
   const unique = points.filter((point, index) => index === 0 || point - (points[index - 1] ?? point) > 1e-6);
   return unique.map((point) => ({ offset: (point - min) / (max - min), value: fn(point) }));
 }
