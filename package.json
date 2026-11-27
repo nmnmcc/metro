@@ -6,7 +6,7 @@
     "dev": "pnpm -r --parallel --filter './apps/**' --filter '!@nmnmcc/metro-storybook' dev",
     "storybook": "pnpm --filter @nmnmcc/metro-storybook dev",
     "build": "tsdown",
-    "build:apps": "pnpm -r --filter './apps/**' build",
+    "build:apps": "pnpm --filter @nmnmcc/metro-storybook build",
     "check": "pnpm -r check",
     "lint": "oxlint --type-aware --report-unused-disable-directives",
     "format": "oxfmt",

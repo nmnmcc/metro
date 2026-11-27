@@ -1,3 +1,10 @@
+.sb-demo-app {
+  display: block;
+  inline-size: 100%;
+  block-size: 100dvh;
+  border: 0;
+}
+
 :root:has(#storybook-root > .sb-metro) {
   color-scheme: light dark;
   background: Canvas;

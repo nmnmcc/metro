@@ -32,6 +32,8 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
  * phone layout units (`--metro-wp`) resolve like on a device.
  */
 const withMetro: Decorator = (Story, { globals, parameters }) => {
+  if (parameters["demoApp"] === true) return <Story />;
+
   const locale = pick(globals["locale"], Object.keys(languages), "en");
   const theme = pick<ThemePreference>(globals["theme"], ["system", "light", "dark"], "system");
   const accent = pick<Accent>(globals["accent"], accentNames, "cobalt");
@@ -130,6 +132,7 @@ const preview: Preview = {
       storySort: {
         order: [
           "Introduction",
+          "Demo Apps",
           "Core",
           "Motion",
           "Controls",

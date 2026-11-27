@@ -7,5 +7,11 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": [".storybook", "*.config.ts", "../../packages/*/src/**/*.stories.tsx", "../../packages/*/src/**/*.mdx"]
+  "include": [
+    ".storybook",
+    "*.config.ts",
+    "stories",
+    "../../packages/*/src/**/*.stories.tsx",
+    "../../packages/*/src/**/*.mdx"
+  ]
 }
