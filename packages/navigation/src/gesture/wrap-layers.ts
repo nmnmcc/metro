@@ -1,9 +1,4 @@
-import { forwardScroll, isRtl } from "./scroller.js";
-
-interface Slot {
-  readonly start: number;
-  readonly width: number;
-}
+import { isRtl } from "./scroller.js";
 
 const refresh = new WeakMap<HTMLElement, () => void>();
 
@@ -14,33 +9,39 @@ export function refreshWrapLayers(scroller: HTMLElement): void {
 
 /** Uses empty snap slots to move each live panel around the seam without mounting a second copy. */
 export function bindWrapLayers(scroller: HTMLElement): () => void {
-  const rtl = isRtl(scroller);
-  const initial = forwardScroll(scroller, "x");
+  const sign = isRtl(scroller) ? -1 : 1;
+  const initial = sign * scroller.scrollLeft;
   const view = scroller.getBoundingClientRect();
-  const copies = new Map<string, Slot[]>();
+  const copies = new Map<string, number[]>();
   const layers = [];
   for (const slot of scroller.querySelectorAll<HTMLElement>(":scope > [data-metro-slot]")) {
     const key = slot.dataset["metroSlot"];
     if (key === undefined) continue;
     const rect = slot.getBoundingClientRect();
-    const start = initial + (rtl ? view.right - rect.right : rect.left - view.left);
+    const center = initial + (sign < 0 ? view.right - rect.right : rect.left - view.left) + rect.width / 2;
     const layer = slot.querySelector<HTMLElement>(":scope > [data-metro-wrap-layer]");
     if (layer) {
-      layers.push({ key, layer, start, shift: 0 });
+      layers.push({ key, layer, center, shift: 0 });
     } else {
       const list = copies.get(key) ?? [];
-      list.push({ start, width: rect.width });
+      list.push(center);
       copies.set(key, list);
     }
   }
 
-  const wrapped = layers.filter(({ key }) => copies.has(key));
+  const wrapped = layers.flatMap((item) => {
+    const centers = copies.get(item.key);
+    return centers ? [{ ...item, centers }] : [];
+  });
   const update = (): void => {
-    const start = forwardScroll(scroller, "x");
-    const end = start + scroller.clientWidth;
+    const middle = sign * scroller.scrollLeft + view.width / 2;
     for (const item of wrapped) {
-      const copy = copies.get(item.key)?.find((slot) => slot.start < end && slot.start + slot.width > start);
-      const shift = copy ? (copy.start - item.start) * (rtl ? -1 : 1) : 0;
+      // Switch to a copy while both appearances are still offscreen whenever there is room between them.
+      let nearest = item.center;
+      for (const center of item.centers) {
+        if (Math.abs(center - middle) < Math.abs(nearest - middle)) nearest = center;
+      }
+      const shift = (nearest - item.center) * sign;
       if (shift === item.shift) continue;
       item.shift = shift;
       if (shift) item.layer.style.setProperty("--metro-wrap-shift", `${shift}px`);

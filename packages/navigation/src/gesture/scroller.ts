@@ -57,7 +57,12 @@ export function nestedScrollCanTake(target: EventTarget | null, root: HTMLElemen
 }
 
 /** Moves a scroller through Motion, from the current visible offset. The owner temporarily disables snapping. */
-export function animateScroll(element: HTMLElement, axis: ScrollAxis, target: number): MotionPlayback {
+export function animateScroll(
+  element: HTMLElement,
+  axis: ScrollAxis,
+  target: number,
+  onScroll?: (element: HTMLElement) => void,
+): MotionPlayback {
   const initial = forwardScroll(element, axis);
   const destination = Math.min(scrollRange(element, axis), Math.max(0, target));
   const sign = axis === "x" && isRtl(element) ? -1 : 1;
@@ -68,6 +73,7 @@ export function animateScroll(element: HTMLElement, axis: ScrollAxis, target: nu
     (position) => {
       if (axis === "x") element.scrollTo({ left: sign * position, behavior: "instant" });
       else element.scrollTo({ top: position, behavior: "instant" });
+      onScroll?.(element);
     },
     duration,
   );

@@ -12,7 +12,11 @@ interface ScrollPlayback {
 }
 
 /** Owns the programmatic motion of a native snap scroller while leaving touch inertia to the browser. */
-export function useScrollMotion(ref: RefObject<HTMLElement | null>, axis: ScrollAxis): ScrollPlayback {
+export function useScrollMotion(
+  ref: RefObject<HTMLElement | null>,
+  axis: ScrollAxis,
+  onScroll?: (element: HTMLElement) => void,
+): ScrollPlayback {
   const [controller] = useState(createMotionController);
   const target = useRef<number | null>(null);
   const cancel = useCallback(
@@ -31,14 +35,14 @@ export function useScrollMotion(ref: RefObject<HTMLElement | null>, axis: Scroll
       if (!element) return;
       cancel(false);
       element.dataset["metroSettling"] = "";
-      const playback = animateScroll(element, axis, destination);
+      const playback = animateScroll(element, axis, destination, onScroll);
       target.current = destination;
       controller.replace(playback, () => {
         onRest?.(element, forwardScroll(element, axis));
         if (controller.current === playback) cancel();
       });
     },
-    [ref, axis, cancel, controller],
+    [ref, axis, cancel, controller, onScroll],
   );
 
   useLayoutEffect(() => {

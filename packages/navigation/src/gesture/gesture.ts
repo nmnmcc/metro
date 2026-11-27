@@ -130,7 +130,8 @@ export function panoramaGeometry(
   const contentWidth = items.reduce((sum, item) => sum + item.width, 0);
   const canWrap = wrap && items.length > 1 && contentWidth > viewport;
   const widest = Math.max(0, ...items.map(({ width }) => width));
-  const gap = canWrap ? Math.max(0, (viewport + widest - contentWidth) / items.length) : 0;
+  // Keep the margins exact in CSS so rounding cannot accumulate over several turns.
+  const gap = canWrap ? Math.max(0, Math.ceil((viewport + widest - contentWidth) / items.length)) : 0;
   let start = 0;
   const sections = items.map(({ width, horizontal }) => {
     const section = { start, width, wide: horizontal && width > viewport };
@@ -179,6 +180,8 @@ export interface PanoramaSettleInput {
   readonly velocity: number;
   /** Section selected when the gesture started. */
   readonly from: number;
+  /** Items-layer position when a direct pan started. */
+  readonly origin?: number;
 }
 
 export interface PanoramaSettle {
@@ -195,12 +198,19 @@ export interface PanoramaSettle {
  * - A slow pan stops at the closest snap point.
  * - A wide section can pan freely with inertia and snap to either edge.
  */
-export function settlePanorama({ geometry, position, velocity, from }: PanoramaSettleInput): PanoramaSettle {
+export function settlePanorama({
+  geometry,
+  position,
+  velocity,
+  from,
+  origin = position,
+}: PanoramaSettleInput): PanoramaSettle {
   const count = geometry.sections.length;
   if (count === 0) return { position: 0, index: 0 };
   const total = geometry.total;
   // Work in the turn that contains the gesture's start section, so wrap targets stay continuous.
-  const turn = geometry.wrap ? Math.floor((position - (geometry.sections[from]?.start ?? 0) + total / 2) / total) : 0;
+  const [start, end] = restRange(geometry, from);
+  const turn = geometry.wrap ? Math.round((origin - (start + end) / 2) / total) : 0;
   const base = turn * total;
   const candidates: { index: number; min: number; max: number }[] = [];
   for (const offset of [-1, 0, 1]) {
@@ -304,9 +314,8 @@ export function parallaxOffset(layer: ParallaxLayer, geometry: PanoramaGeometry,
 /*  */
 
 /**
- * Copies a wrapping scroller draws around the real items so a native, snapping scroll can run past either end:
- * the last item before the first, and as many items as fill one viewport after the last. When a scroll comes to
- * rest on a copy, the scroller jumps by one turn to the identical real item.
+ * One full turn on either side gives successive native gestures room to cross either seam while the scroller
+ * is still moving. The extra viewport makes the last trailing snap point reachable.
  */
 export interface WrapCopies {
   /** Item indices drawn before the first item (in order). */
@@ -320,13 +329,14 @@ export interface WrapCopies {
 export function wrapCopies(widths: readonly number[], viewport: number, wrap: boolean): WrapCopies {
   const count = widths.length;
   if (!wrap || count < 2) return { leading: [], trailing: [], lead: 0 };
-  const trailing: number[] = [];
+  const turn = widths.map((_, index) => index);
+  const trailing = [...turn];
   let covered = 0;
-  for (let i = 0; covered < viewport && i < count * 2; i++) {
+  for (let i = 0; covered < viewport && i < count; i++) {
     trailing.push(i % count);
     covered += widths[i % count] ?? 0;
   }
-  return { leading: [count - 1], trailing, lead: widths[count - 1] ?? 0 };
+  return { leading: turn, trailing, lead: widths.reduce((total, width) => total + width, 0) };
 }
 
 /** The same view inside the real items: positions on a copy move by one turn. */
@@ -361,26 +371,6 @@ export function linearKeyframes(
 }
 
 /**
- * Translation of a parallax layer at any scroll position, unwrapped across turns: on the leading copies the
- * layer shows its copy one period before, on the trailing copies its copy one period after, so a scroll-linked
- * animation stays continuous through the wrap.
- */
-export function unwrappedParallax(layer: ParallaxLayer, geometry: PanoramaGeometry, position: number): number {
-  if (!geometry.wrap) return parallaxOffset(layer, geometry, position);
-  const total = geometry.total;
-  const turns = Math.floor(position / total);
-  return parallaxOffset(layer, geometry, position - turns * total) + turns * layer.period;
-}
-
-/** Positions where `unwrappedParallax` changes slope. */
-export function parallaxBreakpoints(geometry: PanoramaGeometry): number[] {
-  const last = lastRest(geometry);
-  if (!geometry.wrap) return [0, last];
-  const total = geometry.total;
-  return [-total, -total + last, 0, last, total, total + last, 2 * total];
-}
-
-/**
  * Header of a wide (horizontal) section: while the section pans under the screen, its header travels along at
  * half the speed so it stays readable (Metro Panorama section titles move at a different rate).
  */
@@ -392,17 +382,4 @@ export function headerDrift(geometry: PanoramaGeometry, index: number, position:
   // The copy of the section closest to the position decides.
   const shift = geometry.wrap ? Math.round((position - section.start - range / 2) / total) * total : 0;
   return Math.min(Math.max(position - section.start - shift, 0), range) / 2;
-}
-
-/** Positions where `headerDrift` changes slope. */
-export function headerBreakpoints(geometry: PanoramaGeometry, index: number): number[] {
-  const section = geometry.sections[index];
-  if (!section?.wide) return [];
-  const end = section.start + section.width - geometry.viewport;
-  const turns = geometry.wrap ? [-1, 0, 1] : [0];
-  return turns.flatMap((turn) => [
-    section.start + turn * geometry.total,
-    end + turn * geometry.total,
-    (section.start + end) / 2 + (turn + 0.5) * geometry.total,
-  ]);
 }

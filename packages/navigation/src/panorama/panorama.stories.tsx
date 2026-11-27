@@ -67,6 +67,10 @@ function translateX(element: Element | null): number {
   return value === "none" ? 0 : Number.parseFloat(value);
 }
 
+function holdNativeScroll(event: Event): void {
+  event.stopImmediatePropagation();
+}
+
 export const CompactHeadings: Story = {
   args: { title: "Ägypten 音樂" },
   globals: { locale: "zh-Hant" },
@@ -276,6 +280,94 @@ export const ConsecutiveSwipes: Story = {
     await swipe();
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("new"));
     expect(region).not.toHaveAttribute("data-metro-settling");
+  },
+};
+
+/** A second flick can cross a snap on either side of the seam before the first flick settles. */
+export const ConsecutiveSwipesAcrossSeam: Story = {
+  args: { defaultValue: "apps", onValueChange: fn() },
+  render: (args) => (
+    <Panorama {...args} style={{ inlineSize: "min(100%, 399.5px)", blockSize: "35rem" }}>
+      {sections}
+    </Panorama>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const start = region.scrollLeft;
+    const box = region.getBoundingClientRect();
+    const y = box.bottom - 32;
+    const point = (ratio: number) => ({ clientX: box.left + box.width * ratio, clientY: y });
+    const swipe = (forward: boolean) => {
+      const from = forward ? 0.86 : 0.14;
+      return userEvent.pointer([
+        { keys: "[MouseLeft>]", target: region, coords: point(from) },
+        { target: region, coords: point(0.5) },
+        { keys: "[/MouseLeft]", target: region, coords: point(1 - from) },
+      ]);
+    };
+    const expectSection = async (name: string) => {
+      const section = canvas.getByRole("group", { name });
+      await waitFor(() => {
+        expect(args.onValueChange).toHaveBeenLastCalledWith(name);
+        expect(region).not.toHaveAttribute("data-metro-settling");
+        expect(Math.abs(section.getBoundingClientRect().left - box.left)).toBeLessThan(1);
+      });
+    };
+
+    await swipe(true);
+    await waitFor(() => expect(region.scrollLeft - start).toBeGreaterThan(box.width * 0.56));
+    await swipe(true);
+    await expectSection("history");
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
+
+    const history = region.scrollLeft;
+    await swipe(false);
+    await waitFor(() => expect(history - region.scrollLeft).toBeGreaterThan(box.width * 0.56));
+    await swipe(false);
+    await expectSection("apps");
+    expect(args.onValueChange).toHaveBeenCalledTimes(2);
+  },
+};
+
+/** A native gesture can reach the next snap on the copied turn while the previous scroll is still active. */
+export const ScrollAcrossUnsettledSeam: Story = {
+  args: { onValueChange: fn() },
+  play: async ({ args, canvas, canvasElement }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const title = canvasElement.querySelector(".metro-panorama-title");
+    const view = region.getBoundingClientRect();
+    const first = region.scrollLeft;
+    const collection = canvas.getByRole("group", { name: "collection" });
+    const history = canvas.getByRole("group", { name: "history" });
+    const previous = canvas.getByRole("group", { name: "new" });
+    const step = history.getBoundingClientRect().left - view.left;
+    const turn = first;
+    const checkPosition = async (section: HTMLElement, position: number) => {
+      region.scrollTo({ left: position, behavior: "instant" });
+      await waitFor(() => expect(Math.abs(section.getBoundingClientRect().left - view.left)).toBeLessThan(1));
+      expect(Math.abs(region.scrollLeft - position)).toBeLessThan(1);
+    };
+    region.style.scrollSnapType = "none";
+    region.addEventListener("scrollend", holdNativeScroll, { capture: true });
+    try {
+      await checkPosition(history, first + turn + step);
+      await checkPosition(collection, first + 2 * turn);
+      fireEvent.pointerDown(region, { pointerType: "touch", pointerId: 1, isPrimary: true });
+      expect(Math.abs(region.scrollLeft - first)).toBeLessThan(1);
+      expect(Math.abs(collection.getBoundingClientRect().left - view.left)).toBeLessThan(1);
+      fireEvent.pointerUp(region, { pointerType: "touch", pointerId: 1, isPrimary: true });
+      await checkPosition(previous, first - 2 * step);
+      expect(args.onValueChange).not.toHaveBeenCalled();
+    } finally {
+      region.removeEventListener("scrollend", holdNativeScroll, { capture: true });
+      region.style.removeProperty("scroll-snap-type");
+    }
+    const titleBefore = translateX(title);
+    fireEvent(region, new Event("scrollend"));
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("new"));
+    expect(Math.abs(previous.getBoundingClientRect().left - view.left)).toBeLessThan(1);
+    expect(Math.abs(translateX(title) - titleBefore)).toBeLessThan(1);
+    expect(args.onValueChange).toHaveBeenCalledTimes(1);
   },
 };
 

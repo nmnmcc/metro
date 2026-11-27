@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalPosition,
   createVelocityTracker,
-  headerBreakpoints,
   headerDrift,
   linearKeyframes,
-  parallaxBreakpoints,
-  unwrappedParallax,
   wrapCopies,
   flickVelocity,
   inertiaDistance,
@@ -183,6 +180,17 @@ describe("settlePanorama", () => {
     });
   });
 
+  it("keeps a flick in the turn where the drag grabbed the section", () => {
+    const two = panoramaGeometry(
+      [432, 432].map((width) => ({ width, horizontal: false })),
+      480,
+    );
+    expect(settlePanorama({ geometry: two, origin: -40, position: 470, velocity: 1, from: 0 })).toEqual({
+      position: 456,
+      index: 1,
+    });
+  });
+
   it("stops at the ends without wrap", () => {
     const flat = { ...phone, wrap: false };
     expect(settlePanorama({ geometry: flat, position: -80, velocity: -2, from: 0 })).toEqual({
@@ -299,9 +307,13 @@ describe("pinch tracker", () => {
 });
 
 describe("wrap copies", () => {
-  it("draws the last item before and one viewport of items after", () => {
-    expect(wrapCopies([432, 432, 432, 432], 480, true)).toEqual({ leading: [3], trailing: [0, 1], lead: 432 });
-    expect(wrapCopies([300, 200], 480, true)).toEqual({ leading: [1], trailing: [0, 1], lead: 200 });
+  it("gives native scrolling a full turn on both sides and room to show the last snap", () => {
+    expect(wrapCopies([432, 432, 432, 432], 480, true)).toEqual({
+      leading: [0, 1, 2, 3],
+      trailing: [0, 1, 2, 3, 0, 1],
+      lead: 1728,
+    });
+    expect(wrapCopies([300, 200], 480, true)).toEqual({ leading: [0, 1], trailing: [0, 1, 0, 1], lead: 500 });
     expect(wrapCopies([432, 432], 480, false)).toEqual({ leading: [], trailing: [], lead: 0 });
   });
 
@@ -325,20 +337,6 @@ describe("scroll-linked keyframes", () => {
     expect(linearKeyframes((p) => p, [], 5, 5)).toEqual([{ offset: 0, value: 5 }]);
   });
 
-  it("keeps parallax continuous across the wrap copies", () => {
-    const background = { width: 1024, period: 1024 };
-    expect(unwrappedParallax(background, phone, -432)).toBeCloseTo(544 - 1024, 5);
-    expect(unwrappedParallax(background, phone, 1728)).toBeCloseTo(1024, 5);
-    expect(unwrappedParallax(background, phone, 1728 + 432)).toBeCloseTo(1024 + 432 * (544 / 1296), 5);
-    const breakpoints = parallaxBreakpoints(phone);
-    for (const point of breakpoints) {
-      expect(unwrappedParallax(background, phone, point - 1e-6)).toBeCloseTo(
-        unwrappedParallax(background, phone, point + 1e-6),
-        3,
-      );
-    }
-  });
-
   it("drifts a wide section's header at half speed", () => {
     const geometry = panoramaGeometry(
       [
@@ -350,10 +348,10 @@ describe("scroll-linked keyframes", () => {
     );
     expect(headerDrift(geometry, 1, 432)).toBe(0);
     expect(headerDrift(geometry, 1, 692)).toBe(130);
+    expect(headerDrift(geometry, 1, 692 - geometry.total)).toBe(130);
+    expect(headerDrift(geometry, 1, 692 + geometry.total)).toBe(130);
     expect(headerDrift(geometry, 1, 1100)).toBe(260);
     expect(headerDrift(geometry, 1, 2000)).toBe(0);
     expect(headerDrift(geometry, 0, 100)).toBe(0);
-    expect(headerBreakpoints(geometry, 1)).toContain(952);
-    expect(headerBreakpoints(geometry, 0)).toEqual([]);
   });
 });
