@@ -1,8 +1,9 @@
-import { Icon, classes, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { Button, IconButton, Text } from "@nmnmcc/metro-controls";
+import { Icon, classes, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, durations, startMotion, startPopoverMotion, useOpenMotion } from "@nmnmcc/metro-motion";
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, Ref, SyntheticEvent } from "react";
+
 import {
   clamp,
   formatClock,
@@ -11,10 +12,10 @@ import {
   formatSpokenDuration,
   localeOf,
 } from "../internal/format.js";
-import { MediaSlider } from "../internal/media-slider.js";
-import { MediaProgress } from "../internal/media-progress.js";
-import { setPopover, useDismiss } from "../internal/use-dismiss.js";
 import { useDelayedFlag, useStableValue } from "../internal/hooks.js";
+import { MediaProgress } from "../internal/media-progress.js";
+import { MediaSlider } from "../internal/media-slider.js";
+import { setPopover, useDismiss } from "../internal/use-dismiss.js";
 import { downloadProgress, keepsControlsVisible, liftedCueLine, nextMediaState } from "./state.js";
 import type { MediaPlayerState, MediaSignal } from "./state.js";
 
@@ -428,6 +429,8 @@ export function MediaPlayer({
     if (next === stateRef.current) return;
     stateRef.current = next;
     setState(next);
+    // Playback starts with the controls on screen; they hide after the usual wait.
+    if (next === "playing") setIdle(false);
     if (next === "loading" || next === "buffering") setWaitEpisode((episode) => episode + 1);
     onStateChange?.(next);
   });
@@ -521,15 +524,22 @@ export function MediaPlayer({
 
   // Auto-hide
   const overlaysControls = !isAudio && (platform !== "phone" || fullscreen);
-  const poke = useEvent((): void => {
-    setIdle(false);
+  const autoHide = overlaysControls && state === "playing";
+  const scheduleHide = useCallback((): void => {
     clearTimeout(hideTimer.current);
-    if (overlaysControls) hideTimer.current = setTimeout(() => setIdle(true), HIDE_DELAY);
-  });
+    hideTimer.current = setTimeout(() => setIdle(true), HIDE_DELAY);
+  }, []);
+  // Input shows the controls again and restarts the wait before they hide.
+  const poke = (): void => {
+    setIdle(false);
+    if (autoHide) scheduleHide();
+    else clearTimeout(hideTimer.current);
+  };
   useEffect(() => {
-    if (state === "playing") poke();
+    if (!autoHide) return;
+    scheduleHide();
     return () => clearTimeout(hideTimer.current);
-  }, [state, poke, overlaysControls]);
+  }, [autoHide, scheduleHide]);
   const controlsVisible =
     controls &&
     (!overlaysControls || !idle || keepsControlsVisible(state) || focusWithin || popup !== null || scrubbing);
@@ -814,23 +824,21 @@ export function MediaPlayer({
   });
   const toggleMute = useEvent((): void => setMuted((current) => !current));
 
-  // Flyouts (Popover API, anchored to their buttons)
+  // Flyouts (Popover API, anchored to their buttons). A flyout closes when its panel is no longer rendered.
+  const openPopup = !controls || (popup === "captions" && tracks.length < 2) ? null : popup;
+  if (popup !== openPopup) setPopup(openPopup);
   useLayoutEffect(() => {
-    if ((popup === "volume" && !volumePanel.current) || (popup === "captions" && !captionsPanel.current)) {
-      setPopup(null);
-      return;
-    }
-    setPopover(volumePanel.current, popup === "volume", volumeButton.current);
-    setPopover(captionsPanel.current, popup === "captions", captionsButton.current);
-    if (popup === "volume") volumePanel.current?.querySelector<HTMLElement>("input")?.focus();
-    if (popup === "captions") {
+    setPopover(volumePanel.current, openPopup === "volume", volumeButton.current);
+    setPopover(captionsPanel.current, openPopup === "captions", captionsButton.current);
+    if (openPopup === "volume") volumePanel.current?.querySelector<HTMLElement>("input")?.focus();
+    if (openPopup === "captions") {
       const panel = captionsPanel.current;
       (
         panel?.querySelector<HTMLElement>('[aria-checked="true"]') ??
         panel?.querySelector<HTMLElement>("[role=menuitemradio]")
       )?.focus();
     }
-  }, [popup, controls, tracks.length]);
+  }, [openPopup]);
   useDismiss(popup === "volume", volumePanel, volumeButton, () => setPopup(null));
   useDismiss(popup === "captions", captionsPanel, captionsButton, () => setPopup(null));
   const togglePopup = (name: "volume" | "captions"): void => setPopup((current) => (current === name ? null : name));
@@ -901,7 +909,7 @@ export function MediaPlayer({
     <MediaTag
       ref={mediaElementRef}
       className="metro-media-player-media"
-      src={src || undefined}
+      src={src === "" ? undefined : src}
       autoPlay={autoPlay}
       loop={loop}
       preload={preload}

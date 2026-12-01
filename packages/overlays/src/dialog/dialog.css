@@ -7,8 +7,9 @@
     --metro-dialog-top: var(--metro-screen-top, 0px);
     --metro-dialog-height: var(--metro-screen-height, 100dvh);
     position: fixed;
+    /* Measured from the viewport's left edge in every writing direction, so this stays a physical inset. */
     left: var(--metro-screen-left, 0px);
-    top: var(--metro-dialog-top);
+    inset-block-start: var(--metro-dialog-top);
     inline-size: var(--metro-screen-width, 100vw);
     max-inline-size: none;
     max-block-size: var(--metro-dialog-height);
@@ -28,7 +29,7 @@
   .metro-dialog[open]::backdrop {
     opacity: 1;
   }
-  .metro-dialog[data-metro-closing]::backdrop {
+  .metro-dialog[data-ending-style]::backdrop {
     opacity: 0;
   }
   .metro-dialog-column {
@@ -37,7 +38,7 @@
 
   /* Desktop: a full-width band centered vertically; the content sits in a centered column. */
   .metro-dialog[data-platform="desktop"] {
-    bottom: calc(100dvh - var(--metro-dialog-top) - var(--metro-dialog-height));
+    inset-block-end: calc(100dvh - var(--metro-dialog-top) - var(--metro-dialog-height));
     margin-block: auto;
     block-size: fit-content;
   }
@@ -70,7 +71,7 @@
    * fades.
    */
   .metro-dialog[data-platform="phone"] {
-    bottom: auto;
+    inset-block-end: auto;
     block-size: auto;
   }
   .metro-dialog[data-platform="phone"] .metro-dialog-column {

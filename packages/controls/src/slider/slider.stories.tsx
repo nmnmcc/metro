@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Slider } from "./slider.js";
 
 const meta = {
@@ -82,7 +83,7 @@ export const StepsAndTicks: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const thumb = canvas.getByRole("slider", { name: "Brightness" });
-    await expect(canvasElement.querySelectorAll(".metro-slider-tick")).toHaveLength(5);
+    await waitFor(() => expect(canvasElement.querySelectorAll(".metro-slider-tick")).toHaveLength(5));
     thumb.focus();
     await userEvent.keyboard("{ArrowLeft}");
     await expect(thumb).toHaveValue("45");
@@ -94,9 +95,10 @@ export const StepsAndTicks: Story = {
 export const DenseTicks: Story = {
   args: { label: "Precision", tickInterval: 1, ticks: "both" },
   play: async ({ canvasElement }) => {
-    const ticks = canvasElement.querySelectorAll(".metro-slider-ticks[data-side='before'] .metro-slider-tick");
-    await expect(ticks.length).toBeGreaterThan(2);
-    await expect(ticks.length).toBeLessThan(20);
+    const ticks = (): number =>
+      canvasElement.querySelectorAll(".metro-slider-ticks[data-side='before'] .metro-slider-tick").length;
+    await waitFor(() => expect(ticks()).toBeGreaterThan(2));
+    await expect(ticks()).toBeLessThan(20);
   },
 };
 

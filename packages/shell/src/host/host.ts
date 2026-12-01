@@ -53,16 +53,17 @@ export interface HostNotice {
   expiresAt: number;
   /** App logo shown with the notification. */
   icon?: string;
-  /** Large image (ToastImageAndText templates). */
+  /** Large image shown with the text, from the toast's image. */
   image?: string;
-  /** Toast launch arguments, returned when used. */
+  /** Launch arguments of the toast, returned when the user opens the notification. */
   launch?: string;
-  /** Mutes the system sound (toast `<audio silent="true">`). */
+  /** Plays no system sound (a `silent` toast). */
   silent?: boolean;
-  /** Keeps the notification until the user acts (toast `duration="long"` maps here). */
+  /** Keeps the notification until the user acts (a `long` toast). */
   requireInteraction?: boolean;
 }
 
+/** Publishes and clears host notices, such as system notifications through a service worker. */
 export interface HostNotificationAdapter {
   publish: (notice: HostNotice) => void | Promise<void>;
   clear: (group: string) => void | Promise<void>;
@@ -78,6 +79,7 @@ export async function publishHostNotice(
   else await adapter.publish(notice);
 }
 
+/** Shows and hides the host's start screen. */
 export interface HostStartAdapter {
   show: (brand: { color: string; mark: string }) => void;
   ready: () => void;
@@ -109,10 +111,10 @@ export function notificationPermission(): NotificationPermissionState {
  * Asks for notification permission. Browsers only show the prompt during a user gesture, so call it from
  * a click (for example the Settings charm's Permissions pane). Resolves to the resulting permission.
  */
-export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
-  if (typeof Notification === "undefined") return "unsupported";
-  if (Notification.permission !== "default") return Notification.permission;
-  return await Notification.requestPermission();
+export function requestNotificationPermission(): Promise<NotificationPermissionState> {
+  if (typeof Notification === "undefined") return Promise.resolve("unsupported");
+  if (Notification.permission !== "default") return Promise.resolve(Notification.permission);
+  return Notification.requestPermission();
 }
 
 /**

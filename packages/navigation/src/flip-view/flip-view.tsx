@@ -20,6 +20,7 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
+
 import { settlePage } from "../gesture/gesture.js";
 import { forwardScroll, isRtl, scrollToForward, viewportSize } from "../gesture/scroller.js";
 import type { ScrollAxis } from "../gesture/scroller.js";
@@ -29,6 +30,7 @@ import { useScrollMotion } from "../gesture/use-scroll-motion.js";
 export interface FlipViewProps<T> extends Omit<ComponentPropsWithRef<"div">, "children" | "defaultValue" | "onChange"> {
   /** The items to step through, one at a time. */
   items: readonly T[];
+  /** Draws one item. Only items near the one in view are drawn. */
   renderItem: (item: T, index: number) => ReactNode;
   /** Stable key for an item (defaults to its index). */
   getKey?: (item: T, index: number) => Key;
@@ -36,8 +38,11 @@ export interface FlipViewProps<T> extends Omit<ComponentPropsWithRef<"div">, "ch
   label: string;
   /** Index of the item in view. */
   value?: number;
+  /** Index shown first when `value` is not set. */
   defaultValue?: number;
+  /** Runs with the new index after a swipe, a button, a key or the indicator changes the item. */
   onValueChange?: (index: number) => void;
+  /** Axis the items move along. Horizontal views mirror for right-to-left writing. */
   orientation?: "horizontal" | "vertical";
   /** Items to preload on each side of the current one. Items passing through the viewport also render. */
   overscan?: number;

@@ -1,37 +1,56 @@
 import { createMotionController } from "./controller.js";
-import { startMotion } from "./run.js";
+import { groupMotion, startMotion } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves, durations } from "./timing.js";
 
 interface PopoverMotionOptions {
   /** Starting translation for the entrance. Omit it for a fade only. */
   from?: string;
+  /** Length of the entrance slide in ms. The default is 367. */
   enterDuration?: number;
+  /** Length of the exit fade in ms. The default is 83. */
   exitDuration?: number;
 }
 
-/** Animates the visual part of a native popover toggle. The browser owns its top-layer state. */
+/** A listener may cancel the toggle after an earlier check, so read the flag again each time. */
+function vetoed(event: Event): boolean {
+  return event.defaultPrevented;
+}
+
+/**
+ * Animates the visual part of a native popover toggle. Opening slides from `from` while it fades in quickly, so it can
+ * take input at once. Closing is a very short fade. The browser owns the top-layer state.
+ */
 export function startPopoverMotion(
   element: HTMLElement,
   open: boolean,
-  { from, enterDuration = durations.standard, exitDuration = durations.quick }: PopoverMotionOptions = {},
+  { from, enterDuration = durations.popupMove, exitDuration = durations.popupFade }: PopoverMotionOptions = {},
 ): MotionPlayback {
-  return startMotion(
-    element,
-    [
-      { opacity: open ? 0 : 1, ...(from === undefined ? {} : { translate: open ? from : "0 0" }) },
-      { opacity: open ? 1 : 0, ...(from === undefined ? {} : { translate: "0 0" }) },
-    ],
-    {
-      duration: open ? enterDuration : exitDuration,
-      easing: open ? curves.decelerate : curves.linear,
-      fill: open ? "none" : "forwards",
-    },
-  );
+  if (!open) {
+    return startMotion(element, [{ opacity: 1 }, { opacity: 0 }], {
+      duration: exitDuration,
+      easing: curves.linear,
+      fill: "forwards",
+    });
+  }
+  const fade = startMotion(element, [{ opacity: 0 }, { opacity: 1 }], {
+    duration: durations.popupFade,
+    easing: curves.linear,
+  });
+  if (from === undefined) return fade;
+  return groupMotion([
+    fade,
+    startMotion(element, [{ translate: from }, { translate: "0 0" }], {
+      duration: enterDuration,
+      easing: curves.decelerate,
+    }),
+  ]);
 }
 
 interface PopoverLifecycle {
+  /** Starts the motion for a toggle. It may cancel the toggle with `event.preventDefault()`. */
   play: (opening: boolean, event: ToggleEvent) => MotionPlayback | undefined;
+  /** Runs after the browser has changed the popover's top-layer state. */
   onToggle?: (open: boolean) => void;
 }
 
@@ -54,21 +73,22 @@ export function bindPopoverMotion(
   setInteractive(element.matches(":popover-open"));
 
   const beforeToggle = (event: Event): void => {
-    if (!(event instanceof ToggleEvent) || event.target !== element || event.defaultPrevented) return;
+    if (!(event instanceof ToggleEvent) || event.target !== element || vetoed(event)) return;
     const opening = event.newState === "open";
     const next = play(opening, event);
-    if (event.defaultPrevented) {
+    if (vetoed(event)) {
       next?.cancel();
       return;
     }
     setInteractive(opening);
     controller.replace(next, controller.cancel);
     // A later beforetoggle listener may veto the opening.
-    if (opening) queueMicrotask(() => {
-      if (!attached || !event.defaultPrevented || element.matches(":popover-open")) return;
-      setInteractive(false);
-      controller.cancel();
-    });
+    if (opening)
+      queueMicrotask(() => {
+        if (!attached || !vetoed(event) || element.matches(":popover-open")) return;
+        setInteractive(false);
+        controller.cancel();
+      });
   };
   const toggle = (event: Event): void => {
     if (!(event instanceof ToggleEvent) || event.target !== element) return;

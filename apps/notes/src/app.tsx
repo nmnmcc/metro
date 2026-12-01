@@ -1,400 +1,439 @@
-import { Button, Link, Notice, TextField } from "@nmnmcc/metro-controls";
-import { Icon, useEvent, useMediaQuery, useMetroPlatform } from "@nmnmcc/metro-core";
-import { animateCollectionChange, cancelCollectionMotion, enterContent } from "@nmnmcc/metro-motion";
-import { Page } from "@nmnmcc/metro-navigation";
-import { Dialog } from "@nmnmcc/metro-overlays";
-import { AppBar, AppBarButton } from "@nmnmcc/metro-shell";
+import { Icon, useMediaQuery, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { MouseEvent, ReactElement, SyntheticEvent } from "react";
-import { downloadNote, matchesQuery, noteTitle, readNotebook, storageKey, updateNotebook } from "./notes.js";
-import type { Note } from "./notes.js";
+import type { ReactElement } from "react";
 
-type Pane = "library" | "editor";
+import { ColorDialog, DeleteDialog, LinkDialog, NameDialog, PictureDialog } from "./dialogs.js";
+import type { NotePage, ThemeSetting } from "./model.js";
+import {
+  blankPage,
+  firstPage,
+  highlightColors,
+  locatePage,
+  notebookColors,
+  pageLabel,
+  penColors,
+  sectionColors,
+} from "./model.js";
+import { NavPane } from "./nav-pane.js";
+import type { GroupCommand, NavState, PageCommand } from "./nav-pane.js";
+import { NotesRadial } from "./notes-radial.js";
+import type { Point } from "./notes-radial.js";
+import { PageCommands } from "./page-commands.js";
+import { PageView, withPicture, withTable } from "./page-view.js";
+import type { InkTool } from "./page-view.js";
+import { NotesSettings, useNotesCharms } from "./settings.js";
+import type { SettingsPage } from "./settings.js";
+import type { EntityKind } from "./store.js";
+import {
+  newNotebook,
+  newSection,
+  numbered,
+  recolored,
+  renamed,
+  useNotesStore,
+  visit,
+  withNewNotebook,
+  withNewPage,
+  withNewSection,
+  without,
+} from "./store.js";
 
-function noteIdFromLocation(): string | null {
-  return new URLSearchParams(location.hash.slice(1)).get("note");
+type Screen = "left" | "right" | "page";
+
+interface NameRequest {
+  readonly kind: EntityKind | "new-notebook";
+  readonly id: string;
+  readonly initial: string;
 }
 
-function noteHref(id: string | null): string {
-  return id === null ? location.pathname + location.search : `#note=${encodeURIComponent(id)}`;
+interface EntityRequest {
+  readonly kind: EntityKind;
+  readonly id: string;
+  readonly name: string;
 }
 
-function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+interface ColorRequest {
+  readonly kind: "section" | "notebook";
+  readonly id: string;
+  readonly value: string;
 }
 
-export function App(): ReactElement {
-  const [notebook, setNotebook] = useState(readNotebook);
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(noteIdFromLocation);
-  const [pane, setPane] = useState<Pane>(() => (selectedId === null ? "library" : "editor"));
-  const [barOpen, setBarOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<Note | null>(null);
-  const [dismissedWarning, setDismissedWarning] = useState<"unreadable" | "unsaved" | null>(null);
-  const locationNoteId = useRef(selectedId);
-  const returnToNote = useRef<string | null>(null);
-  const focusAfterNavigation = useRef<Pane | null>(null);
-  const focusAfterDelete = useRef(false);
-  const list = useRef<HTMLDivElement>(null);
-  const editor = useRef<HTMLElement>(null);
-  const bar = useRef<HTMLElement>(null);
-  const searchInput = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const title = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const newButton = useRef<HTMLButtonElement>(null);
-  const narrow = useMediaQuery("(width < 48em)");
+const nameTitles: Record<NameRequest["kind"], string> = {
+  "new-notebook": "New notebook",
+  notebook: "Rename notebook",
+  section: "Rename section",
+  page: "Rename page",
+};
+
+export interface AppProps {
+  readonly onThemeChange: (theme: ThemeSetting) => void;
+}
+
+export function App({ onThemeChange }: AppProps): ReactElement {
+  const store = useNotesStore();
+  const { data } = store;
   const phone = useMetroPlatform() === "phone";
+  const narrow = useMediaQuery("(width < 42em)") || phone;
+  const rtl = useMetroDirection() === "rtl";
+  const location = locatePage(data, data.pageId) ?? firstPage(data);
+  const page = location?.page ?? null;
 
-  const search = query.trim().toLocaleLowerCase();
-  const visible = notebook.notes.filter((note) => matchesQuery(note, search));
-  const pinned = visible.filter((note) => note.pinned);
-  const recent = visible.filter((note) => !note.pinned);
-  const selected =
-    selectedId === null
-      ? (notebook.notes.find((note) => note.pinned) ?? notebook.notes[0])
-      : notebook.notes.find((note) => note.id === selectedId);
-  const editorNoteId = selected?.id;
-  const libraryVisible = !narrow || pane === "library" || !selected;
-  const editorVisible = !!selected && (!narrow || (selectedId !== null && pane === "editor"));
+  const [nav, setNav] = useState<NavState>(() => ({
+    notebookId: location?.notebook.id ?? "",
+    sectionId: location?.section.id ?? "",
+    left: "sections",
+    right: "pages",
+    query: "",
+  }));
+  const [screen, setScreen] = useState<Screen>("page");
+  const [barOpen, setBarOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
+  const [nameRequest, setNameRequest] = useState<NameRequest | null>(null);
+  const [deleteRequest, setDeleteRequest] = useState<EntityRequest | null>(null);
+  const [colorRequest, setColorRequest] = useState<ColorRequest | null>(null);
+  const [pictureOpen, setPictureOpen] = useState(false);
+  const [link, setLink] = useState<{ open: boolean; text: string }>({ open: false, text: "" });
+  const [radial, setRadial] = useState<{ open: boolean; at: Point | null }>({ open: false, at: null });
+  const [tool, setTool] = useState<InkTool>("type");
+  const [penColor, setPenColor] = useState(penColors[0]?.value ?? "currentColor");
+  const [highlighterColor, setHighlighterColor] = useState(highlightColors[0]?.value ?? "#ffff00");
+  const [penWidth, setPenWidth] = useState(2);
+  const [notice, setNotice] = useState("");
+  const [navEntrance, setNavEntrance] = useState<"panel" | null>(null);
 
-  const applyLocation = useEvent((id: string | null, focus: boolean) => {
-    if (id === locationNoteId.current) return;
-    locationNoteId.current = id;
-    if (focus) focusAfterNavigation.current = id === null ? "library" : "editor";
-    setSelectedId(id);
-    setPane(id === null ? "library" : "editor");
-    setBarOpen(false);
+  const pageRef = useRef<HTMLElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const focusTitle = useRef(false);
+
+  const { settings } = data;
+  const navOpen = settings.showNavigation;
+
+  function showNavigation(show: boolean): void {
+    setNavEntrance(show ? "panel" : null);
+    store.change((current) => ({ ...current, settings: { ...current.settings, showNavigation: show } }));
+  }
+
+  function go(next: Screen): void {
+    if (next === screen) return;
+    const depth = { left: 0, right: 1, page: 2 } as const;
+    if (depth[next] > depth[screen]) history.pushState({ notesScreen: next, notesFrom: screen }, "");
+    else history.replaceState({ notesScreen: next }, "");
+    setScreen(next);
+  }
+
+  function back(to: Screen): void {
+    const state: unknown = history.state;
+    if (typeof state === "object" && state !== null && "notesFrom" in state && state.notesFrom === to) history.back();
+    else go(to);
+  }
+
+  useNotesCharms(data, setSettingsPage, (query) => {
+    setNav((current) => ({ ...current, right: "search", query }));
+    if (narrow) go("right");
+    else if (!navOpen) showNavigation(true);
   });
 
-  const refreshNotebook = useEvent((event: StorageEvent) => {
-    if (notebook.status !== "saved" || (event.key !== storageKey && event.key !== null)) return;
-    const next = readNotebook();
-    if (
-      next.status === "saved" &&
-      selectedId !== null &&
-      selected &&
-      !next.notes.some((note) => note.id === selected.id)
-    ) {
-      const active = document.activeElement;
-      const focus = editor.current?.contains(active) === true || bar.current?.contains(active) === true;
-      returnToNote.current = next.notes.find((note) => matchesQuery(note, search))?.id ?? null;
-      history.replaceState(null, "", noteHref(null));
-      applyLocation(null, focus);
-      setDeleteOpen(false);
-    }
-    setNotebook(next);
-  });
-
+  // Narrow windows: each step into the hierarchy is a history entry, so the browser's Back steps out again.
   useEffect(() => {
-    const restoreLocation = (): void => applyLocation(noteIdFromLocation(), true);
-    window.addEventListener("popstate", restoreLocation);
-    window.addEventListener("hashchange", restoreLocation);
-    window.addEventListener("storage", refreshNotebook);
-    return () => {
-      window.removeEventListener("popstate", restoreLocation);
-      window.removeEventListener("hashchange", restoreLocation);
-      window.removeEventListener("storage", refreshNotebook);
+    const restore = (event: PopStateEvent): void => {
+      const state: unknown = event.state;
+      const next = typeof state === "object" && state !== null && "notesScreen" in state ? state.notesScreen : null;
+      setScreen(next === "left" || next === "right" ? next : "page");
     };
-  }, [applyLocation, refreshNotebook]);
-
-  useLayoutEffect(() => {
-    const collection = list.current;
-    return collection ? () => cancelCollectionMotion(collection) : undefined;
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
   }, []);
 
-  const focusLibrary = useEvent(() => {
-    const id = returnToNote.current;
-    const link = id === null ? null : list.current?.querySelector<HTMLElement>(`[data-note-link="${CSS.escape(id)}"]`);
-    (link ?? newButton.current)?.focus();
+  useLayoutEffect(() => {
+    if (!focusTitle.current) return;
+    focusTitle.current = false;
+    titleRef.current?.focus();
   });
 
-  useLayoutEffect(() => {
-    const focus = focusAfterNavigation.current;
-    if (focus === "editor" && selectedId !== null && editorVisible) {
-      if (narrow) window.scrollTo(0, 0);
-      title.current?.focus();
-    }
-    if (focus === "library" || (focus === "editor" && !editorVisible)) focusLibrary();
-    focusAfterNavigation.current = null;
-  }, [editorVisible, focusLibrary, narrow, selectedId]);
-
-  useLayoutEffect(() => {
-    const element = editor.current;
-    if (editorNoteId === undefined || !editorVisible || !element) return;
-    const controller = new AbortController();
-    void enterContent([element], { signal: controller.signal });
-    return () => controller.abort();
-  }, [editorNoteId, editorVisible]);
-
-  function navigate(id: string | null, replace = false, focus = true): void {
-    if (id === locationNoteId.current) {
-      setPane(id === null ? "library" : "editor");
-      if (id !== null) {
-        if (editorVisible) title.current?.focus();
-        else focusAfterNavigation.current = "editor";
-      }
-      return;
-    }
-    if (replace) history.replaceState(null, "", noteHref(id));
-    else history.pushState({ notesFrom: locationNoteId.current }, "", noteHref(id));
-    applyLocation(id, focus);
+  function openPage(id: string): void {
+    const found = locatePage(data, id);
+    if (!found) return;
+    setRadial({ open: false, at: null });
+    store.change((current) => visit(current, id));
+    if (nav.right === "pages")
+      setNav((current) => ({ ...current, notebookId: found.notebook.id, sectionId: found.section.id }));
+    if (narrow) go("page");
   }
 
-  function addNote(): void {
-    const note = { id: crypto.getRandomValues(new Uint32Array(4)).join("-"), title: "", body: "" };
-    const next = updateNotebook(notebook, (notes) => [note, ...notes]);
-    returnToNote.current = null;
-    animateCollectionChange(narrow ? null : list.current, () => {
-      setNotebook(next);
-      navigate(note.id);
-    });
+  function addPage(sectionId: string): void {
+    store.change((current) => withNewPage(current, sectionId, blankPage()));
+    setNav((current) => ({ ...current, sectionId, right: "pages" }));
+    focusTitle.current = true;
+    if (narrow) go("page");
   }
 
-  function activatePreview(): void {
-    if (selectedId !== null || !selected) return;
-    returnToNote.current = selected.id;
-    navigate(selected.id, false, false);
+  function addSection(): void {
+    const notebook = data.notebooks.find((entry) => entry.id === nav.notebookId);
+    if (!notebook) return;
+    const section = newSection(notebook);
+    store.change((current) => withNewSection(current, notebook.id, section));
+    setNav((current) => ({ ...current, sectionId: section.id, right: "pages" }));
+    setNameRequest({ kind: "section", id: section.id, initial: section.name });
   }
 
-  function openNote(event: MouseEvent<HTMLAnchorElement>, id: string): void {
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    if (locationNoteId.current === null) returnToNote.current = id;
-    navigate(id);
-  }
-
-  function showLibrary(event: MouseEvent<HTMLAnchorElement>): void {
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    const state: unknown = history.state;
-    if (state && typeof state === "object" && "notesFrom" in state && state.notesFrom === null) history.back();
-    else {
-      returnToNote.current = locationNoteId.current;
-      navigate(null);
+  function submitName(request: NameRequest, name: string): void {
+    if (request.kind === "new-notebook") {
+      const notebook = newNotebook(data, name);
+      store.change((current) => withNewNotebook(current, notebook));
+      setNav({
+        notebookId: notebook.id,
+        sectionId: notebook.sections[0]?.id ?? "",
+        left: "sections",
+        right: "pages",
+        query: "",
+      });
+    } else if (request.kind === "page") {
+      store.changePage(request.id, (entry) => ({ ...entry, title: name }));
+    } else {
+      store.change((current) =>
+        renamed(current, request.kind === "section" ? "section" : "notebook", request.id, name),
+      );
     }
   }
 
-  function editNote(id: string, update: Partial<Pick<Note, "title" | "body" | "pinned">>): void {
-    const next = updateNotebook(notebook, (notes) =>
-      notes.map((note) => (note.id === id ? { ...note, ...update } : note)),
-    );
-    if (update.pinned === undefined) setNotebook(next);
-    else animateCollectionChange(libraryVisible ? list.current : null, () => setNotebook(next));
-  }
-
-  function deleteNote(id: string): void {
-    const next = updateNotebook(notebook, (notes) => notes.filter((note) => note.id !== id));
-    focusAfterDelete.current = true;
-    returnToNote.current = next.notes.find((note) => matchesQuery(note, search))?.id ?? null;
-    animateCollectionChange(narrow ? null : list.current, () => {
-      setNotebook(next);
-      navigate(null, true, false);
-    });
-  }
-
-  function handleDeleteClose(event: SyntheticEvent<HTMLDialogElement>): void {
-    // The browser can send an old close event after the dialog opens again.
-    if (event.currentTarget.open) return;
-    setDeleteTarget(null);
-    if (focusAfterDelete.current) {
-      focusAfterDelete.current = false;
-      focusLibrary();
-      return;
+  function remove(request: EntityRequest): void {
+    const next = without(data, request.kind, request.id);
+    store.change(() => next);
+    const found = locatePage(next, next.pageId);
+    if (found && request.kind !== "page") {
+      setNav((current) => ({
+        ...current,
+        notebookId: found.notebook.id,
+        sectionId: found.section.id,
+        left: request.kind === "notebook" ? "notebooks" : current.left,
+      }));
     }
-    const trigger =
-      editor.current?.querySelector<HTMLElement>(".metro-app-bar-trigger") ??
-      bar.current?.querySelector<HTMLElement>(".metro-app-bar-ellipsis");
-    (trigger ?? title.current ?? newButton.current)?.focus();
+    setNotice(`Deleted “${request.name}”.`);
   }
 
-  function renderNotes(notes: Note[], label: string): ReactElement | null {
-    if (notes.length === 0) return null;
-    return (
-      <section className="notes-group" aria-label={label}>
-        <h2 className="metro-type--title">{label}</h2>
-        <ul className="notes-list">
-          {notes.map((note) => {
-            const preview = note.body.trim().slice(0, 120);
-            const previewId = `note-preview-${encodeURIComponent(note.id)}`;
-            return (
-              <li key={note.id} data-metro-motion-item={note.id}>
-                <Link
-                  className="notes-list-link metro-press"
-                  aria-label={noteTitle(note)}
-                  aria-describedby={preview ? previewId : undefined}
-                  aria-current={note.id === editorNoteId && editorVisible ? "page" : undefined}
-                  href={noteHref(note.id)}
-                  data-note-link={note.id}
-                  onClick={(event) => openNote(event, note.id)}
-                >
-                  <span className="metro-type--subtitle">{noteTitle(note)}</span>
-                  {preview && (
-                    <span id={previewId} className="notes-preview metro-type--caption">
-                      {preview}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+  function togglePin(target: NotePage): void {
+    store.changePage(target.id, (entry) => ({ ...entry, pinned: !entry.pinned }), { history: false });
+    setNotice(
+      target.pinned ? `Unpinned “${pageLabel(target)}” from Start.` : `Pinned “${pageLabel(target)}” to Start.`,
     );
   }
+
+  function pageCommand(command: PageCommand, target: NotePage): void {
+    if (command === "rename") setNameRequest({ kind: "page", id: target.id, initial: target.title });
+    else if (command === "delete") setDeleteRequest({ kind: "page", id: target.id, name: pageLabel(target) });
+    else if (command === "pin") togglePin(target);
+    else store.changePage(target.id, (entry) => ({ ...entry, subpage: !entry.subpage }), { history: false });
+  }
+
+  function groupCommand(
+    kind: "section" | "notebook",
+    command: GroupCommand,
+    target: { readonly id: string; readonly name: string; readonly color: string },
+  ): void {
+    if (command === "rename") setNameRequest({ kind, id: target.id, initial: target.name });
+    else if (command === "delete") setDeleteRequest({ kind, id: target.id, name: target.name });
+    else setColorRequest({ kind, id: target.id, value: target.color });
+  }
+
+  const inkActions = {
+    tool,
+    onTool: setTool,
+    penColor,
+    onPenColor: setPenColor,
+    highlighterColor,
+    onHighlighterColor: setHighlighterColor,
+    width: penWidth,
+    onWidth: setPenWidth,
+    canUndo: store.canUndo,
+    undo: store.undo,
+  };
+
+  const leading = narrow ? (
+    <button
+      type="button"
+      className="page-nav-toggle metro-target"
+      aria-label={`${location?.section.name ?? ""} pages`}
+      onClick={() => back("right")}
+    >
+      <span className="page-nav-toggle-ring">
+        <Icon name="back" />
+      </span>
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="page-nav-toggle metro-target"
+      aria-label={navOpen ? "Hide navigation" : "Show navigation"}
+      aria-expanded={navOpen}
+      aria-controls={navOpen ? "notes-nav" : undefined}
+      onClick={() => showNavigation(!navOpen)}
+    >
+      <span className="page-nav-toggle-ring">
+        <Icon name={navOpen === !rtl ? "previous" : "next"} />
+      </span>
+    </button>
+  );
+
+  let warning: string | null = null;
+  if (store.status === "unreadable") {
+    warning = "Your saved notebooks couldn’t be opened, so these are sample notebooks. Changes won’t be saved.";
+  } else if (store.status === "unsaved") {
+    warning = "Notes couldn’t save your latest changes because this browser’s storage is full.";
+  }
+
+  const showNav = narrow ? screen !== "page" : navOpen;
+  const showPage = !narrow || screen === "page";
+  let column: "both" | "left" | "right" = "both";
+  if (narrow) column = screen === "left" ? "left" : "right";
 
   return (
-    <Page title={narrow && editorVisible ? "Edit note" : "Notes"} appTitle={editorVisible ? "Notes" : undefined}>
-      <div className="notes-canvas">
-        <Notice
-          kind="warning"
-          open={notebook.status !== "saved" && notebook.status !== dismissedWarning}
-          className="notes-storage-warning"
-          close={{
-            label: "Dismiss",
-            onClose() {
-              if (notebook.status !== "saved") setDismissedWarning(notebook.status);
-              (editorVisible ? title.current : newButton.current)?.focus();
-            },
-          }}
-        >
-          {notebook.status === "unreadable"
-            ? "Saved notes could not be opened. New changes will stay in this tab."
-            : "Notes could not be saved. Keep this tab open to keep your changes."}
-        </Notice>
-        <section
-          className="notes-library"
-          aria-label="Notebook"
-          hidden={!libraryVisible}
-          onFocusCapture={() => {
-            if (!narrow) setPane("library");
-          }}
-        >
-          <Button ref={newButton} variant="accent" onClick={addNote}>
-            <Icon name="add" />
-            New note
-          </Button>
-          <TextField
-            label="Search notes"
-            ref={searchInput}
-            type="search"
-            value={query}
-            onValueChange={setQuery}
-            clearButton={false}
-            action={{
-              icon: "close",
-              label: "Clear search",
-              onClick: () => {
-                setQuery("");
-                searchInput.current?.focus();
-              },
-              hideWhenEmpty: true,
+    <div className="notes" data-narrow={narrow ? true : undefined}>
+      <title>{page ? `${pageLabel(page)} - Notes` : "Notes"}</title>
+      <h1 className="visually-hidden">Notes</h1>
+      {showNav && (
+        <div className="notes-nav">
+          <NavPane
+            key={narrow ? column : "both"}
+            data={data}
+            nav={nav}
+            onNav={setNav}
+            column={column}
+            entrance={narrow ? "screen" : navEntrance}
+            currentPageId={page?.id ?? ""}
+            onOpenPage={openPage}
+            onShowPages={() => {
+              if (narrow) go("right");
             }}
+            onBack={narrow ? () => back("left") : null}
+            onAddPage={() => addPage(nav.sectionId)}
+            onAddSection={addSection}
+            onAddNotebook={() =>
+              setNameRequest({
+                kind: "new-notebook",
+                id: "",
+                initial: numbered(
+                  "Notebook",
+                  data.notebooks.map((entry) => entry.name),
+                ),
+              })
+            }
+            onPageCommand={pageCommand}
+            onSectionCommand={(command, section) => groupCommand("section", command, section)}
+            onNotebookCommand={(command, notebook) => groupCommand("notebook", command, notebook)}
+            searchRef={searchRef}
           />
-          <output className="notes-empty metro-type--body metro-muted">
-            {visible.length === 0 && (notebook.notes.length === 0 ? "No notes yet." : "No matching notes.")}
-          </output>
-          <div ref={list} className="notes-groups">
-            {renderNotes(pinned, "Pinned")}
-            {renderNotes(recent, search ? "Results" : "Recent")}
-          </div>
-          {selectedId !== null && !selected && (
-            <Notice open kind="info">
-              This note is unavailable on this device.
-            </Notice>
-          )}
-        </section>
-        {selected && (
-          <section
-            className="notes-editor"
-            aria-label="Note editor"
-            ref={editor}
-            hidden={!editorVisible}
-            onFocusCapture={(event) => {
-              setPane("editor");
-              if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-                activatePreview();
-              }
+        </div>
+      )}
+      {showPage && page && location && (
+        <main ref={pageRef} className="notes-main" aria-label="Page">
+          <PageView
+            key={page.id}
+            page={page}
+            sectionColor={location.section.color}
+            flow={narrow}
+            enterAsScreen={narrow}
+            warning={warning}
+            status={store.status}
+            ink={{ tool, penColor, highlighterColor, width: penWidth, penDraws: settings.penDraws }}
+            leading={leading}
+            surfaceRef={surfaceRef}
+            titleRef={titleRef}
+            change={(recipe, options) => store.changePage(page.id, recipe, options)}
+            onRadial={(at) => setRadial({ open: true, at })}
+            undo={store.undo}
+            redo={store.redo}
+          />
+          <NotesRadial
+            open={radial.open}
+            onOpenChange={(open) => setRadial((current) => ({ open, at: open ? current.at : null }))}
+            at={radial.at}
+            ink={inkActions}
+            showButton={settings.radialButton}
+            pageRef={pageRef}
+            fallbackRef={titleRef}
+            canRedo={store.canRedo}
+            redo={store.redo}
+            onInsertPicture={() => setPictureOpen(true)}
+            onInsertLink={(text) => setLink({ open: true, text })}
+          />
+          <PageCommands
+            page={page}
+            open={barOpen}
+            onOpenChange={setBarOpen}
+            canvasRef={surfaceRef}
+            ink={inkActions}
+            canRedo={store.canRedo}
+            redo={store.redo}
+            onDraw={(on) => {
+              setTool(on ? "pen" : "type");
+              setRadial({ open: false, at: null });
             }}
-          >
-            <Link href={noteHref(null)} className="notes-back" onClick={showLibrary}>
-              <Icon name="back" />
-              All notes
-            </Link>
-            <TextField
-              label="Note title"
-              placeholder="Untitled note"
-              ref={title}
-              value={selected.title}
-              onValueChange={(value) => editNote(selected.id, { title: value })}
-              clearButton={false}
-            />
-            <TextField
-              label="Note content"
-              multiline
-              placeholder="Write your note"
-              className="notes-content"
-              value={selected.body}
-              onValueChange={(value) => editNote(selected.id, { body: value })}
-            />
-            <div className="notes-editor-actions">
-              <output className="metro-type--caption metro-muted">
-                {notebook.status === "saved" ? "Saved on this device" : "Changes kept in this tab"}
-              </output>
-              {editorVisible && (
-                <AppBar
-                  ref={bar}
-                  label="Note commands"
-                  triggerLabel="Show note commands"
-                  moreLabel={phone ? "Show note commands" : "More note commands"}
-                  closeLabel="Close note commands"
-                  open={barOpen}
-                  onOpenChange={(open) => {
-                    if (open) activatePreview();
-                    setBarOpen(open);
-                  }}
-                  canvasRef={editor}
-                  minimized
-                  reserveSpace
-                >
-                  <AppBarButton
-                    icon={selected.pinned ? "unpin" : "pin"}
-                    label={selected.pinned ? "Unpin note" : "Pin note"}
-                    onClick={() => editNote(selected.id, { pinned: !selected.pinned })}
-                  />
-                  <AppBarButton icon="download" label="Download note" onClick={() => downloadNote(selected)} />
-                  <AppBarButton
-                    icon="delete"
-                    label="Delete note"
-                    aria-haspopup="dialog"
-                    onClick={() => {
-                      setDeleteTarget(selected);
-                      setDeleteOpen(true);
-                    }}
-                  />
-                </AppBar>
-              )}
-            </div>
-          </section>
-        )}
-      </div>
-      <Dialog
-        title="Delete note"
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        onClose={handleDeleteClose}
-        cancelAction={0}
-        actions={[
-          { label: "Cancel" },
-          {
-            label: "Delete",
-            onAction: () => {
-              if (deleteTarget) deleteNote(deleteTarget.id);
-            },
-          },
-        ]}
-      >
-        {deleteTarget && <p>Delete “{noteTitle(deleteTarget)}” from this device?</p>}
-      </Dialog>
-    </Page>
+            onPicture={() => setPictureOpen(true)}
+            onTable={() => store.changePage(page.id, withTable)}
+            onPin={() => togglePin(page)}
+            onDelete={() => setDeleteRequest({ kind: "page", id: page.id, name: pageLabel(page) })}
+            onNewPage={() => addPage(location.section.id)}
+          />
+        </main>
+      )}
+      <output className="visually-hidden">{notice}</output>
+      <NotesSettings
+        page={settingsPage}
+        onPageChange={setSettingsPage}
+        data={data}
+        onSettings={(next) => {
+          onThemeChange(next.theme);
+          store.change((current) => ({ ...current, settings: next }));
+        }}
+      />
+      <NameDialog
+        open={nameRequest !== null}
+        title={nameTitles[nameRequest?.kind ?? "page"]}
+        label={nameRequest?.kind === "page" ? "Page title" : "Name"}
+        initial={nameRequest?.initial ?? ""}
+        action={nameRequest?.kind === "new-notebook" ? "Create" : "Rename"}
+        onSubmit={(name) => {
+          if (nameRequest) submitName(nameRequest, name);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setNameRequest(null);
+        }}
+      />
+      <DeleteDialog
+        request={deleteRequest}
+        onConfirm={() => {
+          if (deleteRequest) remove(deleteRequest);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setDeleteRequest(null);
+        }}
+      />
+      <ColorDialog
+        open={colorRequest !== null}
+        title={colorRequest?.kind === "notebook" ? "Notebook color" : "Section color"}
+        colors={colorRequest?.kind === "notebook" ? notebookColors : sectionColors}
+        value={colorRequest?.value ?? ""}
+        onPick={(color) => {
+          if (colorRequest) store.change((current) => recolored(current, colorRequest.kind, colorRequest.id, color));
+        }}
+        onOpenChange={(open) => {
+          if (!open) setColorRequest(null);
+        }}
+      />
+      <PictureDialog
+        open={pictureOpen}
+        onOpenChange={setPictureOpen}
+        onPick={(photo) => {
+          if (page) store.changePage(page.id, (entry) => withPicture(entry, photo));
+        }}
+      />
+      <LinkDialog
+        open={link.open}
+        initialText={link.text}
+        onOpenChange={(open) => setLink((current) => ({ ...current, open }))}
+      />
+    </div>
   );
 }

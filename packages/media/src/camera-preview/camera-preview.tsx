@@ -1,7 +1,8 @@
-import { Icon, classes, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { Button, IconButton, Text } from "@nmnmcc/metro-controls";
+import { Icon, classes, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, Ref } from "react";
+
 import { useStableValue } from "../internal/hooks.js";
 import { nextDevice, shouldMirror, statusForError, videoConstraints } from "./status.js";
 import type { CameraPreviewStatus } from "./status.js";
@@ -64,7 +65,7 @@ export interface CameraPreviewHandle {
   capturePhoto(options?: CapturePhotoOptions): Promise<Blob>;
 }
 
-/** Finish animations that have an end before the contrast check. Axe then checks the final colors after the fade. */
+/** How the picture fills the element (CSS `object-fit`). */
 export type CameraFit = "contain" | "cover" | "fill" | "none";
 
 export interface CameraPreviewProps extends Omit<ComponentPropsWithRef<"section">, "ref" | "children" | "onError"> {
@@ -134,8 +135,9 @@ async function cameraPermission(): Promise<PermissionStatus | null> {
   }
 }
 
+/** Browsers leave out `navigator.mediaDevices` on pages that are not secure contexts. */
 function cameraDevices(): MediaDevices | undefined {
-  return (navigator as { mediaDevices?: MediaDevices }).mediaDevices;
+  return "mediaDevices" in navigator ? navigator.mediaDevices : undefined;
 }
 
 /**

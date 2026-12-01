@@ -2,6 +2,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
+
 import { PanRegion } from "./pan-region.js";
 import type { PanOrientation, PanRegionProps } from "./pan-region.js";
 

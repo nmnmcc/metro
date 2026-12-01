@@ -1,6 +1,7 @@
 import { animatePosition } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import type { Map as MapLibreMap } from "maplibre-gl";
+
 import { fromLngLat, normalizeBearing } from "./geo.js";
 import type { MapCamera } from "./map.js";
 

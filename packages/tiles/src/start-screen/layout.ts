@@ -8,7 +8,8 @@ export interface TilePlacement {
   readonly rowSpan: number;
 }
 
-export interface TileLayout {
+/** Where each tile of a group goes, and the cells the group spans. */
+export interface StartLayout {
   readonly placements: readonly TilePlacement[];
   /** Columns used, in small-tile cells. */
   readonly columns: number;
@@ -16,6 +17,7 @@ export interface TileLayout {
   readonly rows: number;
 }
 
+/** The band a Start group fills. */
 export interface TileLayoutOptions {
   /** Width of a band in medium tiles: 2 on Windows 8 Start (310 px), 2 or 3 on Windows Phone Start. */
   readonly bandColumns: number;
@@ -38,19 +40,20 @@ const spans: Readonly<Record<Exclude<TileSize, "small">, readonly [number, numbe
  * When `rows` is set, a tile that cannot fit below starts a new band at the inline end, as in Windows 8. Without
  * `rows`, the band grows down, as on Windows Phone.
  */
-export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: TileLayoutOptions): TileLayout {
+export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: TileLayoutOptions): StartLayout {
   const width = Math.max(1, Math.floor(bandColumns));
   const height = rows === undefined ? Number.POSITIVE_INFINITY : Math.max(1, Math.floor(rows));
   const bands: boolean[][][] = [[]];
   const occupied = (band: number, row: number, column: number): boolean => bands[band]?.[row]?.[column] ?? false;
   const occupy = (band: number, row: number, column: number): void => {
-    const grid = bands[band] as boolean[][];
-    grid[row] ??= [];
-    (grid[row] as boolean[])[column] = true;
+    const grid = (bands[band] ??= []);
+    const cells = (grid[row] ??= []);
+    cells[column] = true;
   };
 
   let band = 0;
-  let cursor = 0; // row-major cell index in the current band; tiles never go before it
+  // Row-major cell index in the current band; tiles never go before it.
+  let cursor = 0;
   let smallCell: { band: number; row: number; column: number; used: number } | undefined;
   const placements: TilePlacement[] = [];
   let maxColumn = 0;
@@ -70,7 +73,8 @@ export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: T
           for (let c = column; c < column + spanColumns && free; c++) free = !occupied(band, r, c);
         }
         if (!free) continue;
-        for (let r = row; r < row + spanRows; r++) for (let c = column; c < column + spanColumns; c++) occupy(band, r, c);
+        for (let r = row; r < row + spanRows; r++)
+          for (let c = column; c < column + spanColumns; c++) occupy(band, r, c);
         cursor = index + spanColumns;
         return { band, row, column };
       }
@@ -96,7 +100,7 @@ export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: T
       };
     } else {
       smallCell = undefined;
-      const [columnSpan, rowSpan] = spans[size as Exclude<TileSize, "small">];
+      const [columnSpan, rowSpan] = spans[size];
       const cell = place(columnSpan, rowSpan);
       placement = {
         column: (cell.band * width + cell.column) * 2,
@@ -112,8 +116,10 @@ export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: T
   return { placements, columns: maxColumn, rows: maxRow };
 }
 
+/** An arrow key's direction on screen. */
 export type GridDirection = "left" | "right" | "up" | "down";
 
+/** A tile's box on screen, in CSS px. */
 export interface Box {
   readonly left: number;
   readonly top: number;
@@ -154,7 +160,8 @@ export function nearestInDirection(boxes: readonly Box[], from: number, directio
     if (
       !best ||
       score[0] < best.score[0] ||
-      (score[0] === best.score[0] && (score[1] < best.score[1] - 0.5 || (Math.abs(score[1] - best.score[1]) <= 0.5 && score[2] < best.score[2])))
+      (score[0] === best.score[0] &&
+        (score[1] < best.score[1] - 0.5 || (Math.abs(score[1] - best.score[1]) <= 0.5 && score[2] < best.score[2])))
     ) {
       best = { index, score };
     }
@@ -192,12 +199,15 @@ export function moveTile<T extends { readonly id: string }>(
   const from = groups.findIndex((group) => group.tiles.some((tile) => tile.id === id));
   const to = groups.findIndex((group) => group.tiles.some((tile) => tile.id === targetId));
   if (from < 0 || to < 0) return groups;
-  const source = groups[from] as StartGroup<T>;
-  const tile = source.tiles.find((entry) => entry.id === id) as T;
+  const source = groups[from];
+  const tile = source?.tiles.find((entry) => entry.id === id);
+  if (!source || !tile) return groups;
   if (from === to) {
     const index = source.tiles.findIndex((entry) => entry.id === id);
     const target = source.tiles.findIndex((entry) => entry.id === targetId);
-    return groups.map((group, position) => (position === from ? { ...group, tiles: moveItem(group.tiles, index, target) } : group));
+    return groups.map((group, position) =>
+      position === from ? { ...group, tiles: moveItem(group.tiles, index, target) } : group,
+    );
   }
   return groups.map((group, position) => {
     if (position === from) return { ...group, tiles: group.tiles.filter((entry) => entry.id !== id) };
@@ -209,7 +219,7 @@ export function moveTile<T extends { readonly id: string }>(
   });
 }
 
-/** Replaces one tile (for example, after a resize) and drops groups left empty only when `prune` is set. */
+/** Replaces one tile (for example, after a resize), or removes it when `update` returns `null`. Empty groups stay. */
 export function updateTile<T extends { readonly id: string }>(
   groups: readonly StartGroup<T>[],
   id: string,
@@ -223,4 +233,55 @@ export function updateTile<T extends { readonly id: string }>(
       return next ? [next] : [];
     }),
   }));
+}
+
+/** Where a dragged tile lands: in another tile's place, or in a new group inserted at `newGroup` among the groups. */
+export type StartDropTarget = { readonly tile: string } | { readonly newGroup: number };
+
+/**
+ * Moves tile `id` into a new group `groupId`, inserted before the group at `index` (`groups.length` adds it at the
+ * end). A group left with no tiles is removed, as on Start. Returns the same groups when the tile is missing, or
+ * when it is already alone in a group at that place.
+ */
+export function moveTileToNewGroup<T extends { readonly id: string }>(
+  groups: readonly StartGroup<T>[],
+  id: string,
+  index: number,
+  groupId: string,
+): readonly StartGroup<T>[] {
+  const from = groups.findIndex((group) => group.tiles.some((tile) => tile.id === id));
+  const source = groups[from];
+  const tile = source?.tiles.find((entry) => entry.id === id);
+  if (!source || !tile) return groups;
+  const at = Math.max(0, Math.min(groups.length, Math.floor(index)));
+  if (source.tiles.length === 1 && (at === from || at === from + 1)) return groups;
+  const remaining = source.tiles.filter((entry) => entry.id !== id);
+  const next: StartGroup<T>[] = groups.map((group) => (group === source ? { ...group, tiles: remaining } : group));
+  next.splice(at, 0, { id: groupId, tiles: [tile] });
+  return remaining.length > 0 ? next : next.filter((group) => group.id !== source.id || group.tiles.length > 0);
+}
+
+/**
+ * Moves tile `id` to the start or end of the group at `index`, as when it leaves a group of its own by keyboard. A
+ * group left with no tiles is removed. Returns the same groups when the tile or the group is missing, or when the
+ * tile is already in that group.
+ */
+export function moveTileIntoGroup<T extends { readonly id: string }>(
+  groups: readonly StartGroup<T>[],
+  id: string,
+  index: number,
+  edge: "start" | "end",
+): readonly StartGroup<T>[] {
+  const source = groups.find((group) => group.tiles.some((tile) => tile.id === id));
+  const tile = source?.tiles.find((entry) => entry.id === id);
+  const target = groups[index];
+  if (!source || !tile || !target || target === source) return groups;
+  return groups.flatMap((group) => {
+    if (group === source) {
+      const tiles = group.tiles.filter((entry) => entry.id !== id);
+      return tiles.length > 0 ? [{ ...group, tiles }] : [];
+    }
+    if (group !== target) return [group];
+    return [{ ...group, tiles: edge === "start" ? [tile, ...group.tiles] : [...group.tiles, tile] }];
+  });
 }

@@ -2,6 +2,7 @@ import { Icon } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { storyPicture } from "../field/story-image.js";
 import { Image } from "./image.js";

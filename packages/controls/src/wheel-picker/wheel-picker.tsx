@@ -17,6 +17,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+
 import type { TypeaheadState } from "../select/select-logic.js";
 import { isPrintableKey, typeahead } from "../select/select-logic.js";
 import {

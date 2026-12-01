@@ -92,9 +92,7 @@ export function settlePage({ index, count, offset, velocity, size, loop }: PageS
   return Math.min(count - 1, Math.max(0, target));
 }
 
-/*  */
-/* Panorama                                                                                                      */
-/*  */
+// Panorama
 
 /** One section on the panorama layer that holds the content. */
 export interface PanoramaSection {
@@ -109,6 +107,7 @@ export interface PanoramaSection {
   readonly wide: boolean;
 }
 
+/** Where each panorama section sits on the content layer, and whether the sections wrap. */
 export interface PanoramaGeometry {
   readonly sections: readonly PanoramaSection[];
   /** Sum of the item widths: one full turn when the items wrap. */
@@ -172,6 +171,7 @@ export function sectionAt(geometry: PanoramaGeometry, position: number): number 
   return index;
 }
 
+/** The state of a panorama when a pan ends. */
 export interface PanoramaSettleInput {
   readonly geometry: PanoramaGeometry;
   /** Items-layer position at release (px, not normalized). */
@@ -184,6 +184,7 @@ export interface PanoramaSettleInput {
   readonly origin?: number;
 }
 
+/** Where a panorama comes to rest after a pan. */
 export interface PanoramaSettle {
   /** Position to animate to (px, continuous with `position`: may lie outside one turn while wrapping). */
   readonly position: number;
@@ -309,9 +310,7 @@ export function parallaxOffset(layer: ParallaxLayer, geometry: PanoramaGeometry,
   return last * rate + (layer.period - last * rate) * progress;
 }
 
-/*  */
-/* Native scrolling with wrap copies                                                                            */
-/*  */
+// Native scrolling with wrap copies
 
 /**
  * One full turn on either side gives successive native gestures room to cross either seam while the scroller
@@ -326,6 +325,7 @@ export interface WrapCopies {
   readonly lead: number;
 }
 
+/** Which sections to copy before and after the real ones so native scrolling can cross either seam. */
 export function wrapCopies(widths: readonly number[], viewport: number, wrap: boolean): WrapCopies {
   const count = widths.length;
   if (!wrap || count < 2) return { leading: [], trailing: [], lead: 0 };
@@ -333,8 +333,8 @@ export function wrapCopies(widths: readonly number[], viewport: number, wrap: bo
   const trailing = [...turn];
   let covered = 0;
   for (let i = 0; covered < viewport && i < count; i++) {
-    trailing.push(i % count);
-    covered += widths[i % count] ?? 0;
+    trailing.push(i);
+    covered += widths[i] ?? 0;
   }
   return { leading: turn, trailing, lead: widths.reduce((total, width) => total + width, 0) };
 }

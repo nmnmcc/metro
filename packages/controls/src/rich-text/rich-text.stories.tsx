@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { RichTextInlineUI } from "./inline-ui.js";
 import { RichText } from "./rich-text.js";
@@ -67,13 +68,25 @@ function around(text: string, phrase: string): { start: number; end: number } {
 export function spokenText(element: Element): string {
   let text = "";
   const walk = (node: Node): void => {
-    if (node.nodeType === Node.TEXT_NODE) text += (node as Text).data;
-    else if (node.nodeType === Node.ELEMENT_NODE && (node as Element).getAttribute("aria-hidden") !== "true") {
+    if (node instanceof Text) text += node.data;
+    else if (node instanceof Element && node.getAttribute("aria-hidden") !== "true") {
       for (const child of node.childNodes) walk(child);
     }
   };
   walk(element);
   return text;
+}
+
+/** The element matching `selector` inside `parent`; fails the test when it is missing. */
+function find(parent: ParentNode, selector: string): HTMLElement {
+  const element = parent.querySelector(selector);
+  if (!(element instanceof HTMLElement)) throw new TypeError(`Missing ${selector}`);
+  return element;
+}
+
+/** A computed CSS length in px as a number. */
+function px(value: string): number {
+  return Number(value.replace(/px$/u, ""));
 }
 
 const meta = {
@@ -104,11 +117,9 @@ export const Default: Story = {
   args: { "aria-label": "Article" },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("link", { name: "until somebody asked" })).toHaveAttribute("href", "#commands");
-    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    const root = find(canvasElement, ".metro-rich-text");
     await expect(spokenText(root)).toBe(articleText);
-    await expect(getComputedStyle(root.querySelector(".metro-rich-text-content") as Element).userSelect).not.toBe(
-      "none",
-    );
+    await expect(getComputedStyle(find(root, ".metro-rich-text-content")).userSelect).not.toBe("none");
     await expect(root.querySelector("strong")).toHaveTextContent("nothing was hidden behind a");
   },
 };
@@ -116,7 +127,7 @@ export const Default: Story = {
 export const NotSelectable: Story = {
   args: { selectable: false },
   play: async ({ canvasElement }) => {
-    const content = canvasElement.querySelector(".metro-rich-text-content") as HTMLElement;
+    const content = find(canvasElement, ".metro-rich-text-content");
     await expect(getComputedStyle(content).userSelect).toBe("none");
   },
 };
@@ -124,7 +135,7 @@ export const NotSelectable: Story = {
 export const IndentedAndJustified: Story = {
   args: { textIndent: 24, textAlign: "justify" },
   play: async ({ canvasElement }) => {
-    const paragraph = canvasElement.querySelector(".metro-rich-text-content p") as HTMLElement;
+    const paragraph = find(canvasElement, ".metro-rich-text-content p");
     await expect(getComputedStyle(paragraph).textIndent).toBe("24px");
     await expect(getComputedStyle(paragraph).textAlign).toBe("justify");
   },
@@ -137,18 +148,18 @@ export const TitleStyle: Story = {
 export const MaxLinesWithWordEllipsis: Story = {
   args: { maxLines: 3, trimming: "word-ellipsis", onTrimmedChange: fn(), onOverflowChange: fn() },
   play: async ({ args, canvasElement }) => {
-    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    const root = find(canvasElement, ".metro-rich-text");
     await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
     await expect(args.onTrimmedChange).toHaveBeenLastCalledWith(true);
     await expect(args.onOverflowChange).toHaveBeenLastCalledWith(true);
-    const ellipsis = root.querySelector(".metro-rich-text-ellipsis") as HTMLElement;
+    const ellipsis = find(root, ".metro-rich-text-ellipsis");
     await expect(ellipsis).toHaveTextContent("…");
     await expect(ellipsis).toHaveAttribute("aria-hidden", "true");
     // At most three lines are drawn, and the word before the ellipsis is whole.
-    const visible = root.querySelector(".metro-rich-text-content > p") as HTMLElement;
-    const lineHeight = Number.parseFloat(getComputedStyle(visible).lineHeight);
+    const visible = find(root, ".metro-rich-text-content > p");
+    const lineHeight = px(getComputedStyle(visible).lineHeight);
     await expect(visible.getBoundingClientRect().height).toBeLessThanOrEqual(3 * lineHeight + 1);
-    const shown = (visible.textContent ?? "").replace("…", "");
+    const shown = visible.textContent.replace("…", "");
     await expect(articleText.startsWith(shown)).toBe(true);
     // The cut falls on a word boundary: before a space or punctuation, or at the end of a paragraph.
     const paragraphEnds = articleParagraphs.map((_, index) => articleParagraphs.slice(0, index + 1).join("").length);
@@ -161,12 +172,12 @@ export const MaxLinesWithWordEllipsis: Story = {
 export const MaxLinesWholeLines: Story = {
   args: { maxLines: 2, trimming: "none" },
   play: async ({ canvasElement }) => {
-    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    const root = find(canvasElement, ".metro-rich-text");
     await waitFor(() => expect(root).toHaveAttribute("data-overflowing"));
     await expect(root).not.toHaveAttribute("data-trimmed");
     await expect(root.querySelector(".metro-rich-text-ellipsis")).toBeNull();
-    const visible = root.querySelector(".metro-rich-text-content > p") as HTMLElement;
-    const lineHeight = Number.parseFloat(getComputedStyle(visible).lineHeight);
+    const visible = find(root, ".metro-rich-text-content > p");
+    const lineHeight = px(getComputedStyle(visible).lineHeight);
     await expect(Math.round(visible.getBoundingClientRect().height / lineHeight)).toBe(2);
     await expect(spokenText(root)).toBe(articleText);
   },
@@ -175,10 +186,12 @@ export const MaxLinesWholeLines: Story = {
 export const CharacterEllipsisInFixedBox: Story = {
   args: { trimming: "ellipsis", style: { blockSize: "7.5rem" } },
   play: async ({ canvasElement }) => {
-    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    const root = find(canvasElement, ".metro-rich-text");
     await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
-    const content = root.querySelector(".metro-rich-text-content") as HTMLElement;
-    const visible = [...content.children].filter((child) => !child.hasAttribute("data-metro-remainder"));
+    const content = find(root, ".metro-rich-text-content");
+    const visible = [...content.children].filter(
+      (child) => !(child instanceof HTMLElement && "metroRemainder" in child.dataset),
+    );
     const bottom = Math.max(...visible.map((child) => child.getBoundingClientRect().bottom));
     await expect(bottom).toBeLessThanOrEqual(root.getBoundingClientRect().bottom + 0.5);
     await expect(spokenText(root)).toBe(articleText);
@@ -188,17 +201,22 @@ export const CharacterEllipsisInFixedBox: Story = {
 export const Clip: Story = {
   args: { trimming: "clip", style: { blockSize: "5lh" } },
   play: async ({ canvasElement }) => {
-    const root = canvasElement.querySelector(".metro-rich-text") as HTMLElement;
+    const root = find(canvasElement, ".metro-rich-text");
     await waitFor(() => expect(root).toHaveAttribute("data-clipped"));
     await expect(getComputedStyle(root).overflow).toBe("clip");
     await expect(spokenText(root)).toBe(articleText);
   },
 };
 
+/** Any overflow listener makes the text flow through the layout engine. */
+function ignoreOverflow(): void {
+  // The story only needs the flowing layout, not the overflow state.
+}
+
 function InlineUIDemo({ flowing }: { flowing: boolean }): ReactElement {
   const [count, setCount] = useState(0);
   return (
-    <RichText {...(flowing ? { onOverflowChange: () => undefined } : {})}>
+    <RichText {...(flowing ? { onOverflowChange: ignoreOverflow } : {})}>
       <p>
         Tap{" "}
         <RichTextInlineUI>
@@ -234,7 +252,7 @@ export const InlineUIWhileFlowing: Story = {
 
 export const InlineUIAfterTextLimit: Story = {
   args: { trimming: "word-ellipsis" },
-  render: ({ trimming }) => {
+  render: function Render({ trimming }) {
     const [expanded, setExpanded] = useState(false);
     const [count, setCount] = useState(0);
     return (

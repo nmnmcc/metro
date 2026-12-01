@@ -10,15 +10,17 @@ export interface PickerStrings {
   readonly more: string;
 }
 
-const strings: Readonly<Record<string, PickerStrings>> = {
-  en: {
-    chooseDate: "CHOOSE DATE",
-    chooseTime: "CHOOSE TIME",
-    chooseItem: "CHOOSE AN ITEM",
-    done: "done",
-    cancel: "cancel",
-    more: "more",
-  },
+const english: PickerStrings = {
+  chooseDate: "CHOOSE DATE",
+  chooseTime: "CHOOSE TIME",
+  chooseItem: "CHOOSE AN ITEM",
+  done: "done",
+  cancel: "cancel",
+  more: "more",
+};
+
+const strings: Readonly<Partial<Record<string, PickerStrings>>> = {
+  en: english,
   zh: {
     chooseDate: "選擇日期",
     chooseTime: "選擇時間",
@@ -49,5 +51,5 @@ const strings: Readonly<Record<string, PickerStrings>> = {
 export function pickerStrings(locale: string): PickerStrings {
   const { language, script } = new Intl.Locale(locale).maximize();
   const key = language === "zh" && script === "Hans" ? "zh-Hans" : language;
-  return strings[key] ?? (strings["en"] as PickerStrings);
+  return strings[key] ?? english;
 }

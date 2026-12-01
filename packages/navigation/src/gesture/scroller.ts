@@ -1,5 +1,6 @@
 import { animatePosition, observeScroll } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
+
 import type { LinearKeyframe } from "./gesture.js";
 
 /** Axis of a snapping scroller. */

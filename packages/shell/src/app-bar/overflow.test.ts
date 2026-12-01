@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { fitCommands } from "./overflow.js";
 
 const commands = (...widths: number[]) => widths.map((width) => ({ width }));

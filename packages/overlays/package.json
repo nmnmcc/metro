@@ -29,7 +29,8 @@
   "dependencies": {
     "@nmnmcc/metro-controls": "workspace:^",
     "@nmnmcc/metro-core": "workspace:^",
-    "@nmnmcc/metro-motion": "workspace:^"
+    "@nmnmcc/metro-motion": "workspace:^",
+    "@ui-sdk/core": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

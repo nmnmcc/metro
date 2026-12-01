@@ -1,5 +1,6 @@
 import { classes } from "@nmnmcc/metro-core";
 import type { ReactElement } from "react";
+
 import { Button } from "../button/button.js";
 import type { ButtonProps } from "../button/button.js";
 import { usePressRepeat } from "./use-press-repeat.js";

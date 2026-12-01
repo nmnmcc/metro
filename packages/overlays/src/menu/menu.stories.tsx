@@ -1,11 +1,13 @@
 import { Button, IconButton, TextField } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
-import { Menu } from "./menu.js";
+
 import { MenuCheckboxItem, MenuItem, MenuSeparator } from "./menu-item.js";
+import { Menu } from "./menu.js";
 
 const onSort = fn();
+const onTriggerKey = fn();
 
 const meta = {
   title: "Overlays/Menu",
@@ -13,7 +15,7 @@ const meta = {
   args: {
     placement: "bottom",
     onOpenChange: fn(),
-    trigger: (props) => <Button {...props}>Sort</Button>,
+    trigger: ((props) => <Button {...props}>Sort</Button>) as ComponentProps<typeof Menu>["trigger"],
     children: (
       <>
         <MenuItem onClick={() => void onSort("date")}>Date taken</MenuItem>
@@ -309,5 +311,37 @@ export const Scrollable: Story = {
     await userEvent.keyboard("{Home}ح");
     await expect(last).toHaveFocus();
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
+  },
+};
+
+/** A trigger element instead of a render function. Its own handlers still run, and ArrowDown opens the menu. */
+export const TriggerElement: Story = {
+  args: { trigger: <Button onKeyDown={onTriggerKey}>Sort</Button> },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sort" });
+    trigger.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(onTriggerKey).toHaveBeenCalled();
+    const menu = await canvas.findByRole("menu");
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Date taken" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(menu).not.toBeVisible());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** An open menu stays inside its trigger's landmark, so all page content is still inside landmarks. */
+export const InLandmark: Story = {
+  parameters: { a11y: { config: { rules: [{ id: "region", enabled: true }] } } },
+  render: (args) => (
+    <main aria-label="Photos">
+      <Menu {...args} />
+    </main>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Sort" }));
+    const menu = await canvas.findByRole("menu", { name: "Sort" });
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(menu.closest("main")).not.toBeNull();
   },
 };

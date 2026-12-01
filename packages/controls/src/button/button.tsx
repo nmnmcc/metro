@@ -1,12 +1,17 @@
 import { classes } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
+import { withDisabledClick } from "./disabled-click.js";
+
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   /** `accent` fills the button with the accent color for the page's main action. */
   variant?: "default" | "accent";
 }
 
-/** Standard rectangular Metro button: square corners, 2 px border, inverted when pressed, shrinks on press. */
+/**
+ * Metro push button: square corners, a 2 px border and a semibold 14 px label. It inverts to the pressed colors and
+ * shrinks slightly while pressed. `type` defaults to `"button"`. `aria-disabled="true"` keeps it focusable but inactive.
+ */
 export function Button({
   variant = "default",
   type = "button",
@@ -18,14 +23,7 @@ export function Button({
     <button
       {...props}
       type={type}
-      onClick={(event) => {
-        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        onClick?.(event);
-      }}
+      onClick={withDisabledClick(onClick)}
       className={classes(
         "metro-target",
         "metro-press",

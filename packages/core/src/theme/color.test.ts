@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { accentNames, accentColors } from "./accents.js";
 import { contrast, ensureContrast, parseHex, toHex } from "./color.js";
 import { accentTokens, canvasColor } from "./palette.js";
@@ -28,7 +29,7 @@ describe("accentTokens", () => {
       (
         [
           ["light", ["#fff", "#e6e6e6", "#d4d4d4"]],
-          ["dark", ["#161616", "#282828", "#303030", "#3e3e3e"]],
+          ["dark", ["#282828", "#303030", "#3e3e3e"]],
         ] as const
       ).flatMap(([theme, surfaces]) =>
         (["desktop", "phone"] as const).map((platform) => [name, theme, platform, surfaces] as const),

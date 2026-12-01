@@ -20,7 +20,8 @@
   .metro-progress-ring-dot {
     position: absolute;
     inset-block-start: calc(50% - var(--metro-progress-ring-dot) / 2);
-    left: 0;
+    /* The ring is always left to right, so the start edge is the left edge. */
+    inset-inline-start: 0;
     inline-size: var(--metro-progress-ring-dot);
     block-size: var(--metro-progress-ring-dot);
     border-radius: 50%;

@@ -1,7 +1,8 @@
+import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { Button } from "@nmnmcc/metro-controls";
+
 import { canvasStream } from "../internal/story-media.js";
 import { CameraPreview } from "./camera-preview.js";
 import type { CameraPreviewHandle, CameraPreviewProps } from "./camera-preview.js";

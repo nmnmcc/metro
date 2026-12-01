@@ -11,6 +11,7 @@ import type {
   ReactNode,
   Ref,
 } from "react";
+
 import { FieldFrame, present, useFieldIds } from "../field/field.js";
 import type { FieldProps } from "../field/field.js";
 import { useConstraintError, useFormReset } from "../field/form.js";
@@ -30,7 +31,7 @@ export interface TextFieldCounter {
   label?: (length: number, limit: number) => string;
 }
 
-/** A icon button inside the field at its inline end (for example "send" or "search"). */
+/** An icon button inside the field at its inline end (for example "send" or "search"). */
 export interface TextFieldAction {
   icon: IconName;
   /** Accessible name. */
@@ -58,7 +59,7 @@ export interface TextFieldProps
   clearButtonLabel?: string;
   /** Shows a length counter ("12/140") below the field. `true` counts against `maxLength`. */
   counter?: boolean | TextFieldCounter;
-  /** A icon button inside the field at its inline end. */
+  /** An icon button inside the field at its inline end. */
   action?: TextFieldAction;
   onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   /** Runs with the new text whenever it changes (typing, paste, clear button). */

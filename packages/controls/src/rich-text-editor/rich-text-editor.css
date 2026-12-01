@@ -94,10 +94,115 @@
   .metro-rich-text-editor-underline-strikethrough {
     text-decoration: underline line-through;
   }
+  .metro-rich-text-editor-subscript {
+    font-size: 0.75em;
+    vertical-align: sub;
+  }
+  .metro-rich-text-editor-superscript {
+    font-size: 0.75em;
+    vertical-align: super;
+  }
+  /* Lists: one indent step per nesting level; the editor sets the step through its indent property. */
+  .metro-rich-text-editor-input {
+    --lexical-indent-base-value: calc(2 * var(--metro-grid));
+  }
+  .metro-rich-text-editor-list {
+    margin: 0;
+    padding-inline-start: calc(2 * var(--metro-grid));
+  }
+  ul.metro-rich-text-editor-list > .metro-rich-text-editor-indent {
+    list-style-type: circle;
+  }
+  /* Links in the accent text color, underlined so they do not rely on color alone. */
+  .metro-rich-text-editor-link {
+    color: var(--metro-accent-text);
+    text-decoration: underline;
+    cursor: text;
+  }
+  .metro-rich-text-editor-box[data-disabled] .metro-rich-text-editor-link {
+    color: inherit;
+  }
   .metro-rich-text-editor-quote {
     margin: 0;
     padding-inline-start: var(--metro-block-gap);
     border-inline-start: var(--metro-border-width) solid currentColor;
+  }
+
+  /* Tables (extension): ruled cells in the theme's rule color; a range of selected cells takes the selection colors. */
+  .metro-rich-text-editor-table-scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    margin-block: var(--metro-subgrid);
+  }
+  .metro-rich-text-editor-table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+  .metro-rich-text-editor-table-cell {
+    min-inline-size: calc(3 * var(--metro-grid));
+    padding-block: calc(var(--metro-subgrid) / 2);
+    padding-inline: var(--metro-subgrid);
+    border: 1px solid var(--metro-rule);
+    text-align: start;
+    vertical-align: top;
+    /* Words stay whole in cells; the table scrolls instead. The editable root breaks words anywhere. */
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .metro-rich-text-editor-table-header {
+    font-weight: 600;
+  }
+  .metro-rich-text-editor-table-selection *::selection {
+    background-color: transparent;
+  }
+  .metro-rich-text-editor-table-cell-selected {
+    color: var(--metro-on-accent);
+    background-color: var(--metro-accent);
+  }
+  /* Pictures (extension): never wider than the text; the selected one shows the focus outline. */
+  .metro-rich-text-editor-image {
+    display: inline-block;
+    max-inline-size: 100%;
+    vertical-align: bottom;
+    user-select: none;
+  }
+  .metro-rich-text-editor-image img {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+  .metro-rich-text-editor-image[data-selected] {
+    outline: var(--metro-border-width) solid var(--metro-focus);
+  }
+  /* Markers (extension): a symbol at the start of a block; a check-box kind draws an accent box with a check mark. */
+  .metro-rich-text-editor-marker {
+    display: inline-block;
+    box-sizing: border-box;
+    inline-size: 0.875em;
+    block-size: 0.875em;
+    margin-inline-end: 0.5em;
+    vertical-align: -0.125em;
+    user-select: none;
+  }
+  .metro-rich-text-editor-marker[role="checkbox"] {
+    position: relative;
+    border: 1.5px solid var(--metro-accent-text);
+    background: var(--metro-canvas);
+    cursor: default;
+  }
+  .metro-rich-text-editor-marker[aria-checked="true"]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: -0.25em;
+    inset-inline-start: 0.1875em;
+    inline-size: 0.375em;
+    block-size: 0.75em;
+    border-block-end: 2.5px solid var(--metro-success);
+    border-inline-end: 2.5px solid var(--metro-success);
+    rotate: 40deg;
+  }
+  .metro-rich-text-editor-marker[aria-checked="true"]:dir(rtl)::after {
+    rotate: -40deg;
   }
 
   .metro-rich-text-editor-box:hover:not([data-disabled], [data-invalid]) {
@@ -108,10 +213,6 @@
   }
   .metro-rich-text-editor-box:focus-within:not([data-disabled], [data-invalid]) {
     border-color: var(--metro-input-hover-border);
-  }
-  .metro-rich-text-editor-box:has(.metro-rich-text-editor-input:focus-visible) {
-    outline: 2px dotted var(--metro-focus);
-    outline-offset: 2px;
   }
   .metro-rich-text-editor-box[data-disabled] {
     color: var(--metro-disabled);
@@ -170,6 +271,19 @@
     .metro-rich-text-editor-box[data-disabled] {
       border-color: GrayText;
       color: GrayText;
+    }
+    .metro-rich-text-editor-table-cell {
+      border-color: CanvasText;
+    }
+    .metro-rich-text-editor-table-cell-selected {
+      color: HighlightText;
+      background-color: Highlight;
+    }
+    .metro-rich-text-editor-marker[role="checkbox"] {
+      border-color: CanvasText;
+    }
+    .metro-rich-text-editor-marker[aria-checked="true"]::after {
+      border-color: CanvasText;
     }
   }
 }

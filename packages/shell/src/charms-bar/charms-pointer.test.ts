@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { nextCharmsState } from "./charms-pointer.js";
 import type { CharmsPointerState } from "./charms-pointer.js";
 

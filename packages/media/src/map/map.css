@@ -103,7 +103,7 @@
     }
   }
 
-  /* The user's position: a diamond with an accent center. */
+  /* The user's position: a diamond with a smaller accent diamond at its center. */
   .metro-map-user-location {
     position: absolute;
     inset-block-start: 0;
@@ -124,9 +124,9 @@
   .metro-map-user-location::after {
     content: "";
     position: absolute;
-    inset: 0.3125rem;
-    border-radius: 50%;
+    inset: 0.375rem;
     background: var(--metro-accent);
+    rotate: 45deg;
   }
   .metro-map-user-location[data-offscreen] {
     visibility: hidden;
@@ -147,6 +147,7 @@
     padding-block: var(--metro-block-gap) calc(var(--metro-grid) + 1.5rem);
   }
   .metro-map-location-status {
+    display: block;
     justify-self: start;
     max-inline-size: min(24rem, calc(100% - var(--metro-target) - 3 * var(--metro-block-gap)));
     margin: 0;
@@ -220,6 +221,8 @@
     margin: 0;
   }
   .metro-map-places {
+    margin: 0;
+    list-style: none;
     display: flex;
     flex-direction: column;
     gap: var(--metro-target-gap);
@@ -257,6 +260,16 @@
     .metro-map-pin-pointer {
       forced-color-adjust: none;
       color: HighlightText;
+      background: Highlight;
+    }
+    .metro-map-user-location {
+      forced-color-adjust: none;
+    }
+    .metro-map-user-location::before {
+      background: CanvasText;
+      border-color: Canvas;
+    }
+    .metro-map-user-location::after {
       background: Highlight;
     }
   }

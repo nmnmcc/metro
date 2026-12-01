@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { keyToMove, listCells, moveFocus, typeahead, wrapCells } from "./navigation.js";
 
 describe("moveFocus in a list", () => {

@@ -1,0 +1,81 @@
+@layer metro.media {
+  /*
+   * PanoramaViewer: the picture fills the viewer's height and pans sideways. The strip always runs left to right
+   * because it shows a place, not text; the Look buttons follow the writing direction.
+   */
+  .metro-panorama-viewer {
+    position: relative;
+    overflow: hidden;
+    min-block-size: 12rem;
+    background: var(--metro-surface);
+  }
+
+  .metro-panorama-viewer-viewport {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+
+  .metro-panorama-viewer-viewport:active {
+    cursor: grabbing;
+  }
+
+  .metro-panorama-viewer-strip {
+    display: flex;
+    inline-size: max-content;
+    block-size: 100%;
+    will-change: translate;
+  }
+
+  .metro-panorama-viewer-turn {
+    display: flex;
+    block-size: 100%;
+  }
+
+  .metro-panorama-viewer-turn img {
+    display: block;
+    inline-size: auto;
+    block-size: 100%;
+    max-inline-size: none;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .metro-panorama-viewer-mirror {
+    scale: -1 1;
+  }
+
+  .metro-panorama-viewer-heading {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .metro-panorama-viewer:has(.metro-panorama-viewer-heading:focus-visible) .metro-panorama-viewer-viewport {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: -4px;
+  }
+
+  .metro-panorama-viewer-look {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    border-radius: 50%;
+    background: var(--metro-scrim);
+    color: var(--metro-text);
+  }
+
+  .metro-panorama-viewer-look--start {
+    inset-inline-start: 20px;
+  }
+
+  .metro-panorama-viewer-look--end {
+    inset-inline-end: 20px;
+  }
+}

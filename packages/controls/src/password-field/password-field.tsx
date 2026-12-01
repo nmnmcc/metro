@@ -3,9 +3,10 @@ import { bindHold } from "@ui-sdk/core";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { FieldFrame, present, useFieldIds } from "../field/field.js";
-import { useConstraintError } from "../field/form.js";
 import type { FieldProps } from "../field/field.js";
+import { useConstraintError } from "../field/form.js";
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface PasswordFieldProps

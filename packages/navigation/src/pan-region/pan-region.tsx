@@ -1,6 +1,7 @@
 import { byMarker, classes, mergeRefs, visibleAnchor } from "@nmnmcc/metro-core";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, RefObject } from "react";
+
 import { wheelPixels } from "../gesture/wheel.js";
 
 /** Scroll axis of a pan region. `responsive` pans sideways in wide views (≥ 80em) and scrolls down otherwise. */
@@ -12,6 +13,7 @@ export interface PanRegionProps extends ComponentPropsWithRef<"div"> {
    * sideways).
    */
   label: string;
+  /** Scroll axis. Defaults to `responsive`. */
   orientation?: PanOrientation;
   /** Receives the scrolling element (for view-state restore). */
   scrollRef?: RefObject<HTMLDivElement | null>;

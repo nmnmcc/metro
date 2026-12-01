@@ -1,6 +1,7 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
+
 import { MetroContext, useMetro } from "./environment.js";
 
 /**
@@ -17,8 +18,9 @@ export function MetroPortal({ children }: { children: ReactNode }): ReactElement
 export function MetroPortalScope({ children }: { children: ReactNode }): ReactElement {
   const environment = useMetro();
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
+  const scoped = useMemo(() => ({ ...environment, portal }), [environment, portal]);
   return (
-    <MetroContext value={{ ...environment, portal }}>
+    <MetroContext value={scoped}>
       {children}
       <div ref={setPortal} className="metro-portal-host" />
     </MetroContext>

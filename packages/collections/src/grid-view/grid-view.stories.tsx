@@ -1,8 +1,10 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
+import type { MetroStyle } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import type { ItemGroup } from "../shared/types.js";
 import { GridView } from "./grid-view.js";
 import type { GridViewProps } from "./grid-view.js";
@@ -343,5 +345,39 @@ export const ReflowKeepsSelection: Story = {
     await expect(await findTile()).toHaveAttribute("aria-selected", "true");
     await userEvent.click(switchLayout);
     await expect(await findTile()).toHaveAttribute("aria-selected", "true");
+  },
+};
+
+/** `pageInset`: the first column starts on the page's start guide, and the grid still pans to the window edge. */
+export const PageInset: Story = {
+  args: {
+    selectionMode: "none",
+    pageInset: true,
+    style: { blockSize: 480, "--metro-page-start": "120px" } as MetroStyle,
+  },
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.querySelector<HTMLElement>(".metro-grid-view");
+    const first = canvasElement.querySelector<HTMLElement>("[role=option]");
+    await waitFor(() => expect(first).not.toBeNull());
+    const offset = (first?.getBoundingClientRect().left ?? 0) - (root?.getBoundingClientRect().left ?? 0);
+    expect(Math.round(offset)).toBe(120);
+  },
+};
+
+/** `getItemHref`: items are real links, so middle-click and Ctrl+click open them in a new tab. */
+export const ItemLinks: Story = {
+  args: {
+    selectionMode: "none",
+    getItemHref: (photo: Photo) => `#photo-${photo.id}`,
+    onItemClick: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const first = await canvas.findByRole("option", { name: "Coast 1" });
+    await expect(first.tagName).toBe("A");
+    await expect(first).toHaveAttribute("href", "#photo-ph1");
+    await userEvent.click(first);
+    await expect(args.onItemClick).toHaveBeenCalledWith(library[0], "ph1");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(args.onItemClick).toHaveBeenLastCalledWith(library[1], "ph2");
   },
 };

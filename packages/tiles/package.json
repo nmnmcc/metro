@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "description": "Metro live tiles with typed layouts and an update queue, plus badges, hub tiles, Start, content tiles, and pinned tiles.",
   "license": "UNLICENSED",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": [
     "**/*.css"
-  ],
-  "files": [
-    "dist"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -16,19 +16,15 @@
     "./styles.css": "./src/styles.css"
   },
   "publishConfig": {
-    "access": "public",
     "exports": {
       ".": "./dist/index.js",
       "./package.json": "./package.json",
       "./styles.css": "./dist/styles.css"
-    }
+    },
+    "access": "public"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json"
-  },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
   },
   "dependencies": {
     "@nmnmcc/metro-controls": "workspace:^",
@@ -43,5 +39,9 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

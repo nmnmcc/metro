@@ -1,8 +1,12 @@
 import {
   RiAddLine,
+  RiAlbumLine,
   RiAlertLine,
   RiApps2Line,
+  RiArchiveLine,
   RiArrowDownSLine,
+  RiArrowGoBackLine,
+  RiArrowGoForwardLine,
   RiArrowLeftLine,
   RiArrowLeftSLine,
   RiArrowRightLine,
@@ -11,79 +15,111 @@ import {
   RiAttachmentLine,
   RiBluetoothLine,
   RiBold,
+  RiBookmarkLine,
+  RiBrushLine,
   RiCalendarLine,
   RiCameraLine,
   RiChat1Line,
   RiCheckboxMultipleLine,
   RiCheckLine,
-  RiCloseLine,
+  RiClipboardLine,
+  RiClockwiseLine,
   RiClosedCaptioningLine,
+  RiCloseLine,
   RiDeleteBinLine,
   RiDeviceLine,
   RiDirectionLine,
   RiDownloadLine,
   RiDraggable,
   RiEditLine,
+  RiEmotionLine,
+  RiEraserLine,
   RiErrorWarningLine,
   RiExternalLinkLine,
   RiEyeLine,
   RiEyeOffLine,
+  RiFileCopy2Line,
+  RiFileCopyLine,
   RiFileTextLine,
   RiFilterLine,
   RiFlagLine,
   RiFolderLine,
+  RiFolderTransferLine,
+  RiFontColor,
+  RiFontFamily,
   RiFontSize,
+  RiFormatClear,
   RiFullscreenExitLine,
   RiFullscreenLine,
   RiGlobalLine,
   RiGroupLine,
   RiHome4Line,
   RiImageLine,
+  RiIndentDecrease,
+  RiIndentIncrease,
   RiInformationLine,
   RiItalic,
   RiKeyboardLine,
   RiLayoutGridLine,
   RiLinkM,
+  RiLinkUnlinkM,
+  RiListOrdered2,
   RiListUnordered,
   RiLockLine,
   RiLoopLeftLine,
   RiMailLine,
+  RiMailOpenLine,
+  RiMailUnreadLine,
   RiMapLine,
   RiMapPinLine,
+  RiMarkPenLine,
   RiMenuLine,
   RiMicLine,
   RiMoreLine,
   RiMusicLine,
   RiNotification3Line,
   RiPauseFill,
+  RiPenNibLine,
   RiPhoneLine,
   RiPlayFill,
+  RiPlayListLine,
   RiPrinterLine,
   RiPushpin2Line,
   RiQuestionLine,
   RiRefreshLine,
+  RiRepeatLine,
+  RiRepeatOneLine,
+  RiReplyAllLine,
+  RiReplyLine,
   RiRewindFill,
   RiSaveLine,
+  RiScissorsCutLine,
   RiSearchLine,
   RiSendPlaneLine,
   RiSettings3Line,
+  RiShareForwardLine,
   RiShareLine,
+  RiShuffleLine,
   RiSkipBackFill,
   RiSkipForwardFill,
   RiSortDesc,
+  RiSpam2Line,
   RiSpeedFill,
   RiStarFill,
   RiStarHalfLine,
   RiStarLine,
   RiStopFill,
+  RiStrikethrough,
   RiSubtractLine,
   RiSunLine,
+  RiTableLine,
   RiThumbUpLine,
   RiTimeLine,
   RiUnderline,
   RiUnpinLine,
   RiUploadLine,
   RiUserLine,
+  RiUserVoiceLine,
   RiVideoLine,
   RiVolumeMuteLine,
   RiVolumeUpLine,
@@ -191,7 +227,45 @@ export type IconName =
   | "wifi"
   | "bluetooth"
   | "keyboard"
-  | "brightness";
+  | "brightness"
+  | "undo"
+  | "redo"
+  | "copy"
+  | "duplicate"
+  | "cut"
+  | "paste"
+  | "rotate"
+  | "bookmark"
+  | "emoji"
+  | "reply"
+  | "reply-all"
+  | "forward-message"
+  | "junk"
+  | "sweep"
+  | "archive"
+  | "move"
+  | "mark-read"
+  | "mark-unread"
+  | "strikethrough"
+  | "highlight"
+  | "font-color"
+  | "font-family"
+  | "bulleted-list"
+  | "numbered-list"
+  | "indent"
+  | "outdent"
+  | "unlink"
+  | "clear-formatting"
+  | "table"
+  | "pen"
+  | "highlighter"
+  | "eraser"
+  | "shuffle"
+  | "repeat"
+  | "repeat-one"
+  | "playlist"
+  | "album"
+  | "artist";
 
 export const icons: Readonly<Record<IconName, RemixiconComponentType>> = {
   // Navigation
@@ -296,6 +370,49 @@ export const icons: Readonly<Record<IconName, RemixiconComponentType>> = {
   bluetooth: RiBluetoothLine,
   keyboard: RiKeyboardLine,
   brightness: RiSunLine,
+  // More commands
+  undo: RiArrowGoBackLine,
+  redo: RiArrowGoForwardLine,
+  copy: RiFileCopyLine,
+  duplicate: RiFileCopy2Line,
+  cut: RiScissorsCutLine,
+  paste: RiClipboardLine,
+  rotate: RiClockwiseLine,
+  bookmark: RiBookmarkLine,
+  emoji: RiEmotionLine,
+  // Mail
+  reply: RiReplyLine,
+  "reply-all": RiReplyAllLine,
+  "forward-message": RiShareForwardLine,
+  junk: RiSpam2Line,
+  sweep: RiBrushLine,
+  archive: RiArchiveLine,
+  move: RiFolderTransferLine,
+  "mark-read": RiMailOpenLine,
+  "mark-unread": RiMailUnreadLine,
+  // More rich text
+  strikethrough: RiStrikethrough,
+  highlight: RiMarkPenLine,
+  "font-color": RiFontColor,
+  "font-family": RiFontFamily,
+  "bulleted-list": RiListUnordered,
+  "numbered-list": RiListOrdered2,
+  indent: RiIndentIncrease,
+  outdent: RiIndentDecrease,
+  unlink: RiLinkUnlinkM,
+  "clear-formatting": RiFormatClear,
+  table: RiTableLine,
+  // Inking
+  pen: RiPenNibLine,
+  highlighter: RiMarkPenLine,
+  eraser: RiEraserLine,
+  // Media library
+  shuffle: RiShuffleLine,
+  repeat: RiRepeatLine,
+  "repeat-one": RiRepeatOneLine,
+  playlist: RiPlayListLine,
+  album: RiAlbumLine,
+  artist: RiUserVoiceLine,
 };
 
 export function isIconName(value: string): value is IconName {
@@ -325,4 +442,12 @@ export const directionalIcons: ReadonlySet<IconName> = new Set<IconName>([
   "mute",
   "comment",
   "external",
+  "undo",
+  "redo",
+  "reply",
+  "reply-all",
+  "forward-message",
+  "indent",
+  "outdent",
+  "bulleted-list",
 ]);

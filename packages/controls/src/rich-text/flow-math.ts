@@ -1,7 +1,7 @@
 /**
- * Pure arithmetic behind linked overflow: a RichTextBlock whose content continues in RichTextBlockOverflow boxes.
+ * Pure arithmetic behind linked overflow: a `RichText` whose content continues in `RichTextOverflow` regions.
  *
- * The content of a RichTextBlock is flattened into one linear string: text nodes contribute their characters and
+ * The content of a `RichText` is flattened into one linear string: text nodes contribute their characters and
  * atomic inlines (images, `RichTextInlineUI`, line breaks) contribute one object replacement character (U+FFFC).
  * Offsets into that string are what the layout engine splits at. Everything here is DOM-free so it can be unit
  * tested in Node; the DOM side lives in `text-map.ts` and `flow.ts`.

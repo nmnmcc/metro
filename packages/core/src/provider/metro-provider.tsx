@@ -1,26 +1,30 @@
 import { bindPressMotion } from "@nmnmcc/metro-motion";
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { useMediaQuery } from "../hooks/use-media-query.js";
-import { accentTokens } from "../theme/palette.js";
 import type { Accent } from "../theme/accents.js";
+import { accentTokens } from "../theme/palette.js";
 import type { Direction, MetroStyle, PlatformPreference, ThemePreference } from "../types.js";
 import { classes } from "../utils/classes.js";
 import { MetroContext } from "./environment.js";
 
 export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "dir"> {
-  /** Writing direction. Mirrors layout, navigation and directional motion. */
+  /** Writing direction. Mirrors layout, navigation and directional motion. Defaults to the parent's, or `ltr`. */
   dir?: Direction;
   /**
    * Set a light or dark theme. `system` follows `prefers-color-scheme`. By default the provider uses its parent
    * theme at a nested level and the system theme at the root.
    */
   theme?: ThemePreference;
-  /** A Metro accent name or hex color. Text-bearing variants are adjusted to 4.5:1. The default is `cobalt`. */
+  /**
+   * A Metro accent name or hex color. Text-bearing variants are adjusted to 4.5:1. Defaults to the parent's accent,
+   * or `cobalt` at the root.
+   */
   accent?: Accent;
   /**
    * Set `desktop` or `phone` for the matching layout and controls. `auto` picks a phone layout for a coarse
-   * pointer in a view narrower than 40em.
+   * pointer in a view narrower than 40em. The default is `desktop`.
    */
   platform?: PlatformPreference;
 }
@@ -30,9 +34,9 @@ export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "
  * may override any of them for a subtree.
  */
 export function MetroProvider({
-  dir = "ltr",
+  dir: dirProp,
   theme: themePreference,
-  accent = "cobalt",
+  accent: accentProp,
   platform: platformPreference = "desktop",
   className,
   style,
@@ -43,6 +47,8 @@ export function MetroProvider({
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const narrowTouch = useMediaQuery("(pointer: coarse) and (max-width: 39.99em)");
   const parent = useContext(MetroContext);
+  const dir = dirProp ?? parent?.dir ?? "ltr";
+  const accent = accentProp ?? parent?.accent ?? "cobalt";
   const preference = themePreference ?? (parent ? undefined : "system");
   const systemTheme = prefersDark ? "dark" : "light";
   const theme = preference === "system" ? systemTheme : (preference ?? parent?.theme ?? systemTheme);
@@ -52,7 +58,7 @@ export function MetroProvider({
     const { "--metro-accent-text": dark } = accentTokens(accent, "dark", platform);
     return { ...shared, "--metro-accent-text-light": light, "--metro-accent-text-dark": dark };
   }, [accent, platform]);
-  const environment = useMemo(() => ({ dir, theme, platform, portal }), [dir, theme, platform, portal]);
+  const environment = useMemo(() => ({ dir, theme, platform, accent, portal }), [dir, theme, platform, accent, portal]);
 
   useKeyboardOffset(portal);
   useLayoutEffect(() => {

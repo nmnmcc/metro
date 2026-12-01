@@ -3,11 +3,12 @@ import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
+
 import { cameraDestination } from "./camera-motion.js";
 import { useMapContext } from "./context.js";
 import { areaFeature, circleRing, insideBox } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
-import { useGeoJsonLayers, useLayerId } from "./map-layers.js";
+import { layerSource, useGeoJsonLayers, useLayerId } from "./map-layers.js";
 
 /**
  * `idle`: waiting for the user to ask (permission not yet given). `locating`: waiting for a position.
@@ -40,7 +41,8 @@ export interface MapUserLocationProps {
 
 async function geolocationPermission(): Promise<PermissionState | null> {
   try {
-    return (await navigator.permissions?.query({ name: "geolocation" }))?.state ?? null;
+    if (!("permissions" in navigator)) return null;
+    return (await navigator.permissions.query({ name: "geolocation" })).state;
   } catch {
     return null;
   }
@@ -68,7 +70,7 @@ export function MapUserLocation({
   const [lastPosition, setPosition] = useState<UserPosition | null>(null);
   const [request, setRequest] = useState(0);
   const centerNext = useRef(false);
-  const layerId = useLayerId(undefined);
+  const layerId = useLayerId();
   const position = active && status === "active" ? lastPosition : null;
 
   const setStatus = useEvent((next: UserLocationStatus) => {
@@ -104,16 +106,19 @@ export function MapUserLocation({
       setStatus("idle");
       return;
     }
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setStatus(typeof window !== "undefined" && window.isSecureContext === false ? "insecure" : "unavailable");
+    // Browsers leave out the Geolocation API on pages that are not secure contexts.
+    if (!("geolocation" in navigator)) {
+      setStatus(window.isSecureContext ? "unavailable" : "insecure");
       return;
     }
     let disposed = false;
-    void geolocationPermission().then((state) => {
+    const checkPermission = async (): Promise<void> => {
+      const state = await geolocationPermission();
       if (disposed) return;
       if (state === "granted") setRequest((current) => current || 1);
       else if (state === "denied") setStatus("denied");
-    });
+    };
+    void checkPermission();
     return () => {
       disposed = true;
     };
@@ -121,8 +126,8 @@ export function MapUserLocation({
 
   // Watch the position.
   useEffect(() => {
-    const geolocation = typeof navigator === "undefined" ? null : navigator.geolocation;
-    if (!active || !request || !geolocation) return;
+    if (!active || !request || !("geolocation" in navigator)) return;
+    const { geolocation } = navigator;
     let disposed = false;
     setStatus("locating");
     const watch = geolocation.watchPosition(
@@ -148,16 +153,16 @@ export function MapUserLocation({
 
   // Accuracy circle.
   const accuracyColor = context.resolveColor("var(--metro-accent)");
-  const ring = position
-    ? areaFeature([
-        circleRing(position.location, position.accuracy).map(([longitude, latitude]) => ({ latitude, longitude })),
-      ])
-    : null;
+  const source = layerSource(layerId);
   useGeoJsonLayers(
     context,
     layerId,
-    ring ?? { type: "FeatureCollection", features: [] },
-    (source) => [
+    position
+      ? areaFeature([
+          circleRing(position.location, position.accuracy).map(([longitude, latitude]) => ({ latitude, longitude })),
+        ])
+      : { type: "FeatureCollection", features: [] },
+    [
       { id: `${layerId}-accuracy`, type: "fill", source, paint: { "fill-color": accuracyColor, "fill-opacity": 0.15 } },
       {
         id: `${layerId}-accuracy-edge`,
@@ -166,8 +171,6 @@ export function MapUserLocation({
         paint: { "line-color": accuracyColor, "line-width": 1, "line-opacity": 0.6 },
       },
     ],
-    JSON.stringify(ring?.geometry.coordinates ?? null),
-    accuracyColor,
   );
 
   // Marker placement.
@@ -208,11 +211,13 @@ export function MapUserLocation({
   return (
     <>
       {position && (
-        <div ref={markerRef} className="metro-map-user-location" role="img" aria-label={labels.yourLocation} />
+        <div ref={markerRef} className="metro-map-user-location">
+          <span className="metro-visually-hidden">{labels.yourLocation}</span>
+        </div>
       )}
-      <p className="metro-map-location-status" role="status" dir="auto">
+      <output className="metro-map-location-status" dir="auto">
         {message}
-      </p>
+      </output>
       {button &&
         controls &&
         createPortal(

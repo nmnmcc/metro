@@ -29,6 +29,7 @@
   }
   /* Phone: the whole screen of the app. */
   .metro-settings-pane[data-platform="phone"] {
+    /* The measured window box uses viewport coordinates, so the start of the box is a physical left inset. */
     inset: var(--metro-screen-top, 0px) auto auto var(--metro-screen-left, 0px);
     inline-size: var(--metro-screen-width, 100vw);
     block-size: var(--metro-screen-height, 100dvh);

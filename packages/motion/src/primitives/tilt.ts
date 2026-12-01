@@ -2,6 +2,7 @@ import { motionPreference, startMotion } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
+/** Tilt strength and timing. The defaults match Metro. */
 export interface TiltOptions {
   /** Largest rotation, in radians (Metro: 0.3). */
   maxAngle?: number;
@@ -12,8 +13,8 @@ export interface TiltOptions {
 }
 
 /**
- * Tilt effect: while pressed, the element leans in 3D toward the press point and sinks; the further from the
- * center, the more it tilts and the less it sinks. Follows the pointer and springs back on release.
+ * Tilt effect: while pressed, the pressed side moves away from the viewer. The further from the center,
+ * the more the element tilts and the less it sinks as a whole. Follows the pointer and springs back on release.
  * Returns a cleanup function.
  */
 export function attachTilt(
@@ -47,9 +48,9 @@ export function attachTilt(
     const nx = Math.max(-1, Math.min(1, (clientX - rect.left - halfW) / halfW));
     const ny = Math.max(-1, Math.min(1, (clientY - rect.top - halfH) / halfH));
     const distance = Math.min(1, Math.hypot(nx, ny));
-    // Pressing the right side pushes it away: rotateY negative; pressing the bottom: rotateX positive.
-    const rotateY = -nx * maxAngle;
-    const rotateX = ny * maxAngle;
+    // Positive Y rotation pushes the right side into negative Z. Negative X rotation does the same for the bottom.
+    const rotateY = nx * maxAngle;
+    const rotateX = -ny * maxAngle;
     const depth = (1 - distance) * maxDepression;
     const perspective = Math.max(rect.width, rect.height) * 2;
     element.style.transition = "none";
@@ -77,7 +78,7 @@ export function attachTilt(
 
   const down = (event: PointerEvent): void => {
     if (preference?.matches || pointer !== null || !event.isPrimary || event.button !== 0) return;
-    if (element.matches(":disabled, [aria-disabled='true']")) return;
+    if (element.matches(":disabled, [aria-disabled='true'], [data-disabled]")) return;
     returning?.cancel();
     returning = null;
     pointer = event.pointerId;

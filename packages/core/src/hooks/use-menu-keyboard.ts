@@ -1,6 +1,7 @@
 import { createTypeahead, isTypeaheadKey, labelOf } from "@ui-sdk/core";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
+
 import { nextMenuIndex } from "../utils/menu-keys.js";
 
 const itemSelector = "[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']";

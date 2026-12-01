@@ -1,150 +1,844 @@
-body {
-  margin: 0;
-}
-
-.notes-canvas {
-  display: grid;
-  align-items: start;
-  gap: var(--metro-list-gap);
-  max-inline-size: 68rem;
-}
-
-.notes-library:not([hidden]),
-.notes-editor:not([hidden]) {
-  display: grid;
-  gap: var(--metro-row-gap);
-  min-inline-size: 0;
-}
-
-.notes-library > .metro-button,
-.notes-back {
-  justify-self: start;
-}
-
-.notes-groups:empty {
-  display: none;
-}
-
-.notes-empty:empty {
-  position: absolute;
-}
-
-.notes-groups {
-  display: grid;
-  gap: var(--metro-list-gap);
-}
-
-.notes-group > h2 {
-  margin: 0 0 var(--metro-target-gap);
-}
-
-.notes-list {
-  display: grid;
-  gap: var(--metro-row-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notes-list-link {
-  display: grid;
-  gap: var(--metro-subgrid);
-  inline-size: 100%;
-  padding: var(--metro-target-gap);
-  border-inline-start: var(--metro-border-width) solid transparent;
-  color: var(--metro-text);
-}
-
-.notes-list-link:focus-visible {
-  outline-offset: -2px;
-}
-
-.notes-list-link[aria-current="page"] {
-  border-inline-start-color: var(--metro-accent);
-  background: var(--metro-selected);
-}
-
-.notes-preview {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--metro-muted);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.notes-list-link:active {
-  background: var(--metro-pressed);
-  color: var(--metro-on-pressed);
-}
-
-.notes-list-link:active .notes-preview {
-  color: inherit;
-}
-
-.notes-content.metro-text-field-input {
-  min-block-size: 12.5rem;
-  max-block-size: max(12.5rem, 60dvb);
-}
-
-.notes-editor {
-  max-inline-size: 68ch;
-}
-
-.notes-editor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--metro-target-gap);
-}
-
-.notes-editor-actions > .metro-app-bar-trigger {
-  max-inline-size: 100%;
-  margin-inline-start: auto;
-}
-
-@container metro (width >= 48em) {
-  .notes-canvas {
-    grid-template-columns: minmax(13rem, 17.5rem) minmax(0, 1fr);
+@layer notes {
+  :root {
+    --notes-nav-left: 15rem;
+    --notes-nav-right: 17.5rem;
+    --notes-note-size: 0.9375rem;
   }
 
-  .notes-storage-warning {
-    grid-column: 1 / -1;
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .notes-back {
-    display: none;
+  .notes [hidden] {
+    display: none !important;
   }
 
-  .notes-groups {
-    max-block-size: max(12rem, 55dvb);
+  .notes {
+    display: flex;
+    block-size: 100dvb;
+    overflow: hidden;
+    background: var(--metro-canvas);
+    color: var(--metro-text);
+    font-family: var(--metro-font);
+  }
+
+  /* Navigation pane: notebooks or sections on the accent column, pages on a tint of the section color. */
+  .notes-nav {
+    flex: none;
+    display: flex;
+    block-size: 100%;
+  }
+
+  .nav {
+    display: flex;
+    block-size: 100%;
+  }
+
+  .nav-column {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+
+  .nav-column--left {
+    inline-size: var(--notes-nav-left);
+    background: var(--metro-accent);
+    color: var(--metro-on-accent);
+  }
+
+  .nav-column--right {
+    inline-size: var(--notes-nav-right);
+    background: color-mix(in srgb, var(--section, var(--metro-chrome)) 24%, var(--metro-canvas));
+    color: var(--metro-text);
+    border-inline-end: 1px solid var(--metro-rule);
+  }
+
+  .nav-column--right:not([style]) {
+    background: var(--metro-chrome);
+  }
+
+  .nav-head {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: 5rem;
+    padding-block-start: 1rem;
+    padding-inline: 1.25rem 0.5rem;
+    box-sizing: border-box;
+  }
+
+  .nav-back {
+    flex: none;
+    display: grid;
+    place-items: center;
+    margin-inline-start: -0.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .nav-back-ring,
+  .page-nav-toggle-ring {
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border: var(--metro-border-width) solid currentColor;
+    border-radius: 50%;
+    box-sizing: border-box;
+  }
+
+  .nav-back-ring .metro-icon,
+  .page-nav-toggle-ring .metro-icon {
+    --metro-icon-size: 1.125rem;
+  }
+
+  .nav-back:hover .nav-back-ring,
+  .page-nav-toggle:hover .page-nav-toggle-ring {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  .nav-back:active .nav-back-ring {
+    background: var(--metro-on-accent);
+    color: var(--metro-accent);
+  }
+
+  .nav-title {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    overflow: hidden;
+    font: 300 1.5rem / 2rem var(--metro-font-light);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-tool {
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .nav-tool:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+
+  .nav-scroll {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block-end: 0.5rem;
+  }
+
+  .nav-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nav-row,
+  .nav-page {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    inline-size: 100%;
+    min-block-size: var(--metro-target);
+    padding-block: 0.5rem;
+    padding-inline: 1.25rem 1rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 var(--metro-body-size) / 1.25 var(--metro-font);
+    text-align: start;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+
+  .nav-row:hover {
+    background: color-mix(in srgb, var(--metro-on-accent) 14%, transparent);
+  }
+
+  .nav-row:focus-visible,
+  .nav-page:focus-visible,
+  .nav-add:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+
+  .nav-row-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-row-count {
+    flex: none;
+    font-size: var(--metro-caption-size);
+    opacity: 0.85;
+  }
+
+  .nav-row--section {
+    padding-inline-start: 0;
+  }
+
+  .nav-tab {
+    align-self: stretch;
+    flex: none;
+    inline-size: 0.625rem;
+    margin-block: -0.5rem;
+    margin-inline-end: 0.625rem;
+    background: var(--section);
+  }
+
+  .nav-row--section[aria-current] {
+    background: color-mix(in srgb, var(--section) 55%, var(--metro-canvas));
+    color: var(--metro-text);
+    font-weight: 600;
+  }
+
+  .nav-row--notebook[aria-current],
+  .nav-row--recent[aria-current] {
+    background: color-mix(in srgb, var(--metro-accent) 70%, var(--metro-text));
+  }
+
+  [data-metro-theme="dark"] :is(.nav-row--notebook, .nav-row--recent)[aria-current] {
+    background: color-mix(in srgb, var(--metro-accent) 60%, var(--metro-canvas));
+  }
+
+  .nav-notebook-cover {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2.25rem;
+    background: var(--section);
+    color: var(--metro-on-accent);
+    outline: 1px solid color-mix(in srgb, var(--metro-on-accent) 60%, transparent);
+  }
+
+  .nav-notebook-cover .metro-icon {
+    --metro-icon-size: 1.125rem;
+  }
+
+  .nav-page {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    font-size: var(--metro-body-size);
+  }
+
+  .nav-page:hover {
+    background: color-mix(in srgb, var(--metro-text) 7%, transparent);
+  }
+
+  .nav-page[aria-current] {
+    background: color-mix(in srgb, var(--section, var(--metro-accent)) 50%, var(--metro-canvas));
+    font-weight: 600;
+  }
+
+  .nav-column--right:not([style]) .nav-page[aria-current] {
+    background: color-mix(in srgb, var(--metro-accent) 16%, var(--metro-canvas));
+  }
+
+  [data-subpage] > .metro-context-menu-owner > .nav-page,
+  [data-subpage] > .nav-page {
+    padding-inline-start: 2.5rem;
+  }
+
+  .nav-page-title {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-page-pin {
+    --metro-icon-size: 1rem;
+    color: var(--metro-muted);
+  }
+
+  .nav-page--detailed {
+    border-inline-start: 0.375rem solid var(--section);
+    padding-inline-start: 0.875rem;
+  }
+
+  .nav-page-detail,
+  .nav-page-snippet {
+    flex-basis: 100%;
+    overflow: hidden;
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-page-snippet {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .nav-search {
+    margin-inline: 1.25rem;
+  }
+
+  .nav-results {
+    min-block-size: 1.25rem;
+    margin-block: 0.5rem;
+    margin-inline: 1.25rem;
+    color: var(--metro-muted);
+    font-size: var(--metro-caption-size);
+  }
+
+  .nav-add {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 3.5rem;
+    padding-inline: 1.25rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 var(--metro-body-size) / 1 var(--metro-font);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .nav-add:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+
+  .nav-add .metro-icon {
+    --metro-icon-size: 1.125rem;
+  }
+
+  /* Page */
+  .notes-main {
+    position: relative;
+    flex: 1;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+  }
+
+  .notes-warning {
+    flex: none;
+  }
+
+  .page {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .page-scroll {
+    block-size: 100%;
     overflow: auto;
-  }
-}
-
-@container metro (width >= 80em) {
-  .notes-canvas {
-    gap: var(--metro-group-gap);
-  }
-}
-
-@media (hover: hover) {
-  .notes-list-link:hover {
-    text-decoration: none;
+    padding-block-end: var(--metro-bar-bottom-inset, 0);
+    box-sizing: border-box;
   }
 
-  .notes-list-link:hover > :first-child {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+  .page-head {
+    position: sticky;
+    inset-inline-start: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.75rem;
+    max-inline-size: 100%;
+    padding-block-start: 1.5rem;
+    padding-inline: 1rem 1.5rem;
+    box-sizing: border-box;
   }
 
-  .notes-list-link:hover:not(:active, [aria-current="page"]) {
-    background: var(--metro-hover);
+  .page-nav-toggle {
+    display: grid;
+    place-items: center;
+    margin-block-start: 0.375rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--metro-text);
+    cursor: pointer;
   }
-}
 
-@media (forced-colors: active) {
-  .notes-list-link[aria-current="page"] {
-    border-inline-start-color: Highlight;
+  .page-nav-toggle:active .page-nav-toggle-ring {
+    background: var(--metro-text);
+    color: var(--metro-canvas);
+  }
+
+  .page-heading {
+    min-inline-size: 0;
+  }
+
+  .page-title {
+    display: block;
+    inline-size: min(100%, 36rem);
+    margin: 0;
+    padding-block: 0.25rem 0.375rem;
+    padding-inline: 0;
+    border: 0;
+    border-block-end: 1px solid var(--metro-rule);
+    background: transparent;
+    color: var(--metro-text);
+    font: 300 2.25rem / 1.2 var(--metro-font-light);
+    font-feature-settings: "ss20";
+    border-radius: 0;
+  }
+
+  .page-title::placeholder {
+    color: var(--metro-muted);
+  }
+
+  .page-title:focus-visible {
+    outline: none;
+    border-block-end-color: var(--metro-accent);
+  }
+
+  .page-date {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.5rem;
+    margin: 0.375rem 0 0;
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  }
+
+  .page-status {
+    margin-block-start: 0.75rem;
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    white-space: nowrap;
+  }
+
+  .page-status[data-status="unsaved"],
+  .page-status[data-status="unreadable"] {
+    color: var(--metro-error);
+  }
+
+  .page-add-note {
+    position: absolute;
+    z-index: 1;
+    margin-inline-start: 4.75rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.75rem;
+    border: var(--metro-border-width) solid var(--metro-text);
+    background: var(--metro-canvas);
+    color: var(--metro-text);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    clip-path: inset(50%);
+  }
+
+  .page-add-note:focus-visible {
+    clip-path: none;
+    outline: 2px solid var(--metro-focus);
+  }
+
+  .page-surface {
+    position: relative;
+    margin-block-start: 1.5rem;
+    margin-inline-start: 4.75rem;
+    cursor: text;
+    outline: none;
+    touch-action: auto;
+  }
+
+  .page-surface:focus-visible {
+    outline: 2px dashed var(--metro-focus);
+    outline-offset: -2px;
+  }
+
+  .page-surface:not([data-tool="type"]) {
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .page-surface:not([data-tool="type"]) .note-frame {
+    pointer-events: none;
+  }
+
+  .page-surface[data-tool="eraser"] {
+    cursor: cell;
+  }
+
+  .page-empty {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    margin: 0;
+    color: var(--metro-muted);
+    font-size: var(--metro-body-size);
+    pointer-events: none;
+  }
+
+  .page-ink {
+    color: var(--metro-text);
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .page-ink:dir(rtl) {
+    scale: -1 1;
+  }
+
+  /* Note containers */
+  .note-frame {
+    position: absolute;
+    box-sizing: border-box;
+    padding-block-start: 0.75rem;
+    border: 1px solid transparent;
+    cursor: auto;
+  }
+
+  .note-frame:hover,
+  .note-frame:focus-within,
+  .note-frame[data-dragging] {
+    border-color: color-mix(in srgb, var(--metro-muted) 55%, transparent);
+  }
+
+  .note-grip {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 0.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: move;
+    touch-action: none;
+  }
+
+  .note-frame:hover .note-grip,
+  .note-frame:focus-within .note-grip,
+  .note-frame[data-dragging] .note-grip {
+    background: color-mix(in srgb, var(--metro-muted) 30%, var(--metro-canvas));
+  }
+
+  .note-grip:focus-visible {
+    outline: 2px solid var(--metro-focus);
+    outline-offset: 0;
+    background: color-mix(in srgb, var(--metro-accent) 30%, var(--metro-canvas));
+  }
+
+  .note-grip-dots {
+    display: block;
+    inline-size: 1.5rem;
+    block-size: 0.25rem;
+    margin-inline: auto;
+    border-block: 1px dotted var(--metro-muted);
+    opacity: 0;
+  }
+
+  .note-frame:hover .note-grip-dots,
+  .note-frame:focus-within .note-grip-dots {
+    opacity: 1;
+  }
+
+  .note-resize {
+    position: absolute;
+    inset-block: 0.75rem 0;
+    inset-inline-end: -0.3125rem;
+    inline-size: 0.625rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+
+  .note-resize:focus-visible {
+    outline: 2px solid var(--metro-focus);
+    background: color-mix(in srgb, var(--metro-accent) 30%, transparent);
+  }
+
+  /* A note is a rich text editor without the text box around it. */
+  .note-editor {
+    gap: 0;
+  }
+
+  .note-editor .metro-rich-text-editor-box,
+  .note-editor .metro-rich-text-editor-box:is(:hover, :focus-within) {
+    border: 0;
+    background: transparent;
+  }
+
+  .note-text {
+    min-block-size: 1.5em;
+    max-block-size: none;
+    padding-block: 0.25rem 0.375rem;
+    padding-inline: 0.5rem;
+    color: var(--metro-text);
+    font: 400 var(--notes-note-size) / 1.4 var(--metro-font);
+    overflow: visible;
+    overflow-wrap: anywhere;
+    outline: none;
+    cursor: text;
+  }
+
+  .note-text ul,
+  .note-text ol {
+    padding-inline-start: 1.5em;
+  }
+
+  /* Highlights stay bright in both themes; dark pages put dark text on them so it stays readable. */
+  [data-metro-theme="dark"] .note-text [style*="background-color"]:not([style*="transparent"]) {
+    color: var(--metro-canvas);
+  }
+
+  .note-text .metro-rich-text-editor-table-scroll {
+    margin-block: 0.25rem;
+  }
+
+  .note-text .metro-rich-text-editor-table-cell {
+    min-inline-size: 4rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.5rem;
+    border-color: var(--metro-muted);
+  }
+
+  /* Tags: a to-do box (drawn by the editor), a star and a question mark. */
+  .note-text .metro-rich-text-editor-marker[data-marker="todo"] {
+    cursor: pointer;
+  }
+
+  .note-text .metro-rich-text-editor-marker[data-marker="important"] {
+    background: var(--metro-warning);
+    clip-path: polygon(50% 0, 63% 35%, 100% 38%, 71% 61%, 81% 100%, 50% 78%, 19% 100%, 29% 61%, 0 38%, 37% 35%);
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .note-text .metro-rich-text-editor-marker[data-marker="question"] {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-radius: 50%;
+    background: var(--metro-accent);
+    vertical-align: -0.1875rem;
+  }
+
+  .note-text .metro-rich-text-editor-marker[data-marker="question"]::after {
+    content: "?";
+    color: var(--metro-on-accent);
+    font: 700 0.6875rem / 1 var(--metro-font);
+  }
+
+  .note-picture {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    user-select: none;
+  }
+
+  .note-frame--picture {
+    padding-block-start: 0.75rem;
+  }
+
+  /* App bar, settings and dialogs */
+  .notes-bar-trigger {
+    position: fixed;
+    z-index: 1;
+    inset-block-end: 0.25rem;
+    inset-inline-end: 0.75rem;
+    background: var(--metro-canvas);
+  }
+
+  .bar-swatch {
+    display: grid;
+    color: var(--swatch);
+  }
+
+  .settings-logo {
+    display: grid;
+    place-items: center;
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    background: var(--metro-accent);
+    color: var(--metro-on-accent);
+    outline: 1px solid var(--metro-on-accent);
+  }
+
+  .settings-logo .metro-icon {
+    --metro-icon-size: 1.25rem;
+  }
+
+  .settings-body {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .settings-heading {
+    margin: 0;
+    font: 600 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+
+  .settings-text,
+  .settings-hint {
+    margin: 0;
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+  }
+
+  .settings-hint {
+    margin-block-start: -0.75rem;
+    color: var(--metro-muted);
+    font-size: var(--metro-caption-size);
+    line-height: var(--metro-caption-leading);
+  }
+
+  .dialog-fields {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .dialog-note {
+    margin: 0 0 0.75rem;
+    color: var(--metro-muted);
+  }
+
+  .picture-grid,
+  .color-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .picture-choice {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    padding: 0;
+    border: 0;
+    background: var(--metro-chrome);
+    cursor: pointer;
+  }
+
+  .picture-choice img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .picture-choice:hover img {
+    opacity: 0.85;
+  }
+
+  .picture-choice:focus-visible {
+    outline: 3px solid var(--metro-focus);
+    outline-offset: 2px;
+  }
+
+  .color-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    min-block-size: var(--metro-target);
+    padding-inline: 0.5rem;
+    border: var(--metro-border-width) solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .color-choice[aria-pressed="true"] {
+    border-color: var(--metro-text);
+  }
+
+  .color-chip {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    background: var(--swatch);
+  }
+
+  /* Medium windows: a narrower navigation pane. */
+  @media (width < 80em) {
+    :root {
+      --notes-nav-left: 12.5rem;
+      --notes-nav-right: 15rem;
+    }
+  }
+
+  /* Narrow windows and phones: navigation and page are separate screens; notes stack in one column. */
+  .notes[data-narrow] {
+    display: block;
+    overflow: hidden;
+  }
+
+  .notes[data-narrow] .notes-nav,
+  .notes[data-narrow] .nav,
+  .notes[data-narrow] .nav-column {
+    inline-size: 100%;
+  }
+
+  .notes[data-narrow] .notes-nav {
+    block-size: 100dvb;
+  }
+
+  .notes[data-narrow] .notes-main {
+    block-size: 100dvb;
+  }
+
+  .notes[data-narrow] .nav-column--right {
+    border-inline-end: 0;
+  }
+
+  .notes[data-narrow] .page-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline: 0.5rem 1.25rem;
+    padding-block-start: 1rem;
+  }
+
+  .notes[data-narrow] .page-status {
+    grid-column: 2;
+    margin-block-start: 0.25rem;
+  }
+
+  .notes[data-narrow] .page-title {
+    font-size: 1.625rem;
+  }
+
+  .notes[data-narrow] .page-add-note {
+    margin-inline-start: 1.25rem;
+  }
+
+  .notes[data-narrow] .page-surface {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-block-size: 50dvb;
+    margin-block: 1.25rem;
+    margin-inline: 1.25rem;
+  }
+
+  .notes[data-narrow] .note-frame {
+    position: relative;
+    inline-size: 100%;
   }
 }

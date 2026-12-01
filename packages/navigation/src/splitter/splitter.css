@@ -1,0 +1,84 @@
+@layer metro.navigation {
+  /*
+   * Splitter: a dark bar between two panes with a grip in the middle. It takes input across a 48 px area, wider
+   * than it looks.
+   */
+  .metro-splitter {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    box-sizing: border-box;
+    margin: 0;
+    border: 0;
+    color: var(--metro-on-pressed);
+    background: var(--metro-chrome-dark);
+    touch-action: none;
+  }
+  .metro-splitter--vertical {
+    inline-size: 0.75rem;
+    block-size: auto;
+    cursor: col-resize;
+  }
+  .metro-splitter--horizontal {
+    inline-size: auto;
+    block-size: 0.75rem;
+    cursor: row-resize;
+  }
+  .metro-splitter::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+  }
+  .metro-splitter--vertical::after {
+    inset-block: 0;
+    inset-inline: calc((0.75rem - var(--metro-target)) / 2);
+  }
+  .metro-splitter--horizontal::after {
+    inset-inline: 0;
+    inset-block: calc((0.75rem - var(--metro-target)) / 2);
+  }
+  .metro-splitter::before {
+    content: "";
+    position: absolute;
+    background: currentcolor;
+  }
+  .metro-splitter--vertical::before {
+    inset-block-start: calc(50% - 1.25rem);
+    inset-inline-start: calc(50% - 0.125rem);
+    inline-size: 0.25rem;
+    block-size: 2.5rem;
+  }
+  .metro-splitter--horizontal::before {
+    inset-inline-start: calc(50% - 1.25rem);
+    inset-block-start: calc(50% - 0.125rem);
+    inline-size: 2.5rem;
+    block-size: 0.25rem;
+  }
+  .metro-splitter:focus-visible {
+    outline: var(--metro-border-width) solid var(--metro-focus);
+    outline-offset: 0;
+  }
+  .metro-splitter[data-dragging] {
+    color: var(--metro-accent);
+  }
+  .metro-splitter[data-disabled] {
+    cursor: default;
+  }
+  .metro-splitter[data-disabled]::before {
+    content: none;
+  }
+  @media (hover: hover) {
+    .metro-splitter:not([data-disabled]):hover {
+      color: var(--metro-accent);
+    }
+  }
+  @media (forced-colors: active) {
+    .metro-splitter {
+      color: Canvas;
+      background: CanvasText;
+    }
+    .metro-splitter[data-dragging] {
+      color: Highlight;
+    }
+  }
+}

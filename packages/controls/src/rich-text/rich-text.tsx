@@ -1,8 +1,9 @@
 import { classes, mergeRefs, useEvent, useMetro } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { createPortal } from "react-dom";
+
 import type { TextStyle } from "../text/text.js";
 import { createTextFlow } from "./flow.js";
 import type { TextFlow, TextTrimming } from "./flow.js";
@@ -128,6 +129,7 @@ export function RichText({
     flow.current?.update({ maxLines, trimming, regions, signature });
   });
 
+  const rootRef = useMemo(() => mergeRefs(ref, root), [ref]);
   const variables: MetroStyle = {
     "--metro-rich-text-indent": typeof textIndent === "number" ? `${textIndent}px` : textIndent,
     "--metro-rich-text-selection": selectionColor,
@@ -137,7 +139,7 @@ export function RichText({
     <div
       {...props}
       id={id ?? fallbackId}
-      ref={mergeRefs(ref, root)}
+      ref={rootRef}
       className={classes("metro-rich-text", `metro-type--${textStyle}`, className)}
       data-wrap={wrap ? undefined : "false"}
       style={{ ...variables, ...style }}

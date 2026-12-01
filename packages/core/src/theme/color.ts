@@ -5,6 +5,7 @@ export interface Rgb {
   readonly b: number;
 }
 
+/** Parses a `#rgb` or `#rrggbb` color. Throws a `TypeError` for any other format. */
 export function parseHex(value: string): Rgb {
   const hex = value.trim().replace(/^#/u, "");
   const full = hex.length === 3 ? hex.replaceAll(/./gu, (c) => c + c) : hex;
@@ -18,6 +19,7 @@ const channel = (v: number): string =>
     .toString(16)
     .padStart(2, "0");
 
+/** Formats a color as `#rrggbb`, clamping each channel to sRGB. */
 export function toHex({ r, g, b }: Rgb): string {
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }

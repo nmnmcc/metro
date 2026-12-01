@@ -2,6 +2,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, waitFor } from "storybook/test";
+
 import { StatusBar } from "./status-bar.js";
 import type { StatusBarProps, StatusBarProgress } from "./status-bar.js";
 
@@ -162,9 +163,9 @@ export const Progress: Story = {
     const trackBox = track.getBoundingClientRect();
     const barBox = bar.getBoundingClientRect();
     expect(trackBox.width).toBeCloseTo(barBox.width, 0);
-    expect(trackBox.top - barBox.top).toBeCloseTo(Number.parseFloat(getComputedStyle(bar).paddingBlockStart), 0);
+    expect(trackBox.top - barBox.top).toBeCloseTo(Number(getComputedStyle(bar).paddingBlockStart.replace("px", "")), 0);
     expect(trackBox.height).toBeCloseTo(
-      4 * Number.parseFloat(getComputedStyle(track).getPropertyValue("--metro-wp")),
+      4 * Number(getComputedStyle(track).getPropertyValue("--metro-wp").trim().replace("px", "")),
       1,
     );
     const battery = canvas.getByText("Battery 72%, charging");
@@ -196,11 +197,12 @@ export const Progress: Story = {
             const box = dot.getBoundingClientRect();
             return { left: Math.max(box.left, trackBox.left), right: Math.min(box.right, trackBox.right) };
           })
-          .filter(({ left, right }) => right - left >= 1)
-          .toSorted((a, b) => a.left - b.left);
+          .filter(({ left, right }) => right - left >= 1);
+        // Every pair of visible dots keeps at least one dot of clear space between them.
         for (const [index, box] of visible.entries()) {
-          const next = visible[index + 1];
-          if (next) expect(next.left - box.right).toBeGreaterThanOrEqual(trackBox.height);
+          for (const other of visible.slice(index + 1)) {
+            expect(Math.max(other.left - box.right, box.left - other.right)).toBeGreaterThanOrEqual(trackBox.height);
+          }
         }
         if (visible.length === dots.length) {
           centers.push(visible.reduce((sum, box) => sum + (box.left + box.right) / 2, 0) / visible.length);

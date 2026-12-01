@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { exponentialInOut } from "./easing.js";
 
 const points = (easing: string): number[] => easing.slice("linear(".length, -1).split(", ").map(Number);

@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+
 import type { SelectionMode } from "./selection.js";
 
 /** A group of items, shown as a section with a header. */
@@ -112,6 +113,13 @@ export interface ListViewCommonProps<T> extends Omit<ComponentPropsWithRef<"div"
    * cross-slide, right-click, Ctrl+click or Space, so opening and selecting stay separate.
    */
   onItemClick?: ((item: T, key: string) => void) | undefined;
+  /**
+   * Makes each item a real link to this address, so middle-click, Ctrl+click, Shift+click and the browser's link
+   * menu open it in a new tab or window. A plain click or Enter follows the link, or runs `onItemClick` instead
+   * when you pass both (for a router). Return `undefined` for an item that is not a link. Opening and selecting stay
+   * separate: select with Space, right-click (when the item is not a link), or cross-slide.
+   */
+  getItemHref?: ((item: T, key: string) => string | undefined) | undefined;
   /** Lets users move items: drag (mouse, cross-slide on desktop touch, press-and-hold on phone) or Alt+arrow keys. */
   reorderable?: boolean | undefined;
   /** Runs with the new order after a reorder. Update `items` synchronously so the move animates. */

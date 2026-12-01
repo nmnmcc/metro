@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import type { ComponentProps, ReactElement } from "react";
 import { expect, fireEvent, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { storyPicture } from "../field/story-image.js";
 import { SearchField } from "./search-field.js";

@@ -1,6 +1,7 @@
 import { classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+
 import { useMapContext } from "./context.js";
 import { insideBox } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
@@ -15,8 +16,8 @@ export interface MapPinProps extends Omit<ComponentPropsWithRef<"button">, "chil
   children?: ReactNode;
 }
 
-function formatLocation(point: GeoPoint, locale: string | undefined): string {
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 4, minimumFractionDigits: 4 });
+function formatLocation(point: GeoPoint): string {
+  const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4, minimumFractionDigits: 4 });
   return `${format.format(point.latitude)}, ${format.format(point.longitude)}`;
 }
 
@@ -65,11 +66,12 @@ export function MapPin({
 
   if (status === "loading") return null;
   const name = label ?? title;
+  const coordinates = formatLocation(location);
 
   if (status !== "ready") {
     // No drawable map: the pin becomes an entry in the list of places.
     return (
-      <div role="listitem" className="metro-map-place">
+      <li className="metro-map-place">
         <button
           {...props}
           ref={ref}
@@ -77,10 +79,10 @@ export function MapPin({
           className={classes("metro-map-place-button metro-target", className)}
           style={style}
         >
-          <span className="metro-map-place-title">{name ?? formatLocation(location, undefined)}</span>
-          {name && <span className="metro-map-place-location">{formatLocation(location, undefined)}</span>}
+          <span className="metro-map-place-title">{name ?? coordinates}</span>
+          {name && <span className="metro-map-place-location">{coordinates}</span>}
         </button>
-      </div>
+      </li>
     );
   }
 
@@ -89,7 +91,7 @@ export function MapPin({
       {...props}
       ref={refs}
       type="button"
-      aria-label={name ?? formatLocation(location, undefined)}
+      aria-label={name ?? coordinates}
       className={classes("metro-map-pin", `metro-map-pin--${platform}`, className)}
       style={style}
     >

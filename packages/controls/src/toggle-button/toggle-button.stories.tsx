@@ -1,7 +1,8 @@
-import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { createAgent } from "@ui-sdk/react/agent";
 import type { MouseEvent } from "react";
 import { expect, fn } from "storybook/test";
+
 import { ToggleButton } from "./toggle-button.js";
 
 const meta = {

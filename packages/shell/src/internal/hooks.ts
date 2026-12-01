@@ -1,9 +1,11 @@
 import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect } from "react";
 import type { RefObject } from "react";
+
 import { edgeAt, isEdgeSwipe } from "./edge.js";
 import type { Point, ShellEdge } from "./edge.js";
-import { isWindowsShortcut } from "./keys.js";
+import { isShellShortcut } from "./keys.js";
+import type { ShellShortcutKey } from "./keys.js";
 
 function viewportBox(): { left: number; top: number; width: number; height: number } {
   const viewport = window.visualViewport;
@@ -120,16 +122,20 @@ export function useLightDismiss(
   }, [open, outside, keep, surface, handler]);
 }
 
-// A single Windows shortcut may notify several app bars in the same document.
+// A single shell shortcut may notify several app bars in the same document.
 const handledShortcuts = new WeakSet<KeyboardEvent>();
 
-/** Calls `onShortcut` for Win+`key`. */
-export function useWindowsShortcut(key: string, onShortcut: (event: KeyboardEvent) => void, enabled = true): void {
+/** Calls `onShortcut` for the shell shortcut with `key`: Win+`key`, or Control+Shift+`key` on Apple platforms. */
+export function useShellShortcut(
+  key: ShellShortcutKey,
+  onShortcut: (event: KeyboardEvent) => void,
+  enabled = true,
+): void {
   const handler = useEvent(onShortcut);
   useEffect(() => {
     if (!enabled) return;
     const down = (event: KeyboardEvent): void => {
-      if ((event.defaultPrevented && !handledShortcuts.has(event)) || !isWindowsShortcut(event, key)) return;
+      if ((event.defaultPrevented && !handledShortcuts.has(event)) || !isShellShortcut(event, key)) return;
       handledShortcuts.add(event);
       event.preventDefault();
       handler(event);

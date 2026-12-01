@@ -2,6 +2,7 @@ import { classes } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface ImageProps extends Omit<ComponentPropsWithRef<"img">, "alt" | "children"> {

@@ -2,6 +2,7 @@ import { Icon, classes, useControllableState } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
 import { useContext } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement } from "react";
+
 import { CommandContext } from "./command-context.js";
 import type { CommandHost } from "./command-context.js";
 
@@ -18,16 +19,23 @@ interface CommandBaseProps extends Omit<ComponentPropsWithRef<"button">, "childr
   onClick?: (event: MouseEvent<HTMLElement>) => void;
 }
 
+/** Props of `AppBarButton`. */
 export interface AppBarButtonProps extends CommandBaseProps {
+  /** Glyph drawn inside the round outline. */
   icon: CommandIcon;
   /** Renders a link (navigation commands in a top bar). */
   href?: string;
 }
 
+/** Props of `AppBarToggleButton`. */
 export interface AppBarToggleButtonProps extends CommandBaseProps {
+  /** Glyph drawn inside the round outline; the outline fills while the command is on. */
   icon: CommandIcon;
+  /** Whether the command is on. */
   checked?: boolean;
+  /** Initial state when `checked` is not controlled. The default is `false`. */
   defaultChecked?: boolean;
+  /** Called with the next state when the user toggles the command. */
   onCheckedChange?: (checked: boolean) => void;
 }
 
@@ -35,7 +43,8 @@ function glyph(icon: CommandIcon): ReactElement {
   return typeof icon === "string" ? <Icon name={icon} /> : icon;
 }
 
-interface RenderOptions {
+/** What `renderCommand` needs to draw a command in its host's mode. */
+export interface RenderOptions {
   host: CommandHost;
   label: string;
   icon: CommandIcon | undefined;
@@ -49,7 +58,18 @@ interface RenderOptions {
   rest: Omit<ComponentPropsWithRef<"button">, "children" | "onClick">;
 }
 
-function renderCommand({
+/** Global attributes a link command keeps from its props. Button-only attributes and handlers stay off the link. */
+const linkGlobals = new Set(["id", "title", "lang", "dir", "translate", "hidden", "style", "accessKey", "role"]);
+
+/** The `aria-*`, `data-*` and global attributes of a command's props, for a link command. */
+export function linkAttributes(rest: RenderOptions["rest"]): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(
+    Object.entries(rest).filter(([key]) => key.startsWith("aria-") || key.startsWith("data-") || linkGlobals.has(key)),
+  );
+}
+
+/** Draws a command for its host: a bar button, a menu item, a phone item or a measuring copy. */
+export function renderCommand({
   host,
   label,
   icon,
@@ -69,12 +89,13 @@ function renderCommand({
       return;
     }
     activate(event);
-    if (!event.defaultPrevented) host.invoked(keepOpen);
+    // A button command can cancel closing with `preventDefault()`. A link command still ran when a client-side
+    // router prevented the browser's navigation to handle it, so it always closes the bar.
+    if (href !== undefined || !event.defaultPrevented) host.invoked(keepOpen);
   };
   const linkAttrs = {
+    ...linkAttributes(rest),
     href,
-    id: rest.id,
-    "aria-current": rest["aria-current"],
     "aria-disabled": disabled ? true : undefined,
     tabIndex: disabled ? -1 : rest.tabIndex,
   };
@@ -155,7 +176,7 @@ function renderCommand({
 }
 
 /**
- * An app bar command: a icon in a round outline above a short label. In the "…" menu it becomes a text item; on
+ * An app bar command: an icon in a round outline above a short label. In the "…" menu it becomes a text item; on
  * phones the label shows in lowercase while the bar is expanded. Runs `onClick`, then closes a light-dismiss bar
  * unless `keepOpen` is set.
  */
@@ -221,6 +242,7 @@ export function AppBarToggleButton({
   });
 }
 
+/** Props of `AppBarSeparator`. */
 export interface AppBarSeparatorProps extends ComponentPropsWithRef<"hr"> {}
 
 /** A rule between groups of commands: vertical in the bar, horizontal in the "…" menu, absent on phones. */
@@ -237,6 +259,7 @@ export function AppBarSeparator({ className, ...props }: AppBarSeparatorProps): 
   );
 }
 
+/** Props of `AppBarMenuItem`. */
 export interface AppBarMenuItemProps extends Omit<CommandBaseProps, "compact"> {
   /** Renders a link instead of a button. */
   href?: string;

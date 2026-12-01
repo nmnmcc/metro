@@ -45,7 +45,7 @@ export function turnstile(
       const origin = `${originX}px 50%`;
       const timing = {
         duration: entering ? durations.turnstileIn : durations.turnstileOut,
-        easing: entering ? curves.exponentialOut : curves.accelerate,
+        easing: entering ? curves.exponentialOut : curves.exponentialIn,
         delay,
         fill: entering ? ("backwards" as const) : ("forwards" as const),
       };

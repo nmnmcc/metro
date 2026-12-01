@@ -11,7 +11,7 @@
 @import "@fontsource-variable/open-sans/wght.css" layer(metro.core);
 @import "@fontsource-variable/open-sans/wght-italic.css" layer(metro.core);
 
-/* Phone metrics are authored in phone layout units (480 per screen width); see.metro-provider. */
+/* Phone metrics are authored in phone layout units (480 per screen width); see `.metro-provider`. */
 @property --metro-wp {
   syntax: "<length>";
   inherits: true;
@@ -73,6 +73,26 @@
 
     --metro-canvas-dark: #1d1d1d;
     --metro-chrome-dark: #303030;
+    /* Dark-theme fields: 80% white over the canvas, and 87% white under a hovering pointer. */
+    --metro-input-dark: #d2d2d2;
+    --metro-input-hover-dark: #e2e2e2;
+
+    container: metro / inline-size;
+    box-sizing: border-box;
+    color: var(--metro-text);
+    background: var(--metro-canvas);
+    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    min-block-size: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /*
+   * Color tokens. They are declared again on each subtree theme class, not only on the provider: a custom property
+   * holding `light-dark()` resolves where it is declared once a build lowers `light-dark()` for older browsers, so
+   * redeclaring the tokens lets `.metro-theme--*` and `.metro-on-media` switch them in every build.
+   */
+  .metro-provider,
+  .metro-provider :where(.metro-theme--light, .metro-theme--dark, .metro-on-media) {
     --metro-canvas: light-dark(#fff, var(--metro-canvas-dark));
     --metro-text: light-dark(#000, #fff);
     --metro-muted: light-dark(#595959, #b3b3b3);
@@ -81,12 +101,16 @@
     --metro-hover: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
     --metro-pressed: var(--metro-text);
     --metro-on-pressed: light-dark(#fff, #000);
-    --metro-input: light-dark(#fff, #161616);
-    --metro-input-focus: light-dark(var(--metro-input), #252525);
-    --metro-input-text: var(--metro-text);
-    --metro-input-border: light-dark(#737373, #818181);
-    --metro-input-hover-border: light-dark(#404040, #b3b3b3);
-    --metro-input-placeholder: light-dark(#6b6b6b, #aaa);
+    /*
+     * Text boxes, check boxes, and radio buttons. In the dark theme they stay bright boxes with black text: light
+     * gray at rest, lighter under a hovering pointer, and pure white while focused.
+     */
+    --metro-input: light-dark(#fff, var(--metro-input-dark));
+    --metro-input-focus: #fff;
+    --metro-input-text: light-dark(var(--metro-text), #000);
+    --metro-input-border: light-dark(#737373, var(--metro-input-dark));
+    --metro-input-hover-border: light-dark(#404040, var(--metro-input-hover-dark));
+    --metro-input-placeholder: light-dark(#6b6b6b, #454545);
     --metro-surface: light-dark(#fff, #282828);
     --metro-surface-text: var(--metro-text);
     --metro-surface-border: light-dark(#000, #8c8c8c);
@@ -105,14 +129,11 @@
     --metro-warning-surface: light-dark(#fff1d2, #3a2b06);
     --metro-success: light-dark(#195c38, #8fd6a9);
     --metro-success-surface: light-dark(#e2f0e7, #0f2d1b);
+  }
 
-    container: metro / inline-size;
-    box-sizing: border-box;
-    color: var(--metro-text);
-    background: var(--metro-canvas);
-    font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
-    min-block-size: 100dvh;
-    -webkit-tap-highlight-color: transparent;
+  /* Only the root provider fills the viewport. A nested provider sizes to its content. */
+  .metro-provider :where(.metro-provider) {
+    min-block-size: 0;
   }
 
   .metro-provider:where([data-metro-theme-preference="system"]) {
@@ -124,9 +145,36 @@
   .metro-provider:where([data-metro-theme-preference="dark"]) {
     color-scheme: dark;
   }
+  /*
+   * Theme a subtree without a nested provider. The color tokens are declared again on these classes (see above), so
+   * switching `color-scheme` flips the tokens below this element. Inherited text color is reset as well.
+   */
+  .metro-provider :where(.metro-theme--light, .metro-theme--dark, .metro-on-media) {
+    color: var(--metro-text);
+  }
+  .metro-provider :where(.metro-theme--light) {
+    color-scheme: light;
+  }
+  .metro-provider :where(.metro-theme--dark) {
+    color-scheme: dark;
+  }
+  /*
+   * Text and controls over a photo or video: the dark theme on a transparent background, with a flat scrim
+   * behind the content when the photo is busy. Add `.metro-on-media--scrim` to lay the scrim down.
+   */
+  .metro-provider :where(.metro-on-media) {
+    --metro-media-scrim: rgb(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+  .metro-provider :where(.metro-on-media--scrim) {
+    background: var(--metro-media-scrim);
+  }
+
   .metro-provider:where([data-metro-platform="phone"]) {
     --metro-canvas-dark: #000;
     --metro-chrome-dark: #242424;
+    --metro-input-dark: #ccc;
+    --metro-input-hover-dark: #dedede;
   }
 
   /*
@@ -171,7 +219,7 @@
   .metro-provider [dir="rtl"] {
     --metro-page-enter: -2.5rem;
   }
-  /* Win8 draws a dotted focus rectangle; 2 px keeps it visible at every scale. */
+  /* Metro draws a dotted focus rectangle; 2 px keeps it visible at every scale. */
   .metro-provider :where(:focus-visible) {
     outline: 2px dotted var(--metro-focus);
     outline-offset: 2px;

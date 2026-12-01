@@ -3,6 +3,7 @@ import { useEvent } from "@nmnmcc/metro-core";
 import { turnstile, useTilt } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+
 import { keyToMove, moveFocus } from "../shared/navigation.js";
 import type { Cell } from "../shared/navigation.js";
 import type { ItemGroup } from "../shared/types.js";
@@ -23,7 +24,7 @@ const stagger = 20;
 
 /** Reads the full grid so disabled tiles still occupy their visual lanes. */
 function cellsOf(tiles: readonly HTMLButtonElement[]): Cell[] {
-  const tops = Array.from(new Set(tiles.map((tile) => Math.round(tile.offsetTop)))).sort((a, b) => a - b);
+  const tops = Array.from(new Set(tiles.map((tile) => Math.round(tile.offsetTop)))).toSorted((a, b) => a - b);
   const lanes = new Map<number, number>();
   return tiles.flatMap((tile) => {
     const line = tops.indexOf(Math.round(tile.offsetTop));

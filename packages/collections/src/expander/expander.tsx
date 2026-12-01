@@ -22,8 +22,8 @@ export interface ExpanderProps extends Omit<ComponentPropsWithRef<"details">, "o
 
 /**
  * Metro Expander: a header that reveals a list of items, indented beside a vertical tree line, like a conversation
- * thread. Built on the native disclosure (`<details>`), so the header is a usable with a keyboard button that
- * exposes its expanded state, and find-in-page opens it. Items unfold in 150 ms (quadratic ease-out) and fold away
+ * thread. Built on the native disclosure (`<details>`), so the header is a keyboard-usable button that exposes
+ * its expanded state, and find-in-page opens it. Items unfold in 150 ms (quadratic ease-out) and fold away
  * rising 35 px as they fade; the header tilts when pressed.
  */
 export function Expander({

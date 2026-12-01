@@ -6,14 +6,24 @@ Metro is a React 19 component library based on the [Metro design rules](docs/MET
 
 Open [Storybook on GitHub Pages](https://nmnmcc.github.io/metro/) to use the components. Pick **Demo Apps** in the sidebar to open a full app.
 
+The demo apps re-create the information design, navigation, commands and motion of the Windows 8 and 8.1 inbox apps with Metro components. All their text, data, artwork and icons are original. They update the originals in one limited way: every app supports both light and dark themes. Each app follows the system theme by default, and its Settings pane offers Light or Dark.
+
 | App | Local address | What you can do |
 | --- | --- | --- |
-| [Todo](https://nmnmcc.github.io/metro/?path=/story/demo-apps--todo) | `http://localhost:5173` | Add, edit, and filter tasks. Use the context menu to act on one task and the bottom app bar to clear done tasks. You can undo a deletion. |
-| [Notes](https://nmnmcc.github.io/metro/?path=/story/demo-apps--notes) | `http://localhost:5174` | Search and edit plain text notes. The app saves as you type. Use the app bar to pin or download a note. On a narrow screen, switch between the list and the editor. |
-| [Field Notes](https://nmnmcc.github.io/metro/?path=/story/demo-apps--field-notes) | `http://localhost:5175` | Read articles about city life on static pages. Use the table of contents, topic filters, and search suggestions based on the full text. |
-| [Commons](https://nmnmcc.github.io/metro/?path=/story/demo-apps--commons) | `http://localhost:5176` | Browse discussions in a Hub that pans sideways. Filter, post, vote, and comment. Pick up drafts you have yet to send. |
+| [Start](https://nmnmcc.github.io/metro/?path=/story/demo-apps--start) ([source](apps/start)) | `http://localhost:5184` | Open every demo from a Start screen of live tiles. Each tile flips into the app's splash screen. Return with the Windows key, Ctrl+Esc or the bottom corner. Switch between running apps, browse the Apps view, and rearrange, resize and personalize tiles. |
+| [Mail](https://nmnmcc.github.io/metro/?path=/story/demo-apps--mail) ([source](apps/forum)) | `http://localhost:5176` | Read mail in three columns: folders, the message list and the reading pane. Reply, forward, flag, move, sweep and mark mail as junk. Compose with formatting and attachments. Drafts save as you type. |
+| [Calendar](https://nmnmcc.github.io/metro/?path=/story/demo-apps--calendar) ([source](apps/todo)) | `http://localhost:5173` | Switch between What's next, Day, Work week, Week and Month from the top app bar. Page through dates, add an event from a quick flyout, and edit every detail, including repeats, on the event page. |
+| [People](https://nmnmcc.github.io/metro/?path=/story/demo-apps--people) ([source](apps/people)) | `http://localhost:5180` | Pan across favorites and an A–Z contact list, or zoom out to the letters. Open a contact to act on them, edit or add contacts, and follow What's new from fictional networks. |
+| [Weather](https://nmnmcc.github.io/metro/?path=/story/demo-apps--weather) ([source](apps/weather)) | `http://localhost:5179` | See current conditions over a photo that matches the weather, plus 10-day, hourly, map and historical sections. Save places, open World Weather, and switch °C/°F. |
+| [News](https://nmnmcc.github.io/metro/?path=/story/demo-apps--news) ([source](apps/news)) | `http://localhost:5177` | Pan across the Daily edition and its sections, then read articles laid out in columns that pan sideways. Build My News from topics, and browse fictional sources. |
+| [Travel](https://nmnmcc.github.io/metro/?path=/story/demo-apps--travel) ([source](apps/travel)) | `http://localhost:5178` | Browse featured destinations, regions and 360° panoramas. Each destination has photos, attractions, hotels, restaurants, a map and a travel guide. Search for flights and hotels. |
+| [Music](https://nmnmcc.github.io/metro/?path=/story/demo-apps--music) ([source](apps/music)) | `http://localhost:5182` | Browse the now playing, collection and spotlight sections. Play original synthesized tracks with shuffle, repeat and an up-next queue, and build playlists. |
+| [Reader](https://nmnmcc.github.io/metro/?path=/story/demo-apps--reader) ([source](apps/magazine)) | `http://localhost:5183` | Open documents and read them as single pages, page spreads or one continuous scroll. Zoom, find text, rotate, and add bookmarks, highlights and notes. |
+| [Reading List](https://nmnmcc.github.io/metro/?path=/story/demo-apps--reading-list) ([source](apps/blog)) | `http://localhost:5175` | Save articles through a simulated share pane, sort them into categories, and read them beside the list. Deleted items stay in Recently deleted until you restore them. |
+| [Notes](https://nmnmcc.github.io/metro/?path=/story/demo-apps--notes) ([source](apps/notes)) | `http://localhost:5174` | Organize notebooks, coloured section tabs and pages. Click anywhere on a page to write, format text from the radial menu, and draw with pen and highlighter. |
+| [Paint](https://nmnmcc.github.io/metro/?path=/story/demo-apps--paint) ([source](apps/ink)) | `http://localhost:5181` | Paint with watercolour, oil, pastel, pencil and a palette knife on textured paper. Mix colours on the palette, let paint dry or dry it at once, and paint over photos or line-art templates. |
 
-Todo, Notes, and Commons save your work in the current browser. Field Notes gets its articles from [posts.ts](apps/blog/src/posts.ts).
+Every app saves its state in the current browser. Paint stores paintings in IndexedDB; the others use local storage. In Storybook, Start opens the other demos from the same site. When you run it with `pnpm dev`, it opens each app's own dev server, so start the apps you want to launch as well.
 
 ## Run locally
 
@@ -22,7 +32,7 @@ pnpm install
 pnpm dev
 ```
 
-Run `pnpm dev` at the root to start all four apps, or in an app folder to start that app alone. Run `pnpm storybook` to open Storybook at `http://localhost:6006`. It builds the demos when it starts. Start Storybook again after you change demo code, or use the app's own dev server while editing the app.
+Run `pnpm dev` at the root to start all apps, or in an app folder to start that app alone. Run `pnpm storybook` to open Storybook at `http://localhost:6006`. It builds the demos when it starts. Start Storybook again after you change demo code, or use the app's own dev server while editing the app.
 
 ```sh
 pnpm check
@@ -33,9 +43,9 @@ pnpm test
 pnpm test:e2e
 ```
 
-`pnpm build` writes the library's ESM files, type declarations, and CSS. `pnpm build:apps` writes the apps and Storybook to their own `dist/` folders. The Storybook output includes the four apps under `demos/`. GitHub Actions builds and publishes that output on pushes to `main`. You can also run the **Deploy Storybook** workflow by hand.
+`pnpm build` writes the library's ESM files, type declarations, and CSS. `pnpm build:apps` writes the apps and Storybook to their own `dist/` folders. The Storybook output includes the standalone apps under `demos/`. GitHub Actions builds and publishes that output on pushes to `main`. You can also run the **Deploy Storybook** workflow by hand.
 
-The TypeScript checks use strict mode, exact optional property types, checked index access, explicit returns on all required paths, and isolated declarations for the library. Library and demo type checks also check dependency declarations.
+The TypeScript checks use strict mode, exact optional property types, checked index access, explicit returns on all required paths, and isolated declarations for the library.
 
 ## Use Metro in React
 

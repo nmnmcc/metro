@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { parseToastContent, phoneToastText, toastAnnouncement, toastLayout, toastLines } from "./model.js";
 
 describe("toast layout", () => {

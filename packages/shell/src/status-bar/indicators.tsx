@@ -1,5 +1,6 @@
 import { Icon } from "@nmnmcc/metro-core";
 import type { ReactElement } from "react";
+
 import { SIGNAL_BARS } from "./status.js";
 
 /** Signal strength bars (cellular), rising left to right like the Windows Phone indicator. */
@@ -10,7 +11,6 @@ export function SignalGlyph({ bars }: { bars: number }): ReactElement {
         const height = 3 + index * 3;
         return (
           <rect
-            // biome-ignore lint/suspicious/noArrayIndexKey: bars are positional.
             key={index}
             x={index * 4}
             y={16 - height}

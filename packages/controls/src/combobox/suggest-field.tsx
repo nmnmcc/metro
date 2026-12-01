@@ -12,11 +12,12 @@ import {
 import type { AutocompleteController, AutocompleteSubmitDetails } from "@ui-sdk/react/autocomplete";
 import { Fragment, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode, Ref } from "react";
+
 import { FieldFrame, useFieldIds } from "../field/field.js";
+import type { FieldProps } from "../field/field.js";
 import { useFormReset } from "../field/form.js";
 import { useForwardedRef } from "../field/use-ref-callback.js";
 import { ProgressBar } from "../progress-bar/progress-bar.js";
-import type { FieldProps } from "../field/field.js";
 
 /** One selectable entry of a suggestion list. */
 export interface SuggestEntry {

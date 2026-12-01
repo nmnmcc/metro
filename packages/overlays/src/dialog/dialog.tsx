@@ -11,7 +11,10 @@ import {
 import { durations, groupMotion, startMotion, startSwivelMotion } from "@nmnmcc/metro-motion";
 import { useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
+
 import { domId } from "../shared/dom.js";
+import { renderTrigger } from "../shared/trigger.js";
+import type { OverlayTrigger } from "../shared/trigger.js";
 import { useDialogScreen } from "../shared/use-dialog-screen.js";
 import { useModalMotion } from "../shared/use-modal-motion.js";
 
@@ -65,11 +68,16 @@ export interface DialogProps extends Omit<
   onOpenChange?: ((open: boolean) => void) | undefined;
   /** `alertdialog` for errors and confirmations that interrupt the user; `dialog` (the default) otherwise. */
   role?: "dialog" | "alertdialog" | undefined;
-  /** Renders a button that opens the dialog. */
-  trigger?: ((props: DialogTriggerProps) => ReactNode) | undefined;
+  /** A button that opens the dialog: an element that receives the trigger props, or a function that renders one. */
+  trigger?: OverlayTrigger<DialogTriggerProps> | undefined;
 }
 
-function check(actions: DialogActions, phone: boolean, defaultAction: number, cancelAction: number | undefined): void {
+function assertActions(
+  actions: DialogActions,
+  phone: boolean,
+  defaultAction: number,
+  cancelAction: number | undefined,
+): void {
   const limit = phone ? 2 : 3;
   if (actions.length > limit)
     throw new RangeError(`Dialog shows at most ${limit} actions on this form factor; received ${actions.length}.`);
@@ -116,7 +124,7 @@ export function Dialog({
   const phone = platform === "phone";
   const actions: DialogActions = actionsProp ?? [{ label: closeLabel }];
   const cancelAction = cancelProp ?? (actions.length === 1 ? 0 : undefined);
-  check(actions, phone, defaultAction, cancelAction);
+  assertActions(actions, phone, defaultAction, cancelAction);
 
   const [open, setOpen] = useControllableState({ value: openProp, defaultValue: defaultOpen, onChange: onOpenChange });
   const [element, setElement] = useState<HTMLDialogElement | null>(null);
@@ -152,13 +160,11 @@ export function Dialog({
       const target = focusMessage ? message.current : buttons.current[safeAction];
       target?.focus();
     },
-    onExited(dialog) {
-      delete dialog.dataset["metroClosing"];
+    onExited() {
       if (origin.current?.isConnected) origin.current.focus({ preventScroll: true });
       origin.current = null;
     },
     play(dialog, opening) {
-      dialog.toggleAttribute("data-metro-closing", !opening);
       const frames = [{ opacity: opening ? 0 : 1 }, { opacity: opening ? 1 : 0 }];
       const timing = {
         duration: opening ? durations.standard : durations.quick,
@@ -192,7 +198,7 @@ export function Dialog({
 
   return (
     <>
-      {trigger?.({
+      {renderTrigger(trigger, {
         "aria-haspopup": "dialog",
         "aria-expanded": open,
         onClick: openFromTrigger,

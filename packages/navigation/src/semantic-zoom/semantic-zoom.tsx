@@ -1,3 +1,4 @@
+import { Button, Text } from "@nmnmcc/metro-controls";
 import {
   Icon,
   activePan,
@@ -10,7 +11,6 @@ import {
   useMetroPlatform,
   visibleAnchor,
 } from "@nmnmcc/metro-core";
-import { Button, Text } from "@nmnmcc/metro-controls";
 import { durations, reducedMotion, startMotion, useFadePresence } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
+
 import { contactDistance, createPinchTracker } from "../gesture/pinch.js";
 import { PanRegion } from "../pan-region/pan-region.js";
 
@@ -29,6 +30,7 @@ import { PanRegion } from "../pan-region/pan-region.js";
 export interface SemanticZoomGroup {
   /** Matches the `data-metro-anchor` of the group in the item view. */
   readonly id: string;
+  /** Group name shown on the tile. */
   readonly label: ReactNode;
   /** Supporting text: a count or date range. */
   readonly summary?: ReactNode;
@@ -42,11 +44,15 @@ export interface SemanticZoomProps extends Omit<ComponentPropsWithRef<"div">, "c
    * item view at that group. Leave it out and pass `groups` to get the standard tile overview.
    */
   overview?: ReactNode;
+  /** Groups for the standard tile overview, used when `overview` is not set. */
   groups?: readonly SemanticZoomGroup[];
   /** Name that assistive technology reads for the overview. */
   label: string;
+  /** Whether the overview is showing. */
   zoomedOut?: boolean;
+  /** Whether the overview shows first when `zoomedOut` is not set. */
   defaultZoomedOut?: boolean;
+  /** Runs when a pinch, Ctrl + wheel, a key, a button or a picked group switches the view. */
   onZoomedOutChange?: (zoomedOut: boolean) => void;
   /** Keeps the current view: gestures, keys and buttons do not switch. */
   locked?: boolean;
@@ -55,6 +61,7 @@ export interface SemanticZoomProps extends Omit<ComponentPropsWithRef<"div">, "c
    * pinch, Ctrl + wheel, Ctrl + Minus/Plus and the desktop zoom-out button.
    */
   showOverviewLabel?: string;
+  /** Label of the visible switch while the overview is showing. Set it with `showOverviewLabel`. */
   showItemsLabel?: string;
   /** Name of the desktop zoom-out button that appears at the bottom end corner when the mouse moves. */
   zoomOutLabel?: string;
@@ -78,15 +85,62 @@ function clickOrigin(event: MouseEvent): Origin {
   return event.detail ? { x: event.clientX, y: event.clientY } : null;
 }
 
-function currentAnchor(view: HTMLElement | null, origin: Origin = null): string | null {
+/** The `data-metro-anchor` values in a view, or null when it marks none. */
+function anchorsIn(view: HTMLElement | null): ReadonlySet<string> | null {
   if (!view) return null;
+  const ids = new Set<string>();
+  for (const element of view.querySelectorAll<HTMLElement>("[data-metro-anchor]")) {
+    const id = element.dataset["metroAnchor"];
+    if (id) ids.add(id);
+  }
+  return ids.size > 0 ? ids : null;
+}
+
+/** Elements that name an anchor: their own `data-metro-anchor`, or the group anchor of an item in a flat list. */
+const ANCHORED = "[data-metro-anchor], [data-metro-group-anchor]";
+
+/** The element's own anchor, then its group's: a list item whose group header is a sibling names it this way. */
+function anchorsOf(element: HTMLElement): string[] {
+  const { metroAnchor, metroGroupAnchor } = element.dataset;
+  return [metroAnchor, metroGroupAnchor].filter((id): id is string => Boolean(id));
+}
+
+/**
+ * The anchor to keep across the switch. Items often carry their own `data-metro-anchor` for view restore, so walk
+ * out from the focused or pointed element to the first anchor the other view also has (its group). Items in a flat
+ * list, whose group header sits beside them, name their group with `data-metro-group-anchor`.
+ */
+function currentAnchor(
+  view: HTMLElement | null,
+  origin: Origin = null,
+  known: ReadonlySet<string> | null = null,
+): string | null {
+  if (!view) return null;
+  const match = (element: HTMLElement): string | null =>
+    anchorsOf(element).find((id) => !known || known.has(id)) ?? null;
   const document = view.ownerDocument;
   const reference = origin ? document.elementFromPoint(origin.x, origin.y) : document.activeElement;
-  const anchor = reference?.closest<HTMLElement>("[data-metro-anchor]");
-  if (anchor && view.contains(anchor)) return anchor.dataset["metroAnchor"] ?? null;
+  for (
+    let anchor = reference?.closest<HTMLElement>(ANCHORED) ?? null;
+    anchor && view.contains(anchor);
+    anchor = anchor.parentElement?.closest<HTMLElement>(ANCHORED) ?? null
+  ) {
+    const id = match(anchor);
+    if (id) return id;
+  }
   const pan = activePan(view);
   const viewport = pan?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-  return visibleAnchor(pan ?? view, viewport, pan ? "horizontal" : "vertical")?.dataset["metroAnchor"] ?? null;
+  const axis = pan ? "horizontal" : "vertical";
+  if (!known) return visibleAnchor(pan ?? view, viewport, axis)?.dataset["metroAnchor"] ?? null;
+  const visible = Array.from((pan ?? view).querySelectorAll<HTMLElement>(ANCHORED)).find((element) => {
+    if (!match(element)) return false;
+    const bounds = element.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return false;
+    return axis === "horizontal"
+      ? bounds.right > viewport.left && bounds.left < viewport.right
+      : bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+  });
+  return visible ? match(visible) : null;
 }
 
 /**
@@ -168,7 +222,8 @@ export function SemanticZoom({
       return;
     }
     const from = out ? itemView.current : groupView.current;
-    pending.current = { anchor: anchor ?? currentAnchor(from, origin), origin };
+    const to = out ? groupView.current : itemView.current;
+    pending.current = { anchor: anchor ?? currentAnchor(from, origin, anchorsIn(to)), origin };
     setButtonShown(false);
     setZoomedOut(out);
   });
@@ -189,7 +244,7 @@ export function SemanticZoom({
     const outgoing = zoomedOut ? itemView.current : groupView.current;
     const active = outgoing?.ownerDocument.activeElement;
     const restoreFocus = switching !== null || outgoing?.contains(active ?? null);
-    const anchor = switching?.anchor ?? currentAnchor(outgoing) ?? groups[0]?.id ?? null;
+    const anchor = switching?.anchor ?? currentAnchor(outgoing, null, anchorsIn(incoming)) ?? groups[0]?.id ?? null;
     const target = incoming ? byMarker(incoming, "anchor", anchor) : null;
     // Keep the outgoing DOM active through the commit so a controlled change can read its anchor and focus.
     if (incoming) incoming.inert = false;

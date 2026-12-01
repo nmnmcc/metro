@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { clampRating, ratingFromPoint, starFill } from "./rating-logic.js";
 
 describe("clampRating", () => {

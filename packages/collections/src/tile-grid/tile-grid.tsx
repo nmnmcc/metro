@@ -2,6 +2,7 @@ import { classes, mergeRefs, useSize } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { createContext, use, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { fitLanes } from "../grid-view/layout.js";
 import { useCssLengths } from "../shared/hooks.js";
 
@@ -61,6 +62,7 @@ export function TileGrid({
   ...props
 }: TileGridProps): ReactElement {
   const element = useRef<HTMLDivElement | null>(null);
+  const attachRef = useMemo(() => mergeRefs(element, ref), [ref]);
   const size = useSize(element);
   const lengths = useCssLengths(element, cssLengths);
   const wp = lengths.get("--metro-wp") ?? 1;
@@ -79,7 +81,7 @@ export function TileGrid({
   return (
     <LanesContext value={layout}>
       <div
-        ref={mergeRefs(element, ref)}
+        ref={attachRef}
         {...props}
         className={classes("metro-tile-grid", className)}
         data-orientation={orientation}

@@ -1,24 +1,22 @@
 import "@nmnmcc/metro-core/styles.css";
 import "@nmnmcc/metro-motion/styles.css";
 import "@nmnmcc/metro-controls/styles.css";
+import "@nmnmcc/metro-overlays/styles.css";
+import "@nmnmcc/metro-collections/styles.css";
 import "@nmnmcc/metro-navigation/styles.css";
-import { createRoot, hydrateRoot } from "react-dom/client";
-import { posts } from "./posts.js";
-import { Site } from "./site.js";
+import "@nmnmcc/metro-shell/styles.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+
+import { App } from "./app.js";
+
 import "./styles.css";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("Field Notes requires a root element.");
+if (!root) throw new Error("Reading List needs a root element.");
 
-const pathPrefix = root.dataset["pathPrefix"] ?? "/";
-const slug = root.dataset["post"] ?? /^\/posts\/([^/]+)\/?$/u.exec(location.pathname)?.[1];
-const post = slug ? (posts.find((entry) => entry.slug === slug) ?? null) : undefined;
-const site = <Site post={post} pathPrefix={pathPrefix} />;
-
-if (root.hasChildNodes()) {
-  hydrateRoot(root, site);
-} else {
-  if (post) document.title = `${post.title} | Field Notes`;
-  if (post === null) document.title = "Article not found | Field Notes";
-  createRoot(root).render(site);
-}
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

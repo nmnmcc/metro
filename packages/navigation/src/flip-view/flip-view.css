@@ -173,7 +173,6 @@
     inset-block: 0;
     inset-inline: auto var(--metro-block-gap);
     flex-direction: column;
-    align-content: center;
   }
   .metro-flip-view-mark {
     inline-size: 0.5rem;

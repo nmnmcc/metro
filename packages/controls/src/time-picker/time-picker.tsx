@@ -3,13 +3,13 @@ import { classes, useControllableState, useMetroPlatform } from "@nmnmcc/metro-c
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { useId, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
-import { PickerField } from "../date-picker/picker-field.js";
+
 import { useFormParticipation } from "../select/form-field.js";
-import { PickerPage } from "../select/picker-page.js";
+import { PickerField, PickerPage } from "../select/picker-page.js";
 import { pickerStrings } from "../select/picker-strings.js";
+import { resolveLocale } from "../select/select-logic.js";
 import type { SelectOption } from "../select/select.js";
 import { Select } from "../select/select.js";
-import { resolveLocale } from "../select/select-logic.js";
 import { WheelPicker } from "../wheel-picker/wheel-picker.js";
 import type { DayPeriod, HourCycle, TimeField, TimeRange } from "./time-logic.js";
 import {
@@ -62,6 +62,12 @@ export interface TimePickerProps extends Omit<
   invalid?: boolean | undefined;
 }
 
+/** The hour, minute or day period of `at`, as the wheel and dropdown for `field` show it. */
+function fieldValue(field: TimeField, at: Temporal.PlainTime): number | DayPeriod {
+  if (field === "hour") return at.hour;
+  return field === "minute" ? at.minute : periodOf(at);
+}
+
 /**
  * On desktop, put hour, minute, and (on a 12-hour clock) day period in dropdowns in the order that fits the
  * language. On phone, tapping the time field opens "CHOOSE TIME" in a full-screen page. It has looping hour and
@@ -101,7 +107,7 @@ export function TimePicker({
   const cycle = hourCycle ?? localeHourCycle(locale);
   const step = normalizeStep(minuteStep);
   const fallbackId = useId();
-  const baseId = id ?? `metro-time-${fallbackId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const baseId = id ?? `metro-time${fallbackId}`;
   const labelId = `${baseId}-label`;
   const range: TimeRange = useMemo(() => {
     const lower = min ?? fullDay.min;
@@ -130,7 +136,7 @@ export function TimePicker({
   const invalid = invalidProp ?? (invalidState && required && !disabled && time === null);
   const nativeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLButtonElement>(null);
-  const groupRef = useRef<HTMLDivElement>(null);
+  const groupRef = useRef<HTMLFieldSetElement>(null);
   useFormParticipation(nativeRef, {
     onReset: () => {
       setInvalidState(false);
@@ -161,8 +167,6 @@ export function TimePicker({
     if (typeof item === "string") return formatPeriod(item, locale);
     return field === "hour" ? formatHour(item, cycle, locale) : formatMinute(item, locale);
   };
-  const fieldValue = (field: TimeField, at: Temporal.PlainTime): number | DayPeriod =>
-    field === "hour" ? at.hour : field === "minute" ? at.minute : periodOf(at);
 
   // The picker restarts its minute grid every hour; native step instead counts from the range minimum.
   const native = (
@@ -191,9 +195,8 @@ export function TimePicker({
           {label}
         </span>
       )}
-      <div
+      <fieldset
         ref={groupRef}
-        role="group"
         aria-labelledby={ariaLabelledBy ?? (label ? labelId : undefined)}
         aria-label={ariaLabelledBy || label ? undefined : ariaLabel}
         aria-describedby={ariaDescribedBy}
@@ -225,7 +228,7 @@ export function TimePicker({
             />
           );
         })}
-      </div>
+      </fieldset>
     </>
   );
 

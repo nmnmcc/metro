@@ -1,6 +1,7 @@
-import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { createAgent } from "@ui-sdk/react/agent";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { PasswordField } from "./password-field.js";
 

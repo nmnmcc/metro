@@ -3,6 +3,7 @@ import { classes, mergeRefs, useEvent, useMetroPlatform } from "@nmnmcc/metro-co
 import { bindPopoverMotion, startPopoverMotion, useEnterTransition } from "@nmnmcc/metro-motion";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, RefObject } from "react";
+
 import type { TileSize } from "../content/tile-content.js";
 import { LiveTile } from "../live-tile/live-tile.js";
 import { pinnedTiles } from "./pinned-tiles.js";
@@ -125,7 +126,7 @@ export function PinTileFlyout({
       };
     }
     if (opening && !animateEnter) return;
-    return startPopoverMotion(element, opening, { from: "0 0.75rem" });
+    return startPopoverMotion(element, opening, { from: "0 3.125rem" });
   });
   const onToggle = useEvent((shown: boolean) => {
     if (shown) return;

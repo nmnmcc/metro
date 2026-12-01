@@ -4,6 +4,8 @@ import type { Accent } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, userEvent, waitFor } from "storybook/test";
+
+import { shellShortcut } from "../internal/keys.js";
 import { CharmsBar } from "./charms-bar.js";
 import type { CharmsBarProps } from "./charms-bar.js";
 import { ShellProvider, useCharms } from "./shell-provider.js";
@@ -29,6 +31,7 @@ function ShellEntries() {
     <div className="sb-metro-stack">
       <div className="sb-metro-actions">
         <Button onClick={charms.show}>Open charms</Button>
+        <Button onClick={(event) => charms.search("co", event.currentTarget)}>Search for co</Button>
         <SettingsEntry />
       </div>
       {query && <p style={{ margin: 0 }}>Search results for {query}</p>}
@@ -82,7 +85,7 @@ export const ChangingAccent: Story = {
 export const Default: Story = {
   play: async ({ canvas }) => {
     expect(canvas.queryByRole("toolbar", { name: "Charms" })).not.toBeInTheDocument();
-    expect(canvas.queryByRole("group", { name: "Date and time" })).not.toBeInTheDocument();
+    expect(canvas.queryByRole("region", { name: "Date and time" })).not.toBeInTheDocument();
     const trigger = canvas.getByRole("button", { name: "Open charms" });
     trigger.focus();
     await userEvent.keyboard("{Enter}");
@@ -91,7 +94,7 @@ export const Default: Story = {
     const devices = canvas.getByRole("button", { name: "Devices" });
     expect(search).toHaveFocus();
     expect(bar.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
-    await waitFor(() => expect(canvas.getByRole("group", { name: "Date and time" })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("region", { name: "Date and time" })).toBeVisible());
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(devices).toHaveFocus();
     expect(devices).toHaveAttribute("tabindex", "0");
@@ -178,7 +181,10 @@ export const InterruptedBar: Story = {
   },
 };
 
-/** In-pane navigation and changing notification settings each keep a usable focus stop. */
+/**
+ * In-pane navigation and changing notification settings each keep a usable focus stop. Panes have no Close button:
+ * a Settings page goes back with the round Back button, and a tap outside dismisses the pane.
+ */
 export const PermissionsAndNotifications: Story = {
   play: async ({ canvas }) => {
     const trigger = canvas.getByRole("button", { name: "Open shell settings" });
@@ -188,6 +194,7 @@ export const PermissionsAndNotifications: Story = {
     await userEvent.keyboard("{Enter}");
     const permissionPane = await canvas.findByRole("dialog", { name: "Permissions" });
     expect(permissionPane).toHaveAttribute("open");
+    expect(canvas.queryByRole("button", { name: /^Close$/u })).not.toBeInTheDocument();
     expect(canvas.getByRole("button", { name: "Back" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(canvas.getByRole("button", { name: "Permissions" })).toHaveFocus();
@@ -197,7 +204,13 @@ export const PermissionsAndNotifications: Story = {
     expect(canvas.getByRole("button", { name: "Show notifications" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(canvas.getByRole("button", { name: "Hide for 1 hour" })).toHaveFocus();
-    await userEvent.click(canvas.getByRole("button", { name: /^Close$/u }));
+    expect(canvas.queryByRole("button", { name: /^Close$/u })).not.toBeInTheDocument();
+    // Light dismiss: press and release on the backdrop beside the pane.
+    const pane = canvas.getByRole("dialog", { name: "Settings" });
+    const bounds = pane.getBoundingClientRect();
+    const outside = { button: 0, clientX: bounds.left > 0 ? bounds.left - 10 : bounds.right + 10, clientY: 10 };
+    fireEvent.pointerDown(pane, outside);
+    fireEvent.click(pane, outside);
     await waitFor(() => {
       expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
       expect(trigger).toHaveFocus();
@@ -226,6 +239,25 @@ export const Search: Story = {
       expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
       expect(trigger).toHaveFocus();
     });
+  },
+};
+
+/** `search(query)` opens Search with the text in the box, as typing on Start does; typing goes on after it. */
+export const SearchWithQuery: Story = {
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Search for co" });
+    await userEvent.click(trigger);
+    const searchBox = await canvas.findByRole("searchbox", { name: "Search" });
+    await waitFor(() => expect(searchBox).toHaveFocus());
+    expect(searchBox).toHaveValue("co");
+    await canvas.findByRole("button", { name: "Coast" });
+    await userEvent.keyboard("a");
+    expect(searchBox).toHaveValue("coa");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Open charms" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Search" }));
+    expect(await canvas.findByRole("searchbox", { name: "Search" })).toHaveValue("");
   },
 };
 
@@ -262,5 +294,69 @@ export const InterruptedSettings: Story = {
       expect(pane).toBeEmptyDOMElement();
       expect(trigger).toHaveFocus();
     });
+  },
+};
+
+/** A pane closed with Escape reopens fully interactive, and the page behind it is usable in between. */
+export const ReopenAfterEscape: Story = {
+  args: { hotCorners: false },
+  play: async ({ canvas }) => {
+    const settings = canvas.getByRole("button", { name: "Open shell settings" });
+    await userEvent.click(settings);
+    const pane = await canvas.findByRole("dialog", { name: "Settings" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(pane).not.toHaveAttribute("open");
+      expect(settings).toHaveFocus();
+    });
+    // Let any pending exit cleanup run before reopening.
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
+
+    const charms = canvas.getByRole("button", { name: "Open charms" });
+    await userEvent.click(charms);
+    expect(charms.closest("[inert]")).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    const searchBox = await canvas.findByRole("searchbox", { name: "Search" });
+    await waitFor(() => expect(pane).not.toHaveAttribute("inert"));
+    expect(searchBox).toHaveFocus();
+    await userEvent.keyboard("la");
+    expect(searchBox).toHaveValue("la");
+    await userEvent.click(await canvas.findByRole("button", { name: "Lake" }));
+    expect(canvas.getByText("Search results for lake")).toBeInTheDocument();
+    await waitFor(() => expect(pane).not.toHaveAttribute("open"));
+
+    await userEvent.click(settings);
+    await waitFor(() => expect(pane).toHaveAttribute("open"));
+    await waitFor(() => expect(pane).not.toHaveAttribute("inert"));
+    expect(await canvas.findByRole("button", { name: "Permissions" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(settings).toHaveFocus());
+  },
+};
+
+/** The keys `userEvent.keyboard` presses for the shell shortcut with `letter` on this platform. */
+function chord(letter: "i" | "q"): string {
+  const modifiers = shellShortcut(letter).ariaKeyShortcuts.split("+").slice(0, -1);
+  const press = modifiers.map((modifier) => `{${modifier}>}`).join("");
+  const release = modifiers.reduceRight((keys, modifier) => `${keys}{/${modifier}}`, "");
+  return `${press}${letter}${release}`;
+}
+
+/** Win+I opens Settings and Win+Q opens Search; on Apple platforms the same letters use Control+Shift (⌃⇧I, ⌃⇧Q). */
+export const KeyboardShortcuts: Story = {
+  args: { hotCorners: false },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Open charms" });
+    trigger.focus();
+    await userEvent.keyboard(chord("i"));
+    expect(await canvas.findByRole("button", { name: "Permissions" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await userEvent.keyboard(chord("q"));
+    await waitFor(() => expect(canvas.getByRole("searchbox", { name: "Search" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
   },
 };

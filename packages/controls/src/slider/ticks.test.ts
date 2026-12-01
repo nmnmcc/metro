@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { tickValues } from "./ticks.js";
 
 describe("tickValues", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { pickerStrings } from "./picker-strings.js";
 import {
   dropdownLayout,
@@ -78,8 +79,10 @@ describe("typeahead", () => {
   });
 });
 
+const disabled = (index: number): boolean => index === 1 || index === 4;
+const rows = (count: number): number[] => Array.from({ length: count }, () => 40);
+
 describe("keyboard movement", () => {
-  const disabled = (index: number): boolean => index === 1 || index === 4;
   it("skips disabled options and stops at the ends", () => {
     expect(nextEnabled(5, 0, 1, disabled)).toBe(2);
     expect(nextEnabled(5, 3, 1, disabled)).toBe(3);
@@ -97,7 +100,6 @@ describe("keyboard movement", () => {
 });
 
 describe("dropdownLayout", () => {
-  const rows = (count: number): number[] => Array.from({ length: count }, () => 40);
   it("puts the selected option over the field", () => {
     const layout = dropdownLayout({
       fieldTop: 400,

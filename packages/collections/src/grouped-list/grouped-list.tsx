@@ -1,6 +1,7 @@
 import { useTilt } from "@nmnmcc/metro-motion";
 import { useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
+
 import { ListCollection } from "../list-view/list-collection.js";
 import type { ListCollectionProps, ListController } from "../list-view/list-collection.js";
 import type { ItemGroup } from "../shared/types.js";
@@ -11,7 +12,7 @@ export interface GroupedListMessages {
   jumpList: string;
   /** Accessible name of a group header that opens the jump list. */
   header: (label: string) => string;
-  /** Close command in the jump list. */
+  /** Close command in the jump list. The default is "Close jump list". */
   dismissJumpList?: string | undefined;
 }
 
@@ -42,6 +43,7 @@ export interface GroupedListProps<T> extends Omit<
 const defaultGroupMessages: GroupedListMessages = {
   jumpList: "Jump to a group",
   header: (label) => `${label}, show all groups`,
+  dismissJumpList: "Close jump list",
 };
 
 /**
@@ -73,6 +75,7 @@ export function GroupedList<T>({
     <>
       <ListCollection<T>
         {...props}
+        data-header-layout={arrangement}
         groups={groups}
         selectionMode={selectionMode}
         rootClassName="metro-grouped-list"
@@ -102,8 +105,8 @@ export function GroupedList<T>({
           onClose={(key) => {
             const opener = open.opener;
             setOpen(null);
-            if (key !== null) controller.current?.showGroup(key);
-            else opener?.focus({ preventScroll: true });
+            if (key === null) opener?.focus({ preventScroll: true });
+            else controller.current?.showGroup(key);
           }}
         />
       )}

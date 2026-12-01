@@ -38,7 +38,7 @@
   block-size: min(100dvh, 44rem);
   min-block-size: 0;
   margin-inline: auto;
-  outline: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  outline: 1px solid var(--metro-rule);
   overflow: hidden auto;
   overscroll-behavior: contain;
   position: relative;

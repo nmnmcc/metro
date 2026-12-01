@@ -64,9 +64,7 @@
     font: 350 calc(32 * var(--metro-wp)) / calc(40 * var(--metro-wp)) var(--metro-font-semilight);
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  /* Touch feedback: the item presses in slightly, like every Metro target. */
-  .metro-context-menu[data-platform="phone"] .metro-menu-item {
+    /* Touch feedback: the item presses in slightly, like every Metro target. */
     scale: var(--metro-press-scale, 1);
   }
   .metro-context-menu[data-platform="phone"] .metro-menu-item:active:not([aria-disabled="true"]) {
@@ -87,7 +85,7 @@
 
   @media (forced-colors: active) {
     .metro-context-menu[data-platform="phone"] {
-      border: 2px solid CanvasText;
+      border: var(--metro-border-width) solid CanvasText;
     }
   }
 }

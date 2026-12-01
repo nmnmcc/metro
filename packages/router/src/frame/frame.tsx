@@ -2,8 +2,8 @@ import { classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@nmnmcc
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
-import { useViewRestoration } from "../restoration/use-view-restoration.js";
 
+import { useViewRestoration } from "../restoration/use-view-restoration.js";
 import { usePageMotion } from "./use-page-motion.js";
 
 export interface FrameProps extends Omit<ComponentPropsWithRef<"div">, "children"> {

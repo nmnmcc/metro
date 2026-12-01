@@ -17,6 +17,7 @@ export function useMediaQuery(query: string, serverValue = false): boolean {
   );
 }
 
+/** Whether the user asked the host to reduce motion. Updates when the setting changes. */
 export function usePrefersReducedMotion(): boolean {
   return useMediaQuery("(prefers-reduced-motion: reduce)");
 }

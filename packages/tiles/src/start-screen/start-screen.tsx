@@ -8,28 +8,33 @@ import {
   usePressAndHold,
 } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import {
-  animateCollectionChange,
-  cancelCollectionMotion,
-  curves,
-  durations,
-  startMotion,
-  useMotionChange,
-} from "@nmnmcc/metro-motion";
-import { cloneElement, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { animateCollectionChange, cancelCollectionMotion } from "@nmnmcc/metro-motion";
+import { Fragment, cloneElement, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   AriaAttributes,
   ComponentPropsWithRef,
   DOMAttributes,
   KeyboardEvent,
+  MouseEvent,
   PointerEvent,
   ReactElement,
   ReactNode,
 } from "react";
+
 import type { TileSize } from "../content/tile-content.js";
-import { layoutTiles, moveTile, nearestInDirection, updateTile } from "./layout.js";
-import type { GridDirection, StartGroup } from "./layout.js";
+import {
+  layoutTiles,
+  moveTile,
+  moveTileIntoGroup,
+  moveTileToNewGroup,
+  nearestInDirection,
+  updateTile,
+} from "./layout.js";
+import type { GridDirection, StartDropTarget, StartGroup } from "./layout.js";
+import { pruneKeys, toggleKey } from "./selection.js";
+import { NewGroupGap, SelectionMark, StartCell } from "./start-cell.js";
 import { useTileDrag } from "./use-tile-drag.js";
+import { useTileSlide } from "./use-tile-slide.js";
 
 /** A tile on Start. */
 export interface StartTile {
@@ -50,23 +55,42 @@ export interface StartScreenLabels {
   dropped: (name: string) => string;
   canceled?: (name: string) => string;
   groupName: string;
+  /** Instructions announced with each tile when `selectionMode` is `multiple`. */
+  selectionHint?: string;
+  /** Description of a selected tile. */
+  selected?: string;
+  /** Announced when the selection changes. */
+  selectedCount?: (count: number) => string;
+  /** Announced when a dragged tile starts a new group, and when a tile moved by keyboard is dropped in one. */
+  newGroup?: (name: string) => string;
+  /** Announced when a tile moved by keyboard steps past the end of its group, where dropping it starts a new group. */
+  newGroupPreview?: (name: string) => string;
 }
 
 const defaultLabels = {
   title: "Start",
   hint: "Arrow keys move between tiles. Press and hold, or open the context menu, to rearrange.",
   rearrangeHint:
-    "Rearranging. Space picks up or drops the tile, arrow keys move it, Delete unpins it, Escape finishes.",
+    "Rearranging. Space picks up or drops the tile, arrow keys move it, and moving it past the end of a group starts a new group. Delete unpins it, Escape finishes.",
   unpin: (name) => `Unpin ${name}`,
   resize: (name) => `Resize ${name}`,
   picked: (name) => `${name} picked up`,
   dropped: (name) => `${name} dropped`,
   canceled: (name) => `${name} returned to its position`,
   groupName: "Group name",
+  selectionHint: "Arrow keys move between tiles. Space, Ctrl+click or the context menu selects a tile, Enter opens it.",
+  selected: "Selected",
+  selectedCount: (count) => (count === 0 ? "Selection cleared" : `${count} selected`),
+  newGroup: (name) => `${name} moved to a new group`,
+  newGroupPreview: (name) => `${name} in a new group`,
 } satisfies Required<StartScreenLabels>;
 
 export interface TileRenderState {
   readonly rearranging: boolean;
+  /**
+   * With `selectionMode="multiple"`, whether the tile is in `selectedKeys`. Otherwise, whether it is the tile picked
+   * for rearranging (its unpin and resize controls show).
+   */
   readonly selected: boolean;
 }
 
@@ -98,6 +122,22 @@ export interface StartScreenProps<T extends StartTile> extends Omit<
   onUnpin?: (tile: T) => void;
   /** Desktop: lets the user name groups while rearranging. */
   onGroupNameChange?: (groupId: string, name: string) => void;
+  /**
+   * `multiple` lets users select several tiles, as on Start: right-click, Ctrl+click or Space toggles a tile, and so
+   * does a touch slide across the pan direction (down on the desktop, sideways on the phone). Selected tiles show
+   * a frame and a check. While rearranging, a tap or Ctrl+Space toggles a tile. Default `none`.
+   */
+  selectionMode?: "none" | "multiple";
+  /** Keys (tile ids) of the selected tiles (controlled). Unpinned tiles drop out. */
+  selectedKeys?: readonly string[];
+  defaultSelectedKeys?: readonly string[];
+  onSelectionChange?: (keys: readonly string[]) => void;
+  /**
+   * Lets users drag tiles without rearranging first: press a tile with the mouse or pen and move it 2.7 mm, or slide
+   * it 11 mm across the pan direction with a finger. A click without movement still opens the tile. While a tile is
+   * dragged, gaps between and after the groups start a new group (desktop).
+   */
+  reorderable?: boolean;
   labels?: Partial<StartScreenLabels>;
 }
 
@@ -108,6 +148,14 @@ const keys: Readonly<Record<string, GridDirection>> = {
   ArrowDown: "down",
 };
 const emptyGroups: readonly StartGroup<never>[] = [];
+const emptyKeys: readonly string[] = [];
+const swallow = (event: MouseEvent): void => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+const groupOf = (groups: readonly StartGroup<StartTile>[], id: string): number =>
+  groups.findIndex((group) => group.tiles.some((tile) => tile.id === id));
+const dropTarget = (target: StartDropTarget | undefined): { tile?: string; newGroup?: number } => target ?? {};
 type TileElementProps = AriaAttributes & DOMAttributes<HTMLElement> & { tabIndex?: number; "data-start-tile"?: string };
 
 /**
@@ -117,7 +165,8 @@ type TileElementProps = AriaAttributes & DOMAttributes<HTMLElement> & { tabIndex
  * columns (2 columns: medium 210 × 210, 12 px apart). Arrow keys move focus between tiles by position (across
  * groups), Home and End jump to the ends. Rearranging (press and hold, the context menu, or `rearranging`) lifts
  * the tiles: drag a tile, or pick it up with Space and move it with the arrow keys; unpin and resize controls
- * appear on the selected tile; tiles slide to their new places.
+ * appear on the selected tile; tiles slide to their new places. On the desktop, a picked-up tile moved sideways past
+ * the end of its group stops in a new group of its own; the next step joins the neighboring group.
  */
 export function StartScreen<T extends StartTile>({
   groups: groupsProp,
@@ -133,11 +182,17 @@ export function StartScreen<T extends StartTile>({
   sizesFor,
   onUnpin,
   onGroupNameChange,
+  selectionMode = "none",
+  selectedKeys: selectedKeysProp,
+  defaultSelectedKeys = emptyKeys,
+  onSelectionChange,
+  reorderable = false,
   labels: labelOverrides,
   className,
   style,
   ref,
   onKeyDown: onScreenKeyDown,
+  onDragStart: onScreenDragStart,
   ...props
 }: StartScreenProps<T>): ReactElement {
   const formFactor = useMetroPlatform();
@@ -152,6 +207,12 @@ export function StartScreen<T extends StartTile>({
     defaultValue: defaultRearranging,
     onChange: onRearrangingChange,
   });
+  const [rawSelectedKeys, setSelectedKeys] = useControllableState<readonly string[]>({
+    value: selectedKeysProp,
+    defaultValue: defaultSelectedKeys,
+    onChange: onSelectionChange,
+  });
+  const multiple = selectionMode === "multiple";
   const [active, setActive] = useState<string>();
   const [move, setMove] = useState<{ id: string; base: readonly StartGroup<T>[]; preview: readonly StartGroup<T>[] }>();
   const [announcement, setAnnouncement] = useState("");
@@ -159,6 +220,7 @@ export function StartScreen<T extends StartTile>({
   const root = useRef<HTMLDivElement>(null);
   const rootRef = useMemo(() => mergeRefs(root, ref), [ref]);
   const hintId = useId();
+  const selectedId = useId();
   useLayoutEffect(() => {
     const element = root.current;
     return () => {
@@ -172,6 +234,13 @@ export function StartScreen<T extends StartTile>({
   const allTiles = useMemo(() => displayedGroups.flatMap((group) => group.tiles), [displayedGroups]);
   const activeId = active && allTiles.some((tile) => tile.id === active) ? active : allTiles[0]?.id;
   const selected = rearranging ? (draft?.id ?? activeId) : undefined;
+  const pinned = useMemo(() => new Set(groups.flatMap((group) => group.tiles.map((tile) => tile.id))), [groups]);
+  const selectedKeys = multiple ? pruneKeys(rawSelectedKeys, pinned) : emptyKeys;
+  const toggleSelected = useEvent((tile: T) => {
+    const next = toggleKey(selectedKeys, tile.id);
+    setSelectedKeys(next);
+    setAnnouncement(labels.selectedCount(next.length));
+  });
 
   const change = useEvent((next: readonly StartGroup<T>[]) => {
     animateCollectionChange(root.current, () => setGroups(next));
@@ -180,7 +249,7 @@ export function StartScreen<T extends StartTile>({
     if (!focusRequest) return;
     const surface = root.current;
     const find = (id: string | undefined): HTMLElement | undefined =>
-      (id ? surface?.querySelector<HTMLElement>(`[data-start-tile="${CSS.escape(id)}"]`) : undefined) ?? undefined;
+      (id ? surface?.querySelector<HTMLElement>(`[data-start-tile="${CSS.escape(id)}"]`) : null) ?? undefined;
     (find(focusRequest.id) ?? find(focusRequest.fallback) ?? surface)?.focus();
   }, [focusRequest]);
 
@@ -215,6 +284,7 @@ export function StartScreen<T extends StartTile>({
       setMove(undefined);
       setFocusRequest({ id: tile.id, fallback: neighbor?.id });
     });
+    if (selectedKeys.includes(tile.id)) setSelectedKeys(selectedKeys.filter((key) => key !== tile.id));
     onUnpin?.(tile);
   });
 
@@ -232,20 +302,48 @@ export function StartScreen<T extends StartTile>({
     return index === undefined ? undefined : elements[index]?.dataset["startCell"];
   };
 
+  /**
+   * Moves the picked-up tile one step. On the desktop, a tile leaving its group sideways stops first in the gap
+   * beside the group, where it starts a new group (as the gaps do while dragging); the next step enters the
+   * neighboring group at its near end.
+   */
+  const stepPicked = (picked: NonNullable<typeof draft>, tile: T, direction: GridDirection): void => {
+    const { preview } = picked;
+    const target = neighbor(tile.id, direction);
+    const from = groupOf(preview, tile.id);
+    const to = target === undefined ? -1 : groupOf(preview, target);
+    let next = preview;
+    let newGroup = false;
+    if (formFactor === "desktop" && (direction === "left" || direction === "right") && to !== from) {
+      const rtl = root.current ? getComputedStyle(root.current).direction === "rtl" : false;
+      const forward = to >= 0 ? to > from : (direction === "right") !== rtl;
+      next = moveTileToNewGroup(preview, tile.id, forward ? from + 1 : from, crypto.randomUUID());
+      newGroup = next !== preview;
+      if (!newGroup && to >= 0) next = moveTileIntoGroup(preview, tile.id, to, forward ? "start" : "end");
+    } else if (target) {
+      // A group the tile leaves empty goes, as when it starts a new group.
+      next = moveTile(preview, tile.id, target).filter(
+        (group, index) => group.tiles.length > 0 || preview[index]?.tiles.length === 0,
+      );
+    }
+    if (next === preview) return;
+    animateCollectionChange(root.current, () => {
+      setMove({ ...picked, preview: next });
+      setFocusRequest({ id: tile.id });
+    });
+    if (newGroup) setAnnouncement(labels.newGroupPreview(tile.name));
+  };
+
   const onKeyDown = useEvent((event: KeyboardEvent<HTMLElement>, tile: T) => {
     const direction = keys[event.key];
     if (direction) {
       event.preventDefault();
-      const target = neighbor(tile.id, direction);
-      if (!target) return;
       if (draft?.id === tile.id) {
-        animateCollectionChange(root.current, () => {
-          setMove({ ...draft, preview: moveTile(draft.preview, tile.id, target) });
-          setFocusRequest({ id: tile.id });
-        });
-      } else {
-        focusTile(target);
+        stepPicked(draft, tile, direction);
+        return;
       }
+      const target = neighbor(tile.id, direction);
+      if (target) focusTile(target);
       return;
     }
     if (event.key === "Home" || event.key === "End") {
@@ -253,23 +351,32 @@ export function StartScreen<T extends StartTile>({
       if (!draft) focusTile(event.key === "Home" ? allTiles[0]?.id : allTiles.at(-1)?.id);
       return;
     }
+    const menuKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+    const space = event.key === " ";
+    if (multiple && (rearranging ? space && event.ctrlKey : space || menuKey)) {
+      event.preventDefault();
+      if (!event.repeat) toggleSelected(tile);
+      return;
+    }
     if (!rearranging) {
-      if (rearrangeable && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+      if (rearrangeable && menuKey) {
         event.preventDefault();
         enterRearrange(tile.id);
       }
       return;
     }
-    if (event.key === " " || event.key === "Enter") {
+    if (space || event.key === "Enter") {
       event.preventDefault();
       if (event.repeat) return;
       if (draft?.id === tile.id) {
+        const group = draft.preview[groupOf(draft.preview, tile.id)];
+        const started = group !== undefined && !draft.base.some((entry) => entry.id === group.id);
         animateCollectionChange(root.current, () => {
           setGroups(draft.preview);
           setMove(undefined);
           setFocusRequest({ id: tile.id });
         });
-        setAnnouncement(labels.dropped(tile.name));
+        setAnnouncement(started ? labels.newGroup(tile.name) : labels.dropped(tile.name));
       } else if (!draft) {
         setMove({ id: tile.id, base: groups, preview: groups });
         setAnnouncement(labels.picked(tile.name));
@@ -280,12 +387,26 @@ export function StartScreen<T extends StartTile>({
     }
   });
 
-  const { drag, startDrag } = useTileDrag(root, rearranging && !draft, (id, target) => {
+  const dragEnabled = (rearranging || reorderable) && !draft;
+  const { drag, startDrag } = useTileDrag(root, dragEnabled, (id, target) => {
     const tile = allTiles.find((candidate) => candidate.id === id);
     if (!tile) return;
-    if (target) change(moveTile(groups, id, target));
-    setAnnouncement(target ? labels.dropped(tile.name) : labels.canceled(tile.name));
+    if (target && "tile" in target) change(moveTile(groups, id, target.tile));
+    else if (target) change(moveTileToNewGroup(groups, id, target.newGroup, crypto.randomUUID()));
+    let message = labels.canceled(tile.name);
+    if (target) message = "tile" in target ? labels.dropped(tile.name) : labels.newGroup(tile.name);
+    setAnnouncement(message);
     setFocusRequest({ id });
+  });
+  const slide = useTileSlide({
+    axis: formFactor === "phone" ? "vertical" : "horizontal",
+    selectable: multiple && !rearranging,
+    draggable: reorderable && !rearranging && !draft,
+    onSelect: (id) => {
+      const tile = allTiles.find((candidate) => candidate.id === id);
+      if (tile) toggleSelected(tile);
+    },
+    onDrag: startDrag,
   });
 
   // Press and hold enters rearranging (touch and pen; the mouse uses the context menu).
@@ -296,8 +417,14 @@ export function StartScreen<T extends StartTile>({
   });
   const onTilePointerDown = useEvent((event: PointerEvent<HTMLLIElement>, id: string) => {
     if (!(event.target instanceof Element) || !event.target.closest("[data-start-tile]")) return;
-    if (rearranging) startDrag(event, id);
-    else if (event.isPrimary && event.pointerType !== "mouse") {
+    const primary = event.isPrimary && event.button === 0;
+    if (rearranging) {
+      if (primary) startDrag(event, id);
+      return;
+    }
+    slide.onPointerDown(event, id);
+    if (reorderable && primary && event.pointerType !== "touch") startDrag(event, id);
+    if (event.isPrimary && event.pointerType !== "mouse") {
       holdTarget.current = id;
       hold.onPointerDown(event);
     }
@@ -308,13 +435,14 @@ export function StartScreen<T extends StartTile>({
     placement: { column: number; row: number; columnSpan: number; rowSpan: number },
   ): ReactNode => {
     const isSelected = (drag?.id ?? selected) === tile.id;
-    const element = renderTile(tile, { rearranging, selected: isSelected });
+    const checked = selectedKeys.includes(tile.id);
+    const element = renderTile(tile, { rearranging, selected: multiple ? checked : isSelected });
     if (!isValidElement<TileElementProps>(element)) return null;
     const elementProps = element.props;
     const tileElement = cloneElement(element, {
       tabIndex: tile.id === activeId ? 0 : -1,
       "data-start-tile": tile.id,
-      "aria-describedby": classes(elementProps["aria-describedby"], hintId),
+      "aria-describedby": classes(elementProps["aria-describedby"], hintId, checked && selectedId),
       onFocus: (event) => {
         setActive(tile.id);
         elementProps.onFocus?.(event);
@@ -324,18 +452,39 @@ export function StartScreen<T extends StartTile>({
         if (!event.defaultPrevented) onKeyDown(event, tile);
       },
       onClickCapture: (event) => {
+        if (slide.consumeClick()) {
+          swallow(event);
+          return;
+        }
         if (rearranging) {
           // While rearranging, a tap selects instead of launching.
-          event.preventDefault();
-          event.stopPropagation();
-          if (!draft) focusTile(tile.id);
+          swallow(event);
+          if (draft) return;
+          focusTile(tile.id);
+          if (multiple) toggleSelected(tile);
+          return;
+        }
+        if (multiple && (event.ctrlKey || event.metaKey)) {
+          swallow(event);
+          focusTile(tile.id);
+          toggleSelected(tile);
           return;
         }
         elementProps.onClickCapture?.(event);
       },
       onContextMenu: (event) => {
         elementProps.onContextMenu?.(event);
-        if (event.defaultPrevented || !rearrangeable || rearranging) return;
+        if (event.defaultPrevented) return;
+        if (multiple && !rearranging) {
+          event.preventDefault();
+          // A touch press and hold rearranges (phone) or does nothing; a right-click toggles the tile.
+          const { nativeEvent } = event;
+          if (nativeEvent instanceof PointerEvent && nativeEvent.pointerType === "touch") return;
+          focusTile(tile.id);
+          toggleSelected(tile);
+          return;
+        }
+        if (!rearrangeable || rearranging) return;
         event.preventDefault();
         enterRearrange(tile.id);
       },
@@ -343,26 +492,37 @@ export function StartScreen<T extends StartTile>({
     return (
       <StartCell
         key={tile.id}
-        scale={drag?.id === tile.id ? 1.05 : rearranging && !isSelected ? 0.9 : 1}
+        scale={drag?.id === tile.id ? 1.05 : rearranging && !isSelected && !checked ? 0.9 : 1}
         className="metro-start-cell"
         data-start-cell={tile.id}
         data-metro-motion-item={tile.id}
-        data-selected={isSelected ? "" : undefined}
+        data-selected={isSelected || checked ? "" : undefined}
+        data-checked={checked ? "" : undefined}
         data-picked={draft?.id === tile.id ? "" : undefined}
         data-dragging={drag?.id === tile.id ? "" : undefined}
-        data-drop-target={drag?.target === tile.id ? "" : undefined}
+        data-drop-target={dropTarget(drag?.target).tile === tile.id ? "" : undefined}
         style={{
           gridColumn: `${placement.column + 1} / span ${placement.columnSpan}`,
           gridRow: `${placement.row + 1} / span ${placement.rowSpan}`,
         }}
         onPointerDown={(event) => onTilePointerDown(event, tile.id)}
-        onPointerMove={hold.onPointerMove}
-        onPointerUp={hold.onPointerUp}
-        onPointerCancel={hold.onPointerCancel}
+        onPointerMove={(event) => {
+          hold.onPointerMove(event);
+          slide.onPointerMove(event);
+        }}
+        onPointerUp={(event) => {
+          hold.onPointerUp();
+          slide.onPointerUp(event);
+        }}
+        onPointerCancel={(event) => {
+          hold.onPointerCancel();
+          slide.onPointerCancel(event);
+        }}
         onPointerLeave={hold.onPointerLeave}
         onClickCapture={hold.onClickCapture}
       >
         <div className="metro-start-face">{tileElement}</div>
+        {multiple && <SelectionMark />}
         {rearranging && isSelected && !drag && !draft && (
           <>
             <IconButton
@@ -395,18 +555,12 @@ export function StartScreen<T extends StartTile>({
       tiles.map((tile) => tile.size),
       options,
     );
+    const gridStyle: MetroStyle = {
+      "--metro-start-grid-columns": options.rows === undefined ? options.bandColumns * 2 : Math.max(2, layout.columns),
+      "--metro-start-grid-rows": options.rows === undefined ? Math.max(1, layout.rows) : options.rows * 2,
+    };
     return (
-      <ul
-        className="metro-start-grid"
-        {...(labelledBy ? { "aria-labelledby": labelledBy } : {})}
-        style={
-          {
-            "--metro-start-grid-columns":
-              options.rows === undefined ? options.bandColumns * 2 : Math.max(2, layout.columns),
-            "--metro-start-grid-rows": options.rows === undefined ? Math.max(1, layout.rows) : options.rows * 2,
-          } as MetroStyle
-        }
-      >
+      <ul className="metro-start-grid" {...(labelledBy ? { "aria-labelledby": labelledBy } : {})} style={gridStyle}>
         {tiles.map((tile, index) => {
           const placement = layout.placements[index];
           return placement && renderCell(tile, placement);
@@ -425,10 +579,25 @@ export function StartScreen<T extends StartTile>({
       aria-label={props["aria-label"] ?? labels.title}
       data-form-factor={formFactor}
       data-rearranging={rearranging ? "" : undefined}
+      data-selection-mode={multiple ? "multiple" : undefined}
+      data-reorderable={reorderable ? "" : undefined}
+      data-dragging={drag ? "" : undefined}
       style={style}
       className={classes("metro-start", className)}
+      onDragStart={(event) => {
+        onScreenDragStart?.(event);
+        // A link or image in a tile would start the browser's own drag and cancel the tile drag.
+        const target = event.target instanceof Element ? event.target : null;
+        if ((rearranging || reorderable) && target?.closest("[data-start-cell]")) event.preventDefault();
+      }}
       onKeyDown={(event) => {
         onScreenKeyDown?.(event);
+        if (event.key === "Escape" && !rearranging && selectedKeys.length > 0 && !event.defaultPrevented) {
+          event.preventDefault();
+          setSelectedKeys(emptyKeys);
+          setAnnouncement(labels.selectedCount(0));
+          return;
+        }
         if (event.key === "Escape" && rearranging && !event.defaultPrevented) {
           event.preventDefault();
           if (draft) {
@@ -448,9 +617,16 @@ export function StartScreen<T extends StartTile>({
       <span id={hintId} className="metro-visually-hidden">
         {rearranging
           ? labels.rearrangeHint
-          : rearrangeable || labelOverrides?.hint
+          : labelOverrides?.hint
             ? labels.hint
-            : "Arrow keys move between tiles."}
+            : multiple
+              ? labels.selectionHint
+              : rearrangeable
+                ? labels.hint
+                : "Arrow keys move between tiles."}
+      </span>
+      <span id={selectedId} hidden>
+        {labels.selected}
       </span>
       <span className="metro-visually-hidden" aria-live="polite">
         {announcement}
@@ -459,49 +635,41 @@ export function StartScreen<T extends StartTile>({
         <div className="metro-start-groups">{grid(allTiles, { bandColumns: columns })}</div>
       ) : (
         <div className="metro-start-groups">
-          {displayedGroups.map((group) => {
+          {displayedGroups.map((group, index) => {
             const nameId = `${hintId}-${group.id}`;
             return (
-              <section key={group.id} className="metro-start-group" aria-labelledby={group.name ? nameId : undefined}>
-                {rearranging && onGroupNameChange ? (
-                  <>
-                    {group.name && (
-                      <span id={nameId} className="metro-visually-hidden">
-                        {group.name}
-                      </span>
-                    )}
-                    <input
-                      className="metro-start-group-input metro-type--subtitle"
-                      aria-label={labels.groupName}
-                      aria-describedby={group.name ? nameId : undefined}
-                      defaultValue={group.name ?? ""}
-                      onBlur={(event) => onGroupNameChange(group.id, event.target.value)}
-                    />
-                  </>
-                ) : group.name ? (
-                  <h2 id={nameId} className="metro-start-group-name metro-type--subtitle">
-                    {group.name}
-                  </h2>
-                ) : (
-                  <span className="metro-start-group-name" aria-hidden="true" />
-                )}
-                {grid(group.tiles, { bandColumns: 2, rows }, group.name ? nameId : undefined)}
-              </section>
+              <Fragment key={group.id}>
+                <section className="metro-start-group" aria-labelledby={group.name ? nameId : undefined}>
+                  {rearranging && onGroupNameChange ? (
+                    <>
+                      {group.name && (
+                        <span id={nameId} className="metro-visually-hidden">
+                          {group.name}
+                        </span>
+                      )}
+                      <input
+                        className="metro-start-group-input metro-type--subtitle"
+                        aria-label={labels.groupName}
+                        aria-describedby={group.name ? nameId : undefined}
+                        defaultValue={group.name ?? ""}
+                        onBlur={(event) => onGroupNameChange(group.id, event.target.value)}
+                      />
+                    </>
+                  ) : group.name ? (
+                    <h2 id={nameId} className="metro-start-group-name metro-type--subtitle">
+                      {group.name}
+                    </h2>
+                  ) : (
+                    <span className="metro-start-group-name" aria-hidden="true" />
+                  )}
+                  {grid(group.tiles, { bandColumns: 2, rows }, group.name ? nameId : undefined)}
+                </section>
+                {drag && <NewGroupGap index={index + 1} targeted={dropTarget(drag.target).newGroup === index + 1} />}
+              </Fragment>
             );
           })}
         </div>
       )}
     </div>
   );
-}
-
-function StartCell({ scale, ...props }: ComponentPropsWithRef<"li"> & { scale: number }): ReactElement {
-  const cell = useRef<HTMLLIElement>(null);
-  useMotionChange(cell, scale, (element, next, before) =>
-    startMotion(element, [{ "--metro-start-scale": before }, { "--metro-start-scale": next }], {
-      duration: durations.standard,
-      easing: curves.decelerate,
-    }),
-  );
-  return <li {...props} ref={cell} />;
 }

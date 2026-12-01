@@ -1,7 +1,8 @@
 import { classes, Icon, MetroPortal, useEvent } from "@nmnmcc/metro-core";
 import { useEnterTransition } from "@nmnmcc/metro-motion";
-import type { ReactElement, ReactNode, RefObject, SyntheticEvent } from "react";
+import type { ReactElement, ReactNode, Ref, RefObject, SyntheticEvent } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+
 import { IconButton } from "../icon-button/icon-button.js";
 import { swivelRows, tiltPage } from "./picker-motion.js";
 import type { PickerStrings } from "./picker-strings.js";
@@ -15,10 +16,7 @@ export interface PickerPageProps {
   /** Commit command. When given, the page shows the bottom bar with done and cancel. */
   onDone?: (() => void) | undefined;
   strings: PickerStrings;
-  /**
-   * Put Back before the desktop title only when there is a history entry to return to. On phones, the system Back
-   * key handles this.
-   */
+  /** Date and time pages tilt in as one surface; list pages swivel in the title and each row in turn. */
   motion: "tilt" | "swivel";
   children: ReactNode;
   className?: string | undefined;
@@ -64,7 +62,7 @@ function fitToSurface(dialog: HTMLDialogElement, surface: Element | null, view: 
 
 /**
  * On phones, open the picker in a modal `<dialog>` that fills the app. Put the title at the top and picker in the
- * middle. If the choice needs confirmation, put round Done (✓) and Cancel (✕) buttons in the bottom bar. Escape or
+ * middle. If the choice needs confirmation, put round done (✓) and cancel (✕) buttons in the bottom app bar. Escape or
  * the Back gesture cancels. Move focus into the picker, then back to the field when it closes.
  */
 export function PickerPage({
@@ -198,5 +196,70 @@ export function PickerPage({
         )}
       </dialog>
     </MetroPortal>
+  );
+}
+
+export interface PickerFieldProps {
+  id: string;
+  label?: ReactNode;
+  /** The chosen value as text, or `""` when nothing is chosen. */
+  text: string;
+  placeholder?: string | undefined;
+  open: boolean;
+  disabled: boolean;
+  invalid: boolean;
+  ariaLabel?: string | undefined;
+  ariaLabelledBy?: string | undefined;
+  ariaDescribedBy?: string | undefined;
+  buttonRef?: Ref<HTMLButtonElement> | undefined;
+  onOpen: () => void;
+}
+
+/**
+ * The closed phone date or time field: a subtle label over a bordered, full-width field that shows the value and
+ * opens the picker page. It is a combobox whose popup is that page, so the label names it and its text is the value.
+ */
+export function PickerField({
+  id,
+  label,
+  text,
+  placeholder,
+  open,
+  disabled,
+  invalid,
+  ariaLabel,
+  ariaLabelledBy,
+  ariaDescribedBy,
+  buttonRef,
+  onOpen,
+}: PickerFieldProps): ReactElement {
+  const labelId = `${id}-label`;
+  const labelledBy = ariaLabelledBy ?? (label ? labelId : undefined);
+  return (
+    <>
+      {label && (
+        <span id={labelId} className="metro-picker-field-label">
+          {label}
+        </span>
+      )}
+      <button
+        ref={buttonRef}
+        id={`${id}-value`}
+        type="button"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the popup is the full-screen picker page, which a native select cannot open
+        role="combobox"
+        className={classes("metro-target", "metro-picker-field", !text && "metro-picker-field--empty")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-labelledby={labelledBy}
+        aria-label={labelledBy ? undefined : ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        {text || placeholder}
+      </button>
+    </>
   );
 }

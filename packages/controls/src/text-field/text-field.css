@@ -14,13 +14,10 @@
   .metro-text-field-frame:hover {
     border-color: var(--metro-input-hover-border);
   }
+  /* A focused text box shows its caret on the focus surface and border; Metro draws no focus rectangle around it. */
   .metro-text-field-frame:focus-within {
     border-color: var(--metro-input-hover-border);
     background: var(--metro-input-focus);
-  }
-  .metro-text-field-frame:has(.metro-text-field-input:focus-visible) {
-    outline: 2px dotted var(--metro-focus);
-    outline-offset: 2px;
   }
   .metro-text-field-frame[data-invalid] {
     border-color: var(--metro-error);

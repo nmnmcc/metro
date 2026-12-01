@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+
 import { useEvent } from "./use-event.js";
 
+/** Options for `usePressAndHold`. */
 export interface PressAndHoldOptions {
   /** Runs once the pointer has been held without moving. */
   onHold: (point: { x: number; y: number; pointerType: string }) => void;
@@ -12,6 +14,7 @@ export interface PressAndHoldOptions {
   disabled?: boolean;
 }
 
+/** Pointer handlers to spread onto the element that can be held. */
 export interface PressAndHold {
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -22,7 +25,11 @@ export interface PressAndHold {
   onClickCapture: (event: { preventDefault: () => void; stopPropagation: () => void }) => void;
 }
 
-/** Detect a hold with touch or pen. A mouse uses a right click. */
+/**
+ * Detects press and hold with touch or pen, which opens local commands in Metro. A mouse uses a right click
+ * instead. The hold cancels if the pointer moves past the tap threshold, and the click that follows a hold is
+ * blocked.
+ */
 export function usePressAndHold({
   onHold,
   delay = 800,
@@ -37,6 +44,7 @@ export function usePressAndHold({
     clearTimeout(timer.current);
     origin.current = null;
   }, []);
+  // Drop a pending hold when the target becomes disabled or unmounts.
   useLayoutEffect(() => (disabled ? undefined : cancel), [cancel, disabled]);
 
   return {

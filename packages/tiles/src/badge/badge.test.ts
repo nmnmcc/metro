@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { badgeAdapter } from "./badge-adapter.js";
 import { badgeDisplay, badgeGlyphs, countBadge, glyphBadge, normalizeBadge } from "./badge-content.js";
 import { createBadgeStore } from "./badge-state.js";
 
+function fakeHost() {
+  return {
+    setAppBadge: vi.fn<(contents?: number) => Promise<void>>(() => Promise.resolve()),
+    clearAppBadge: vi.fn<() => Promise<void>>(() => Promise.resolve()),
+  };
+}
+
 describe("badge content", () => {
   it("normalizes counts and glyphs", () => {
     expect(normalizeBadge(countBadge(3))).toEqual({ kind: "number", value: 3 });
     expect(normalizeBadge(countBadge(0))).toBeNull();
-    expect(normalizeBadge(undefined)).toBeNull();
+    expect(normalizeBadge(null)).toBeNull();
     expect(normalizeBadge(glyphBadge("new-message"))).toEqual({ kind: "glyph", glyph: "new-message" });
   });
 
@@ -45,9 +53,9 @@ describe("badge content", () => {
 describe("createBadgeStore", () => {
   it("sets, expires and mirrors to the app icon", () => {
     const scheduler = createManualScheduler({ now: 0 });
-    const host = { setAppBadge: vi.fn(async () => undefined), clearAppBadge: vi.fn(async () => undefined) };
+    const host = fakeHost();
     const store = createBadgeStore({ scheduler, adapter: badgeAdapter(host) });
-    const listener = vi.fn();
+    const listener = vi.fn<() => void>();
     store.subscribe(listener);
     store.set(countBadge(3), { expires: 1000 });
     expect(store.get()).toEqual(countBadge(3));
@@ -96,7 +104,7 @@ describe("badgeAdapter", () => {
   it("reports support and does nothing without the Badging API", async () => {
     expect(badgeAdapter({}).supported).toBe(false);
     await expect(badgeAdapter({}).set(countBadge(4))).resolves.toBeUndefined();
-    const host = { setAppBadge: vi.fn(async () => undefined), clearAppBadge: vi.fn(async () => undefined) };
+    const host = fakeHost();
     await badgeAdapter(host).set(null);
     expect(host.clearAppBadge).toHaveBeenCalledOnce();
   });

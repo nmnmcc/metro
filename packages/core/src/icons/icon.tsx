@@ -1,4 +1,5 @@
 import type { ReactElement, SVGProps } from "react";
+
 import { classes } from "../utils/classes.js";
 import { directionalIcons, icons } from "./paths.js";
 import type { IconName } from "./paths.js";

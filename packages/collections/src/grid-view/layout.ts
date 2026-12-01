@@ -1,4 +1,25 @@
 import type { Cell } from "../shared/navigation.js";
+import type { ItemGroup, ListViewCommonProps } from "../shared/types.js";
+
+export interface GridViewProps<T> extends ListViewCommonProps<T> {
+  /** Cell width in CSS px. The default is the measured width of the first item. */
+  cellWidth?: number | undefined;
+  /** Cell height in CSS px. The default is the measured height of the first item. */
+  cellHeight?: number | undefined;
+  /** Largest number of rows; otherwise as many rows as fit the height. */
+  maxRows?: number | undefined;
+  /**
+   * Starts the first column on the page's start guide (`--metro-page-start`, 120 px on a wide page) and leaves the
+   * same space after the last one, while the grid still pans to the window's edges. Set
+   * `--metro-grid-view-start` and `--metro-grid-view-end` for other insets.
+   */
+  pageInset?: boolean | undefined;
+  /** Makes group headers interactive (for example, to open the full section); they show a chevron. */
+  onGroupHeaderClick?: ((group: ItemGroup<T>) => void) | undefined;
+}
+
+/** Props of the desktop and phone layouts, which always receive controlled selection. */
+export type GridLayoutProps<T> = Omit<GridViewProps<T>, "defaultSelectedKeys">;
 
 export interface GridGroupLayout {
   /** Index of the group's first column across the whole grid. */

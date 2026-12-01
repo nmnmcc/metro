@@ -1,6 +1,7 @@
 import { Icon } from "@nmnmcc/metro-core";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+
 import { notificationPermission, requestNotificationPermission } from "../host/host.js";
 import { useNetwork } from "../status-bar/status.js";
 import { permissionNames } from "./shell-provider.js";
@@ -19,24 +20,27 @@ export interface PaneProps {
   close: () => void;
 }
 
+/**
+ * A pane's header. Charm panes show the title and the app's name and close by light dismiss (Escape, a tap
+ * outside, or the edge), so they have no Close button. A Settings page shows a round Back button before its
+ * title on the app's accent band; Back returns to the Settings list.
+ */
 function PaneHeader({
   title,
   appName,
   onBack,
-  close,
   labels,
   titleId,
 }: {
   title: string;
   appName: string;
   onBack?: () => void;
-  close: () => void;
   labels: ShellLabels;
   titleId: string;
 }): ReactElement {
-  return (
-    <header className="metro-charms-pane-header">
-      {onBack && (
+  if (onBack) {
+    return (
+      <header className="metro-charms-pane-header metro-charms-pane-header--page">
         <button
           type="button"
           className="metro-target metro-charms-pane-back"
@@ -48,16 +52,20 @@ function PaneHeader({
             <Icon name="back" />
           </span>
         </button>
-      )}
+        <h2 id={titleId} className="metro-charms-pane-title" tabIndex={-1}>
+          {title}
+        </h2>
+      </header>
+    );
+  }
+  return (
+    <header className="metro-charms-pane-header">
       <div>
         <h2 id={titleId} className="metro-charms-pane-title" tabIndex={-1}>
           {title}
         </h2>
         <p className="metro-charms-pane-app">{appName}</p>
       </div>
-      <button type="button" className="metro-target metro-charms-pane-close" aria-label={labels.close} onClick={close}>
-        <Icon name="close" />
-      </button>
     </header>
   );
 }
@@ -78,7 +86,19 @@ function onSuggestionKeyDown(event: KeyboardEvent<HTMLElement>): void {
 export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: string }): ReactElement {
   const { labels, appName } = shell;
   const handler: SearchHandler | undefined = shell.handlers().search;
-  const [query, setQuery] = useState("");
+  const request = shell.state.search;
+  const [query, setQuery] = useState(request?.query ?? "");
+  const [appliedRequest, setAppliedRequest] = useState(request);
+  const box = useRef<HTMLInputElement>(null);
+  if (request !== appliedRequest) {
+    setAppliedRequest(request);
+    if (request) setQuery(request.query);
+  }
+  useLayoutEffect(() => {
+    // The caret goes after the requested text, so the next key the user types follows it.
+    const input = box.current;
+    if (request && input) input.setSelectionRange(input.value.length, input.value.length);
+  }, [request]);
   const [results, setResults] = useState<{ query: string; items: readonly SearchPaneSuggestion[] }>({
     query: "",
     items: [],
@@ -109,7 +129,7 @@ export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: str
   };
   return (
     <>
-      <PaneHeader title={labels.search} appName={appName} close={close} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.search} appName={appName} labels={labels} titleId={titleId} />
       <search>
         <form
           className="metro-charms-search"
@@ -124,6 +144,7 @@ export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: str
             aria-label={labels.searchBox}
             aria-describedby={suggestions.length > 0 ? listId : undefined}
             placeholder={handler?.placeholder}
+            ref={box}
             value={query}
             className="metro-charms-search-box"
             data-metro-charms-primary
@@ -163,7 +184,7 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
   const clipboard = "clipboard" in navigator;
   return (
     <>
-      <PaneHeader title={labels.share} appName={appName} close={close} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.share} appName={appName} labels={labels} titleId={titleId} />
       {data ? (
         <>
           <div className="metro-charms-share-preview">
@@ -221,7 +242,7 @@ export function DevicesPane({ shell, close, titleId }: PaneProps & { titleId: st
   const devices = handler?.devices ?? [];
   return (
     <>
-      <PaneHeader title={labels.devices} appName={appName} close={close} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.devices} appName={appName} labels={labels} titleId={titleId} />
       {print || devices.length > 0 ? (
         <ul className="metro-charms-list">
           {print && (
@@ -274,6 +295,14 @@ function useMutedUntil(shell: ShellContextValue): number | null {
   );
 }
 
+/** The time notifications come back, in the document language ("3:45 PM"). */
+function formatMuteTime(value: number): string {
+  return new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(value);
+}
+
 /** Settings pane: the app's entries, Permissions, and the network and notification settings. */
 export function SettingsPane({
   shell,
@@ -292,18 +321,15 @@ export function SettingsPane({
     changingMuteRef.current = { until: value };
     toasts.mute(value);
   };
+  // Keep focus on the notification actions when the chip the user pressed is replaced.
   useLayoutEffect(() => {
     if (changingMuteRef.current?.until !== mutedUntil) return;
     changingMuteRef.current = null;
     notificationActions.current?.querySelector("button")?.focus();
   }, [changingMuteRef, mutedUntil]);
-  const time = (value: number): string =>
-    new Intl.DateTimeFormat(document.documentElement.lang || undefined, { hour: "numeric", minute: "2-digit" }).format(
-      value,
-    );
   return (
     <>
-      <PaneHeader title={labels.settings} appName={appName} close={close} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.settings} appName={appName} labels={labels} titleId={titleId} />
       <ul className="metro-charms-list">
         {entries.map((entry) => (
           <li key={entry.id}>
@@ -343,7 +369,7 @@ export function SettingsPane({
           <span>
             {labels.notifications}
             <span className="metro-charms-entry-detail">
-              {mutedUntil === null ? labels.notificationsOn : labels.hiddenUntil(time(mutedUntil))}
+              {mutedUntil === null ? labels.notificationsOn : labels.hiddenUntil(formatMuteTime(mutedUntil))}
             </span>
           </span>
         </div>
@@ -378,11 +404,21 @@ async function queryPermission(name: ShellPermission): Promise<PermissionView> {
     return state === "default" ? "prompt" : state;
   }
   try {
-    const status: unknown = await Reflect.apply(navigator.permissions.query, navigator.permissions, [{ name }]);
+    // The DOM typings list only some permission names (camera and microphone are missing), so call `query` untyped.
+    // The browser rejects names it does not know, which reads as "unsupported".
+    const query: unknown = Reflect.get(navigator.permissions, "query");
+    if (typeof query !== "function") return "unsupported";
+    const status: unknown = await Reflect.apply(query, navigator.permissions, [{ name }]);
     return status instanceof PermissionStatus ? status.state : "unsupported";
   } catch {
     return "unsupported";
   }
+}
+
+/** Asks for notification permission (during the click that called it) and reports the new state. */
+async function askNotifications(update: (state: PermissionView) => void): Promise<void> {
+  const result = await requestNotificationPermission();
+  update(result === "default" ? "prompt" : result);
 }
 
 function stateLabel(labels: ShellLabels, state: PermissionView): string {
@@ -394,7 +430,6 @@ function stateLabel(labels: ShellLabels, state: PermissionView): string {
 /** Permissions page of Settings: each browser permission the app uses, its state, and Allow where it can ask. */
 export function PermissionsPane({
   shell,
-  close,
   titleId,
   back,
 }: PaneProps & { titleId: string; back: () => void }): ReactElement {
@@ -428,11 +463,7 @@ export function PermissionsPane({
             type="button"
             className="metro-target metro-charms-chip"
             onClick={() => {
-              const ask = async (): Promise<void> => {
-                const result = await requestNotificationPermission();
-                setStates((current) => ({ ...current, notifications: result === "default" ? "prompt" : result }));
-              };
-              void ask();
+              void askNotifications((result) => setStates((current) => ({ ...current, notifications: result })));
             }}
           >
             {labels.allow}
@@ -443,14 +474,7 @@ export function PermissionsPane({
   });
   return (
     <>
-      <PaneHeader
-        title={labels.permissions}
-        appName={appName}
-        close={close}
-        labels={labels}
-        titleId={titleId}
-        onBack={back}
-      />
+      <PaneHeader title={labels.permissions} appName={appName} labels={labels} titleId={titleId} onBack={back} />
       <ul className="metro-charms-list">{rows}</ul>
     </>
   );

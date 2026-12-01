@@ -1,9 +1,15 @@
+import { fileURLToPath } from "node:url";
+
 import type { StorybookConfig } from "@storybook/react-vite";
 
+/** Storybook packages are installed only in apps/storybook. */
+const storybookPackage = (name: string): string =>
+  fileURLToPath(new URL(`../../../../apps/storybook/node_modules/${name}`, import.meta.url));
+
 const config: StorybookConfig = {
-  framework: "/Users/n/Programming/playground/metro/apps/storybook/node_modules/@storybook/react-vite",
+  framework: storybookPackage("@storybook/react-vite"),
   stories: ["../../src/**/*.stories.@(ts|tsx)"],
-  addons: ["/Users/n/Programming/playground/metro/apps/storybook/node_modules/@storybook/addon-a11y", "/Users/n/Programming/playground/metro/apps/storybook/node_modules/@storybook/addon-vitest"],
+  addons: [storybookPackage("@storybook/addon-a11y"), storybookPackage("@storybook/addon-vitest")],
   core: { disableTelemetry: true },
 };
 

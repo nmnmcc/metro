@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
 import { StatusBar } from "./status-bar.js";
 
 describe("StatusBar", () => {

@@ -1,8 +1,19 @@
-import { classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { IconButton } from "@nmnmcc/metro-controls";
+import { classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { enterPage } from "@nmnmcc/metro-motion";
-import { isValidElement, useCallback, useLayoutEffect, useRef } from "react";
-import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { createContext, isValidElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentPropsWithRef, Context, ReactElement, ReactNode } from "react";
+
+/**
+ * How a `HubHero` tells its page that it is there and whether the title lies over it. `null` means there is no
+ * hero; `true` and `false` say whether the title covers the hero right now.
+ */
+export interface PageHeroState {
+  readonly onHeroChange: (over: boolean | null) => void;
+}
+
+/** Lets a `HubHero` lay the page title over its photo. Internal to the navigation package. */
+export const PageHeroContext: Context<PageHeroState | null> = createContext<PageHeroState | null>(null);
 
 /** A Back command: a label and handler for the built-in round Back button, or a ready-made element (router). */
 export type PageBack = { label: string; onBack: () => void } | ReactElement;
@@ -52,9 +63,13 @@ export function PageHeader({ title, appTitle, back, utilities, className, ...pro
 }
 
 export interface PageProps extends Omit<ComponentPropsWithRef<"main">, "title"> {
+  /** Page title: the `h1` that tells users where they are. */
   title: ReactNode;
+  /** Phone application title, shown in capitals above the page title. */
   appTitle?: ReactNode;
+  /** Back command for the desktop header. Pass it only when there is a history entry to return to. */
   back?: PageBack | undefined;
+  /** Commands and links aligned to the end of the header. */
   utilities?: ReactNode;
   /**
    * With `vertical`, content scrolls down. With `responsive`, it runs edge to edge so `Hub` or `PanRegion` can pan
@@ -90,6 +105,8 @@ export function Page({
   const previousKey = useRef(pageKey);
   const contentHadFocus = useRef(false);
   const active = useRef<AbortController | null>(null);
+  const [hero, setHero] = useState<boolean | null>(null);
+  const heroState = useMemo<PageHeroState>(() => ({ onHeroChange: setHero }), []);
   const trackContentFocus = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     return () => {
@@ -134,10 +151,12 @@ export function Page({
         axis === "responsive" && "metro-page--responsive",
         className,
       )}
+      data-hero={hero === null ? undefined : ""}
+      data-over-hero={hero === true ? "" : undefined}
     >
       <PageHeader title={title} appTitle={appTitle} back={back} utilities={utilities} />
       <div ref={trackContentFocus} className="metro-page-content" key={pageKey} data-metro-page-content="">
-        {children}
+        <PageHeroContext value={heroState}>{children}</PageHeroContext>
       </div>
     </main>
   );

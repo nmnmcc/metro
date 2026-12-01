@@ -1,8 +1,16 @@
 @layer metro.navigation {
+  /*
+   * The stage takes the space the root leaves after the toggle. A root with a fixed block size (a full-height pane)
+   * hands that size down to the stage and the showing view, so a GridView or PanRegion inside can fill it.
+   */
   .metro-semantic-zoom {
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
     gap: var(--metro-grid);
     justify-items: stretch;
+  }
+  .metro-semantic-zoom:has(> .metro-semantic-zoom-toggle) {
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .metro-semantic-zoom:not([data-locked]) {
     /* Native panning stays; the browser's own pinch zoom gives way to the semantic pinch. */
@@ -14,8 +22,9 @@
   .metro-semantic-zoom-stage {
     position: relative;
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
     min-inline-size: 0;
-    align-items: start;
+    min-block-size: 0;
   }
   /* A taller or scaled view must not extend the page's scroll range while it fades. */
   .metro-semantic-zoom-stage:has(> .metro-semantic-zoom-view[inert]:not([hidden])) {
@@ -24,6 +33,7 @@
   .metro-semantic-zoom-view {
     grid-area: 1 / 1;
     min-inline-size: 0;
+    min-block-size: 0;
   }
   .metro-semantic-zoom-view[hidden] {
     display: none;
@@ -31,8 +41,7 @@
   /* The view that is leaving stays on top of the arriving one until its exit ends, and ignores input. */
   .metro-semantic-zoom-view[inert]:not([hidden]) {
     position: absolute;
-    inset-block-start: 0;
-    inset-inline: 0;
+    inset: 0;
     z-index: 1;
     pointer-events: none;
   }

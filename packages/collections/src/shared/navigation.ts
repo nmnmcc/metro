@@ -7,7 +7,15 @@ export interface Cell {
   readonly lane: number;
 }
 
-export type Move = "next-line" | "previous-line" | "next-lane" | "previous-lane" | "first" | "last" | "page-next" | "page-previous";
+export type Move =
+  | "next-line"
+  | "previous-line"
+  | "next-lane"
+  | "previous-lane"
+  | "first"
+  | "last"
+  | "page-next"
+  | "page-previous";
 
 function nearestLane(cells: readonly Cell[], line: number, lane: number): number {
   let best = -1;
@@ -68,18 +76,21 @@ export function moveFocus(cells: readonly Cell[], index: number, move: Move, pag
   }
 }
 
-/** Cells of a single-lane list (ListView, ListBox, LongListSelector in list mode). */
+/** Cells of a single-lane list (ListView, or GroupedList in its list layout). */
 export function listCells(count: number): Cell[] {
   return Array.from({ length: count }, (_, line) => ({ line, lane: 0 }));
 }
 
 /**
  * Cells of a wrap grid. `vertical` fills columns top to bottom (desktop GridView); otherwise rows fill along the
- * inline axis (LongListSelector grid layout). `lanes` is the number of rows (vertical) or columns per row.
+ * inline axis (phone GridView and the GroupedList grid layout). `lanes` is the number of rows (vertical) or columns per row.
  */
 export function wrapCells(count: number, lanes: number, startLine = 0): Cell[] {
   const size = Math.max(1, Math.floor(lanes));
-  return Array.from({ length: count }, (_, index) => ({ line: startLine + Math.floor(index / size), lane: index % size }));
+  return Array.from({ length: count }, (_, index) => ({
+    line: startLine + Math.floor(index / size),
+    lane: index % size,
+  }));
 }
 
 /** Maps a key to a movement for a collection that scrolls along `axis`. Arrow keys mirror in right-to-left. */

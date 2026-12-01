@@ -1,13 +1,14 @@
 import { run, startMotion } from "@nmnmcc/metro-motion";
+
 import { providerOf, screenRect } from "../shared/dom.js";
 import { exponentialInOut } from "../shared/easing.js";
 
 /** The page behind a phone context menu shrinks to 94% and fades 30% toward the canvas over 420 ms. */
-export const pageZoom: { readonly scale: 0.94; readonly shade: 0.3; readonly duration: 420 } = {
+const pageZoomMotion = {
   scale: 0.94,
   shade: 0.3,
   duration: 420,
-};
+} as const;
 
 /** The menu grows across the inline axis for 300 ms, then opens down until 420 ms. */
 const unfoldDuration = 420;
@@ -92,7 +93,7 @@ export function zoomOutPage(
   const centerX = screen.left + screen.width / 2;
   const centerY = screen.top + screen.height / 2;
   const timing: KeyframeAnimationOptions = {
-    duration: pageZoom.duration,
+    duration: pageZoomMotion.duration,
     easing: exponentialInOut(2),
     fill: "forwards",
   };
@@ -142,7 +143,7 @@ export function zoomOutPage(
     const sized = layers.map((layer) =>
       startMotion(
         layer,
-        open ? [{ scale: "1" }, { scale: pageZoom.scale }] : [{ scale: pageZoom.scale }, { scale: "1" }],
+        open ? [{ scale: "1" }, { scale: pageZoomMotion.scale }] : [{ scale: pageZoomMotion.scale }, { scale: "1" }],
         options,
       ),
     );
@@ -150,7 +151,9 @@ export function zoomOutPage(
       sized.push(
         startMotion(
           shade,
-          open ? [{ opacity: 0 }, { opacity: pageZoom.shade }] : [{ opacity: pageZoom.shade }, { opacity: 0 }],
+          open
+            ? [{ opacity: 0 }, { opacity: pageZoomMotion.shade }]
+            : [{ opacity: pageZoomMotion.shade }, { opacity: 0 }],
           options,
         ),
       );
@@ -160,7 +163,7 @@ export function zoomOutPage(
     const layerBox = layer.getBoundingClientRect();
     layer.style.transformOrigin = `${centerX - layerBox.left}px ${centerY - layerBox.top}px`;
   }
-  let animations = play(true, animateEnter ? pageZoom.duration : 0);
+  let animations = play(true, animateEnter ? pageZoomMotion.duration : 0);
   const stopZoom = (): void => {
     layers.forEach((layer, index) => {
       animations[index]?.cancel();
@@ -198,7 +201,7 @@ export function zoomOutPage(
       if (!revealed) return true;
       revealed = false;
       if (owner) owner.style.visibility = "hidden";
-      const opening = play(true, pageZoom.duration);
+      const opening = play(true, pageZoomMotion.duration);
       for (const animation of animations) animation.cancel();
       animations = opening;
       return true;
@@ -206,7 +209,7 @@ export function zoomOutPage(
     async release() {
       if (disposed) return;
       reveal();
-      const closing = play(false, pageZoom.duration);
+      const closing = play(false, pageZoomMotion.duration);
       for (const animation of animations) animation.cancel();
       animations = closing;
       await Promise.all(closing.map((animation) => animation.finished));

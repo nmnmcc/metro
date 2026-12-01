@@ -1,6 +1,7 @@
 import { createMotionController } from "@nmnmcc/metro-motion";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+
 import { lockAxis } from "./gesture.js";
 import { animateScroll, forwardScroll } from "./scroller.js";
 import type { ScrollAxis } from "./scroller.js";

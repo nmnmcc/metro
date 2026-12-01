@@ -1,6 +1,8 @@
 import { classes } from "@nmnmcc/metro-core";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { textLimits } from "../content/tile-content.js";
+import type { MetroStyle } from "@nmnmcc/metro-core";
+import type { ReactElement, ReactNode } from "react";
+
+import { layoutText, textLimits } from "../content/tile-content.js";
 import type { FormFactor, TileImage, TileLayout, TileSize, TileText } from "../content/tile-content.js";
 
 type Limits = Readonly<Record<TileText["kind"], number>>;
@@ -19,13 +21,22 @@ export function TileImg({
   );
 }
 
-const clamp = (lines: number): CSSProperties => ({ "--metro-tile-lines": lines }) as CSSProperties;
+const clamp = (lines: number): MetroStyle => ({ "--metro-tile-lines": lines });
+
+/**
+ * Pairs each entry with a key for its place. A layout's lines, image slots, mosaic cells and list rows are fields
+ * filled in order: they have no identity apart from their position, and repeats (two equal lines) are allowed.
+ */
+export function slots<T>(
+  entries: readonly T[],
+): readonly { readonly key: string; readonly entry: T; readonly position: number }[] {
+  return entries.map((entry, position) => ({ key: `slot-${position}`, entry, position }));
+}
 
 function Lines({ lines, className = "metro-tile-line" }: { lines: readonly string[]; className?: string }): ReactNode {
-  return lines.map((line, index) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional fields
-    <span key={index} className={className}>
-      {line}
+  return slots(lines).map(({ key, entry }) => (
+    <span key={key} className={className}>
+      {entry}
     </span>
   ));
 }
@@ -90,9 +101,8 @@ function Collection({
     const cells = mosaic ?? Array.from({ length: 18 }, (_, index) => index % images.length);
     return (
       <span className="metro-tile-mosaic">
-        {cells.map((imageIndex, cell) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: mosaic cells are positional
-          <span key={cell} className="metro-tile-mosaic-cell" data-cell={cell}>
+        {slots(cells).map(({ key, entry: imageIndex, position }) => (
+          <span key={key} className="metro-tile-mosaic-cell" data-cell={position}>
             <TileImg image={images[imageIndex % images.length]} />
           </span>
         ))}
@@ -101,13 +111,8 @@ function Collection({
   }
   return (
     <span className={classes("metro-tile-collection", size === "large" && "metro-tile-collection--large")}>
-      {images.slice(0, 5).map((image, index) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: collection slots are positional
-          key={index}
-          className="metro-tile-collection-item"
-          data-slot={index}
-        >
+      {slots(images.slice(0, 5)).map(({ key, entry: image, position }) => (
+        <span key={key} className="metro-tile-collection-item" data-slot={position}>
           <TileImg image={image} />
         </span>
       ))}
@@ -117,6 +122,7 @@ function Collection({
 
 const peekLimits = (size: TileSize): Limits => (size === "medium" ? textLimits.medium : textLimits.wide);
 
+/** Props for `TileFace`. */
 export interface TileFaceProps {
   layout: TileLayout;
   size: TileSize;
@@ -144,21 +150,18 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
     case "lines":
     case "body":
     case "large-body":
-      return face(
-        <TileTextGroup text={{ ...layout, kind: layout.layout } as TileText} limits={limits} />,
-        "metro-tile-face--text",
-      );
+      return face(<TileTextGroup text={layoutText(layout)} limits={limits} />, "metro-tile-face--text");
     case "columns": {
       const template = { even: "1fr 1fr", "wide-label": "3fr 2fr", "narrow-label": "1fr 2fr" }[layout.split];
       return face(
         <span className="metro-tile-text">
           {layout.heading !== undefined && <span className="metro-tile-heading">{layout.heading}</span>}
           <span className="metro-tile-columns" style={{ gridTemplateColumns: template }}>
-            {layout.rows.flatMap(([label, value], index) => [
-              <span key={`l${index}`} className="metro-tile-line" data-column="label">
+            {slots(layout.rows).flatMap(({ key, entry: [label, value] }) => [
+              <span key={`${key}-label`} className="metro-tile-line" data-column="label">
                 {label}
               </span>,
-              <span key={`v${index}`} className="metro-tile-line">
+              <span key={`${key}-value`} className="metro-tile-line">
                 {value}
               </span>,
             ])}
@@ -219,7 +222,7 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
       return face(
         <>
           <Collection images={layout.images} size={size} formFactor={formFactor} {...(mosaic ? { mosaic } : {})} />
-          {"caption" in layout && layout.caption && (
+          {"caption" in layout && (
             <span className="metro-tile-caption">
               <TileTextGroup text={layout.caption} limits={{ ...limits, body: 2, lines: 2 }} />
             </span>
@@ -303,9 +306,8 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
     case "list":
       return face(
         <span className="metro-tile-list">
-          {layout.items.map((item, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: list items are positional
-            <TileTextGroup key={index} text={item} limits={textLimits.list} />
+          {slots(layout.items).map(({ key, entry }) => (
+            <TileTextGroup key={key} text={entry} limits={textLimits.list} />
           ))}
         </span>,
         "metro-tile-face--text",
@@ -366,9 +368,8 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
         <>
           {layout.heading !== undefined && <span className="metro-tile-heading">{layout.heading}</span>}
           <span className="metro-tile-list" data-placement={layout.placement ?? "start"}>
-            {layout.items.map((item, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: list items are positional
-              <span key={index} className="metro-tile-list-item">
+            {slots(layout.items).map(({ key, entry: item }) => (
+              <span key={key} className="metro-tile-list-item">
                 <TileImg
                   image={item.image}
                   className={classes(

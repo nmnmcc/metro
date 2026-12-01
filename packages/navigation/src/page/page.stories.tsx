@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { expect, fn } from "storybook/test";
+
 import { Page, PageHeader } from "./page.js";
 
 /** A fixed-size app window: the page's breakpoints follow the space available to the app. */

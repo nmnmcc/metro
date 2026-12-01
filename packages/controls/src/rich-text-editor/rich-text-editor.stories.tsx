@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, userEvent, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { RichTextEditor } from "./rich-text-editor.js";
 import { richTextFromHtml, richTextToPlainText } from "./value.js";

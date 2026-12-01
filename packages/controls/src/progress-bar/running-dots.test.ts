@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { loopMs, runningDotsTimeline } from "./running-dots.js";
 
 /** The keyframes at `index`, failing loudly when missing. */

@@ -13,13 +13,13 @@ Packages can depend only on packages below them in this table. Each package has 
 | --- | --- | --- |
 | `@nmnmcc/metro` | — | Exports all packages. Its `styles.css` imports all the styles. |
 | `@nmnmcc/metro-router` | `metro.router` | TanStack Router support with `Frame`, `BackButton`, `RouterLink`, saved view state, and page motion. |
-| `@nmnmcc/metro-shell` | `metro.shell` | `AppBar` with buttons, switches, separators, menu items, and an overflow menu. Also includes `CharmsBar`, `StatusBar`, toasts, and host services. |
+| `@nmnmcc/metro-shell` | `metro.shell` | `AppBar` with buttons, switches, separators, menu items, navigation tiles (`AppBarNavItem`), and an overflow menu. `AppBarGroup` opens the top and bottom bars together. Also includes `CharmsBar`, `StatusBar`, toasts, and host services. |
 | `@nmnmcc/metro-tiles` | `metro.tiles` | `LiveTile` with typed tile layouts, peek, and an update queue. Also includes `Badge`, `HubTile`, `StartScreen`, `ContentTile`, and pinned tiles. |
-| `@nmnmcc/metro-media` | `metro.media` | `MediaPlayer`, `CameraPreview`, and `Map`. |
-| `@nmnmcc/metro-navigation` | `metro.navigation` | `Panorama`, `Pivot`, `Hub` and `HubSection`, `SemanticZoom`, `FlipView`, and `Page`. |
+| `@nmnmcc/metro-media` | `metro.media` | `MediaPlayer`, `CameraPreview`, `Map`, and `PanoramaViewer`. |
+| `@nmnmcc/metro-navigation` | `metro.navigation` | `Panorama`, `Pivot`, `Hub`, `HubSection` and `HubHero`, `SemanticZoom`, `FlipView`, `Splitter`, and `Page`. |
 | `@nmnmcc/metro-collections` | `metro.collections` | `ListView`, `GridView`, `TileGrid`, `GroupedList` (jump list), and `Expander`. |
-| `@nmnmcc/metro-overlays` | `metro.overlays` | `Flyout`, `Menu`, `ContextMenu`, `Dialog`, `SettingsPane`, and `Tooltip`. |
-| `@nmnmcc/metro-controls` | `metro.controls` | Buttons, `Link`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, text fields, `Select`, pickers, `Rating`, progress, `Text`, rich text, `Image`, and `Notice`. |
+| `@nmnmcc/metro-overlays` | `metro.overlays` | `Flyout`, `Menu`, `ContextMenu`, `Dialog`, `SettingsPane`, `Tooltip`, and `RadialMenu`. |
+| `@nmnmcc/metro-controls` | `metro.controls` | Buttons, `Link`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, text fields, `Select`, pickers (including `DateRangePicker`), `Rating` and `RatingDisplay`, progress, `Text`, rich text, `RichTextEditor` with extensions for tables, pictures and markers (`defineRichTextExtension` adds others), `Image`, and `Notice`. |
 | `@nmnmcc/metro-motion` | `metro.motion` | Turnstile, Continuum, Swivel, Tilt, entry and exit, panel and popup motion, and motion for collections. |
 | `@nmnmcc/metro-core` | `metro.core` | `MetroProvider` for theme, accent, device layout, and direction. Also includes tokens, type sizes, Remix Icon icons, portals, and hooks. |
 
@@ -72,9 +72,9 @@ Follow the WAI-ARIA Authoring Practices for roles, keys, and focus. Move focus i
 
 ## Apps and Storybook
 
-`apps/todo`, `apps/notes`, `apps/blog`, and `apps/forum` are separate Vite apps. They use Metro workspace packages and keep their own content and state. The blog writes static HTML for the archive and each article when it builds.
+Each demo is a separate Vite app under `apps/`. Each re-creates a Windows 8 or 8.1 inbox app with original content, using Metro workspace packages, and keeps its own content and state. The apps share Vite defaults and photo assets under `apps/shared`. Every app supports the light and dark themes: it follows the system by default, and its Settings pane can choose either one.
 
-`apps/storybook` shows component stories and the four demos. Each demo runs in its own iframe, so it uses the same built files, page links, and browser features as the standalone app. The Storybook canvas sets the space the demo can use. The app sets its own theme and writing direction. `pnpm build:apps` builds the demos first, then copies them into Storybook's output under `demos/`. All URLs work under a site prefix such as `/metro/`. The GitHub Actions workflow publishes `apps/storybook/dist` to GitHub Pages after a push to `main` or a manual run.
+`apps/storybook` shows component stories and the demos. Each demo runs in its own iframe, so it uses the same built files, page links, and browser features as the standalone app. The Storybook canvas sets the space the demo can use. The app sets its own theme and writing direction. `pnpm build:apps` builds the demos first, then copies them into Storybook's output under `demos/`. All URLs work under a site prefix such as `/metro/`. The GitHub Actions workflow publishes `apps/storybook/dist` to GitHub Pages after a push to `main` or a manual run.
 
 ## Tools
 
@@ -97,7 +97,7 @@ Run these commands from the repository root.
 | `pnpm lint` / `pnpm format` | Run Oxlint or Oxfmt. |
 | `pnpm test` | Run unit tests and story tests. For stories from one package, run `cd apps/storybook && pnpm exec vitest run --project storybook ../../packages/<pkg>`. |
 | `pnpm build` | Build the library packages with tsdown. |
-| `pnpm dev` | Start all four demos. Run it in an app folder to start only that app. |
+| `pnpm dev` | Start all demos. Run it in an app folder to start only that app. |
 | `pnpm build:apps` / `pnpm test:e2e` | Build the apps and Storybook, or run the Playwright suites for the apps. |
 | `pnpm storybook` | Build the demos and start interactive Storybook on port 6006. |
 | `pnpm verify` | Run all checks, builds, and tests in order. |

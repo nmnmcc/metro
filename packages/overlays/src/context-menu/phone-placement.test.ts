@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { placePhoneMenu } from "./phone-placement.js";
 
 const screen = { left: 10, top: 0, width: 400, height: 700 };

@@ -2,13 +2,15 @@ import { Icon, classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, PointerEvent, ReactElement } from "react";
+
 import { ShellContext, useToasts } from "../charms-bar/shell-provider.js";
 import { phoneToastText, toastAnnouncement, toastLines } from "./model.js";
 import { phoneToastDuration, toastDurations } from "./queue.js";
 import type { ToastEntry, ToastQueue } from "./queue.js";
 
+/** Props of `ToastRegion`. */
 export interface ToastRegionProps extends Omit<ComponentPropsWithRef<"section">, "children"> {
   /** The queue to show; defaults to the ShellProvider's (see `useToasts`). */
   queue?: ToastQueue;
@@ -18,6 +20,7 @@ export interface ToastRegionProps extends Omit<ComponentPropsWithRef<"section">,
   closeLabel?: string;
   /** App name and small logo shown on each toast; default to the ShellProvider's. */
   appName?: string;
+  /** URL of the app's small logo. */
   appIcon?: string;
 }
 
@@ -35,6 +38,13 @@ interface ToastViewProps {
   appName: string | undefined;
   appIcon: string | undefined;
   animateEnter: boolean;
+}
+
+/** The entries last seen by the live region and the toasts it announces. */
+interface Announced {
+  readonly entries: readonly ToastEntry[];
+  readonly visible: ReadonlySet<string>;
+  readonly announcement: readonly ToastEntry[];
 }
 
 interface Swipe {
@@ -262,10 +272,13 @@ export function ToastRegion({
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
   const [initialToasts] = useState(() => new Set(snapshot.entries.map(({ toast }) => toast.id)));
   const region = useRef<HTMLElement>(null);
-  const regionRef = useCallback((node: HTMLElement | null) => mergeRefs(region, ref)(node), [ref]);
+  const regionRef = useMemo(() => mergeRefs(region, ref), [ref]);
   const focus = useRef<{ current: HTMLElement; previous: HTMLElement | null } | null>(null);
-  const [announcement, setAnnouncement] = useState<readonly ToastEntry[]>([]);
-  const previousEntries = useRef(new Set<string>());
+  const [announced, setAnnounced] = useState<Announced>(() => ({
+    entries: [],
+    visible: new Set(),
+    announcement: [],
+  }));
 
   useEffect(() => {
     queue.configure({
@@ -276,12 +289,17 @@ export function ToastRegion({
   }, [queue, phone]);
 
   const { entries } = snapshot;
-  useEffect(() => {
+  // The live region names only the toasts that just appeared.
+  if (announced.entries !== entries) {
     const visible = entries.filter((entry) => entry.phase === "visible");
-    const additions = visible.filter(({ toast }) => !previousEntries.current.has(toast.id));
-    previousEntries.current = new Set(visible.map(({ toast }) => toast.id));
-    if (additions.length > 0) setAnnouncement(additions);
-  }, [entries]);
+    const additions = visible.filter(({ toast }) => !announced.visible.has(toast.id));
+    setAnnounced({
+      entries,
+      visible: new Set(visible.map(({ toast }) => toast.id)),
+      announcement: additions.length > 0 ? additions : announced.announcement,
+    });
+  }
+  const { announcement } = announced;
 
   // The region is a manual popover in the top layer; a toast that arrives while a modal dialog is open
   // brings it back to the front.

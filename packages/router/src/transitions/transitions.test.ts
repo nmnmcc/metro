@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { pageTransitionTypes } from "./transitions.js";
 
 const at = (pathname: string, index: number) => ({ pathname, state: { __TSR_index: index } });

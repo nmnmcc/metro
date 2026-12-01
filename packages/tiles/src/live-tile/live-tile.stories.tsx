@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { countBadge, glyphBadge } from "../badge/badge-content.js";
 import type { TileContent } from "../content/tile-content.js";
 import { createManualScheduler } from "../scheduler/scheduler.js";
@@ -127,17 +128,17 @@ export const Sizes: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    const small = canvas.getByRole("button", { name: /^Weather small/ });
+    const small = canvas.getByRole("button", { name: /^Weather small/u });
     await expect(small).toHaveAccessibleName("Weather small, 3");
-    await expect(canvas.getByRole("button", { name: /^Weather medium/ })).toHaveAccessibleName(
+    await expect(canvas.getByRole("button", { name: /^Weather medium/u })).toHaveAccessibleName(
       "Weather medium, 18°, Seattle, Light rain, 12° / 19°, 3",
     );
     await expect(small.getBoundingClientRect().width).toBeCloseTo(70, 0);
-    await expect(canvas.getByRole("button", { name: /^Weather wide/ }).getBoundingClientRect().width).toBeCloseTo(
+    await expect(canvas.getByRole("button", { name: /^Weather wide/u }).getBoundingClientRect().width).toBeCloseTo(
       310,
       0,
     );
-    await expect(canvas.getByRole("button", { name: /^Weather large/ }).getBoundingClientRect().height).toBeCloseTo(
+    await expect(canvas.getByRole("button", { name: /^Weather large/u }).getBoundingClientRect().height).toBeCloseTo(
       310,
       0,
     );
@@ -294,10 +295,13 @@ export const UpdateQueue: Story = {
   beforeEach: resetClock("queue"),
   render: (args) => <QueueDemo name={args.name} scheduler={clock("queue")} />,
   play: async ({ canvas, userEvent }) => {
-    const tile = canvas.getByRole("button", { name: /^News/ });
+    const tile = canvas.getByRole("button", { name: /^News/u });
     await expect(tile).toHaveAccessibleName("News");
     await userEvent.click(canvas.getByRole("button", { name: "Cycle" }));
-    for (let index = 0; index < 3; index++) await userEvent.click(canvas.getByRole("button", { name: "Add update" }));
+    const add = canvas.getByRole("button", { name: "Add update" });
+    await userEvent.click(add);
+    await userEvent.click(add);
+    await userEvent.click(add);
     await waitFor(() => expect(tile).toHaveAccessibleName("News, News, New park opens"));
     await userEvent.click(canvas.getByRole("button", { name: "Replace alert" }));
     await userEvent.click(canvas.getByRole("button", { name: "Replace alert" }));
@@ -356,7 +360,7 @@ export const SwitchingToPublicSurface: Story = {
   beforeEach: resetClock("privacy"),
   render: () => <UpdateSurface scheduler={clock("privacy")} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const tile = canvas.getByRole("button", { name: /^Messages/ });
+    const tile = canvas.getByRole("button", { name: /^Messages/u });
     const announcement = canvasElement.querySelector("[aria-live]");
     await userEvent.click(canvas.getByRole("button", { name: "Private update" }));
     await expect(tile).toHaveAccessibleName("Messages, Confidential message");
@@ -379,7 +383,7 @@ export const PhoneUpdateTransition: Story = {
   beforeEach: resetClock("phone-update"),
   render: () => <UpdateSurface scheduler={clock("phone-update")} />,
   play: async ({ canvas, userEvent }) => {
-    const tile = canvas.getByRole("button", { name: /^Messages/ });
+    const tile = canvas.getByRole("button", { name: /^Messages/u });
     await expect(tile.getAnimations({ subtree: true })).toHaveLength(0);
     await userEvent.click(canvas.getByRole("button", { name: "Public update" }));
     await expect(tile).toHaveAccessibleName("Messages, Public message");
@@ -477,25 +481,25 @@ export const SwitchingTargetType: Story = {
   render: () => <SwitchingTarget scheduler={clock("target-type")} />,
   play: async ({ canvas, userEvent }) => {
     const scheduler = clock("target-type");
-    const tile = canvas.getByRole("button", { name: /^Travel/ });
+    const tile = canvas.getByRole("button", { name: /^Travel/u });
     await expect(tile).toHaveAttribute("data-side", "front");
     await userEvent.click(canvas.getByRole("button", { name: "Switch tile type" }));
-    const link = canvas.getByRole("link", { name: /^Travel/ });
+    const link = canvas.getByRole("link", { name: /^Travel/u });
     link.focus();
     await expect(link).toHaveFocus();
     await waitFor(() => expect(scheduler.pending()).toBe(0));
     scheduler.advance(1000);
     await expect(link).toHaveAttribute("data-side", "front");
     link.blur();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scheduler.advance(1000);
+      await expect(link).toHaveAttribute("data-side", "front");
+    } else {
       await waitFor(() => expect(scheduler.pending()).toBe(1));
       scheduler.advance(1000);
       await waitFor(() => expect(link).toHaveAttribute("data-side", "back"));
       link.focus();
       await waitFor(() => expect(link.getAnimations({ subtree: true })).toHaveLength(0));
-    } else {
-      scheduler.advance(1000);
-      await expect(link).toHaveAttribute("data-side", "front");
     }
     await userEvent.click(canvas.getByRole("button", { name: "Unmount tile" }));
     await waitFor(() => expect(scheduler.pending()).toBe(0));
@@ -519,8 +523,8 @@ export const PhoneSizes: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    const medium = canvas.getByRole("button", { name: /^Medium/ });
-    const wide = canvas.getByRole("button", { name: /^Wide/ });
+    const medium = canvas.getByRole("button", { name: /^Medium/u });
+    const wide = canvas.getByRole("button", { name: /^Wide/u });
     const frame = wide.closest(".sb-metro")?.getBoundingClientRect();
     if (!frame) throw new Error("Expected the phone frame around the tiles.");
     const bounds = wide.getBoundingClientRect();
@@ -531,7 +535,7 @@ export const PhoneSizes: Story = {
     const small = canvas.getByRole("button", { name: "Small, ٤" });
     await expect(small).toBeVisible();
     await expect(small.querySelector(".metro-tile-icon-badge")).toHaveTextContent("٤");
-    await expect(wide).toHaveAccessibleName(/Alert$/);
+    await expect(wide).toHaveAccessibleName(/Alert$/u);
   },
 };
 

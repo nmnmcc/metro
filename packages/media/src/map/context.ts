@@ -1,6 +1,7 @@
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { createContext, useContext } from "react";
 import type { Context } from "react";
-import type { Map as MapLibreMap } from "maplibre-gl";
+
 import type { MapCamera } from "./map.js";
 
 /** `loading`: the map engine is loading. `ready`: drawing. `unsupported`: no WebGL. `error`: the engine or style failed. */

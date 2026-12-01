@@ -3,12 +3,16 @@ import { checkbox } from "@ui-sdk/core/checkbox";
 import type { CheckedState } from "@ui-sdk/core/checkbox";
 import { createParts } from "@ui-sdk/react/primitive";
 import { useId } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 
 const parts = createParts(checkbox, { root: "button", input: "input", indicator: "span" });
 
 export interface CheckboxProps {
+  /** The checkbox button. */
+  ref?: Ref<HTMLButtonElement> | undefined;
+  /** Id of the outer label. The checkbox gets `<id>-control` and its text gets `<id>-label`. */
   id?: string | undefined;
+  /** Exact ids for each part, when a form or test needs them. */
   ids?:
     | {
         root?: string | undefined;
@@ -17,22 +21,36 @@ export interface CheckboxProps {
         label?: string | undefined;
       }
     | undefined;
+  /** The option's text, beside the box. A click on it toggles the checkbox. */
   label: ReactNode;
+  /** Class name for the outer label. */
   className?: string | undefined;
+  /** `true`, `false`, or `"indeterminate"` for a parent whose items are only partly selected. */
   checked?: CheckedState | undefined;
   defaultChecked?: CheckedState | undefined;
-  onCheckedChange?: ((details: { checked: CheckedState }) => void) | undefined;
+  /** Runs with the new state when the user changes it, or when a form reset restores it. */
+  onCheckedChange?: ((checked: CheckedState) => void) | undefined;
   disabled?: boolean | undefined;
+  /** Marks the checkbox as invalid with the error color. Say how to fix it in nearby text. */
   invalid?: boolean | undefined;
+  /** The checkbox can take focus but does not change. */
   readOnly?: boolean | undefined;
+  /** The box must be checked before the form submits. */
   required?: boolean | undefined;
+  /** Form field name. A checked box sends `value`, or "on". */
   name?: string | undefined;
+  /** Associates the checkbox with a form elsewhere in the document. */
   form?: string | undefined;
   value?: string | undefined;
 }
 
-/** Square checkbox with a 2 px border and a mixed state. */
+/**
+ * Metro checkbox: a square box with a 2 px border on the input surface and its label beside it. Checked shows a
+ * check mark and mixed shows the mixed mark. The box inverts while pressed. A hidden native input joins the form, so `name`,
+ * `required`, reset, and form actions work.
+ */
 export function Checkbox({
+  ref,
   id,
   ids,
   label,
@@ -60,11 +78,12 @@ export function Checkbox({
         {...(props.name !== undefined && { name: props.name })}
         {...(props.form !== undefined && { form: props.form })}
         {...(props.value !== undefined && { value: props.value })}
+        {...(ref !== undefined && { ref })}
         id={controlId}
         aria-labelledby={labelId}
         aria-invalid={invalid ? "true" : undefined}
         className="metro-checkbox-control"
-        onCheckedChange={(checked) => onCheckedChange?.({ checked })}
+        onCheckedChange={(checked) => onCheckedChange?.(checked)}
         render={({ children, ...control }) => (
           <>
             <button {...control}>{children}</button>

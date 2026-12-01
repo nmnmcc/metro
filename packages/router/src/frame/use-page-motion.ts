@@ -36,7 +36,7 @@ function animatePage(
       ],
       {
         duration: durations.turnstileOut,
-        easing: curves.accelerate,
+        easing: curves.exponentialIn,
       },
     );
     const transformOrigin = dir === "rtl" ? "right center" : "left center";

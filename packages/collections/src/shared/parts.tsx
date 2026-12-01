@@ -18,7 +18,7 @@ export function SelectionCorner(): ReactElement {
   );
 }
 
-/** Phone selection check box (MultiselectList items, phone ListView in multiple selection mode). */
+/** Phone selection check box, shown by phone lists and grids in `multiple` or `extended` selection mode. */
 export function SelectionCheck(): ReactElement {
   return (
     <span className="metro-selection-check" aria-hidden="true">

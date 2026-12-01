@@ -3,7 +3,14 @@
     display: contents;
   }
 
-  /* Charms bar: 86 px wide at the end edge, full height */
+  /*
+   * Charms bar: 86 px wide at the end edge, full height. The bar and the clock are system surfaces, so they keep the
+   * dark palette (a black strip with white glyphs) whatever the app's theme.
+   */
+  .metro-charms,
+  .metro-charms-clock {
+    color-scheme: dark;
+  }
   .metro-charms {
     position: fixed;
     inset-block: 0;
@@ -19,7 +26,7 @@
     flex-direction: column;
     justify-content: safe center;
     gap: 0;
-    color: var(--metro-surface-text);
+    color: var(--metro-text);
     background: transparent;
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
   }
@@ -28,8 +35,7 @@
   }
   /* Hint: the icons alone over the page; the open bar slides in from the end edge. */
   .metro-charms[data-mode="open"] {
-    background: var(--metro-chrome);
-    border-inline-start: 1px solid var(--metro-input-border);
+    background: var(--metro-canvas);
   }
   .metro-charm {
     display: flex;
@@ -59,9 +65,13 @@
   .metro-charms:is([data-mode="hint"], [data-exiting-hint]) .metro-charm-glyph {
     filter: drop-shadow(0 0 2px var(--metro-canvas));
   }
-  .metro-charm:hover:not(:disabled),
   .metro-charm:focus-visible {
     background: var(--metro-hover);
+  }
+  @media (hover: hover) {
+    .metro-charm:hover:not(:disabled) {
+      background: var(--metro-hover);
+    }
   }
   .metro-charm:focus-visible {
     outline-offset: -2px;
@@ -85,8 +95,8 @@
     padding-inline: 1.25rem 2.5rem;
     border: 0;
     display: none;
-    color: var(--metro-chrome-text);
-    background: color-mix(in srgb, var(--metro-chrome) 88%, transparent);
+    color: var(--metro-text);
+    background: color-mix(in srgb, var(--metro-canvas) 88%, transparent);
     pointer-events: none;
     opacity: 0;
     transition:
@@ -122,11 +132,11 @@
     padding-block-end: 0.5rem;
     font: 300 1.75rem / 2.125rem var(--metro-font-light);
   }
-  @media (max-width: 40rem), (max-height: 30rem) {
+  @media (width < 40rem), (height < 30rem) {
     .metro-charms-clock {
       inset-block-end: 1.25rem;
       inset-inline-start: 1.25rem;
-      max-inline-size: calc(100vw - 7.875rem);
+      max-inline-size: calc(100dvi - 7.875rem);
       padding: 0.625rem;
     }
     .metro-charms-clock-content {
@@ -160,7 +170,7 @@
     padding-block: 2.5rem 1.5rem;
     padding-inline: 2.5rem 1.5rem;
     border: 0;
-    border-inline-start: 1px solid var(--metro-input-border);
+    border-inline-start: 1px solid var(--metro-rule);
     overflow: auto;
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);
@@ -179,20 +189,25 @@
     align-items: start;
     gap: 0.625rem;
   }
-  :is(.metro-charms-pane-back, .metro-charms-pane-close) {
+  /* A Settings page: Back and the title on the app's accent band, edge to edge across the pane's top. */
+  .metro-charms-pane-header--page {
+    align-items: center;
+    min-block-size: 5rem;
+    margin-block-start: -2.5rem;
+    margin-inline: -2.5rem -1.5rem;
+    padding-inline: 2.5rem 1.5rem;
+    color: var(--metro-on-accent);
+    background: var(--metro-accent);
+  }
+  .metro-charms-pane-back {
     display: grid;
     place-items: center;
+    margin-inline-start: -0.5rem;
     padding: 0;
     border: 0;
     color: inherit;
     background: transparent;
     cursor: pointer;
-  }
-  .metro-charms-pane-back {
-    margin-inline-start: -0.5rem;
-  }
-  .metro-charms-pane-close {
-    margin-inline-start: auto;
   }
   .metro-charms-pane-back-glyph {
     display: grid;
@@ -231,8 +246,10 @@
     text-align: start;
     cursor: pointer;
   }
-  .metro-charms-entry:hover {
-    color: var(--metro-accent-text);
+  @media (hover: hover) {
+    .metro-charms-entry:hover {
+      color: var(--metro-accent-text);
+    }
   }
   .metro-charms-entry:active {
     color: var(--metro-muted);

@@ -27,8 +27,10 @@ export type AccentName = keyof typeof accentColors;
 /** An accent name from `accentColors` or any `#rgb` / `#rrggbb` color. */
 export type Accent = AccentName | `#${string}`;
 
+/** Whether `value` names one of the 20 Metro accent colors. */
 export function isAccentName(value: string): value is AccentName {
   return Object.hasOwn(accentColors, value);
 }
 
+/** The accent names in palette order. */
 export const accentNames: readonly AccentName[] = Object.keys(accentColors).filter(isAccentName);

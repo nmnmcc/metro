@@ -134,6 +134,73 @@
   }
 
   /*
+   * A page whose hub starts with a HubHero: the header lies over the hero, and the hub's sections keep the
+   * content top below it. The title turns light while it lies over the photo.
+   */
+  .metro-page[data-hero]:not(.metro-page--phone) {
+    position: relative;
+  }
+  .metro-page[data-hero]:not(.metro-page--phone) > .metro-page-header {
+    position: absolute;
+    inset-block-start: var(--metro-bar-top-inset, 0px);
+    inset-inline: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .metro-page[data-hero]:not(.metro-page--phone) > .metro-page-header > * {
+    pointer-events: auto;
+  }
+  .metro-page[data-over-hero]:not(.metro-page--phone) > .metro-page-header {
+    color: light-dark(var(--metro-canvas), var(--metro-text));
+  }
+  .metro-page[data-over-hero]:not(.metro-page--phone) > .metro-page-header .metro-page-title {
+    max-inline-size: min(100%, 40rem);
+  }
+  .metro-page[data-hero]:not(.metro-page--phone) .metro-hub > .metro-hub-sections > .metro-hub-section {
+    padding-block-start: var(--metro-row-gap);
+  }
+  .metro-page[data-hero]:not(.metro-page--phone):has(.metro-hub.metro-pan--horizontal) {
+    padding-block-end: 0;
+  }
+  .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--horizontal {
+    block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
+    padding-block: 0;
+  }
+  .metro-page[data-hero]:not(.metro-page--phone)
+    .metro-hub.metro-pan--horizontal
+    > .metro-hub-sections
+    > .metro-hub-section {
+    padding-block: var(--metro-content-top) calc(var(--metro-page-bottom) + var(--metro-bar-bottom-inset, 0px));
+  }
+  .metro-page[data-hero]:not(.metro-page--phone)
+    .metro-hub.metro-pan--horizontal
+    > .metro-hub-sections
+    > .metro-hub-hero {
+    margin-block: 0;
+  }
+  @container metro (width >= 80em) {
+    .metro-page[data-hero]:not(.metro-page--phone):has(.metro-hub.metro-pan--responsive) {
+      padding-block-end: 0;
+    }
+    .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--responsive {
+      block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
+      padding-block: 0;
+    }
+    .metro-page[data-hero]:not(.metro-page--phone)
+      .metro-hub.metro-pan--responsive
+      > .metro-hub-sections
+      > .metro-hub-section {
+      padding-block: var(--metro-content-top) calc(var(--metro-page-bottom) + var(--metro-bar-bottom-inset, 0px));
+    }
+    .metro-page[data-hero]:not(.metro-page--phone)
+      .metro-hub.metro-pan--responsive
+      > .metro-hub-sections
+      > .metro-hub-hero {
+      margin-block: 0;
+    }
+  }
+
+  /*
    * Phone page (logical px of a 480 px screen): title panel inset 12,17,0,28; application title 20 px in capitals
    * with a 12 px inset; page title 72 px SemiLight at a 9 px inset, 7 px up into the line above; content on the
    * 24 px guide shared with both titles.

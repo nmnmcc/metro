@@ -27,19 +27,22 @@
     color: var(--metro-disabled);
     cursor: default;
   }
-  /* Radio: a round 2 px outline; selected shows a solid inner dot in the foreground color. */
+  /*
+   * Radio: a 20 px circle on the input surface with a 2 px border; selected shows a solid inner dot in the input
+   * text color. Pressing inverts the circle to the pressed colors.
+   */
   .metro-radio-input {
     flex: none;
     display: block;
     inline-size: 1.25rem;
     block-size: 1.25rem;
     margin: 0;
-    border: var(--metro-border-width) solid var(--metro-text);
+    border: var(--metro-border-width) solid var(--metro-input-border);
     border-radius: 50%;
-    background-color: transparent;
+    background-color: var(--metro-input);
     appearance: none;
     cursor: inherit;
-    --metro-radio-dot: var(--metro-text);
+    --metro-radio-dot: var(--metro-input-text);
     --metro-radio-dot-size: 0.3125rem;
   }
   .metro-radio-input:checked {
@@ -49,23 +52,26 @@
       transparent var(--metro-radio-dot-size)
     );
   }
-  /* The group's focus ring is drawn around the whole option by.metro-choice. */
+  /* The group's focus ring is drawn around the whole option by `.metro-choice`. */
   .metro-radio-input:focus-visible {
     outline: none;
   }
   .metro-radio:active .metro-radio-input:enabled {
-    background-color: var(--metro-hover);
+    border-color: var(--metro-pressed);
+    background-color: var(--metro-pressed);
+    --metro-radio-dot: var(--metro-on-pressed);
   }
   .metro-radio-input:disabled {
     border-color: var(--metro-disabled);
+    background-color: transparent;
     --metro-radio-dot: var(--metro-disabled);
   }
   .metro-radio[data-invalid] .metro-radio-input:enabled {
     border-color: var(--metro-error);
   }
   @media (hover: hover) {
-    .metro-radio:hover .metro-radio-input:enabled {
-      background-color: var(--metro-hover);
+    .metro-radio:hover:not(:active) .metro-radio-input:enabled {
+      border-color: var(--metro-input-hover-border);
     }
   }
 

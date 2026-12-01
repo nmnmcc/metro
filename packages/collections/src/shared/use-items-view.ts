@@ -9,9 +9,10 @@ import {
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { flushSync } from "react-dom";
-import { useAnnouncer } from "./parts.js";
+
 import { keyToMove, moveFocus, typeahead } from "./navigation.js";
 import type { Cell } from "./navigation.js";
+import { useAnnouncer } from "./parts.js";
 import { applySelection, pruneSelection, selectAll } from "./selection.js";
 import type { SelectionGesture, SelectionMode } from "./selection.js";
 import type { CollectionMessages, Entry } from "./types.js";
@@ -76,6 +77,8 @@ export interface ItemsView<T> {
   readonly reordering: RefObject<boolean>;
   readonly announcement: string;
   readonly multiselectable: boolean;
+  /** What a plain click or Enter on an item does: select it, follow its link, or run `onItemClick`. */
+  readonly itemClick: "select" | "link" | "callback";
   onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Applies a selection gesture to an item. */
   select: (gesture: SelectionGesture) => void;
@@ -141,8 +144,6 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
   const reordering = useRef(false);
   const [announcement, announce] = useAnnouncer();
   const search = useRef({ text: "", time: 0 });
-
-  const setSelectedKeys = useCallback((keys: readonly string[]) => setRawSelected(keys), [setRawSelected]);
 
   const select = useEvent((gesture: SelectionGesture) => {
     const next = applySelection(selectionMode, { selected: selectedKeys, anchor: anchor.current }, order, gesture);
@@ -290,7 +291,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       next.preventDefault();
       pointer = { x: next.clientX, y: next.clientY };
       update();
-      if (!cancelFrame) cancelFrame = scheduleMotionFrame(tick);
+      cancelFrame ??= scheduleMotionFrame(tick);
     };
     const finish = (commit: boolean): void => {
       const current = dragRef.current;
@@ -400,6 +401,8 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       return;
     }
     if (event.key === "Enter") {
+      // A link item without a click handler follows its link natively.
+      if (itemClickEnabled && !options.onItemClick) return;
       event.preventDefault();
       if (itemClickEnabled) options.onItemClick?.(entry.item, key);
       else if (selectionMode !== "none") select({ key, toggle: selectionMode === "multiple" });
@@ -439,9 +442,10 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     reordering,
     announcement,
     multiselectable: selectionMode === "multiple" || selectionMode === "extended",
+    itemClick: itemClickEnabled ? (options.onItemClick ? "callback" : "link") : "select",
     onKeyDown,
     select,
-    setSelectedKeys,
+    setSelectedKeys: setRawSelected,
     activate,
     toggle,
     focusItem,

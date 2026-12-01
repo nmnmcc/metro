@@ -1,6 +1,14 @@
 export const demoApps = {
-  todo: "Todo",
+  start: "Start",
+  todo: "Calendar",
   notes: "Notes",
-  blog: "Field Notes",
-  forum: "Commons",
+  blog: "Reading List",
+  forum: "Mail",
+  news: "News",
+  travel: "Travel",
+  weather: "Weather",
+  people: "People",
+  ink: "Paint",
+  music: "Music",
+  magazine: "Reader",
 } as const;

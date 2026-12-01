@@ -2,6 +2,7 @@ import { Icon, classes, useControllableState, useEvent } from "@nmnmcc/metro-cor
 import type { IconName } from "@nmnmcc/metro-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
+
 import type { FieldProps } from "../field/field.js";
 import { SuggestField, highlightMatch } from "./suggest-field.js";
 import type { SuggestGroup, SuggestInputProps } from "./suggest-field.js";
@@ -38,7 +39,7 @@ export interface ComboboxProps<T = string> extends FieldProps, SuggestInputProps
    * when they submitted their own text).
    */
   onQuerySubmit?: (queryText: string, suggestion: T | null) => void;
-  /** A icon button at the inline end that submits the query. */
+  /** An icon button at the inline end that submits the query. */
   submitIcon?: IconName;
   /** Name that assistive technology reads for the submit button. */
   submitLabel?: string;
@@ -49,7 +50,7 @@ export interface ComboboxProps<T = string> extends FieldProps, SuggestInputProps
 }
 
 /**
- * Metro combobox (auto-suggest box): a text field that shows a live list of app-supplied suggestions below it as the user
+ * Metro combobox: a text field that shows a live list of app-supplied suggestions directly below it as the user
  * types. The arrow keys move through the list; a tap, click or Enter selects a suggestion
  * (`onSuggestionSelect`, then `onQuerySubmit`), and Enter on the typed text submits it.
  */

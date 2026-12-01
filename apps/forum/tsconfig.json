@@ -3,7 +3,10 @@
   "compilerOptions": {
     "module": "Preserve",
     "moduleResolution": "Bundler",
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@metro-demo/photos": ["../shared/photos.ts"]
+    }
   },
   "include": ["src", "e2e", "*.config.ts"]
 }

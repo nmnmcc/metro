@@ -10,12 +10,12 @@ export type HubTileState = "expanded" | "semiexpanded" | "collapsed" | "flipped"
 /** What the animator needs from a mounted hub tile. */
 export interface HubTileRegistration {
   readonly group: string;
-  /** A title is set, so the tile can drop its title panel (Expanded → Semiexpanded → Collapsed). */
+  /** A title is set, so the tile can drop its title panel (expanded → semiexpanded → collapsed). */
   canDrop(): boolean;
-  /** A message (or, with DisplayNotification, a notification) is set, so the tile can flip. */
+  /** A back face is set (the message, or the notification when it shows instead), so the tile can flip. */
   canFlip(): boolean;
   /** Small tiles never animate. */
-  isSmall(): boolean;
+  small(): boolean;
   /** `false` while the tile should hold still (off screen, hovered, focused, reduced motion). */
   active?(): boolean;
   getState(): HubTileState;
@@ -37,8 +37,8 @@ const waitingPipelineSteps = 3;
 export interface HubTileAnimator {
   /** Registers a mounted tile; returns the function that unregisters it. */
   readonly register: (tile: HubTileRegistration) => () => void;
-  /** `true` when the tile is frozen. */
-  readonly isFrozen: (tile: HubTileRegistration) => boolean;
+  /** Whether the tile is frozen. */
+  readonly frozen: (tile: HubTileRegistration) => boolean;
   readonly freeze: (tile: HubTileRegistration) => void;
   readonly unfreeze: (tile: HubTileRegistration) => void;
   /** Freezes every tile in `group`. */
@@ -78,9 +78,7 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
   };
   const hasWork = (): boolean => pools.enabled.length > 0 || pools.stalled.length > 0;
   const ready = (tile: HubTileRegistration): boolean =>
-    !tile.isSmall() &&
-    tile.active?.() !== false &&
-    (tile.getState() !== "expanded" || tile.canDrop() || tile.canFlip());
+    !tile.small() && tile.active?.() !== false && (tile.getState() !== "expanded" || tile.canDrop() || tile.canFlip());
 
   /** Moves one ready tile a step along its animation. */
   const animate = (tile: HubTileRegistration): void => {
@@ -154,7 +152,7 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
         emit();
       };
     },
-    isFrozen: (tile) => pools.frozen.includes(tile),
+    frozen: (tile) => pools.frozen.includes(tile),
     freeze,
     unfreeze,
     freezeGroup: (group) => {

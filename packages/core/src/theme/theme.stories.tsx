@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect } from "storybook/test";
+
 import { MetroProvider } from "../provider/metro-provider.js";
 import { MetroPortal } from "../provider/portal.js";
 import { accentColors, accentNames } from "./accents.js";
@@ -167,5 +168,34 @@ export const NestedTheme: Story = {
     }
     await expect(getComputedStyle(portal).direction).toBe("rtl");
     await expect(draft).toHaveValue("Keep this text");
+  },
+};
+
+/**
+ * `.metro-theme--dark`, `.metro-theme--light` and `.metro-on-media` switch the theme for a subtree without a nested
+ * provider. Use them for text and controls laid over a photo. Portaled overlays still follow the provider.
+ */
+export const SubtreeTheme: Story = {
+  render: () => (
+    <MetroProvider theme="light" style={{ minBlockSize: 0 }}>
+      <div className="metro-theme--dark" data-testid="dark" style={{ background: "var(--metro-canvas)", padding: 20 }}>
+        <p className="metro-type--subtitle">Dark section</p>
+      </div>
+      <div className="metro-on-media" data-testid="media" style={{ backgroundColor: "#3a6e8f", padding: 20 }}>
+        <p className="metro-on-media--scrim metro-type--subtitle" data-testid="scrim" style={{ padding: 10 }}>
+          Over a photo
+        </p>
+      </div>
+    </MetroProvider>
+  ),
+  play: async ({ canvas }) => {
+    if (matchMedia("(forced-colors: active)").matches) return;
+    const dark = canvas.getByTestId("dark");
+    const media = canvas.getByTestId("media");
+    await expect(getComputedStyle(dark).colorScheme).toBe("dark");
+    await expect(getComputedStyle(dark).color).toBe("rgb(255, 255, 255)");
+    await expect(getComputedStyle(dark).backgroundColor).toBe("rgb(29, 29, 29)");
+    await expect(getComputedStyle(media).color).toBe("rgb(255, 255, 255)");
+    await expect(getComputedStyle(canvas.getByTestId("scrim")).backgroundColor).toBe("rgba(0, 0, 0, 0.4)");
   },
 };

@@ -17,8 +17,11 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
+
 import { anchorName, domId } from "../shared/dom.js";
 import type { Placement } from "../shared/placement.js";
+import { renderTrigger } from "../shared/trigger.js";
+import type { OverlayTrigger } from "../shared/trigger.js";
 import { usePopoverState } from "../shared/use-popover.js";
 
 /** How the tooltip was asked for; it sets the gap to the trigger so a finger never covers the text. */
@@ -44,8 +47,8 @@ export interface TooltipTriggerProps {
 export interface TooltipProps extends Omit<ComponentPropsWithRef<"div">, "children" | "content" | "popover" | "role"> {
   /** The hint text. Keep it short; it describes the trigger and never holds the only copy of information. */
   content: ReactNode;
-  /** Renders the described element. Spread the props on it. */
-  trigger: (props: TooltipTriggerProps) => ReactNode;
+  /** The described element, which receives the trigger props, or a function that renders it from them. */
+  trigger: OverlayTrigger<TooltipTriggerProps>;
   /** Side of the trigger the tooltip prefers. The default is `top`; flips when there is no room. */
   placement?: Placement | undefined;
   open?: boolean | undefined;
@@ -212,7 +215,7 @@ export function Tooltip({
 
   return (
     <>
-      {trigger({
+      {renderTrigger(trigger, {
         "aria-describedby": tooltipId,
         style: { anchorName: anchor },
         onPointerEnter: enterTrigger,

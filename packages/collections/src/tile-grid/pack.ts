@@ -48,21 +48,24 @@ export function packTileGrid(
     }
   };
 
+  // Scan lines in order and take the first lane run where the item fits. A new line is always free, so it ends.
+  const place = (lineSpan: number, laneSpan: number): { line: number; lane: number } => {
+    for (let line = 0; ; line += 1)
+      for (let lane = 0; lane + laneSpan <= laneCount; lane += 1)
+        if (free(line, lane, lineSpan, laneSpan)) return { line, lane };
+  };
+
   let extent = 0;
-  const placements = items.map((item) => {
+  const placements = items.map((item): TileGridPlacement => {
     // Lane span runs across the wrap direction; line span runs along the growth direction.
     const laneSpan = span(orientation === "vertical" ? item.rowSpan : item.colSpan, laneCount);
     const lineSpan = span(orientation === "vertical" ? item.colSpan : item.rowSpan, Number.POSITIVE_INFINITY);
-    for (let line = 0; ; line += 1) {
-      for (let lane = 0; lane + laneSpan <= laneCount; lane += 1) {
-        if (!free(line, lane, lineSpan, laneSpan)) continue;
-        fill(line, lane, lineSpan, laneSpan);
-        extent = Math.max(extent, line + lineSpan);
-        return orientation === "vertical"
-          ? { row: lane, column: line, rowSpan: laneSpan, colSpan: lineSpan }
-          : { row: line, column: lane, rowSpan: lineSpan, colSpan: laneSpan };
-      }
-    }
+    const { line, lane } = place(lineSpan, laneSpan);
+    fill(line, lane, lineSpan, laneSpan);
+    extent = Math.max(extent, line + lineSpan);
+    return orientation === "vertical"
+      ? { row: lane, column: line, rowSpan: laneSpan, colSpan: lineSpan }
+      : { row: line, column: lane, rowSpan: lineSpan, colSpan: laneSpan };
   });
   const used = placements.reduce((max, placement) => {
     const end = orientation === "vertical" ? placement.row + placement.rowSpan : placement.column + placement.colSpan;

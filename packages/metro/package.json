@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "description": "A React library for Metro, also called Microsoft Design Language 1.",
   "license": "UNLICENSED",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": [
     "**/*.css"
-  ],
-  "files": [
-    "dist"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -16,32 +16,27 @@
     "./styles.css": "./src/styles.css"
   },
   "publishConfig": {
-    "access": "public",
     "exports": {
       ".": "./dist/index.js",
       "./package.json": "./package.json",
       "./styles.css": "./dist/styles.css"
-    }
+    },
+    "access": "public"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json"
   },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@tanstack/react-router": "^1.170.0"
-  },
   "dependencies": {
-    "@nmnmcc/metro-core": "workspace:^",
-    "@nmnmcc/metro-motion": "workspace:^",
-    "@nmnmcc/metro-controls": "workspace:^",
-    "@nmnmcc/metro-overlays": "workspace:^",
     "@nmnmcc/metro-collections": "workspace:^",
-    "@nmnmcc/metro-navigation": "workspace:^",
-    "@nmnmcc/metro-tiles": "workspace:^",
-    "@nmnmcc/metro-shell": "workspace:^",
+    "@nmnmcc/metro-controls": "workspace:^",
+    "@nmnmcc/metro-core": "workspace:^",
     "@nmnmcc/metro-media": "workspace:^",
-    "@nmnmcc/metro-router": "workspace:^"
+    "@nmnmcc/metro-motion": "workspace:^",
+    "@nmnmcc/metro-navigation": "workspace:^",
+    "@nmnmcc/metro-overlays": "workspace:^",
+    "@nmnmcc/metro-router": "workspace:^",
+    "@nmnmcc/metro-shell": "workspace:^",
+    "@nmnmcc/metro-tiles": "workspace:^"
   },
   "devDependencies": {
     "@tanstack/react-router": "catalog:",
@@ -50,5 +45,10 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-router": "^1.170.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

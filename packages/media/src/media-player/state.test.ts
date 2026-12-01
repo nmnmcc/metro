@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { keepsControlsVisible, liftedCueLine, nextMediaState } from "./state.js";
 import type { MediaSnapshot } from "./state.js";
 

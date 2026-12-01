@@ -1,53 +1,24 @@
 import { classes, contrast, mergeRefs, parseHex, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { curves, startMotion, useMotionChange, useTilt } from "@nmnmcc/metro-motion";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { useMemo, useState } from "react";
+import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { Badge, badgeLabel } from "../badge/badge.js";
-import type { BadgeLabels } from "../badge/badge.js";
-import type { BadgeContent } from "../badge/badge-content.js";
+import type { BadgeLabels, BadgeProps } from "../badge/badge.js";
 import { opaqueTileColor, phoneTileCount, phoneTileSummary } from "../content/phone-tile.js";
 import type { PhoneTile } from "../content/phone-tile.js";
 import { isPeekLayout, layoutForSize, layoutSummary, resolveBranding } from "../content/tile-content.js";
-import type { TileBranding, TileContent, TileLayout, TileSize } from "../content/tile-content.js";
+import type { TileBranding, TileContent, TileSize } from "../content/tile-content.js";
 import { systemScheduler } from "../scheduler/scheduler.js";
 import type { TileScheduler } from "../scheduler/scheduler.js";
-import { PhoneFace } from "./phone-face.js";
-import { TileFace } from "./tile-face.js";
+import { TileTarget } from "../shared/tile-target.js";
+import { TileLayerFace } from "./tile-layer.js";
 import { visibleTileNotifications } from "./tile-queue.js";
 import type { TileQueueState } from "./tile-queue.js";
-import { useMotionAllowed, useTileTimer } from "./use-tile-motion.js";
-import type { TileInterval } from "./use-tile-motion.js";
+import { tileMotion, useMotionAllowed, useTileFaces, useTileTimer } from "./use-tile-motion.js";
+import type { TileInterval, TileItem, TileLayer, TileSide } from "./use-tile-motion.js";
 
-/** Tile motion timings (ms). */
-export const tileMotion: {
-  readonly slide: number;
-  readonly flip: number;
-  readonly cycle: number;
-  readonly desktopDwell: readonly [number, number];
-  readonly phoneDwell: readonly [number, number];
-  readonly cycleDwell: readonly [number, number];
-  readonly mosaicDwell: readonly [number, number];
-} = {
-  /** Peek and update slide on the desktop: a long decelerating glide. */
-  slide: 2000,
-  /** Flip on the phone (cubic ease-out). */
-  flip: 850,
-  /** Cycle tile photo change. */
-  cycle: 1000,
-  /** Desktop dwell between peeks and queue steps (random in range so tiles do not move in step). */
-  desktopDwell: [5000, 8000],
-  /** Phone dwell between flips. */
-  phoneDwell: [5000, 10000],
-  /** Phone dwell between cycle photos. */
-  cycleDwell: [4000, 6000],
-  /** Phone mosaic block flips. */
-  mosaicDwell: [1500, 3000],
-};
-
-const cubicOut = "cubic-bezier(0.215, 0.61, 0.355, 1)";
-const cubicIn = "cubic-bezier(0.55, 0.055, 0.675, 0.19)";
-
+/** Props for `LiveTile`. */
 export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "children" | "content"> {
   /** App or destination name: the tile's accessible name and its `name` branding. */
   name: string;
@@ -69,7 +40,8 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
   queue?: TileQueueState;
   /** A phone flip, cycle or iconic tile (takes precedence over `content` and `queue`). */
   phoneTile?: PhoneTile;
-  badge?: BadgeContent | null;
+  /** A count or status icon in the end corner. */
+  badge?: BadgeProps["badge"];
   /** Accessible descriptions for the badge and phone count. */
   badgeLabels?: BadgeLabels;
   /** Hide private updates (lock screen, shared screen). */
@@ -84,21 +56,6 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
   tilt?: boolean;
   /** Clock for motion and expiry; inject a manual scheduler in tests. */
   scheduler?: TileScheduler;
-}
-
-interface Item {
-  readonly key: string;
-  readonly content?: TileContent;
-  readonly layout?: TileLayout;
-  readonly phoneTile?: PhoneTile;
-  readonly private?: boolean;
-}
-
-type Side = "front" | "back";
-
-interface Layer {
-  readonly item: Item;
-  readonly side: Side;
 }
 
 const sizeList: readonly TileSize[] = ["small", "medium", "wide", "large"];
@@ -157,39 +114,35 @@ export function LiveTile({
   const size: TileSize = formFactor === "phone" && requestedSize === "large" ? "wide" : requestedSize;
   const phoneSize = size === "large" ? "wide" : size;
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const tiltRef = useTilt<HTMLElement>({ disabled: !tilt });
-  const refs = useMemo(() => mergeRefs<HTMLElement>(setRoot, tiltRef, ref as never), [tiltRef, ref]);
+  const refs = useMemo(() => mergeRefs<HTMLElement>(setRoot, ref), [ref]);
   const motionAllowed = useMotionAllowed(root, paused);
 
   // What the tile can show, newest first; the default face when nothing applies.
-  const items: readonly Item[] = useMemo(() => {
+  const items = useMemo((): readonly [TileItem, ...TileItem[]] => {
     if (phoneTile) return [{ key: "phone", phoneTile }];
-    const list: Item[] = [];
-    if (queue) {
-      for (const entry of visibleTileNotifications(queue, size, { formFactor, publicSurface })) {
-        list.push({
-          key: entry.key,
-          content: entry.content,
-          layout: layoutForSize(entry.content, size, formFactor) as TileLayout,
-          private: entry.private,
-        });
-      }
-    } else if (content) {
+    const list: TileItem[] = queue
+      ? visibleTileNotifications(queue, size, { formFactor, publicSurface }).flatMap((entry) => {
+          const layout = layoutForSize(entry.content, size, formFactor);
+          return layout ? [{ key: entry.key, content: entry.content, layout, private: entry.private }] : [];
+        })
+      : [];
+    if (!queue && content) {
       const layout = layoutForSize(content, size, formFactor);
       if (layout) list.push({ key: "content", content, layout });
     }
-    return list.length ? list : [{ key: "default" }];
+    const [first, ...rest] = list;
+    return first ? [first, ...rest] : [{ key: "default" }];
   }, [phoneTile, queue, content, size, formFactor, publicSurface]);
 
   // Position in the queue and face; a new update jumps to the front.
-  const newest = items[0]?.key ?? "default";
-  const [position, setPosition] = useState({ key: newest, side: "front" as Side });
+  const newest = items[0].key;
+  const [position, setPosition] = useState<{ key: string; side: TileSide }>({ key: newest, side: "front" });
   const [seenNewest, setSeenNewest] = useState(newest);
   if (newest !== seenNewest) {
     setSeenNewest(newest);
     setPosition({ key: newest, side: "front" });
   }
-  const current = items.find((item) => item.key === position.key) ?? (items[0] as Item);
+  const current = items.find((item) => item.key === position.key) ?? items[0];
   const side = current.key === position.key ? position.side : "front";
   const [cycleIndex, setCycleIndex] = useState(0);
 
@@ -210,7 +163,7 @@ export function LiveTile({
     }
     if (items.length > 1) {
       const index = items.findIndex((item) => item.key === current.key);
-      setPosition({ key: (items[(index + 1) % items.length] as Item).key, side: "front" });
+      setPosition({ key: (items[(index + 1) % items.length] ?? items[0]).key, side: "front" });
     } else if (side === "back") {
       setPosition({ key: current.key, side: "front" });
     }
@@ -253,144 +206,18 @@ export function LiveTile({
     `${current.key}:${mosaic.revision}`,
   );
 
-  // Keep each outgoing face until its own exit completes, even if another update arrives first.
-  const stage = useRef<HTMLSpanElement>(null);
   const asLink = href !== undefined;
-  const [layers, setLayers] = useState<{ current: Layer; leaving: Layer[]; publicSurface: boolean; asLink: boolean }>({
-    current: { item: current, side },
-    leaving: [],
+  const faces = useTileFaces({
+    current,
+    side,
+    formFactor,
     publicSurface,
     asLink,
+    motionAllowed,
+    cycleIndex,
+    cycleCount,
+    mosaic,
   });
-  if (
-    layers.current.item !== current ||
-    layers.current.side !== side ||
-    layers.publicSurface !== publicSurface ||
-    layers.asLink !== asLink
-  ) {
-    const sameTarget = layers.asLink === asLink;
-    const leaving = sameTarget
-      ? layers.leaving.filter(({ item }) => item.key !== current.key && !(publicSurface && item.private))
-      : [];
-    const previous = layers.current.item;
-    if (sameTarget && previous.key !== current.key && !(publicSurface && previous.private))
-      leaving.push(layers.current);
-    setLayers({ current: { item: current, side }, leaving, publicSurface, asLink });
-  }
-  const exits = useRef(new Map<string, ReturnType<typeof startMotion>>());
-  const enter = useRef<ReturnType<typeof startMotion> | null>(null);
-  const played = useRef<{ host: HTMLSpanElement; key: string } | null>(null);
-  useLayoutEffect(() => {
-    const layerHost = stage.current;
-    const next = current.key;
-    if (!layerHost) return;
-    const previous = played.current;
-    played.current = { host: layerHost, key: next };
-    if (previous?.host !== layerHost) {
-      enter.current?.cancel();
-      enter.current = null;
-      for (const motion of exits.current.values()) motion.cancel();
-      exits.current.clear();
-      return;
-    }
-    let removedExit = false;
-    for (const [key, motion] of exits.current) {
-      if (key === next || layers.leaving.some(({ item }) => item.key === key)) continue;
-      motion.cancel();
-      exits.current.delete(key);
-      removedExit = true;
-    }
-    if (previous.key === next) {
-      if (removedExit) enter.current?.cancel();
-      return;
-    }
-    const outgoing = layers.leaving.find(({ item }) => item.key === previous.key)?.item;
-    const leaving = outgoing ? layerHost.querySelector<HTMLElement>(`[data-face="${CSS.escape(outgoing.key)}"]`) : null;
-    const incoming = layerHost.querySelector<HTMLElement>('[data-layer="incoming"]');
-    const phone = formFactor === "phone";
-    const out = phone ? { transform: "rotateX(90deg)" } : { translate: "0 -100%" };
-    const visible = phone ? { transform: "rotateX(0deg)" } : { translate: "0 0" };
-    const from = phone ? { transform: "rotateX(-90deg)" } : { translate: "0 100%" };
-    const beforeEnter = enter.current;
-    const previousExit = exits.current.get(next);
-    if (outgoing && leaving) {
-      const motion = startMotion(leaving, [visible, out], {
-        duration: phone ? tileMotion.flip / 2 : tileMotion.slide,
-        easing: phone ? cubicIn : curves.decelerate,
-        fill: "forwards",
-      });
-      exits.current.set(outgoing.key, motion);
-      void (async () => {
-        const finished = await motion.finished;
-        if (!finished || exits.current.get(outgoing.key) !== motion) return;
-        exits.current.delete(outgoing.key);
-        setLayers((value) => ({ ...value, leaving: value.leaving.filter(({ item }) => item.key !== outgoing.key) }));
-      })();
-    }
-    if (leaving && incoming) {
-      enter.current = startMotion(incoming, [from, visible], {
-        duration: phone ? tileMotion.flip / 2 : tileMotion.slide,
-        delay: phone ? tileMotion.flip / 2 : 0,
-        easing: phone ? cubicOut : curves.decelerate,
-        fill: "backwards",
-      });
-    }
-    beforeEnter?.cancel();
-    previousExit?.cancel();
-    exits.current.delete(next);
-  }, [current.key, formFactor, layers.leaving]);
-  useLayoutEffect(
-    () => () => {
-      enter.current?.cancel();
-      for (const motion of exits.current.values()) motion.cancel();
-      exits.current.clear();
-    },
-    [],
-  );
-
-  // The face subtrees can change when a notification replaces their content.
-  const peekRef = useRef<HTMLElement>(null);
-  const cycleRef = useRef<HTMLElement>(null);
-  const mosaicRef = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const incoming = motionAllowed ? stage.current?.querySelector('[data-layer="incoming"]') : null;
-    peekRef.current = incoming?.querySelector<HTMLElement>(".metro-tile-peek, .metro-tile-flip") ?? null;
-    cycleRef.current = incoming?.querySelector<HTMLElement>(".metro-tile-cycle") ?? null;
-    mosaicRef.current =
-      incoming?.querySelector<HTMLElement>(`.metro-tile-mosaic-cell[data-cell="${mosaic.changed}"]`) ?? null;
-  });
-  const face = useMemo(() => ({ key: current.key, side }), [current.key, side]);
-  useMotionChange(peekRef, face, (element, next, previous) => {
-    if (previous.key !== next.key || previous.side === next.side) return;
-    const back = next.side === "back";
-    return formFactor === "phone"
-      ? startMotion(
-          element,
-          [{ transform: `rotateX(${back ? 0 : 180}deg)` }, { transform: `rotateX(${back ? 180 : 360}deg)` }],
-          {
-            duration: tileMotion.flip,
-            easing: cubicOut,
-          },
-        )
-      : startMotion(element, [{ translate: back ? "0 0" : "0 -50%" }, { translate: back ? "0 -50%" : "0 0" }], {
-          duration: tileMotion.slide,
-          easing: curves.decelerate,
-        });
-  });
-  useMotionChange(cycleRef, cycleIndex, (element, next, previous) => {
-    if (cycleCount < 2 || previous === next) return;
-    const from = previous % cycleCount;
-    return startMotion(element, [{ translate: `0 ${-from * 100}%` }, { translate: `0 ${-(from + 1) * 100}%` }], {
-      duration: tileMotion.cycle,
-      easing: curves.exponentialOut,
-    });
-  });
-  useMotionChange(mosaicRef, mosaic, (element) =>
-    startMotion(element, [{ transform: "rotateX(90deg)" }, { transform: "rotateX(0deg)" }], {
-      duration: 400,
-      easing: cubicOut,
-    }),
-  );
 
   // Branding and colors.
   const iconic = phoneTile?.style === "iconic" ? opaqueTileColor(phoneTile.background) : undefined;
@@ -422,50 +249,36 @@ export function LiveTile({
       : ""
     : badgeLabel(badge, formFactor, badgeLabels, lang);
   // Polite announcement of new updates only.
-  const [announcement, setAnnouncement] = useState({ key: newest, text: "", lang: undefined as string | undefined });
+  const [announcement, setAnnouncement] = useState<{ key: string; text: string; lang?: string | undefined }>({
+    key: newest,
+    text: "",
+  });
   if (announce && announcement.key !== newest) {
-    const item = items[0];
+    const [item] = items;
     setAnnouncement({
       key: newest,
-      text: item?.layout ? `${name}: ${layoutSummary(item.layout)}` : "",
-      lang: item?.content?.lang,
+      text: item.layout ? `${name}: ${layoutSummary(item.layout)}` : "",
+      lang: item.content?.lang,
     });
   }
 
   const iconLayout = current.layout?.layout === "icon" || current.layout?.layout === "icon-text";
-  const layer = ({ item, side: layerSide }: Layer, which: "incoming" | "outgoing"): ReactNode => (
-    <span
-      key={item.key}
-      data-face={item.key}
-      className="metro-live-tile-layer"
-      data-layer={which}
-      data-side={layerSide}
-      {...(item.content?.lang ? { lang: item.content.lang } : {})}
-    >
-      {item.phoneTile ? (
-        <PhoneFace tile={item.phoneTile} size={phoneSize} cycleIndex={cycleIndex} formatCount={formatCount} />
-      ) : item.layout ? (
-        <TileFace
-          layout={item.layout}
-          size={size}
-          formFactor={formFactor}
-          mosaic={mosaic.cells}
-          {...(iconLayout
-            ? {
-                iconBadge: (
-                  <Badge badge={badge} decorative animate={false} className="metro-tile-icon-badge" lang={lang} />
-                ),
-              }
-            : {})}
-        />
-      ) : (
-        <span className="metro-tile-face metro-tile-face--default">
-          {logoFor(logo, size) && (
-            <img className="metro-tile-image metro-tile-logo" src={logoFor(logo, size)} alt="" draggable={false} />
-          )}
-        </span>
-      )}
-    </span>
+  const iconBadge = iconLayout ? (
+    <Badge badge={badge} decorative animate={false} className="metro-tile-icon-badge" lang={lang} />
+  ) : undefined;
+  const layer = (entry: TileLayer, role: "incoming" | "outgoing"): ReactElement => (
+    <TileLayerFace
+      key={entry.item.key}
+      layer={entry}
+      role={role}
+      size={size}
+      formFactor={formFactor}
+      cycleIndex={cycleIndex}
+      mosaic={mosaic.cells}
+      formatCount={formatCount}
+      iconBadge={iconBadge}
+      logo={logoFor(logo, size)}
+    />
   );
 
   const overImage = phoneTile
@@ -482,65 +295,55 @@ export function LiveTile({
               : phoneTile.image))
     : current.layout !== undefined &&
       (current.layout.layout === "image" ||
-        (current.layout.layout === "image-collection" && !("caption" in current.layout && current.layout.caption)) ||
+        (current.layout.layout === "image-collection" && !("caption" in current.layout)) ||
         ((current.layout.layout === "peek-image" || current.layout.layout === "peek-collection") && side === "front"));
   const tileStyle: MetroStyle = {
     ...(fill ? { "--metro-tile-background": fill } : {}),
     ...(foreground ? { "--metro-tile-foreground": foreground } : {}),
     ...style,
   };
-  const shared = {
-    ...props,
-    ...(lang === undefined ? {} : { lang }),
-    ref: refs,
-    ...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel }),
-    style: tileStyle,
-    "data-size": size,
-    "data-form-factor": formFactor,
-    "data-side": side,
-    "data-branding": branding,
-    "data-style": phoneTile?.style,
-    "data-layout": current.layout?.layout ?? (phoneTile ? undefined : "default"),
-    "data-cycle": cycleCount > 1 ? cycleIndex % cycleCount : undefined,
-    "data-over-image": overImage ? "" : undefined,
-    className: classes("metro-live-tile", className),
-  };
-  // The name comes from hidden text rather than aria-label, so it never disagrees with the visible content.
-  const children = (
-    <>
-      {ariaLabel === undefined && (
-        <span className="metro-visually-hidden">
-          {name}
-          {summary && <span lang={current.content?.lang}>{`, ${summary}`}</span>}
-          {status && `, ${status}`}
-        </span>
-      )}
-      <span ref={stage} className="metro-live-tile-stage" aria-hidden="true">
-        {layers.leaving.map((outgoing) => layer(outgoing, "outgoing"))}
-        {layer(layers.current, "incoming")}
-      </span>
-      {branding === "logo" && formFactor === "desktop" && brandImage && (
-        <img className="metro-live-tile-brand-logo" src={brandImage} alt="" aria-hidden="true" draggable={false} />
-      )}
-      {(branding === "name" || (branding === "logo" && formFactor === "phone")) && (
-        <span className="metro-live-tile-name" aria-hidden="true">
-          {shortName ?? name}
-        </span>
-      )}
-      {!iconLayout && !phoneTile && <Badge badge={badge} decorative className="metro-live-tile-badge" lang={lang} />}
-    </>
-  );
   return (
     <>
-      {href === undefined ? (
-        <button type="button" {...(shared as unknown as ComponentPropsWithRef<"button">)}>
-          {children}
-        </button>
-      ) : (
-        <a href={href} {...shared}>
-          {children}
-        </a>
-      )}
+      <TileTarget
+        {...props}
+        href={href}
+        lang={lang}
+        ref={refs}
+        tilt={tilt}
+        aria-label={ariaLabel}
+        style={tileStyle}
+        data-size={size}
+        data-form-factor={formFactor}
+        data-side={side}
+        data-branding={branding}
+        data-style={phoneTile?.style}
+        data-layout={current.layout?.layout ?? (phoneTile ? undefined : "default")}
+        data-cycle={cycleCount > 1 ? cycleIndex % cycleCount : undefined}
+        data-over-image={overImage ? "" : undefined}
+        className={classes("metro-live-tile", className)}
+      >
+        {/* The name comes from hidden text rather than aria-label, so it never disagrees with the visible content. */}
+        {ariaLabel === undefined && (
+          <span className="metro-visually-hidden">
+            {name}
+            {summary && <span lang={current.content?.lang}>{`, ${summary}`}</span>}
+            {status && `, ${status}`}
+          </span>
+        )}
+        <span ref={faces.stage} className="metro-live-tile-stage" aria-hidden="true">
+          {faces.leaving.map((outgoing) => layer(outgoing, "outgoing"))}
+          {layer(faces.current, "incoming")}
+        </span>
+        {branding === "logo" && formFactor === "desktop" && brandImage && (
+          <img className="metro-live-tile-brand-logo" src={brandImage} alt="" aria-hidden="true" draggable={false} />
+        )}
+        {(branding === "name" || (branding === "logo" && formFactor === "phone")) && (
+          <span className="metro-live-tile-name" aria-hidden="true">
+            {shortName ?? name}
+          </span>
+        )}
+        {!iconLayout && !phoneTile && <Badge badge={badge} decorative className="metro-live-tile-badge" lang={lang} />}
+      </TileTarget>
       {announce && (
         <span className="metro-visually-hidden" aria-live="polite" lang={announcement.lang ?? lang}>
           {announcement.key === newest ? announcement.text : ""}

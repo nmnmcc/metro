@@ -1,5 +1,6 @@
 import { Icon, classes, useControllableState } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement } from "react";
+
 import { useMenuContext } from "./menu-context.js";
 
 export type MenuItemProps = Omit<ComponentPropsWithRef<"button">, "role" | "type">;

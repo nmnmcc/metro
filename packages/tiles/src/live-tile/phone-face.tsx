@@ -1,8 +1,10 @@
 import type { ReactElement } from "react";
+
 import { phoneTileCount } from "../content/phone-tile.js";
 import type { PhoneTile } from "../content/phone-tile.js";
-import { TileImg } from "./tile-face.js";
+import { slots, TileImg } from "./tile-face.js";
 
+/** Props for `PhoneFace`. */
 export interface PhoneFaceProps {
   tile: PhoneTile;
   size: "small" | "medium" | "wide";
@@ -81,12 +83,9 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
     return (
       <span className="metro-tile-face" data-style="cycle">
         <span className="metro-tile-cycle" style={{ translate: `0 ${-(cycleIndex % tile.images.length) * 100}%` }}>
-          {[...tile.images, tile.images[0]].map((image, index) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: photos are positional; the last repeats the first for a seamless loop
-              key={index}
-              className="metro-tile-cycle-item"
-            >
+          {/* The first photo repeats at the end, so the slide from the last photo back to the first is seamless. */}
+          {slots([...tile.images, tile.images[0]]).map(({ key, entry: image }) => (
+            <span key={key} className="metro-tile-cycle-item">
               <TileImg image={image} className="metro-tile-image--fill" />
             </span>
           ))}
@@ -104,9 +103,8 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
     <span className="metro-tile-face" data-style="iconic" data-lines={withLines ? "" : undefined}>
       {withLines && (
         <span className="metro-tile-text">
-          {lines.map((line, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <span key={index} className={index === 0 ? "metro-tile-heading" : "metro-tile-line"}>
+          {slots(lines).map(({ key, entry: line, position }) => (
+            <span key={key} className={position === 0 ? "metro-tile-heading" : "metro-tile-line"}>
               {line}
             </span>
           ))}

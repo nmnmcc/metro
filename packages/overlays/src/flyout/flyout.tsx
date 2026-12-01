@@ -1,17 +1,30 @@
 import { MetroPortal, MetroPortalScope, classes, mergeRefs, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useId, useMemo } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+
+import type { OverlayAnchor } from "../shared/anchor.js";
+import { useAnchor } from "../shared/anchor.js";
 import { anchorName, domId, focusInside } from "../shared/dom.js";
 import type { Placement } from "../shared/placement.js";
-import type { PopoverTriggerProps } from "../shared/trigger.js";
+import { renderTrigger } from "../shared/trigger.js";
+import type { OverlayTrigger, PopoverTriggerProps } from "../shared/trigger.js";
 import { usePopoverState } from "../shared/use-popover.js";
 
 /** Anchored placements plus `full`, which centers the flyout in the window. */
 export type FlyoutPlacement = Placement | "full";
 
 export interface FlyoutProps extends Omit<ComponentPropsWithRef<"dialog">, "title" | "children" | "popover" | "open"> {
-  /** Renders the element that opens the flyout and anchors it. Spread the props on a `<button>`. */
-  trigger?: ((props: PopoverTriggerProps) => ReactNode) | undefined;
+  /**
+   * The element that opens the flyout and anchors it: a `<button>` element that receives the trigger props, or a
+   * function that renders one from them.
+   */
+  trigger?: OverlayTrigger<PopoverTriggerProps> | undefined;
+  /**
+   * Anchors the flyout to another element, such as a calendar cell or the point the user tapped, instead of the
+   * trigger. Pass the element or a ref to it. Without a trigger, focus returns to where it was before the flyout
+   * opened.
+   */
+  anchor?: OverlayAnchor | undefined;
   /** Optional heading; it names the flyout for assistive technology. Without it, pass `aria-label`. */
   title?: ReactNode;
   /** Side of the trigger the flyout opens on. The default is `top`; flips when there is no room. */
@@ -30,6 +43,7 @@ export interface FlyoutProps extends Omit<ComponentPropsWithRef<"dialog">, "titl
  */
 export function Flyout({
   trigger,
+  anchor: anchorTarget,
   title,
   placement = "top",
   open,
@@ -59,18 +73,19 @@ export function Flyout({
     },
     source: (element) => element.ownerDocument.getElementById(triggerId) ?? undefined,
   });
+  useAnchor(anchorTarget, anchor, popover.open);
   const close = (): void => popover.setOpen(false);
   const mergedRef = useMemo(() => mergeRefs(ref, popover.ref), [ref, popover.ref]);
 
   return (
     <>
-      {trigger?.({
+      {renderTrigger(trigger, {
         id: triggerId,
         popoverTarget: flyoutId,
         "aria-haspopup": "dialog",
         "aria-expanded": popover.open,
         "aria-controls": flyoutId,
-        style: { anchorName: anchor },
+        style: anchorTarget ? {} : { anchorName: anchor },
       })}
       <MetroPortal>
         <dialog

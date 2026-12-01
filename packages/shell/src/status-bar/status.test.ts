@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { connectionKind, dataConnectionLabel, formatStatusTime, signalBars } from "./status.js";
 
 describe("status indicators", () => {

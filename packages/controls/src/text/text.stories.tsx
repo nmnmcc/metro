@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { Text } from "./text.js";
 

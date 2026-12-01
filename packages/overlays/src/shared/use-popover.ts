@@ -1,8 +1,11 @@
 import { useControllableState, useEvent } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion, useEnterTransition } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import { bindPanel } from "@ui-sdk/core";
 import { useCallback, useLayoutEffect, useReducer, useState } from "react";
 import type { RefCallback } from "react";
+
+type Opening = "mount" | "instant" | "animate";
 
 export interface PopoverStateOptions {
   open?: boolean | undefined;
@@ -28,7 +31,9 @@ export interface PopoverState {
 }
 
 /**
- * Keeps React state and a native popover (`popover="auto" | "hint" | "manual"`) in sync.
+ * Keeps React state and a native popover (`popover="auto" | "hint" | "manual"`) in sync. The browser owns the top
+ * layer and light dismiss, `@nmnmcc/metro-motion` plays the keyframes, and UI SDK's panel binding writes the presence
+ * attributes and returns focus to the invoker.
  */
 export function usePopoverState({
   open: openProp,
@@ -75,6 +80,7 @@ export function usePopoverState({
     setState(opening);
     if (!opening) hidden(node);
   });
+  const entering = useEvent(() => animateEnter);
   const animatePopup = useEvent((node: HTMLElement, opening: boolean): MotionPlayback | undefined => {
     if (!anchored || (opening && !animateEnter)) return;
     const from = getComputedStyle(node).getPropertyValue("--metro-popup-from").trim() || "0 0";
@@ -85,13 +91,32 @@ export function usePopoverState({
     (node) => {
       setElement(node);
       if (!node) return;
-      const document = node.ownerDocument;
       let invoker: HTMLElement | null = null;
-      let previousFocus: Element | null = null;
       let revision = 0;
       let openingRequest: ReturnType<typeof setTimeout> | undefined;
       let applyFocus: (() => void) | undefined;
-      const unbind = bindPopoverMotion(node, {
+      let notify: (() => void) | undefined;
+      const panel = { open: false, exiting: false, opening: "mount" as Opening };
+      const unbindPanel = bindPanel(node, {
+        size() {},
+        isOpen: () => panel.open,
+        isExiting: () => panel.exiting,
+        isFindable: () => false,
+        opening: () => panel.opening,
+        reveal() {},
+        trigger: () => invoker ?? undefined,
+        subscribe(listener) {
+          notify = listener;
+          return () => {
+            notify = undefined;
+          };
+        },
+        settled() {},
+        exited() {
+          panel.exiting = false;
+        },
+      });
+      const unbindMotion = bindPopoverMotion(node, {
         play(opening, event) {
           clearTimeout(openingRequest);
           const current = ++revision;
@@ -103,45 +128,46 @@ export function usePopoverState({
             }, 0);
             return;
           }
+          applyFocus = undefined;
           if (opening) {
             invoker = event.source instanceof HTMLElement ? event.source : null;
-            previousFocus = document.activeElement;
-          } else {
-            hiding(node);
-          }
-          const target = !opening && node.contains(document.activeElement) ? invoker : null;
-          const focus = (): void => {
-            if (!node.isConnected || current !== revision || node.matches(":popover-open") !== opening) return;
-            if (applyFocus !== focus) return;
-            applyFocus = undefined;
-            if (opening) {
+            const focus = (): void => {
+              if (!node.isConnected || current !== revision || !node.matches(":popover-open")) return;
+              if (applyFocus !== focus) return;
+              applyFocus = undefined;
               shown(node);
-              return;
-            }
-            // Pointer activation in WebKit can leave the previous control focused until the popover takes focus.
-            const active = document.activeElement;
-            if (active === previousFocus || active === document.body || node.contains(active)) {
-              target?.focus({ preventScroll: true });
-            }
-          };
-          applyFocus = focus;
-          queueMicrotask(focus);
-          if (event.defaultPrevented) return;
-          return animatePopup(node, opening);
+            };
+            applyFocus = focus;
+            queueMicrotask(focus);
+            if (event.defaultPrevented) return;
+            return animatePopup(node, opening);
+          }
+          hiding(node);
+          const playback = animatePopup(node, opening);
+          // Closing cannot be canceled. The binding moves focus from inside to the invoker before the browser
+          // restores it, and keeps the exit attributes while the native display and overlay transitions run.
+          Object.assign(panel, { open: false, exiting: true });
+          notify?.();
+          return playback;
         },
         onToggle(opening) {
           // A trusted invoker may run the microtask before the browser commits the top-layer change.
           applyFocus?.();
+          if (opening && !panel.open) {
+            Object.assign(panel, { open: true, exiting: false, opening: entering() ? "animate" : "mount" });
+            notify?.();
+          }
           didToggle(node, opening);
         },
       });
       return () => {
         revision += 1;
         clearTimeout(openingRequest);
-        unbind();
+        unbindMotion();
+        unbindPanel();
       };
     },
-    [animatePopup, controlledClosed, didToggle, hiding, requestOpening, shown],
+    [animatePopup, controlledClosed, didToggle, entering, hiding, requestOpening, shown],
   );
 
   const synchronize = useEvent((target: HTMLElement | null) => {

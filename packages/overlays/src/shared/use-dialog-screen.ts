@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+
 import { providerOf, screenRect } from "./dom.js";
 
 /** Tracks the app window from the request to open until the native modal leaves the top layer. */

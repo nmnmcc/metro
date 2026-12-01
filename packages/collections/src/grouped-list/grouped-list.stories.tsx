@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
+
 import type { ItemGroup } from "../shared/types.js";
 import { GroupedList } from "./grouped-list.js";
 import type { GroupedListProps } from "./grouped-list.js";
@@ -82,10 +83,10 @@ const contacts: Contact[] = names.map((name, index) => ({
 }));
 
 function alphabet(list: readonly Contact[]): ItemGroup<Contact>[] {
-  return ["#", ..."abcdefghijklmnopqrstuvwxyz"].map((letter) => ({
+  return Array.from("#abcdefghijklmnopqrstuvwxyz").map((letter) => ({
     key: letter,
     items: list.filter((contact) =>
-      letter === "#" ? !/^[a-z]/i.test(contact.name) : contact.name.toLowerCase().startsWith(letter),
+      letter === "#" ? !/^[a-z]/iu.test(contact.name) : contact.name.toLowerCase().startsWith(letter),
     ),
   }));
 }
@@ -133,13 +134,15 @@ export const People: Story = {
     const header = await canvas.findByRole("button", { name: "#, show all groups" });
     // Group headers are accent squares; the list is grouped for assistive technology.
     await waitFor(() => expect(canvas.getAllByRole("group")[0]).toHaveAccessibleName("a"));
-    await userEvent.click(canvas.getAllByRole("option")[0] as HTMLElement);
+    const firstOption = canvas.getAllByRole("option").at(0);
+    if (!firstOption) throw new Error("Expected a contact");
+    await userEvent.click(firstOption);
     await expect(args.onItemClick).toHaveBeenCalledWith(contacts[0], "c1");
 
     await userEvent.click(header);
     const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
     await expect(dialog).toHaveAttribute("open");
-    const tiles = within(dialog).getAllByRole("button", { name: /^.$/ });
+    const tiles = within(dialog).getAllByRole("button", { name: /^.$/u });
     await expect(tiles).toHaveLength(27);
     // Empty groups are dimmed and unavailable.
     await expect(within(dialog).getByRole("button", { name: "q" })).toBeDisabled();
@@ -256,11 +259,9 @@ export const PhotoGrid: StoryObj<GroupedListProps<Shot>> = {
       getLabel={(shot) => shot.title}
       selectionMode="multiple"
       renderItem={(shot) => (
-        <div
-          role="img"
-          aria-label={shot.title}
-          style={{ inlineSize: "100%", blockSize: "100%", background: `oklch(0.5 0.12 ${shot.hue})` }}
-        />
+        <div style={{ inlineSize: "100%", blockSize: "100%", background: `oklch(0.5 0.12 ${shot.hue})` }}>
+          <span className="metro-visually-hidden">{shot.title}</span>
+        </div>
       )}
       style={{ blockSize: 600 }}
     />
@@ -268,10 +269,9 @@ export const PhotoGrid: StoryObj<GroupedListProps<Shot>> = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = within(canvasElement.ownerDocument.body);
     await waitFor(() => {
-      const [first, second] = canvas.getAllByRole("option");
-      expect(Math.round(first?.getBoundingClientRect().top ?? 0)).toBe(
-        Math.round(second?.getBoundingClientRect().top ?? 1),
-      );
+      const tops = canvas.getAllByRole("option").map((option) => Math.round(option.getBoundingClientRect().top));
+      expect(tops.length).toBeGreaterThan(1);
+      expect(tops.at(0)).toBe(tops.at(1));
     });
     // Longer group names use the list arrangement of the jump list.
     await userEvent.click(canvas.getByRole("button", { name: "January, show all groups" }));

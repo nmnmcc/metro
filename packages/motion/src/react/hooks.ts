@@ -1,11 +1,12 @@
 import { animateIn, animateOut } from "@ui-sdk/core";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { RefCallback, RefObject } from "react";
+
 import { createMotionController } from "../primitives/controller.js";
 import type { MotionPlayback } from "../primitives/run.js";
-import { durations } from "../primitives/timing.js";
 import { attachTilt } from "../primitives/tilt.js";
 import type { TiltOptions } from "../primitives/tilt.js";
+import { durations } from "../primitives/timing.js";
 
 /** Enables entrance motion once the component has rendered in its closed state. */
 export function useEnterTransition(open: boolean): boolean {
@@ -38,7 +39,8 @@ export function useMotionChange<T extends Element, Value>(
   useLayoutEffect(() => () => controller.cancel(), [controller]);
 }
 
-export { useMotionChange as useOpenMotion };
+/** The same hook as `useMotionChange`, named for open and closed surfaces. */
+export const useOpenMotion: typeof useMotionChange = useMotionChange;
 
 /** Keeps a fading element present until its current exit reaches zero opacity. */
 export function useFadePresence<T extends HTMLElement>(
@@ -80,7 +82,10 @@ export function useFadePresence<T extends HTMLElement>(
   return shown;
 }
 
-/** Applies the Metro tilt effect to an element: `<div ref={useTilt()} />`. Re-attaches when options change. */
+/**
+ * Applies the Metro tilt effect to an element: `<div ref={useTilt()} />`. Re-attaches when options change. Reduced
+ * motion keeps the element in place.
+ */
 export function useTilt<T extends HTMLElement>({
   disabled = false,
   maxAngle = 0.3,

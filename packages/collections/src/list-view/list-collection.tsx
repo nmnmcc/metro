@@ -10,12 +10,13 @@ import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
+
 import { fitLanes } from "../grid-view/layout.js";
-import { Announcer, SelectionCheck, SelectionCorner } from "../shared/parts.js";
 import { CollectionItem } from "../shared/collection-item.js";
 import { useCssLengths, useLoadMore } from "../shared/hooks.js";
 import { listCells, wrapCells } from "../shared/navigation.js";
 import type { Cell } from "../shared/navigation.js";
+import { Announcer, SelectionCheck, SelectionCorner } from "../shared/parts.js";
 import { defaultMessages, flatten } from "../shared/types.js";
 import type { Entry, FlatGroup, ItemGroup, ListViewCommonProps } from "../shared/types.js";
 import { useItemsView } from "../shared/use-items-view.js";
@@ -81,6 +82,7 @@ export function ListCollection<T>({
   defaultSelectedKeys,
   onSelectionChange,
   onItemClick,
+  getItemHref,
   reorderable = false,
   onReorder,
   hasMoreItems = false,
@@ -219,7 +221,7 @@ export function ListCollection<T>({
       onSelectionChange?.(keys);
       if (edge) setSelecting(keys.length > 0);
     },
-    itemClickEnabled: onItemClick !== undefined && !(edge && selecting),
+    itemClickEnabled: (onItemClick !== undefined || getItemHref !== undefined) && !(edge && selecting),
     onItemClick,
     reorderable: canReorder,
     onReorder: (from, to) => {
@@ -348,7 +350,9 @@ export function ListCollection<T>({
   for (const virtualRow of virtualRows) {
     const row = rows[virtualRow.index];
     if (!row) continue;
-    byGroup.set(row.group, [...(byGroup.get(row.group) ?? []), virtualRow]);
+    const list = byGroup.get(row.group);
+    if (list) list.push(virtualRow);
+    else byGroup.set(row.group, [virtualRow]);
   }
   const phoneCheck = platform === "phone" && multi;
 
@@ -365,6 +369,7 @@ export function ListCollection<T>({
         axis="vertical"
         platform={platform}
         className={`${rootClassName}-item`}
+        href={getItemHref?.(entry.item, entry.key)}
         selectable={selectionMode !== "none"}
         reorderable={canReorder}
         count={flat.entries.length}
@@ -373,6 +378,7 @@ export function ListCollection<T>({
         phoneSelecting={phoneCheck ? selecting : undefined}
         chrome={platform === "phone" ? phoneCheck ? <SelectionCheck /> : null : <SelectionCorner />}
         measureIndex={measureIndex}
+        groupAnchor={grouped ? flat.groups[entry.group]?.group.key : undefined}
         edgeEntry={edge && !selecting}
       >
         {renderItem(entry.item, {
@@ -460,7 +466,6 @@ export function ListCollection<T>({
             aria-labelledby={ariaLabelledBy}
             aria-describedby={ariaDescribedBy}
             aria-multiselectable={view.multiselectable || undefined}
-            aria-busy={hasMoreItems || undefined}
             className={`${rootClassName}-listbox`}
             onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
               onKeyDown?.(event);

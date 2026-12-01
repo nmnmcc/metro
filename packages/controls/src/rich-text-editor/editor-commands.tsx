@@ -1,10 +1,25 @@
+import { HistoryExtension } from "@lexical/history";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { Icon, useMetroDirection } from "@nmnmcc/metro-core";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
+import { Icon, useEvent, useMetroDirection } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
 import { $getRoot, $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, SKIP_DOM_SELECTION_TAG } from "lexical";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactElement } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactElement, Ref } from "react";
+
 import { ToggleButton } from "../toggle-button/toggle-button.js";
+import type { AnyRichTextExtension } from "./extension.js";
+
+export type { AnyRichTextExtension } from "./extension.js";
+import { $readFormats, createRichTextCommands, emptyFormatState, sameFormats } from "./rich-text-commands.js";
+import type { RichTextEditorCommands, RichTextFormatState } from "./rich-text-commands.js";
+
+export type {
+  RichTextEditorCommands,
+  RichTextFormatState,
+  RichTextListType,
+  RichTextTextFormat,
+} from "./rich-text-commands.js";
 
 /** Formats the command row toggles. */
 export type RichTextFormat = "bold" | "italic" | "underline";
@@ -132,5 +147,43 @@ export function FormatCommands({
         </ToggleButton>
       ))}
     </div>
+  );
+}
+
+/**
+ * Hands the editor's commands to `commandsRef` and reports the formats at the selection to `onFormatsChange`
+ * after every change of the document, the selection or the undo history.
+ */
+export function useRichTextCommands(
+  commandsRef: Ref<RichTextEditorCommands> | undefined,
+  onFormatsChange: ((formats: RichTextFormatState) => void) | undefined,
+  extensions: readonly AnyRichTextExtension[],
+  plainPaste: boolean,
+): void {
+  const [editor] = useLexicalComposerContext();
+  const canUndo = useExtensionSignalValue(HistoryExtension, "canUndo");
+  const canRedo = useExtensionSignalValue(HistoryExtension, "canRedo");
+  const formats = useRef<RichTextFormatState>(emptyFormatState);
+  const history = useRef({ canUndo, canRedo });
+  const plain = useRef(plainPaste);
+  useLayoutEffect(() => {
+    plain.current = plainPaste;
+  }, [plainPaste]);
+  const publish = useEvent(() => {
+    const read = editor.getEditorState().read(() => $readFormats(history.current, extensions), { editor });
+    const next = read ?? { ...formats.current, ...history.current };
+    if (sameFormats(next, formats.current)) return;
+    formats.current = next;
+    onFormatsChange?.(next);
+  });
+  useLayoutEffect(() => {
+    history.current = { canUndo, canRedo };
+    publish();
+  }, [canUndo, canRedo, publish]);
+  useLayoutEffect(() => editor.registerUpdateListener(() => publish()), [editor, publish]);
+  useImperativeHandle(
+    commandsRef,
+    () => createRichTextCommands(editor, () => formats.current, { extensions, plainPaste: () => plain.current }),
+    [editor, extensions],
   );
 }

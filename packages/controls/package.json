@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "description": "Metro controls for input, forms, text, and progress.",
   "license": "UNLICENSED",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": [
     "**/*.css"
-  ],
-  "files": [
-    "dist"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -16,25 +16,23 @@
     "./styles.css": "./src/styles.css"
   },
   "publishConfig": {
-    "access": "public",
     "exports": {
       ".": "./dist/index.js",
       "./package.json": "./package.json",
       "./styles.css": "./dist/styles.css"
-    }
+    },
+    "access": "public"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json"
   },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
   "dependencies": {
+    "@lexical/clipboard": "0.53.0",
     "@lexical/history": "0.53.0",
     "@lexical/react": "0.53.0",
     "@lexical/rich-text": "0.53.0",
     "@lexical/selection": "0.53.0",
+    "@lexical/table": "0.53.0",
     "@lexical/utils": "0.53.0",
     "@nmnmcc/metro-core": "workspace:^",
     "@nmnmcc/metro-motion": "workspace:^",
@@ -51,5 +49,9 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

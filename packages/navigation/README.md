@@ -1,6 +1,6 @@
 # @nmnmcc/metro-navigation
 
-This React 19 package provides `Page`, `Hub` and `HubSection`, `PanRegion`, `Panorama` and `PanoramaSection`, `Pivot` and `PivotTab`, `SemanticZoom`, and `FlipView`. Import `@nmnmcc/metro-navigation/styles.css` for the `metro.navigation` CSS layer.
+This React 19 package provides `Page`, `Hub` and `HubSection`, `PanRegion`, `Panorama` and `PanoramaSection`, `Pivot` and `PivotTab`, `SemanticZoom`, `FlipView`, `HubHero`, and `Splitter`. Import `@nmnmcc/metro-navigation/styles.css` for the `metro.navigation` CSS layer.
 
 Each component reads `useMetroPlatform()`. Desktop uses the 20 px wide-page grid. Phone sizes use logical pixels on a 480-unit screen, written as `calc(n * var(--metro-wp))`. CSS logical properties and gesture rules mirror the layout and input for right-to-left writing. Container queries on `MetroProvider` (`container: metro`) use the space the app actually has.
 
@@ -48,7 +48,39 @@ On phones, the title panel padding is 12 / 17 / 0 / 28. The app title is 20 px i
 - The vertical wheel pans sideways. Shift, Ctrl, and Alt keep their usual wheel behavior, as do `textarea`, `select`, and `[data-metro-native-scroll]`. When the region has focus, Left and Right move 60 px, Page Up and Page Down move one viewport, and Home and End go to the ends.
 - A section header is plain text by default. Add `headerLink` to open the full section as a link, or `onHeaderClick` to use a button. The link gets the header text and a chevron. From a header, Left and Right move focus between interactive headers and bring their sections into view. The keys mirror in right-to-left layouts. When sections stack, use Up and Down. Page Up and Page Down also line the header up with the start guide. Home and End pan to the ends and keep focus where it is.
 - The section's `value` becomes its `data-metro-anchor` for Semantic Zoom and view restore. When the scroll axis changes, the hub brings the focused anchor, or the first visible anchor, back into view and keeps focus.
+- Arrow keys move focus to the nearest link, button, or other tab stop on screen in that direction, across sections. They follow the screen, so they need no mirroring. Fields, lists, grids, menus, and other parts that use the arrow keys keep them. Set `arrowNavigation={false}` to turn this off.
+- A `headerLink` that has its own text keeps it; an empty link shows `header`.
+- Set `sectionHeaderAlign="title"` for a hub without a page title, such as a weather hub over a photo. Each header's text sits on the title baseline (`--metro-title-baseline`, 100 px wide) and its items start at the content top (`--metro-content-top`, 140 px).
 - Use `PanRegion` for wide content that pans without the Hub's section keys.
+
+### HubHero
+
+```tsx
+<Page title="Travel" axis="responsive">
+  <Hub label="Travel home">
+    <HubHero label="Featured destination" value="hero">{photoAndCaption}</HubHero>
+    <HubSection header="Featured">…</HubSection>
+  </Hub>
+</Page>
+```
+
+- A full-bleed lead section without a header. Stacked, it runs edge to edge. While the hub pans sideways, it runs from the window's start edge and fills the hub's height; set `--metro-hub-hero-size` to change its width (72% of the window, at most 80rem, by default).
+- Inside a `Page` on desktop, the page header lies over the hero and the hub fills the window, with sections keeping the content top. The page has `data-hero`. While the middle of the title lies over the hero, the page also has `data-over-hero` and the title turns light. Once the hero pans or scrolls away, the title returns to the theme's text color. Phones keep the title above the hub.
+
+## Splitter
+
+```tsx
+<div style={{ display: "flex" }}>
+  <section id="list" style={{ flexBasis: `${split}%` }}>…</section>
+  <Splitter label="Resize Reading List" controls="list" min={25} max={60} value={split} onValueChange={setSplit} />
+  <section>…</section>
+</div>
+```
+
+- A WAI-ARIA window splitter: a focusable `<hr>` (role `separator`) with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-controls`, and an optional `aria-valuetext` from `getValueText`.
+- The value is the primary pane's share of the container the panes share, in percent. Size the pane from it.
+- Drag the bar, or use the arrow keys along its axis (`step`, or `largeStep` with Shift), Home for `min`, and End for `max`. Enter collapses the pane to `collapsedValue` (the default is `min`) and Enter again brings back the earlier value. Keys and drags move the bar on screen, so they mirror on their own in right-to-left layouts.
+- `orientation="horizontal"` puts the bar between stacked panes. `disabled` takes it out of the tab order.
 
 ## Panorama
 
@@ -102,6 +134,8 @@ Use `PivotTab` children to keep the React header, content, and panel props toget
 - To zoom in, spread, use Ctrl + wheel up or Ctrl + Plus, or pick a group. The switch also works in either direction. The focused anchor, or first visible anchor, comes into view in the other view. Focus moves to its first focusable element, such as a heading with `tabIndex=-1`. Picking a group opens the item view at that group.
 - On desktop, the outgoing view scales to 0.65 and the incoming view starts at 1/0.65. Set `zoomFactor` from 0.2 to 0.8 to change these sizes. The two views fade and scale around the gesture point over 333 ms with ease-in-out. Phones use a cross-fade. Reduced motion switches at once. Trying to zoom past the last view moves it a little.
 - The desktop zoom-out button is a 25 px square with a 48 px input area. It sits 21 px above the bottom and 4 px from the end edge. It fades in after more than 8 px of mouse movement and fades out after 3 s at rest. It uses `aria-hidden` and stays out of the tab order. Ctrl + Minus or Plus and the optional visible switch give keyboard and assistive technology users a way to switch.
+- Items may carry their own `data-metro-anchor` for view restore. Zooming out from one walks out to the nearest anchor that the overview also has, which is its group.
+- With a fixed block size on the root, the stage and the showing view fill it, so a `GridView` or `PanRegion` inside can use `block-size: 100%`.
 - Use `locked` to keep the current view. Use `zoomedOut`, `defaultZoomedOut`, and `onZoomedOutChange` to set or track it. Set `axis` to keep the overview and item view on the same pan axis.
 
 ## FlipView
@@ -166,5 +200,7 @@ These sources show the behavior and sizes that Metro follows. Metro uses React a
   buttons, their 3 s fade, the fade-out/enter-content navigation and the keyboard map (arrows, Page Up/Down,
   Home/End, no wrap) come from observations of the desktop UI; the hub's header keyboard navigation (arrows move
   between headers, Page Up/Down align a header with the start, Home/End pan without moving focus) likewise.
+- https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/ — window splitter roles, values and keys (arrows,
+  Home, End, Enter to collapse and restore).
 - `docs/METRO.md` — the required grid (§2), navigation and Semantic Zoom rules (§4), gestures (§7), motion (§8),
   layout changes (§9.1), RTL (§10) and reference layouts (§11).

@@ -1,10 +1,11 @@
 import { Icon, classes } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
 import { useEnterTransition } from "@nmnmcc/metro-motion";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+
 import { Button } from "../button/button.js";
 
-export interface NoticeProps {
+export interface NoticeProps extends Omit<ComponentPropsWithRef<"div">, "children" | "hidden" | "inert"> {
   /** Shows the bar. Closed bars stay mounted but hidden and inert. `true` by default. */
   open?: boolean;
   children: ReactNode;
@@ -14,7 +15,6 @@ export interface NoticeProps {
   action?: ReactNode;
   /** A close control with a text label. */
   close?: { label: string; onClose: () => void };
-  className?: string;
 }
 
 const glyphs: Readonly<Record<NonNullable<NoticeProps["kind"]>, IconName>> = {
@@ -26,12 +26,22 @@ const glyphs: Readonly<Record<NonNullable<NoticeProps["kind"]>, IconName>> = {
 
 /**
  * A bar at the top of the page for an error, warning, status, or success that lets work go on. Show the action
- * users can take and a close control with a text label. The bar slides in and out at the top.
+ * users can take and a close control with a text label. The bar slides in and out at the top. Other props go to
+ * the outer bar.
  */
-export function Notice({ kind = "info", children, action, close, className, open = true }: NoticeProps): ReactElement {
+export function Notice({
+  kind = "info",
+  children,
+  action,
+  close,
+  className,
+  open = true,
+  ...props
+}: NoticeProps): ReactElement {
   const animateEnter = useEnterTransition(open);
   return (
     <div
+      {...props}
       data-kind={kind}
       data-animate-enter={animateEnter ? "" : undefined}
       hidden={!open}

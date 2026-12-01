@@ -15,7 +15,10 @@
     white-space: normal;
   }
 
-  /* Button: square corners, 2 px border, inverted when pressed (high-contrast two-state). */
+  /*
+   * Button: square corners, a 2 px border and a semibold label in the 14 / 20 action-label size. Pressing inverts
+   * it to the pressed colors.
+   */
   .metro-button {
     display: inline-flex;
     align-items: center;
@@ -26,7 +29,7 @@
     border-radius: 0;
     color: var(--metro-text);
     background: transparent;
-    font: 600 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
+    font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-align: center;
     overflow-wrap: anywhere;
     cursor: pointer;
@@ -50,7 +53,7 @@
     border-color: var(--metro-disabled);
     cursor: default;
   }
-  /* ToggleButton: checked state is the inverted fill in the accent. */
+  /* ToggleButton: on fills it with the accent color. */
   .metro-toggle-button[data-pressed] {
     color: var(--metro-on-accent);
     background: var(--metro-accent);
@@ -149,6 +152,10 @@
   .metro-choice:has(> .metro-checkbox-control[data-readonly]) {
     cursor: default;
   }
+  /*
+   * Checkbox: a 20 px square on the input surface with a 2 px border. Checked and mixed draw a glyph in the input
+   * text color; the box itself never changes color. Pressing inverts the box to the pressed colors.
+   */
   .metro-checkbox-control {
     flex: none;
     display: grid;
@@ -157,31 +164,19 @@
     cursor: inherit;
     inline-size: 1.25rem;
     block-size: 1.25rem;
-    border: var(--metro-border-width) solid var(--metro-text);
-    color: var(--metro-text);
-    background: transparent;
+    border: var(--metro-border-width) solid var(--metro-input-border);
+    color: var(--metro-input-text);
+    background: var(--metro-input);
     --metro-icon-size: 1rem;
   }
   .metro-checkbox-control:focus-visible {
     outline: none;
   }
-  .metro-checkbox-control:is(
-    [data-checked],
-    [data-indeterminate],
-    [data-state="checked"],
-    [data-state="indeterminate"]
-  ) {
-    color: var(--metro-on-accent);
-    background: var(--metro-accent);
-    border-color: var(--metro-accent-text);
-  }
   .metro-choice:where(:active:not([data-disabled]))
     .metro-checkbox-control:where(:not(:disabled, [data-disabled], [data-readonly])) {
-    background: var(--metro-hover);
-
-    &:is([data-checked], [data-indeterminate]) {
-      background: var(--metro-accent-pressed);
-    }
+    color: var(--metro-on-pressed);
+    background: var(--metro-pressed);
+    border-color: var(--metro-pressed);
   }
   .metro-choice[data-disabled] .metro-checkbox-control,
   .metro-checkbox-control[data-disabled] {
@@ -190,15 +185,33 @@
     background: transparent;
   }
   .metro-choice[data-invalid] .metro-checkbox-control {
-    outline: 2px solid var(--metro-error);
+    border-color: var(--metro-error);
+  }
+
+  /* Phone: a 32 px box with a 3 px border and larger option text. */
+  :where([data-metro-platform="phone"]) .metro-choice:has(> .metro-checkbox-control) {
+    font-size: var(--metro-subtitle-size);
+    line-height: var(--metro-subtitle-leading);
+  }
+  :where([data-metro-platform="phone"]) .metro-choice > .metro-checkbox-control {
+    inline-size: calc(32 * var(--metro-wp));
+    block-size: calc(32 * var(--metro-wp));
+    border-width: calc(3 * var(--metro-wp));
+    --metro-icon-size: calc(24 * var(--metro-wp));
   }
 
   @media (hover: hover) {
     .metro-button:where(:hover:not(:active, :disabled, [aria-disabled="true"], [aria-pressed="true"])) {
       background: var(--metro-hover);
     }
-    .metro-button--accent:where(:hover:not(:active, :disabled, [aria-disabled="true"])) {
+    .metro-button--accent:where(:hover:not(:active, :disabled, [aria-disabled="true"])),
+    .metro-toggle-button[data-pressed]:where(:hover:not(:active, :disabled, [aria-disabled="true"])) {
       background: var(--metro-accent-hover);
+      border-color: var(--metro-accent-hover);
+    }
+    .metro-choice:where(:hover:not(:active, [data-disabled]))
+      .metro-checkbox-control:where(:not(:disabled, [data-disabled], [data-readonly])) {
+      border-color: var(--metro-input-hover-border);
     }
     .metro-icon-button:where(:hover:not(:active, :disabled, [aria-disabled="true"])) .metro-icon-button-glyph {
       background: var(--metro-hover);
@@ -219,13 +232,7 @@
     }
     .metro-button--accent:not(:disabled, [aria-disabled="true"]),
     .metro-button:active:not(:disabled, [aria-disabled="true"], [data-metro-press="managed"]),
-    .metro-toggle-button[data-pressed]:not(:disabled, [aria-disabled="true"]),
-    .metro-checkbox-control:where(:not(:disabled, [data-disabled])):is(
-        [data-checked],
-        [data-indeterminate],
-        [data-state="checked"],
-        [data-state="indeterminate"]
-      ) {
+    .metro-toggle-button[data-pressed]:not(:disabled, [aria-disabled="true"]) {
       forced-color-adjust: none;
       color: HighlightText;
       background: Highlight;

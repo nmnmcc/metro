@@ -1,8 +1,10 @@
+import type { LayerSpecification } from "maplibre-gl";
 import type { ReactElement } from "react";
+
 import { useMapContext } from "./context.js";
 import { areaFeature, lineFeature } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
-import { useGeoJsonLayers, useLayerId } from "./map-layers.js";
+import { layerSource, useGeoJsonLayers, useLayerId } from "./map-layers.js";
 
 export interface MapLineProps {
   /** Points along the line. */
@@ -35,37 +37,27 @@ export function MapLine({
   const stroke = width ?? (route ? 6 : 4);
   const lineColor = context.resolveColor(color);
   const casing = context.resolveColor("var(--metro-canvas)");
-  const data = lineFeature(path);
-  useGeoJsonLayers(
-    context,
-    layerId,
-    data,
-    (source) => [
-      ...(route
-        ? [
-            {
-              id: `${layerId}-casing`,
-              type: "line" as const,
-              source,
-              layout: { "line-cap": "round" as const, "line-join": "round" as const },
-              paint: { "line-color": casing, "line-width": stroke + 4 },
-            },
-          ]
-        : []),
-      {
-        id: `${layerId}-line`,
-        type: "line" as const,
-        source,
-        layout: {
-          "line-cap": route ? ("round" as const) : ("butt" as const),
-          "line-join": route ? ("round" as const) : ("miter" as const),
+  const source = layerSource(layerId);
+  const line: LayerSpecification = {
+    id: `${layerId}-line`,
+    type: "line",
+    source,
+    layout: { "line-cap": route ? "round" : "butt", "line-join": route ? "round" : "miter" },
+    paint: { "line-color": lineColor, "line-width": stroke, ...(dashed ? { "line-dasharray": [2, 1.5] } : {}) },
+  };
+  const layers: LayerSpecification[] = route
+    ? [
+        {
+          id: `${layerId}-casing`,
+          type: "line",
+          source,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": casing, "line-width": stroke + 4 },
         },
-        paint: { "line-color": lineColor, "line-width": stroke, ...(dashed ? { "line-dasharray": [2, 1.5] } : {}) },
-      },
-    ],
-    JSON.stringify(data.geometry.coordinates),
-    JSON.stringify([lineColor, casing, stroke, dashed, route]),
-  );
+        line,
+      ]
+    : [line];
+  useGeoJsonLayers(context, layerId, lineFeature(path), layers);
   return label && context.status !== "loading" ? (
     <ShapeLabel text={label} unavailable={context.status !== "ready"} />
   ) : null;
@@ -86,10 +78,12 @@ export interface MapAreaProps {
   id?: string;
 }
 
+const NO_HOLES: readonly (readonly GeoPoint[])[] = [];
+
 /** A filled region on the map (a district, a geofence, an accuracy area). */
 export function MapArea({
   path,
-  holes = [],
+  holes = NO_HOLES,
   fill = "var(--metro-accent)",
   fillOpacity = 0.25,
   stroke = "var(--metro-accent-text)",
@@ -101,35 +95,21 @@ export function MapArea({
   const layerId = useLayerId(id);
   const fillColor = context.resolveColor(fill);
   const strokeColor = context.resolveColor(stroke);
-  const data = areaFeature([path, ...holes]);
-  useGeoJsonLayers(
-    context,
-    layerId,
-    data,
-    (source) => [
-      { id: `${layerId}-fill`, type: "fill", source, paint: { "fill-color": fillColor, "fill-opacity": fillOpacity } },
-      {
-        id: `${layerId}-outline`,
-        type: "line",
-        source,
-        paint: { "line-color": strokeColor, "line-width": strokeWidth },
-      },
-    ],
-    JSON.stringify(data.geometry.coordinates),
-    JSON.stringify([fillColor, fillOpacity, strokeColor, strokeWidth]),
-  );
+  const source = layerSource(layerId);
+  useGeoJsonLayers(context, layerId, areaFeature([path, ...holes]), [
+    { id: `${layerId}-fill`, type: "fill", source, paint: { "fill-color": fillColor, "fill-opacity": fillOpacity } },
+    { id: `${layerId}-outline`, type: "line", source, paint: { "line-color": strokeColor, "line-width": strokeWidth } },
+  ]);
   return label && context.status !== "loading" ? (
     <ShapeLabel text={label} unavailable={context.status !== "ready"} />
   ) : null;
 }
 
+/** Names a shape for assistive technology. Without a drawn map it becomes an entry in the list of places. */
 function ShapeLabel({ text, unavailable }: { text: string; unavailable: boolean }): ReactElement {
-  return (
-    <span
-      role={unavailable ? "listitem" : undefined}
-      className={unavailable ? "metro-map-place-text" : "metro-visually-hidden"}
-    >
-      {text}
-    </span>
+  return unavailable ? (
+    <li className="metro-map-place metro-map-place-text">{text}</li>
+  ) : (
+    <span className="metro-visually-hidden">{text}</span>
   );
 }

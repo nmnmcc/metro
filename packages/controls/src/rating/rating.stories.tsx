@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+
+import { RatingDisplay } from "./rating-display.js";
 import { Rating } from "./rating.js";
 
 const meta = {
@@ -229,5 +231,27 @@ export const NativeForm: Story = {
     form.reset();
     await waitFor(() => expect(new FormData(form).get("rating")).toBe("0"));
     await expect(rating).toHaveAttribute("aria-valuetext", "No rating");
+  },
+};
+
+/** `RatingDisplay`: small read-only stars for a list or tile, with one spoken label and an optional count. */
+export const Display: Story = {
+  render: () => (
+    <ul style={{ display: "grid", gap: 10, padding: 0, margin: 0, listStyle: "none" }}>
+      <li>
+        <RatingDisplay value={4.5} count="1,204 reviews" />
+      </li>
+      <li>
+        <RatingDisplay value={3} max={4} getLabel={(value, max) => `${value} of ${max} stars`} />
+      </li>
+    </ul>
+  ),
+  play: async ({ canvas }) => {
+    const stars = canvas.getByRole("img", { name: "Rated 4.5 out of 5" });
+    await expect(stars.querySelectorAll(".metro-rating-star")).toHaveLength(5);
+    await expect(stars.querySelector("[data-fill='partial']")).not.toBeNull();
+    await expect(canvas.getByText("1,204 reviews")).toBeVisible();
+    await expect(canvas.getByRole("img", { name: "3 of 4 stars" })).toBeVisible();
+    await expect(canvas.queryByRole("slider")).toBeNull();
   },
 };

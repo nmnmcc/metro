@@ -5,6 +5,7 @@ import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
+
 import { Flyout } from "../flyout/flyout.js";
 import { AlertDialog, Dialog } from "./dialog.js";
 
@@ -60,7 +61,7 @@ export const Desktop: Story = {
       fireEvent.click(trigger);
       const dialog = await canvas.findByRole("dialog");
       fireEvent.click(canvas.getByRole("button", { name: "Close" }));
-      await waitFor(() => expect(dialog).toHaveAttribute("data-metro-closing"));
+      await waitFor(() => expect(dialog).toHaveAttribute("data-ending-style"));
       fireEvent.click(canvas.getByRole("button", { name: "Try again" }));
       await expect(onRetry).not.toHaveBeenCalled();
       await expect(onCloseAction).toHaveBeenCalledTimes(2);
@@ -170,7 +171,7 @@ export const DisabledSafeAction: Story = {
     await userEvent.keyboard("{Enter}{Escape}");
     await expect(onDelete).not.toHaveBeenCalled();
     await expect(dialog).toHaveAttribute("open");
-    await expect(dialog).not.toHaveAttribute("data-metro-closing");
+    await expect(dialog).not.toHaveAttribute("data-ending-style");
 
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Delete" })).toHaveFocus();
@@ -232,7 +233,7 @@ export const InterruptedPhone: Story = {
     }
     const before = getComputedStyle(dialog).transform;
     fireEvent.click(canvas.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(dialog).toHaveAttribute("data-metro-closing"));
+    await waitFor(() => expect(dialog).toHaveAttribute("data-ending-style"));
     expect(entering?.playState).toBe("idle");
     const leaving = dialog
       .getAnimations()
@@ -250,7 +251,7 @@ export const InterruptedPhone: Story = {
     const actual = new DOMMatrixReadOnly(getComputedStyle(dialog).transform).toFloat64Array();
     expect(actual.every((value, index) => Math.abs(value - (expected[index] ?? 0)) < 0.00001)).toBe(true);
     fireEvent.click(reopen);
-    await waitFor(() => expect(dialog).not.toHaveAttribute("data-metro-closing"));
+    await waitFor(() => expect(dialog).not.toHaveAttribute("data-ending-style"));
     await waitFor(() => expect(dialog.getAnimations()).toHaveLength(0));
     expect(dialog).toHaveAttribute("open");
     expect(getComputedStyle(dialog).transform).toBe("none");

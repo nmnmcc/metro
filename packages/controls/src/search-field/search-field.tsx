@@ -2,6 +2,7 @@ import { Icon, classes, useControllableState, useEvent } from "@nmnmcc/metro-cor
 import { createAutocompleteController } from "@ui-sdk/react/autocomplete";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, Ref } from "react";
+
 import { SuggestField, highlightMatch } from "../combobox/suggest-field.js";
 import type { SuggestEntry, SuggestGroup, SuggestInputProps } from "../combobox/suggest-field.js";
 import type { FieldProps } from "../field/field.js";

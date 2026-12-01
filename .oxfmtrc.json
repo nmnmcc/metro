@@ -11,13 +11,6 @@
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,
-  "ignorePatterns": [
-    "**/dist",
-    "**/storybook-static",
-    "**/playwright-report",
-    "**/test-results",
-    ".legacy",
-    ".devenv",
-    "**/*.md"
-  ]
+  "ignorePatterns": ["**/dist", "**/storybook-static", "**/playwright-report", "**/test-results", ".devenv", "**/*.md"],
+  "sortImports": true
 }

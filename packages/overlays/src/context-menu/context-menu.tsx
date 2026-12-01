@@ -19,13 +19,15 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
+
 import { MenuContext } from "../menu/menu-context.js";
 import { anchorName, domId, screenRect } from "../shared/dom.js";
+import { PopupPortal } from "../shared/popup-portal.js";
 import { usePopoverState } from "../shared/use-popover.js";
-import { phoneMenuWidth, placePhoneMenu } from "./phone-placement.js";
-import type { PhoneMenuFrame } from "./phone-placement.js";
 import { unfoldMenu, zoomOutPage } from "./phone-motion.js";
 import type { PageZoom } from "./phone-motion.js";
+import { phoneMenuWidth, placePhoneMenu } from "./phone-placement.js";
+import type { PhoneMenuFrame } from "./phone-placement.js";
 
 /** A point (pointer position) or a rectangle (a text selection or an item), in viewport coordinates. */
 export interface ContextMenuAnchor {
@@ -131,11 +133,11 @@ const desktopPlacement = { above: "top", below: "bottom", start: "start", end: "
  * Opens by right-click, by press-and-hold (touch or pen), by Shift+F10 or the Menu key, or by the app at a point
  * or around a selection. Text fields keep the browser's own clipboard menu.
  *
- * - Desktop: a white list just above the pointer or finger (or beside the selection), flipping when there is no
- *   room.
+ * - Desktop: a list in the surface colors just above the pointer or finger, centered on it, or beside the
+ *   selection. It moves to the other side when there is no room.
  * - Phone: a full-width band below or above the owner that unfolds into view while the page zooms out to 94% and
- *   fades
- * 30% toward the canvas; the owner stays lifted at full size. Tapping outside or Back (Esc) closes it.
+ *   fades 30% toward the canvas. The owner stays at full size above the shade. Tapping outside or Back (Esc)
+ *   closes it.
  */
 export function ContextMenu({
   items,
@@ -171,7 +173,16 @@ export function ContextMenu({
   const releasingZoom = useRef<PageZoom | null>(null);
   const unfolding = useRef<AbortController | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
-  const position = useMemo(() => request ?? (anchor ? fromAnchor(anchor) : null), [anchor, request]);
+  // Callers often pass `anchor` as a new object each render; compare its numbers so effects run only on a move.
+  const { x: anchorX, y: anchorY, width: anchorWidth, height: anchorHeight } = anchor ?? {};
+  const position = useMemo(
+    () =>
+      request ??
+      (anchorX === undefined || anchorY === undefined
+        ? null
+        : fromAnchor({ x: anchorX, y: anchorY, width: anchorWidth, height: anchorHeight })),
+    [anchorHeight, anchorWidth, anchorX, anchorY, request],
+  );
   const pendingRightClick = useRef<Request | null>(null);
   const holdContact = useRef<Contact | null>(null);
   const captureOnOpen = useRef<Contact | null>(null);
@@ -221,7 +232,6 @@ export function ContextMenu({
   const close = useCallback(() => setOpen(false), [setOpen]);
   const context = useMemo(() => ({ close }), [close]);
   const keyboard = useMenuKeyboard(close);
-  const menuRef = useMemo(() => mergeRefs<HTMLDivElement>(popover.ref), [popover.ref]);
   const ownerRef = useMemo(() => mergeRefs(ref, owner), [ref]);
 
   const openAt = (next: Request): void => {
@@ -393,10 +403,10 @@ export function ContextMenu({
           {children}
         </div>
       )}
-      <MetroPortal>
-        {phone ? (
+      {phone ? (
+        <MetroPortal>
           <div
-            ref={menuRef}
+            ref={popover.ref}
             id={menuId}
             role="menu"
             aria-label={label}
@@ -413,16 +423,21 @@ export function ContextMenu({
             <div className="metro-context-menu-list">{menuContent}</div>
             <div aria-hidden="true" className="metro-context-menu-edge" data-edge="end" />
           </div>
-        ) : (
-          <>
+        </MetroPortal>
+      ) : (
+        <>
+          {/* The anchor box follows viewport coordinates, so it stays in the portal host, away from transforms. */}
+          <MetroPortal>
             <div
               ref={anchorBox}
               aria-hidden="true"
               className="metro-context-menu-anchor"
               style={{ anchorName: anchorId }}
             />
+          </MetroPortal>
+          <PopupPortal>
             <div
-              ref={menuRef}
+              ref={popover.ref}
               id={menuId}
               role="menu"
               aria-label={label}
@@ -439,9 +454,9 @@ export function ContextMenu({
             >
               {menuContent}
             </div>
-          </>
-        )}
-      </MetroPortal>
+          </PopupPortal>
+        </>
+      )}
     </>
   );
 }

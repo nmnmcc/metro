@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { ParsedLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+
 import { clearContinuum, continuumSession } from "../continuum/continuum.js";
 
 const storageKey = (key: string): string => `metro-view:${key}`;

@@ -2,6 +2,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
+
 import { canvasStream, posterDataUrl, sineWavUrl, vttUrl } from "../internal/story-media.js";
 import type { MediaPlayerProps } from "./media-player.js";
 import { MediaPlayer } from "./media-player.js";
@@ -383,11 +384,11 @@ export const CompactVideo: Story = {
     const bounds = region.getBoundingClientRect();
     for (const button of within(region).getAllByRole("button")) {
       const target = button.getBoundingClientRect();
-      await expect(target.width).toBeGreaterThanOrEqual(48);
-      await expect(target.height).toBeGreaterThanOrEqual(48);
-      await expect(target.left).toBeGreaterThanOrEqual(bounds.left);
-      await expect(target.right).toBeLessThanOrEqual(bounds.right);
-      await expect(
+      expect(target.width).toBeGreaterThanOrEqual(48);
+      expect(target.height).toBeGreaterThanOrEqual(48);
+      expect(target.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(target.right).toBeLessThanOrEqual(bounds.right);
+      expect(
         button.contains(
           button.ownerDocument.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2),
         ),
@@ -435,23 +436,21 @@ export const SourceChanges: Story = {
   play: async ({ canvas, canvasElement }) => {
     const region = await opened(canvasElement);
     const seek = canvas.getByRole("slider", { name: "Seek" });
-    for (const name of ["Clear source", "Load candidates", "Clear source"]) {
-      if (name === "Clear source") {
-        seek.focus();
-        await userEvent.keyboard("{ArrowRight}");
-        await expect(seek).toHaveValue("5");
-      }
-      await userEvent.click(canvas.getByRole("button", { name }));
-      if (name === "Clear source") {
-        await waitFor(() => expect(region).toHaveAttribute("data-state", "empty"));
-        await expect(seek).toBeDisabled();
-        await expect(seek).toHaveValue("0");
-      } else {
-        await opened(canvasElement);
-        await expect(seek).toBeEnabled();
-        await expect(seek).toHaveValue("0");
-      }
-    }
+    const clearSource = async (): Promise<void> => {
+      seek.focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await expect(seek).toHaveValue("5");
+      await userEvent.click(canvas.getByRole("button", { name: "Clear source" }));
+      await waitFor(() => expect(region).toHaveAttribute("data-state", "empty"));
+      await expect(seek).toBeDisabled();
+      await expect(seek).toHaveValue("0");
+    };
+    await clearSource();
+    await userEvent.click(canvas.getByRole("button", { name: "Load candidates" }));
+    await opened(canvasElement);
+    await expect(seek).toBeEnabled();
+    await expect(seek).toHaveValue("0");
+    await clearSource();
   },
 };
 

@@ -9,12 +9,14 @@ import {
   useState,
 } from "react";
 import type { Context, ReactElement, ReactNode, RefObject } from "react";
+
 import { createToastQueue } from "../toast/queue.js";
 import type { ToastQueue } from "../toast/queue.js";
 import type { CharmsPointerState } from "./charms-pointer.js";
 
 /** The five charms, in their order on the bar. */
 export type CharmName = "search" | "share" | "start" | "devices" | "settings";
+/** The charms in bar order, from top to bottom. */
 export const charmNames: readonly CharmName[] = ["search", "share", "start", "devices", "settings"];
 
 export interface SearchPaneSuggestion {
@@ -135,6 +137,7 @@ export interface ShellLabels {
   noDevices: string;
   permissions: string;
   back: string;
+  /** Kept for existing translations. Panes close by light dismiss (Escape, a tap outside) and show no Close button. */
   close: string;
   allowed: string;
   blocked: string;
@@ -153,6 +156,7 @@ export interface ShellLabels {
   permissionName: (name: string) => string;
 }
 
+/** The default English text of the charms and panes. */
 export const shellLabels: ShellLabels = {
   charms: "Charms",
   search: "Search",
@@ -193,9 +197,16 @@ export const shellLabels: ShellLabels = {
 /** A pane opened from a charm, or the permissions page of Settings. */
 export type ShellPane = "search" | "share" | "devices" | "settings" | "permissions";
 
+/** A `search(query)` request. A new object each time, so the same text can be sent twice. */
+export interface SearchRequest {
+  readonly query: string;
+}
+
 export interface ShellState {
   readonly bar: CharmsPointerState;
   readonly pane: ShellPane | null;
+  /** The latest `search(query)` request. */
+  readonly search?: SearchRequest;
 }
 
 export interface ShellContextValue {
@@ -221,6 +232,7 @@ export interface ShellProviderProps {
   charms?: CharmHandlers;
   /** The queue toasts are shown from; one is created when left out. */
   toasts?: ToastQueue;
+  /** Translations of the charm and pane text; missing entries use `shellLabels`. */
   labels?: Partial<ShellLabels>;
   children?: ReactNode;
 }
@@ -237,15 +249,14 @@ export function ShellProvider({
   labels,
   children,
 }: ShellProviderProps): ReactElement {
-  const [state, setStateValue] = useState<ShellState>({ bar: { mode: "hidden" }, pane: null });
-  const [queue] = useState(() => toasts ?? createToastQueue());
+  const [state, setState] = useState<ShellState>({ bar: { mode: "hidden" }, pane: null });
+  const [ownQueue] = useState(createToastQueue);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const stack = useRef<{ current: CharmHandlers }[]>([]);
   const base = useRef(charms ?? {});
   useInsertionEffect(() => {
     base.current = charms ?? {};
   });
-  const setState = useCallback((update: (state: ShellState) => ShellState) => setStateValue(update), []);
   const handlers = useCallback((): CharmHandlers => {
     const sources = [base.current, ...stack.current.map((entry) => entry.current)];
     const search = sources.findLast((source) => source.search)?.search;
@@ -273,14 +284,14 @@ export function ShellProvider({
       appName,
       appIcon,
       labels: merged,
-      toasts: toasts ?? queue,
+      toasts: toasts ?? ownQueue,
       state,
       returnFocusRef,
       setState,
       handlers,
       register,
     }),
-    [appName, appIcon, merged, toasts, queue, state, setState, handlers, register],
+    [appName, appIcon, merged, toasts, ownQueue, state, handlers, register],
   );
   return <ShellContext value={value}>{children}</ShellContext>;
 }
@@ -297,6 +308,11 @@ export interface CharmsController {
   readonly close: () => void;
   /** Runs a charm directly (like Win+Q, Win+H, Win+K, Win+I). Pass the trigger to restore focus. */
   readonly invoke: (charm: CharmName, invoker?: HTMLElement) => void;
+  /**
+   * Opens the Search pane with `query` in the box and the caret after it, as typing on Start does. If the pane is
+   * already open, its text becomes `query`. Pass the trigger to restore focus.
+   */
+  readonly search: (query: string, invoker?: HTMLElement) => void;
 }
 
 const fallbackQueue = createToastQueue();
@@ -332,6 +348,7 @@ export function charmsController(shell: ShellContextValue): CharmsController {
     show: (invoker) => showCharms(shell, invoker instanceof HTMLElement ? invoker : invoker?.currentTarget),
     close: () => shell.setState(() => ({ bar: { mode: "hidden" }, pane: null })),
     invoke: (charm, invoker) => invokeCharm(shell, charm, invoker),
+    search: (query, invoker) => searchCharm(shell, query, invoker),
   };
 }
 
@@ -369,6 +386,12 @@ export function invokeCharm(shell: ShellContextValue, charm: CharmName, invoker?
     }
   }
   shell.setState(() => ({ bar: { mode: "hidden" }, pane: charm }));
+}
+
+/** Opens the Search pane with `query` as its text. */
+export function searchCharm(shell: ShellContextValue, query: string, invoker?: HTMLElement): void {
+  rememberCharmsFocus(shell, invoker);
+  shell.setState(() => ({ bar: { mode: "hidden" }, pane: "search", search: { query } }));
 }
 
 /**

@@ -2,14 +2,21 @@ import { Icon, classes } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
+import { withDisabledClick } from "../button/disabled-click.js";
+
 export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "children" | "aria-label"> {
+  /** The one-color icon drawn inside the round outline. */
   icon: IconName;
-  /** Accessible name; shown below the icon when `showLabel` is set (app bar style). */
+  /** Accessible name. It is shown below the icon when `showLabel` is set, as in an app bar. */
   label: string;
+  /** Shows `label` as a caption below the outline. */
   showLabel?: boolean;
 }
 
-/** A icon in a round outline (Back button, app bar button), with a 48 px input area. */
+/**
+ * An icon in a round 40 px outline, such as the Back button or an app bar command, with a 48 px input area. The
+ * outline fills with the pressed colors while pressed, while open, or when `aria-pressed` is true.
+ */
 export function IconButton({
   icon,
   label,
@@ -24,14 +31,7 @@ export function IconButton({
       {...props}
       type={type}
       aria-label={label}
-      onClick={(event) => {
-        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        onClick?.(event);
-      }}
+      onClick={withDisabledClick(onClick)}
       className={classes("metro-target", "metro-icon-button", showLabel && "metro-icon-button--labeled", className)}
     >
       <span className="metro-icon-button-glyph">

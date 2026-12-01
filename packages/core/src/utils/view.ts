@@ -1,13 +1,23 @@
+/** The main scroll axis of a view: a page that pans sideways, or one that scrolls down. */
 export type Axis = "horizontal" | "vertical";
 
+/** A saved place in a view, restored when the user comes back to it. */
 export interface ViewSnapshot {
+  /** The scroll axis when the view was saved. */
   readonly axis: Axis;
+  /** Horizontal scroll position of the panning area, or of the window. */
   readonly left: number;
+  /** Vertical scroll position of the window. */
   readonly top: number;
+  /** `data-metro-anchor` of the content in view, used when the axis changes between saving and restoring. */
   readonly anchor: string | null;
+  /** `data-metro-focus` or `id` of the focused element. */
   readonly focus: string | null;
 }
 
+const focusable = "a[href], button, input, select, textarea, summary, [tabindex]";
+
+/** The visible area marked `data-metro-pan` that currently scrolls sideways, if any. */
 export function activePan(root: HTMLElement): HTMLElement | null {
   return (
     Array.from(root.querySelectorAll<HTMLElement>("[data-metro-pan]")).find(
@@ -16,6 +26,7 @@ export function activePan(root: HTMLElement): HTMLElement | null {
   );
 }
 
+/** The first `data-metro-anchor` element that is at least partly inside `viewport` along `axis`. */
 export function visibleAnchor(root: ParentNode, viewport: DOMRect, axis: Axis): HTMLElement | undefined {
   return Array.from(root.querySelectorAll<HTMLElement>("[data-metro-anchor]")).find((element) => {
     const bounds = element.getBoundingClientRect();
@@ -26,10 +37,12 @@ export function visibleAnchor(root: ParentNode, viewport: DOMRect, axis: Axis): 
   });
 }
 
+/** Finds the element whose `data-metro-anchor` or `data-metro-focus` equals `value`. */
 export function byMarker(root: ParentNode, name: "anchor" | "focus", value: string | null): HTMLElement | null {
   return value === null ? null : root.querySelector<HTMLElement>(`[data-metro-${name}="${CSS.escape(value)}"]`);
 }
 
+/** Records the scroll position, content anchor, and focus of a view. */
 export function readView(root: HTMLElement): ViewSnapshot {
   const pan = activePan(root);
   const axis = pan ? "horizontal" : "vertical";
@@ -45,19 +58,19 @@ export function readView(root: HTMLElement): ViewSnapshot {
     anchor,
     focus:
       (active instanceof HTMLElement ? active.dataset["metroFocus"] : undefined) ??
-      (active?.id === "" ? null : (active?.id ?? null)),
+      (active && active.id !== "" ? active.id : null),
   };
 }
 
+/** Focuses `root`, or the first element inside it that can take focus, without scrolling. */
 export function focusFirst(root: HTMLElement | null): void {
   if (!root) return;
-  const target = root.matches("a,button,input,[tabindex]")
-    ? root
-    : root.querySelector<HTMLElement>("a,button,input,[tabindex]");
+  const target = root.matches(focusable) ? root : root.querySelector<HTMLElement>(focusable);
   if (target && !target.matches(":disabled") && !target.closest("[hidden],[inert]"))
     target.focus({ preventScroll: true });
 }
 
+/** Reads a snapshot saved in `sessionStorage` under `key`. Returns `undefined` when it is missing or invalid. */
 export function savedView(key: string): ViewSnapshot | undefined {
   try {
     const raw = sessionStorage.getItem(key);
@@ -94,6 +107,10 @@ export function savedView(key: string): ViewSnapshot | undefined {
   }
 }
 
+/**
+ * Returns a view to a snapshot: the scroll position on the same axis, or the content anchor when the axis changed.
+ * Then focuses the saved element, or the anchor or page heading when the saved element is gone.
+ */
 export function restoreView(root: HTMLElement, snapshot: ViewSnapshot | undefined): void {
   const pan = activePan(root);
   const axis = pan ? "horizontal" : "vertical";

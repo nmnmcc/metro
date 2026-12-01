@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect } from "storybook/test";
+
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { badgeGlyphLabels, badgeGlyphs, countBadge, glyphBadge } from "./badge-content.js";
 import { useBadge } from "./badge-state.js";

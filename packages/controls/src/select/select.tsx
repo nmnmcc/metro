@@ -3,7 +3,8 @@ import { classes, Icon, useControllableState, useEvent, useMetroPlatform } from 
 import { durations, groupMotion, startMotion, useEnterTransition, useMotionChange } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+
 import { useFormParticipation } from "./form-field.js";
 import { exponentialEasing, pageMotion } from "./picker-motion.js";
 import { PickerPage } from "./picker-page.js";
@@ -12,6 +13,7 @@ import type { TypeaheadState } from "./select-logic.js";
 import {
   inlineLimit as defaultInlineLimit,
   dropdownLayout,
+  dropdownMaxItems,
   edgeEnabled,
   isPrintableKey,
   nextEnabled,
@@ -97,8 +99,11 @@ export type SelectProps<O extends SelectOption = SelectOption> = SelectSinglePro
 
 const empty: readonly string[] = [];
 
-function safeId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, "");
+/** The selection as a list: one entry for a single value, none for `null`, `undefined` while uncontrolled. */
+function toList(input: string | null | readonly string[] | undefined): readonly string[] | undefined {
+  if (input === undefined) return undefined;
+  if (input === null) return empty;
+  return typeof input === "string" ? [input] : input;
 }
 
 function inlineRowLayout(row: Element | undefined): { size: number; shift: number } {
@@ -174,11 +179,6 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const locale = resolveLocale(localeProp);
   const strings = pickerStrings(locale);
 
-  const toList = (input: string | null | readonly string[] | undefined): readonly string[] | undefined => {
-    if (input === undefined) return undefined;
-    if (input === null) return empty;
-    return typeof input === "string" ? [input] : input;
-  };
   const [initialValues] = useState(() => toList(props.defaultValue) ?? empty);
   const [values, setValues] = useControllableState<readonly string[]>({
     value: toList(props.value),
@@ -215,12 +215,10 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       setDraft(values);
     }
   }
-  const [invalidState, setInvalidState] = useState(false);
-  const invalid = invalidProp ?? invalidState;
   const search = useRef<TypeaheadState | null>(null);
 
   const fallbackId = useId();
-  const baseId = id ?? `metro-select-${safeId(fallbackId)}`;
+  const baseId = id ?? `metro-select${fallbackId}`;
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
   const pageId = `${baseId}-page`;
@@ -228,7 +226,8 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const activeId = open && active >= 0 ? optionId(active) : undefined;
   const rootStyle: MetroStyle = {
     ...style,
-    "--metro-select-anchor": `--${baseId}`,
+    // An anchor name must be a dashed identifier, so build it from the generated id only.
+    "--metro-select-anchor": `--metro-select${fallbackId.replaceAll(/[^\w-]/gu, "")}`,
   };
 
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -240,6 +239,11 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const dropdownPlayback = useRef<MotionPlayback | null>(null);
 
   const selectedOptions = options.filter((option) => values.includes(option.value));
+  // The hidden select reports a missing value only for these, so the error clears as soon as one is chosen.
+  const missing = required && !disabled && selectedOptions.length === 0;
+  const [invalidState, setInvalidState] = useState(false);
+  if (invalidState && !missing) setInvalidState(false);
+  const invalid = invalidProp ?? invalidState;
   const labelText = typeof label === "string" ? label : (ariaLabel ?? "");
 
   const listFormat = useMemo(() => new Intl.ListFormat(locale, { type: "unit", style: "short" }), [locale]);
@@ -259,9 +263,6 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       setInvalidState(true);
       fieldRef.current?.focus();
     },
-  });
-  useEffect(() => {
-    if (invalidState && nativeRef.current?.validity.valid) setInvalidState(false);
   });
 
   const setOpen = useEvent((next: boolean) => {
@@ -320,26 +321,23 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   }, [presentation]);
 
   // Desktop dropdown: show it in the top layer, place the selected option over the field, then split it open.
-  useLayoutEffect(() => {
+  // Positions are measured once per opening, so the selection is read when the dropdown opens.
+  const showDropdown = useEffectEvent((animate: boolean): void => {
     const dropdown = dropdownRef.current;
     const field = fieldRef.current;
     const list = listRef.current;
-    if (presentation !== "dropdown" || !dropdown || !field || !list) return;
-    if (!open) {
-      if (dropdown.matches(":popover-open")) dropdown.hidePopover();
-      return;
-    }
+    if (!dropdown || !field || !list) return;
     if (!dropdown.matches(":popover-open")) dropdown.showPopover({ source: field });
     const fieldBox = field.getBoundingClientRect();
-    const rows = Array.from(list.children, (child) => (child as HTMLElement).offsetHeight);
-    const inset = Number.parseFloat(getComputedStyle(dropdown).borderTopWidth) || 0;
+    const rows = Array.from(list.children, (child) => (child instanceof HTMLElement ? child.offsetHeight : 0));
     const layout = dropdownLayout({
       fieldTop: fieldBox.top,
       fieldHeight: fieldBox.height,
       itemHeights: rows,
       anchorIndex: selectedIndex,
       viewportHeight: window.innerHeight,
-      inset,
+      // The block border of the dropdown, which the options sit inside.
+      inset: dropdown.clientTop,
     });
     dropdown.style.setProperty("--metro-select-offset", `${layout.offset}px`);
     dropdown.style.setProperty("--metro-select-height", `${layout.height}px`);
@@ -347,7 +345,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     // Split open: the list grows out of the field's band.
     const from = Math.max(-layout.offset, 0);
     const to = Math.max(layout.height - from - fieldBox.height, 0);
-    if (!animateEnter) return;
+    if (!animate) return;
     const opening = startMotion(
       dropdown,
       [
@@ -361,8 +359,12 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     );
     dropdownPlayback.current?.cancel();
     dropdownPlayback.current = opening;
-    // Opening is driven by `open`; positions are measured once per opening.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: measured once per opening.
+  });
+  useLayoutEffect(() => {
+    const dropdown = dropdownRef.current;
+    if (presentation !== "dropdown" || !dropdown) return;
+    if (open) showDropdown(animateEnter);
+    else if (dropdown.matches(":popover-open")) dropdown.hidePopover();
   }, [animateEnter, open, presentation]);
 
   // Keep the active option in view while moving through a scrolled list.
@@ -393,7 +395,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     observer.observe(list);
     if (row) observer.observe(row);
     return () => observer.disconnect();
-  });
+  }, [presentation, selectedIndex]);
   const inlineState = useMemo(() => ({ presentation, open, selectedIndex }), [presentation, open, selectedIndex]);
   useMotionChange(inlineRef, inlineState, (host, next, previous) => {
     if (next.presentation !== "inline" || previous.presentation !== "inline") return;
@@ -414,8 +416,9 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   useEffect(() => {
     if (presentation !== "inline" || !open) return;
     const onPointerDown = (event: PointerEvent): void => {
-      if (!inlineRef.current?.contains(event.target as Node) && !fieldRef.current?.contains(event.target as Node))
-        setOpen(false);
+      const { target } = event;
+      if (target instanceof Node && (inlineRef.current?.contains(target) || fieldRef.current?.contains(target))) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
@@ -425,61 +428,29 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     if (index >= 0) setActive(index);
   };
 
-  const keyTarget = (event: KeyboardEvent<HTMLElement>): boolean => {
+  /** Type-to-find: the option whose label starts with the typed text, searching after `from`. */
+  const find = (event: KeyboardEvent<HTMLElement>, from: number): number => {
+    const result = typeahead(
+      options.map((option) => option.label),
+      event.key,
+      from,
+      search.current,
+      event.timeStamp,
+      { locale, disabled: isDisabled },
+    );
+    search.current = result.state;
+    return result.index;
+  };
+
+  /** Keys shared by the open dropdown, the inline list and the picker page. Returns whether the key was used. */
+  const listKey = (event: KeyboardEvent<HTMLElement>, pageSize: number): boolean => {
     const count = options.length;
-    const listOpen = open && presentation !== "page";
-    const pageSize = Math.max(1, Math.min(9, count) - 1);
-    if (event.key === "Tab") {
-      if (open && presentation !== "page") setOpen(false);
-      return false;
-    }
-    if (!listOpen) {
-      if (
-        (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) ||
-        event.key === "F4" ||
-        event.key === "Enter" ||
-        event.key === " "
-      ) {
-        setOpen(true);
-        return true;
-      }
-      if (multiple) return false;
-      const from = selectedIndex;
-      let next = -1;
-      if (event.key === "ArrowDown")
-        next = from < 0 ? edgeEnabled(count, 1, isDisabled) : nextEnabled(count, from, 1, isDisabled);
-      else if (event.key === "ArrowUp")
-        next = from < 0 ? edgeEnabled(count, 1, isDisabled) : nextEnabled(count, from, -1, isDisabled);
-      else if (event.key === "Home") next = edgeEnabled(count, 1, isDisabled);
-      else if (event.key === "End") next = edgeEnabled(count, -1, isDisabled);
-      else if (isPrintableKey(event)) {
-        const result = typeahead(
-          options.map((option) => option.label),
-          event.key,
-          from,
-          search.current,
-          event.timeStamp,
-          {
-            locale,
-            disabled: isDisabled,
-          },
-        );
-        search.current = result.state;
-        next = result.index;
-        if (next < 0) return true;
-      } else return false;
-      const option = options[next];
-      if (option && !option.disabled) commit([option.value]);
-      return true;
-    }
     switch (event.key) {
       case "ArrowDown":
-        if (event.altKey) setOpen(false);
-        else move(nextEnabled(count, active, 1, isDisabled));
+        move(nextEnabled(count, active, 1, isDisabled));
         return true;
       case "ArrowUp":
-        if (event.altKey) setOpen(false);
-        else move(nextEnabled(count, active, -1, isDisabled));
+        move(nextEnabled(count, active, -1, isDisabled));
         return true;
       case "PageDown":
         move(pageEnabled(count, active, pageSize, isDisabled));
@@ -497,83 +468,68 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       case " ":
         choose(active);
         return true;
-      case "F4":
-        setOpen(false);
-        return true;
-      case "Escape":
-        setOpen(false);
-        return true;
       default:
-        if (isPrintableKey(event)) {
-          const result = typeahead(
-            options.map((option) => option.label),
-            event.key,
-            active,
-            search.current,
-            event.timeStamp,
-            {
-              locale,
-              disabled: isDisabled,
-            },
-          );
-          search.current = result.state;
-          move(result.index);
-          return true;
-        }
-        return false;
+        if (!isPrintableKey(event)) return false;
+        move(find(event, active));
+        return true;
     }
+  };
+
+  /** Keys on the closed field: open it, or change the single value in place. */
+  const closedFieldKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const { key } = event;
+    if (
+      (event.altKey && (key === "ArrowDown" || key === "ArrowUp")) ||
+      key === "F4" ||
+      key === "Enter" ||
+      key === " "
+    ) {
+      setOpen(true);
+      return true;
+    }
+    if (multiple) return false;
+    const count = options.length;
+    const from = selectedIndex;
+    let next: number;
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      next =
+        from < 0
+          ? edgeEnabled(count, 1, isDisabled)
+          : nextEnabled(count, from, key === "ArrowDown" ? 1 : -1, isDisabled);
+    } else if (key === "Home") next = edgeEnabled(count, 1, isDisabled);
+    else if (key === "End") next = edgeEnabled(count, -1, isDisabled);
+    else if (isPrintableKey(event)) next = find(event, from);
+    else return false;
+    const option = options[next];
+    if (option && !option.disabled) commit([option.value]);
+    return true;
+  };
+
+  const fieldKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const listOpen = open && presentation !== "page";
+    if (event.key === "Tab") {
+      if (listOpen) setOpen(false);
+      return false;
+    }
+    if (!listOpen) return closedFieldKey(event);
+    if (
+      (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) ||
+      event.key === "F4" ||
+      event.key === "Escape"
+    ) {
+      setOpen(false);
+      return true;
+    }
+    return listKey(event, Math.max(1, Math.min(dropdownMaxItems, options.length) - 1));
   };
 
   const onFieldKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (disabled) return;
-    if (keyTarget(event)) event.preventDefault();
+    if (fieldKey(event)) event.preventDefault();
   };
 
   const onPageKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (!open) return;
-    const count = options.length;
-    let handled = true;
-    switch (event.key) {
-      case "ArrowDown":
-        move(nextEnabled(count, active, 1, isDisabled));
-        break;
-      case "ArrowUp":
-        move(nextEnabled(count, active, -1, isDisabled));
-        break;
-      case "Home":
-        move(edgeEnabled(count, 1, isDisabled));
-        break;
-      case "End":
-        move(edgeEnabled(count, -1, isDisabled));
-        break;
-      case "PageDown":
-        move(pageEnabled(count, active, 8, isDisabled));
-        break;
-      case "PageUp":
-        move(pageEnabled(count, active, -8, isDisabled));
-        break;
-      case "Enter":
-      case " ":
-        choose(active);
-        break;
-      default:
-        if (isPrintableKey(event)) {
-          const result = typeahead(
-            options.map((option) => option.label),
-            event.key,
-            active,
-            search.current,
-            event.timeStamp,
-            {
-              locale,
-              disabled: isDisabled,
-            },
-          );
-          search.current = result.state;
-          move(result.index);
-        } else handled = false;
-    }
-    if (handled) event.preventDefault();
+    if (open && listKey(event, dropdownMaxItems - 1)) event.preventDefault();
   };
 
   const onFieldClick = (): void => {
@@ -598,12 +554,14 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     options.map((option, index) => {
       const selected = (where === "page" && multiple ? draft : values).includes(option.value);
       return (
+        // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus stays on the field or list, which point here with aria-activedescendant
         <div
           key={option.value}
           id={optionId(index)}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native option cannot hold custom option content
           role="option"
           aria-selected={selected}
-          aria-disabled={option.disabled || undefined}
+          aria-disabled={option.disabled ? true : undefined}
           data-active={open && index === active ? "" : undefined}
           data-picker-swivel={where === "page" ? "" : undefined}
           className={classes("metro-select-option", where !== "dropdown" && "metro-target")}
@@ -624,7 +582,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
           }}
         >
           {where === "page" && multiple && (
-            <span className="metro-checkbox-control" data-state={selected ? "checked" : "unchecked"} aria-hidden>
+            <span className="metro-checkbox-control" aria-hidden>
               {selected && <Icon name="check" />}
             </span>
           )}
@@ -650,7 +608,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       value={nativeValue}
       onChange={() => {}}
     >
-      {!multiple && <option value="" />}
+      {!multiple && <option value="">{placeholder}</option>}
       {options.map((option) => (
         <option key={option.value} value={option.value} disabled={option.disabled}>
           {option.label}
@@ -659,8 +617,8 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     </select>
   );
 
+  // The field is not a labelable element, so a click on its label moves focus to it the way a <label> would.
   const header = label ? (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the field itself is keyboard focusable; this only forwards clicks.
     <span
       id={labelId}
       className="metro-select-label"
@@ -675,7 +633,6 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const comboboxProps = {
     ref: fieldRef,
     role: "combobox",
-    tabIndex: disabled ? -1 : 0,
     "aria-labelledby": labelledBy,
     "aria-label": labelledBy ? undefined : ariaLabel,
     "aria-describedby": ariaDescribedBy,
@@ -703,6 +660,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
         {header}
         <div
           {...comboboxProps}
+          tabIndex={disabled ? -1 : 0}
           aria-activedescendant={activeId}
           className="metro-select-field"
           data-open={open ? "" : undefined}
@@ -718,6 +676,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
           <div ref={inlineRef} className="metro-select-inline" inert={!open} aria-hidden={!open || undefined}>
             <div
               id={listId}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the field itself expands to show these rows in place
               role="listbox"
               aria-labelledby={labelledBy}
               aria-label={labelledBy ? undefined : ariaLabel}
@@ -736,6 +695,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const field = (
     <div
       {...comboboxProps}
+      tabIndex={disabled ? -1 : 0}
       aria-activedescendant={presentation === "dropdown" ? activeId : undefined}
       className="metro-select-field"
       data-open={open ? "" : undefined}
@@ -776,6 +736,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
           <div
             ref={listRef}
             id={listId}
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the list opens over the field around the selected option
             role="listbox"
             aria-labelledby={labelledBy}
             aria-label={labelledBy ? undefined : ariaLabel}
@@ -809,6 +770,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
           <div
             ref={pageListRef}
             id={listId}
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the full-screen page lists large rows with check boxes
             role="listbox"
             tabIndex={0}
             aria-labelledby={labelledBy}

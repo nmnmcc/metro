@@ -1,0 +1,974 @@
+/* People: wide pages pan sideways on the 120 / 100 / 140 grid; snapped and phone views scroll down. */
+
+.people-app {
+  --people-band: calc(100dvh - var(--metro-content-top, 8.75rem) - var(--metro-page-bottom, 3.75rem));
+  --people-grid: calc(var(--people-band) - 0.875rem - 3.625rem);
+  --people-tile: 5rem;
+}
+
+.people-page {
+  --people-band: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
+  --people-grid: calc(var(--people-band) - 0.875rem - 3.625rem);
+}
+
+.people-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.people-muted {
+  color: var(--metro-muted);
+}
+
+.people-empty a,
+.people-link-row a,
+.people-link-columns > section > p > a {
+  color: var(--metro-accent-text);
+}
+
+.people-text-button {
+  padding: 0;
+  border: 0;
+  color: var(--metro-accent-text);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.people-text-button:hover {
+  text-decoration: underline;
+}
+
+.people-empty {
+  max-inline-size: 36rem;
+  margin: 0;
+  padding-inline: var(--metro-page-start);
+  font-size: var(--metro-subtitle-size);
+  line-height: var(--metro-subtitle-leading);
+}
+.people-empty p {
+  margin-block: 0 var(--metro-block-gap);
+}
+
+/* Header: page title, then the What's new / Me links and the search box at the end edge. */
+
+.metro-page-utilities:has(.people-header-links, .people-search, .people-filter) {
+  flex-wrap: nowrap;
+  gap: 1.875rem;
+}
+
+.people-header-links {
+  display: flex;
+  gap: 1.875rem;
+}
+.people-header-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--metro-target);
+  color: var(--metro-text);
+  font: 300 1.25rem / 1.75rem var(--metro-font-semilight);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.people-header-links a:hover {
+  color: var(--metro-accent-text);
+}
+.people-header-links a:active {
+  color: var(--metro-muted);
+}
+.people-header-links a[aria-current="page"] {
+  color: var(--metro-accent-text);
+}
+
+.people-search {
+  inline-size: 16.875rem;
+  flex: none;
+}
+
+.people-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--metro-block-gap);
+  min-block-size: var(--metro-target);
+  padding: 0;
+  border: 0;
+  color: var(--metro-text);
+  background: none;
+  font: 300 1.25rem / 1.75rem var(--metro-font-semilight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.people-filter .metro-icon {
+  --metro-icon-size: 1rem;
+}
+.people-filter:hover {
+  color: var(--metro-accent-text);
+}
+
+/* Pan regions fill the band between the content top and the bottom margin. */
+
+.people-home-hub.metro-pan--horizontal,
+.people-contact-hub.metro-pan--horizontal,
+.people-feed-pan.metro-pan--horizontal,
+.people-overview.metro-pan--horizontal {
+  box-sizing: border-box;
+  block-size: var(--people-band);
+}
+
+.people-home-hub > .metro-hub-sections {
+  gap: 2.5rem;
+}
+.people-home-hub > .metro-hub-sections > .people-favorites {
+  margin-inline-end: 2.5rem;
+}
+.people-letter-group .metro-hub-section-chevron {
+  display: none;
+}
+.people-letter-group .metro-hub-section-title {
+  font-family: var(--metro-font-light);
+  font-weight: 300;
+}
+
+.people-zoom {
+  gap: 0;
+}
+
+/* Favorites: large square photos with the name over the bottom edge. */
+
+.people-favorite-grid {
+  --people-favorite: clamp(7.5rem, calc((var(--people-grid) - 0.625rem) / 2), 15.625rem);
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, var(--people-favorite));
+  grid-auto-columns: var(--people-favorite);
+  gap: 0.625rem;
+}
+
+.people-favorite {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 2px;
+}
+.people-favorite .people-portrait {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.people-favorite .people-portrait--blank svg {
+  inline-size: 60%;
+}
+.people-favorite-name {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  padding: 0.3125rem 0.625rem 0.5rem;
+  color-scheme: dark;
+  color: var(--metro-text);
+  background: rgb(from var(--metro-canvas-dark) r g b / 0.72);
+  font-size: var(--metro-body-size);
+  font-weight: 600;
+  line-height: var(--metro-body-leading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Portraits and the placeholder for contacts without a picture. */
+
+.people-portrait {
+  display: block;
+  flex: none;
+  object-fit: cover;
+  background: var(--metro-chrome);
+}
+.people-portrait--blank {
+  display: grid;
+  place-items: center;
+  color: var(--metro-chrome);
+  background: var(--metro-muted);
+}
+.people-portrait--blank svg {
+  inline-size: 70%;
+  block-size: auto;
+  fill: currentColor;
+}
+
+/* A contact: 80 px picture, then the name, network and presence. */
+
+.people-contact-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, var(--people-tile));
+  grid-auto-columns: 15.625rem;
+  gap: 0.625rem 1.25rem;
+  block-size: var(--people-grid);
+}
+
+.people-tile {
+  display: flex;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 2px;
+}
+.people-tile:hover .people-tile-text {
+  background: var(--metro-hover);
+}
+.people-tile-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-inline-size: 0;
+  flex: 1;
+  padding: 0.125rem 0.3125rem 0.1875rem;
+}
+.people-tile-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--metro-body-size);
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.people-tile-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--metro-block-gap);
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-online {
+  color: var(--metro-success);
+}
+
+.people-network {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  vertical-align: middle;
+}
+.people-network-mark {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+}
+
+/* Semantic Zoom overview: a letter grid; letters without contacts are dimmed. */
+
+.people-overview > .metro-pan-content {
+  align-items: start;
+}
+.people-letters {
+  display: grid;
+  grid-template-columns: repeat(7, 6.25rem);
+  grid-auto-rows: 6.25rem;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-letter {
+  display: flex;
+  align-items: end;
+  justify-content: start;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0 0.625rem 0.3125rem;
+  border: 0;
+  color: var(--metro-on-accent);
+  background: var(--metro-accent);
+  font: 300 2.5rem / 1 var(--metro-font-light);
+  cursor: pointer;
+  outline-offset: 2px;
+}
+.people-letter .metro-icon {
+  --metro-icon-size: 2rem;
+  margin-block-end: 0.5rem;
+}
+.people-letter:hover:not(:disabled) {
+  background: var(--metro-accent-hover);
+}
+.people-letter:active:not(:disabled) {
+  background: var(--metro-accent-pressed);
+}
+.people-letter:disabled {
+  color: var(--metro-disabled);
+  background: var(--metro-chrome);
+  cursor: default;
+}
+
+/* Snapped and phone views: one list with letter headers and a jump list. */
+
+.people-page--fill {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+  min-block-size: 0;
+  box-sizing: border-box;
+}
+.people-page--fill > .metro-page-content {
+  flex: 1;
+  min-block-size: 0;
+}
+.people-narrow-list {
+  block-size: 100%;
+}
+.people-row {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-inline-size: 0;
+}
+.people-narrow-list .people-tile-text {
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+/* Contact page: picture and status, then the actions column. */
+
+.people-profile {
+  display: grid;
+  grid-template-columns: auto minmax(15rem, 20rem);
+  gap: 2.5rem;
+  align-items: start;
+  flex: none;
+}
+.people-profile-picture {
+  --people-portrait: clamp(12.5rem, calc(var(--people-band) - 9.5rem), 25rem);
+  display: grid;
+  gap: var(--metro-block-gap);
+  inline-size: var(--people-portrait);
+}
+.people-profile-portrait {
+  inline-size: var(--people-portrait);
+  block-size: var(--people-portrait);
+}
+.people-status {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  font-size: var(--metro-body-size);
+  line-height: var(--metro-body-leading);
+}
+.people-status-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.people-status .people-muted,
+.people-work {
+  margin: 0;
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+.people-actions {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-action {
+  display: flex;
+  gap: 0.625rem;
+  align-items: start;
+  inline-size: 100%;
+  min-block-size: 3.75rem;
+  padding: 0.3125rem 0.625rem 0.3125rem 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  outline-offset: 2px;
+  box-sizing: border-box;
+}
+.people-action:not(.people-action--static):hover {
+  background: var(--metro-hover);
+}
+.people-action:not(.people-action--static):active {
+  color: var(--metro-on-pressed);
+  background: var(--metro-pressed);
+}
+.people-action:not(.people-action--static):active :where(.people-action-icon, .people-action-detail) {
+  color: inherit;
+}
+.people-action--static {
+  cursor: default;
+}
+.people-action-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  flex: none;
+  color: var(--metro-accent-text);
+}
+.people-action-icon .people-network-mark {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+}
+.people-action-text {
+  display: grid;
+  min-inline-size: 0;
+}
+.people-action-label {
+  font-size: var(--metro-subtitle-size);
+  line-height: var(--metro-subtitle-leading);
+}
+.people-action-detail {
+  overflow: hidden;
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-flyout-body {
+  display: grid;
+  gap: var(--metro-block-gap);
+  max-inline-size: 20rem;
+}
+.people-flyout-body p {
+  margin: 0;
+}
+.people-address {
+  white-space: pre-line;
+}
+.people-flyout-handle {
+  display: flex;
+  gap: var(--metro-block-gap);
+  align-items: center;
+}
+
+.people-connected,
+.people-about,
+.people-notifications {
+  inline-size: 20rem;
+}
+.people-profile-list {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-profile-item {
+  display: flex;
+  gap: var(--metro-block-gap);
+  align-items: start;
+}
+.people-profile-item > :last-child {
+  display: grid;
+  text-decoration: none;
+}
+.people-profile-item .people-network-mark,
+.people-profile-item > .metro-icon {
+  margin-block-start: 0.3125rem;
+}
+.people-profile-name {
+  color: var(--metro-text);
+  font-size: var(--metro-subtitle-size);
+  line-height: var(--metro-subtitle-leading);
+}
+.people-profile-item .people-muted {
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+.people-details {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+}
+.people-details dt {
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-details dd {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* Posts: picture, name, text, photo, time and network, likes and comments. */
+
+.people-post {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.625rem;
+  align-content: start;
+  inline-size: 25rem;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.people-post:not(:has(.people-post-author)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.people-post-author {
+  display: block;
+}
+.people-post-body {
+  display: grid;
+  gap: 0.3125rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+.people-post-name {
+  justify-self: start;
+  color: var(--metro-text);
+  font-size: var(--metro-subtitle-size);
+  font-weight: 600;
+  line-height: var(--metro-subtitle-leading);
+  text-decoration: none;
+}
+.people-post-name:hover {
+  text-decoration: underline;
+}
+.people-post-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.people-post-photo {
+  display: block;
+  inline-size: 100%;
+  block-size: 7.5rem;
+  object-fit: cover;
+}
+.people-post-meta {
+  margin: 0;
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-reactions {
+  display: flex;
+  gap: 1.25rem;
+}
+.people-reaction {
+  display: inline-flex;
+  gap: 0.3125rem;
+  align-items: center;
+  min-block-size: 2rem;
+  padding: 0 0.3125rem;
+  margin-inline-start: -0.3125rem;
+  border: 0;
+  color: var(--metro-muted);
+  background: none;
+  font: inherit;
+  font-size: var(--metro-caption-size);
+  cursor: pointer;
+}
+.people-reaction .metro-icon {
+  --metro-icon-size: 1.125rem;
+}
+.people-reaction:hover {
+  color: var(--metro-text);
+  background: var(--metro-hover);
+}
+.people-reaction[aria-pressed="true"] {
+  color: var(--metro-accent-text);
+}
+.people-reaction:active {
+  color: var(--metro-on-pressed);
+  background: var(--metro-pressed);
+}
+
+.people-comments {
+  display: grid;
+  gap: 1.25rem;
+  inline-size: min(22.5rem, calc(100vi - 5rem));
+}
+.people-comments-likes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--metro-block-gap);
+  margin: 0;
+}
+.people-comment-list {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-comment {
+  display: flex;
+  gap: var(--metro-block-gap);
+}
+.people-comment-text {
+  display: grid;
+  min-inline-size: 0;
+}
+.people-comment-text .people-muted {
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-comment-author {
+  font-weight: 600;
+}
+.people-comment-form {
+  display: grid;
+  gap: var(--metro-block-gap);
+  justify-items: end;
+}
+.people-comment-form > :first-child {
+  justify-self: stretch;
+}
+
+/* The What's new feed fills columns of two (or more) posts and pans sideways. */
+
+.people-feed {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, minmax(16.25rem, 1fr));
+  grid-auto-columns: 25rem;
+  gap: 1.25rem 2.5rem;
+  block-size: calc(var(--people-band) - 0.875rem);
+}
+.people-post-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, minmax(10rem, auto));
+  grid-auto-columns: 25rem;
+  gap: 1.25rem 2.5rem;
+  max-block-size: var(--people-grid);
+}
+.people-contact-posts .people-post {
+  inline-size: 25rem;
+}
+
+/* Photos: album covers with the title below. */
+
+.people-album-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: 12.5rem;
+  gap: 1.25rem 0.625rem;
+}
+.people-album {
+  display: grid;
+  gap: 0.3125rem;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 2px;
+}
+.people-album img {
+  display: block;
+  inline-size: 12.5rem;
+  block-size: clamp(6rem, calc((var(--people-grid) - 6.25rem) / 2), 12.5rem);
+  object-fit: cover;
+}
+.people-album-text {
+  display: grid;
+}
+.people-album-title {
+  font-size: var(--metro-body-size);
+  line-height: var(--metro-body-leading);
+}
+.people-album-count {
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-album:hover .people-album-title {
+  text-decoration: underline;
+}
+
+/* Me: notifications list. */
+
+.people-notification-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  max-block-size: var(--people-grid);
+  overflow: hidden;
+  list-style: none;
+}
+.people-notification {
+  display: flex;
+  gap: 0.625rem;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 2px;
+}
+.people-notification:hover {
+  background: var(--metro-hover);
+}
+.people-notification-text {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+}
+.people-notification-text .people-muted {
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+/* Edit and New contact form: three columns that wrap; one column when narrow. */
+
+.people-edit-commands {
+  display: flex;
+  gap: var(--metro-target-gap);
+}
+
+.people-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 5rem;
+  align-items: start;
+}
+.people-form-column {
+  display: grid;
+  gap: 2.5rem;
+  inline-size: 20rem;
+  max-inline-size: 100%;
+}
+.people-form--narrow .people-form-column {
+  inline-size: 100%;
+}
+.people-form-group {
+  display: grid;
+  gap: var(--metro-block-gap);
+}
+.people-form-heading {
+  margin: 0;
+  font: 350 1.25rem / 1.75rem var(--metro-font-semilight);
+}
+.people-form-static {
+  margin: 0;
+}
+.people-form-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  gap: var(--metro-block-gap);
+  align-items: start;
+}
+.people-form-row:not(:has(> :nth-child(3))) {
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+}
+.people-form-address .people-form-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.people-form-address {
+  display: grid;
+  gap: var(--metro-block-gap);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.people-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--metro-block-gap);
+}
+.people-add-field {
+  justify-self: start;
+  min-block-size: var(--metro-target);
+  padding: 0;
+  border: 0;
+  color: var(--metro-accent-text);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.people-add-field:hover {
+  text-decoration: underline;
+}
+.people-add-field:active {
+  color: var(--metro-muted);
+}
+
+/* Search results, album viewer and linked profiles. */
+
+.people-result-count {
+  margin: 0 0 1.25rem;
+  color: var(--metro-muted);
+}
+.people-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 15.625rem);
+  grid-auto-rows: var(--people-tile);
+  gap: 0.625rem 1.25rem;
+}
+.people-result-list {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.people-album-owner {
+  margin: 0 0 var(--metro-block-gap);
+}
+.people-flip {
+  block-size: calc(var(--people-band) - 2.125rem);
+  max-inline-size: calc(var(--people-band) * 1.6);
+}
+.people-flip-photo {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.people-link-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem 5rem;
+  align-items: start;
+}
+.people-link-columns > section {
+  inline-size: 25rem;
+  max-inline-size: 100%;
+}
+.people-section-title {
+  margin: 0 0 var(--metro-block-gap);
+  font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
+}
+.people-link-list {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+.people-link-row {
+  display: flex;
+  gap: var(--metro-block-gap);
+  align-items: center;
+}
+.people-link-text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* Settings panes. */
+
+.people-settings {
+  display: grid;
+  gap: 1.25rem;
+}
+.people-settings p {
+  margin: 0;
+}
+.people-settings-group {
+  display: grid;
+  gap: var(--metro-block-gap);
+}
+.people-settings-heading {
+  margin: 0;
+  font-size: var(--metro-body-size);
+  font-weight: 600;
+}
+.people-settings-note {
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+.people-settings-app {
+  font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
+}
+.people-accounts {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people-account {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--metro-block-gap);
+  align-items: center;
+}
+.people-account-text {
+  display: grid;
+}
+.people-account-detail {
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+/* Narrow views stack the hub sections; let every block take the full width. */
+
+.people-page--narrow :where(.people-connected, .people-about, .people-notifications) {
+  inline-size: auto;
+}
+.people-contact-hub.metro-pan--vertical .people-profile {
+  grid-template-columns: minmax(0, 1fr);
+}
+.people-contact-hub.metro-pan--vertical .people-profile-picture {
+  --people-portrait: min(20rem, 100%);
+  inline-size: 100%;
+}
+.people-contact-hub.metro-pan--vertical :where(.people-post-columns, .people-album-grid) {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-rows: none;
+  grid-template-columns: minmax(0, 1fr);
+  max-block-size: none;
+}
+.people-contact-hub.metro-pan--vertical .people-album-grid {
+  grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
+}
+.people-contact-hub.metro-pan--vertical .people-album img {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1;
+}
+.people-contact-hub.metro-pan--vertical .people-post,
+.people-feed-pan.metro-pan--vertical .people-post {
+  inline-size: auto;
+}
+.people-contact-hub.metro-pan--vertical .people-notification-list {
+  max-block-size: none;
+}
+.people-feed-pan.metro-pan--vertical .people-feed {
+  grid-auto-flow: row;
+  grid-template-rows: none;
+  grid-template-columns: minmax(0, 1fr);
+  block-size: auto;
+}
+.people-page--narrow .metro-page-utilities {
+  flex-wrap: wrap;
+  gap: var(--metro-block-gap) 1.25rem;
+}
+.people-page--narrow .people-search {
+  inline-size: 100%;
+}
+
+@media (forced-colors: active) {
+  .people-letter:disabled {
+    color: GrayText;
+  }
+  .people-favorite-name {
+    border-block-start: 1px solid CanvasText;
+  }
+}
+
+/* A vertical page already sits on the start guide, so stacked hubs and feeds add no second margin. */
+.people-page--narrow .metro-pan--vertical > .metro-pan-content {
+  padding-inline: 0;
+}

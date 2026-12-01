@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { applySelection, keyRange, pruneSelection, selectAll } from "./selection.js";
 
 const order = ["a", "b", "c", "d", "e"];

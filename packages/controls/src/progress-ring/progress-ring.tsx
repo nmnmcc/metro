@@ -3,6 +3,7 @@ import type { MetroStyle } from "@nmnmcc/metro-core";
 import { startMotion } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { useForwardedRef } from "../field/use-ref-callback.js";
 
 export interface ProgressRingProps extends Omit<ComponentPropsWithRef<"div">, "children" | "role"> {

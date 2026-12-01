@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { expect, spyOn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { ProgressBar } from "./progress-bar.js";
 import type { ProgressBarProps } from "./progress-bar.js";
@@ -239,8 +240,9 @@ export const ResizableIndeterminate: Story = {
     const movement = dot
       .getAnimations()
       .find(
-        (track) =>
-          track.effect instanceof KeyframeEffect && track.effect.getKeyframes().some((frame) => "translate" in frame),
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.getKeyframes().some((frame) => "translate" in frame),
       );
     const translation = (): number => Number(getComputedStyle(dot).translate.replace("px", ""));
     await expect(getComputedStyle(dot).inlineSize).toBe("4px");

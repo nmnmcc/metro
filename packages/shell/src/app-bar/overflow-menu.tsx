@@ -3,6 +3,7 @@ import type { MetroStyle } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion } from "@nmnmcc/metro-motion";
 import { useEffect, useId, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
+
 import { CommandContext } from "./command-context.js";
 
 export interface OverflowMenuProps {
@@ -44,7 +45,8 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
           focusOpeningItem = focus;
           queueMicrotask(focus);
         }
-        return startPopoverMotion(element, open, { from: edge === "top" ? "0 -0.75rem" : "0 0.75rem" });
+        // Metro popups slide 50 px in from the bar's edge.
+        return startPopoverMotion(element, open, { from: edge === "top" ? "0 -3.125rem" : "0 3.125rem" });
       },
       onToggle(open) {
         if (open) focusOpeningItem?.();

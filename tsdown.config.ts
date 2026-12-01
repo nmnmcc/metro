@@ -36,5 +36,14 @@ export default defineConfig({
   // Release gates: package.json/exports lint, type resolution for ESM consumers, unused dependencies.
   publint: true,
   attw: { profile: "esm-only", excludeEntrypoints: ["./styles.css"] },
-  unused: true,
+  unused: {
+    ignore: {
+      // Peers the host app supplies. Every package renders DOM components, so it needs the app's react-dom
+      // renderer even when it never imports react-dom. The main package only re-exports the others, so it
+      // declares their peers (react, react-dom, @tanstack/react-router) without importing them.
+      peerDependencies: ["react", "react-dom", "@tanstack/react-router"],
+      // Loaded by `@import` in styles.css. Stylesheets are copied as authored, so the checker never reads them.
+      dependencies: ["@fontsource-variable/open-sans"],
+    },
+  },
 });

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, fn } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { Link } from "./link.js";
 

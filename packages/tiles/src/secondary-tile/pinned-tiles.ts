@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+
 import type { TileSize } from "../content/tile-content.js";
+import { isOneOf, isRecord } from "../shared/guards.js";
 
 /**
  * A secondary tile opens a place in the app, like a city, playlist, or contact. The user pins it to Start. Its
@@ -29,41 +31,46 @@ export interface PinnedTile {
 /** What an app supplies to pin a tile. */
 export type PinnedTileInput = Omit<PinnedTile, "pinnedAt">;
 
-const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const sizes: readonly TileSize[] = ["small", "medium", "wide", "large"];
+
+function readLogo(value: unknown): Partial<Record<TileSize, string>> {
+  if (!isRecord(value)) throw new TypeError("logo: an image source per size");
+  const logo: Partial<Record<TileSize, string>> = {};
+  for (const [size, src] of Object.entries(value)) {
+    if (!isOneOf(sizes, size) || typeof src !== "string") throw new TypeError("logo: an image source per size");
+    logo[size] = src;
+  }
+  return logo;
+}
 
 /** Validates a pinned tile from any source; throws a TypeError naming the field. */
 export function validatePinnedTile(value: unknown, now: number = Date.now()): PinnedTile {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new TypeError("A pinned tile is an object");
-  const tile = value as Record<string, unknown>;
-  if (typeof tile["id"] !== "string" || !idPattern.test(tile["id"])) {
+  if (!isRecord(value)) throw new TypeError("A pinned tile is an object");
+  const { id, name, arguments: launchArguments, logo, brandLogo, size, showName, background, pinnedAt } = value;
+  if (typeof id !== "string" || !idPattern.test(id)) {
     throw new TypeError("id: 1–64 letters, digits, '.', '_' or '-', starting with a letter or digit");
   }
-  if (typeof tile["name"] !== "string" || tile["name"].trim() === "" || tile["name"].length > 256) throw new TypeError("name: 1–256 characters");
-  if (typeof tile["arguments"] !== "string" || tile["arguments"].length > 2048) throw new TypeError("arguments: text of at most 2048 characters");
-  if (tile["logo"] !== undefined) {
-    const logo = tile["logo"];
-    if (typeof logo !== "object" || logo === null || Object.entries(logo).some(([key, src]) => !sizes.includes(key as TileSize) || typeof src !== "string")) {
-      throw new TypeError("logo: an image source per size");
-    }
-  }
-  if (tile["brandLogo"] !== undefined && typeof tile["brandLogo"] !== "string") throw new TypeError("brandLogo: an image source");
-  if (tile["size"] !== undefined && !sizes.includes(tile["size"] as TileSize)) throw new TypeError("size: small, medium, wide or large");
-  if (tile["showName"] !== undefined && typeof tile["showName"] !== "boolean") throw new TypeError("showName: true or false");
-  if (tile["background"] !== undefined && (typeof tile["background"] !== "string" || !/^#[0-9a-f]{6}$/i.test(tile["background"]))) {
+  if (typeof name !== "string" || name.trim() === "" || name.length > 256)
+    throw new TypeError("name: 1–256 characters");
+  if (typeof launchArguments !== "string" || launchArguments.length > 2048)
+    throw new TypeError("arguments: text of at most 2048 characters");
+  if (brandLogo !== undefined && typeof brandLogo !== "string") throw new TypeError("brandLogo: an image source");
+  if (size !== undefined && !isOneOf(sizes, size)) throw new TypeError("size: small, medium, wide or large");
+  if (showName !== undefined && typeof showName !== "boolean") throw new TypeError("showName: true or false");
+  if (background !== undefined && (typeof background !== "string" || !/^#[0-9a-f]{6}$/iu.test(background))) {
     throw new TypeError("background: #rrggbb");
   }
-  const pinnedAt = typeof tile["pinnedAt"] === "number" && Number.isFinite(tile["pinnedAt"]) ? tile["pinnedAt"] : now;
   return {
-    id: tile["id"],
-    name: tile["name"],
-    arguments: tile["arguments"],
-    ...(tile["logo"] === undefined ? {} : { logo: tile["logo"] as Partial<Record<TileSize, string>> }),
-    ...(tile["brandLogo"] === undefined ? {} : { brandLogo: tile["brandLogo"] as string }),
-    ...(tile["size"] === undefined ? {} : { size: tile["size"] as TileSize }),
-    ...(tile["showName"] === undefined ? {} : { showName: tile["showName"] as boolean }),
-    ...(tile["background"] === undefined ? {} : { background: tile["background"] as string }),
-    pinnedAt,
+    id,
+    name,
+    arguments: launchArguments,
+    ...(logo === undefined ? {} : { logo: readLogo(logo) }),
+    ...(brandLogo === undefined ? {} : { brandLogo }),
+    ...(size === undefined ? {} : { size }),
+    ...(showName === undefined ? {} : { showName }),
+    ...(background === undefined ? {} : { background }),
+    pinnedAt: typeof pinnedAt === "number" && Number.isFinite(pinnedAt) ? pinnedAt : now,
   };
 }
 
@@ -95,7 +102,16 @@ const browserStorage = (): StorageLike | undefined => {
  * observable with `useSyncExternalStore`. `storage: null` keeps the tiles in memory.
  */
 export function createPinnedTileStore(
-  options: { storage?: StorageLike | null; key?: string; now?: () => number; onError?: (error: unknown) => void } = {},
+  options: {
+    /** Where tiles are saved (default `localStorage`); `null` keeps them in memory. */
+    storage?: StorageLike | null;
+    /** Storage key (default `metro-pinned-tiles`). */
+    key?: string;
+    /** Clock for `pinnedAt`. */
+    now?: () => number;
+    /** Reports invalid saved tiles and storage failures. */
+    onError?: (error: unknown) => void;
+  } = {},
 ): PinnedTileStore {
   const storage = options.storage === null ? undefined : (options.storage ?? browserStorage());
   const key = options.key ?? "metro-pinned-tiles";
@@ -108,10 +124,11 @@ export function createPinnedTileStore(
     try {
       const raw = storage.getItem(key);
       if (!raw) return [];
-      const data = JSON.parse(raw) as { version?: unknown; tiles?: unknown } | null;
-      if (data?.version !== 1 || !Array.isArray(data.tiles)) throw new TypeError("Unsupported pinned tile storage format");
+      const data: unknown = JSON.parse(raw);
+      const tiles = isRecord(data) && data["version"] === 1 ? data["tiles"] : undefined;
+      if (!Array.isArray(tiles)) throw new TypeError("Unsupported pinned tile storage format");
       const seen = new Set<string>();
-      return (data.tiles as unknown[]).flatMap((entry) => {
+      return tiles.flatMap((entry: unknown) => {
         try {
           const tile = validatePinnedTile(entry, now());
           if (seen.has(tile.id)) return [];
@@ -204,7 +221,10 @@ const tileParam = "metro-tile";
 const argumentsParam = "metro-arguments";
 
 /** The URL that opens the app at a pinned tile's place: `base` with the tile id and arguments in the query. */
-export function tileLaunchUrl(tile: Pick<PinnedTile, "id" | "arguments">, base: string | URL = typeof location === "undefined" ? "http://localhost/" : location.href): string {
+export function tileLaunchUrl(
+  tile: Pick<PinnedTile, "id" | "arguments">,
+  base: string | URL = typeof location === "undefined" ? "http://localhost/" : location.href,
+): string {
   const url = new URL(base);
   url.searchParams.set(tileParam, tile.id);
   url.searchParams.set(argumentsParam, tile.arguments);

@@ -1,6 +1,7 @@
 import { startPanelMotion } from "@nmnmcc/metro-motion";
 import { useRef } from "react";
 import type { ComponentPropsWithoutRef, MouseEvent } from "react";
+
 import { useModalMotion } from "./use-modal-motion.js";
 
 interface SlidingDialogOptions {

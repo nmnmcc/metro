@@ -1,7 +1,8 @@
-import { createAgent } from "@ui-sdk/react/agent";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { createAgent } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { Checkbox } from "./checkbox.js";
 
@@ -23,10 +24,10 @@ export const Default: Story = {
     await userEvent.click(canvas.getByText("Include videos"));
     await expect(box).toBeChecked();
     await expect(args.onCheckedChange).toHaveBeenCalledOnce();
-    await expect(args.onCheckedChange).toHaveBeenCalledWith({ checked: true });
+    await expect(args.onCheckedChange).toHaveBeenCalledWith(true);
     await userEvent.keyboard(" ");
     await expect(box).not.toBeChecked();
-    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, { checked: false });
+    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, false);
   },
 };
 
@@ -139,9 +140,9 @@ export const RequiredExternalForm: Story = {
         <Checkbox
           {...args}
           checked={checked}
-          onCheckedChange={(change) => {
-            setChecked(change.checked);
-            args.onCheckedChange?.(change);
+          onCheckedChange={(next) => {
+            setChecked(next);
+            args.onCheckedChange?.(next);
           }}
         />
         <form
@@ -159,7 +160,7 @@ export const RequiredExternalForm: Story = {
           </Button>
           <Button type="reset">Reset preferences</Button>
         </form>
-        <p role="status">{saved ? "Photo preferences saved" : null}</p>
+        <output form="photo-preferences">{saved ? "Photo preferences saved" : null}</output>
       </div>
     );
   },
@@ -178,14 +179,14 @@ export const RequiredExternalForm: Story = {
     await userEvent.keyboard(" ");
     await expect(box).toBeChecked();
     await expect(args.onCheckedChange).toHaveBeenCalledOnce();
-    await expect(args.onCheckedChange).toHaveBeenCalledWith({ checked: true });
+    await expect(args.onCheckedChange).toHaveBeenCalledWith(true);
     await userEvent.keyboard("{Enter}");
     await expect(status).toHaveTextContent("Photo preferences saved");
     await expect(new FormData(form).get("photos")).toBe("all");
     await userEvent.click(canvas.getByRole("button", { name: "Reset preferences" }));
     await waitFor(() => expect(box).toBePartiallyChecked());
     await expect(status).toBeEmptyDOMElement();
-    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, { checked: "indeterminate" });
+    await expect(args.onCheckedChange).toHaveBeenNthCalledWith(2, "indeterminate");
     await expect(new FormData(form).has("photos")).toBe(false);
   },
 };

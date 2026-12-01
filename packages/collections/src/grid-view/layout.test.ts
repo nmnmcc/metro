@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { fitLanes, layoutGrid, slotIndex } from "./layout.js";
 
 describe("layoutGrid", () => {

@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { expect, fireEvent, fn, waitFor } from "storybook/test";
+
 import type { ItemGroup } from "../shared/types.js";
 import { ListView } from "./list-view.js";
 import type { ListViewProps } from "./list-view.js";
@@ -65,6 +66,20 @@ function Controlled(props: Partial<ListViewProps<Person>>): ReactElement {
   );
 }
 
+/** The option at `index`; the story fails when it is missing. */
+function optionAt(options: readonly HTMLElement[], index: number): HTMLElement {
+  const option = options.at(index);
+  if (!option) throw new Error(`Expected option ${index + 1}`);
+  return option;
+}
+
+/** The nearest ancestor matching `selector`; the story fails when there is none. */
+function closestElement(element: Element, selector: string): HTMLElement {
+  const found = element.closest<HTMLElement>(selector);
+  if (!found) throw new Error(`Expected an ancestor matching ${selector}`);
+  return found;
+}
+
 const meta = {
   title: "Collections/ListView",
   component: Controlled,
@@ -87,7 +102,7 @@ export const SingleSelection: Story = {
     const listbox = canvas.getByRole("listbox", { name: "Team" });
     await expect(listbox).not.toHaveAttribute("aria-multiselectable");
     const options = canvas.getAllByRole("option");
-    await userEvent.click(options[1] as HTMLElement);
+    await userEvent.click(optionAt(options, 1));
     await expect(options[1]).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p2"));
     // Selection follows focus with the arrow keys.
@@ -109,7 +124,7 @@ export const ItemClick: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const options = canvas.getAllByRole("option");
     // A click opens the item without selecting it.
-    await userEvent.click(options[0] as HTMLElement);
+    await userEvent.click(optionAt(options, 0));
     await expect(args.onItemClick).toHaveBeenCalledWith(team[0], "p1");
     await expect(options[0]).toHaveAttribute("aria-selected", "false");
     // Enter opens; Space selects; arrows only move focus.
@@ -119,7 +134,7 @@ export const ItemClick: Story = {
     await userEvent.keyboard(" ");
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p2"));
     // Right-click toggles selection (desktop).
-    await userEvent.pointer({ keys: "[MouseRight]", target: options[3] as HTMLElement });
+    await userEvent.pointer({ keys: "[MouseRight]", target: optionAt(options, 3) });
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p4"));
   },
 };
@@ -129,13 +144,13 @@ export const MultipleSelection: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
     const options = canvas.getAllByRole("option");
-    await userEvent.click(options[0] as HTMLElement);
-    await userEvent.click(options[2] as HTMLElement);
+    await userEvent.click(optionAt(options, 0));
+    await userEvent.click(optionAt(options, 2));
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p1,p3"));
-    await userEvent.click(options[0] as HTMLElement);
+    await userEvent.click(optionAt(options, 0));
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p3"));
     await userEvent.keyboard("{Control>}a{/Control}");
-    await waitFor(() => expect(canvas.getByTestId("selection").textContent?.split(",")).toHaveLength(team.length));
+    await waitFor(() => expect(canvas.getByTestId("selection").textContent.split(",")).toHaveLength(team.length));
   },
 };
 
@@ -143,19 +158,19 @@ export const ExtendedSelection: Story = {
   args: { selectionMode: "extended" },
   play: async ({ canvas, userEvent }) => {
     const options = canvas.getAllByRole("option");
-    await userEvent.click(options[1] as HTMLElement);
+    await userEvent.click(optionAt(options, 1));
     await userEvent.keyboard("{Shift>}");
-    await userEvent.click(options[3] as HTMLElement);
+    await userEvent.click(optionAt(options, 3));
     await userEvent.keyboard("{/Shift}");
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p2,p3,p4"));
     await userEvent.keyboard("{Control>}");
-    await userEvent.click(options[6] as HTMLElement);
+    await userEvent.click(optionAt(options, 6));
     await userEvent.keyboard("{/Control}");
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p2,p3,p4,p7"));
     // Shift+arrow extends from the anchor; a plain click selects one item.
     await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p7,p8"));
-    await userEvent.click(canvas.getAllByRole("option")[0] as HTMLElement);
+    await userEvent.click(optionAt(canvas.getAllByRole("option"), 0));
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p1"));
   },
 };
@@ -177,7 +192,7 @@ function Reorderable(): ReactElement {
 export const Reorder: Story = {
   render: () => <Reorderable />,
   play: async ({ canvas, userEvent }) => {
-    const first = canvas.getAllByRole("option")[0] as HTMLElement;
+    const first = optionAt(canvas.getAllByRole("option"), 0);
     first.focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() =>
@@ -188,8 +203,8 @@ export const Reorder: Story = {
 
     // Mouse drag: the item follows the pointer, neighbors make room, and the drop commits.
     const options = canvas.getAllByRole("option");
-    const source = options[0] as HTMLElement;
-    const target = options[2] as HTMLElement;
+    const source = optionAt(options, 0);
+    const target = optionAt(options, 2);
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
     const x = from.left + from.width / 2;
@@ -212,9 +227,8 @@ export const CanceledReorder: Story = {
   render: () => <Reorderable />,
   play: async ({ canvas }) => {
     const options = canvas.getAllByRole("option");
-    const source = options[0];
-    const target = options[2];
-    if (!source || !target) throw new Error("Expected three reorderable rows");
+    const source = optionAt(options, 0);
+    const target = optionAt(options, 2);
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
     const x = from.left + from.width / 2;
@@ -283,12 +297,10 @@ export const InterruptedReorder: Story = {
 };
 
 function alphabetical(list: readonly Person[]): ItemGroup<Person>[] {
-  const map = new Map<string, Person[]>();
-  for (const person of [...list].sort((a, b) => a.name.localeCompare(b.name))) {
-    const letter = person.name[0] ?? "#";
-    map.set(letter, [...(map.get(letter) ?? []), person]);
-  }
-  return Array.from(map, ([key, items]) => ({ key, items }));
+  return Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => ({
+    key: letter,
+    items: list.filter((person) => person.name.startsWith(letter)),
+  })).filter((group) => group.items.length > 0);
 }
 
 export const GroupedWithStickyHeaders: Story = {
@@ -296,7 +308,10 @@ export const GroupedWithStickyHeaders: Story = {
   play: async ({ canvas }) => {
     const groups = canvas.getAllByRole("group");
     await expect(groups[0]).toHaveAccessibleName("A");
-    const viewport = canvas.getByRole("listbox").closest(".metro-list-view-viewport") as HTMLElement;
+    // Headers sit beside their items, so each item names its group for SemanticZoom.
+    const [first] = canvas.getAllByRole("option");
+    await expect(first).toHaveAttribute("data-metro-group-anchor", "A");
+    const viewport = closestElement(canvas.getByRole("listbox"), ".metro-list-view-viewport");
     viewport.scrollTop = 900;
     viewport.dispatchEvent(new Event("scroll"));
     await waitFor(() => {
@@ -304,6 +319,8 @@ export const GroupedWithStickyHeaders: Story = {
       expect(sticky?.textContent).not.toBe("");
       expect(sticky?.textContent).not.toBe("A");
     });
+    const later = canvas.getAllByRole("option").find((option) => !option.textContent.startsWith("A"));
+    await expect(later).toHaveAttribute("data-metro-group-anchor", later?.textContent.charAt(0));
   },
 };
 
@@ -312,7 +329,7 @@ export const Virtualized: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getAllByRole("option").length).toBeLessThan(60);
     await expect(canvas.getAllByRole("option")[0]).toHaveAttribute("aria-setsize", "10000");
-    await userEvent.click(canvas.getAllByRole("option")[0] as HTMLElement);
+    await userEvent.click(optionAt(canvas.getAllByRole("option"), 0));
     await userEvent.keyboard("{End}");
     await waitFor(() => expect(document.activeElement).toHaveAttribute("aria-posinset", "10000"));
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p10000"));
@@ -345,8 +362,9 @@ export const ConsumerRef: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Inspect list" }));
     await expect(canvas.getByText("List connected")).toBeInTheDocument();
-    const [first, second] = canvas.getAllByRole("option");
-    if (!first || !second) throw new Error("Expected two list rows");
+    const options = canvas.getAllByRole("option");
+    const first = optionAt(options, 0);
+    const second = optionAt(options, 1);
     await userEvent.click(first);
     await userEvent.keyboard("{ArrowDown}");
     await expect(second).toHaveFocus();
@@ -372,7 +390,7 @@ function Loading(): ReactElement {
 export const IncrementalLoading: Story = {
   render: () => <Loading />,
   play: async ({ canvas }) => {
-    const viewport = canvas.getByRole("listbox").closest(".metro-list-view-viewport") as HTMLElement;
+    const viewport = closestElement(canvas.getByRole("listbox"), ".metro-list-view-viewport");
     viewport.scrollTop = viewport.scrollHeight;
     viewport.dispatchEvent(new Event("scroll"));
     await waitFor(() => expect(canvas.getAllByRole("option").at(-1)).toHaveAttribute("aria-setsize", "60"));
@@ -382,7 +400,7 @@ export const IncrementalLoading: Story = {
 export const CrossSlide: Story = {
   args: { onItemClick: fn(), selectionMode: "multiple" },
   play: async ({ args, canvas }) => {
-    const item = canvas.getAllByRole("option")[1] as HTMLElement;
+    const item = optionAt(canvas.getAllByRole("option"), 1);
     const rect = item.getBoundingClientRect();
     const touch = { pointerId: 11, pointerType: "touch", isPrimary: true, bubbles: true };
     const y = rect.top + rect.height / 2;
@@ -436,18 +454,19 @@ export const PhoneMultiselect: Story = {
   render: () => <Multiselect />,
   parameters: { platform: "phone" },
   play: async ({ canvas, userEvent }) => {
-    const root = canvas.getByRole("listbox").closest(".metro-list-view") as HTMLElement;
+    const root = closestElement(canvas.getByRole("listbox"), ".metro-list-view");
     await expect(root).not.toHaveAttribute("data-selecting");
     // Tapping the start edge of an item enters selection mode with that item selected.
-    const item = canvas.getAllByRole("option")[2] as HTMLElement;
-    const edge = item.querySelector(".metro-selection-edge") as HTMLElement;
+    const item = optionAt(canvas.getAllByRole("option"), 2);
+    const edge = item.querySelector<HTMLElement>(".metro-selection-edge");
+    if (!edge) throw new Error("Expected the selection edge");
     await userEvent.click(edge);
     await waitFor(() => expect(root).toHaveAttribute("data-selecting", "true"));
     await expect(item).toHaveAttribute("aria-selected", "true");
     // While selecting, a tap toggles; emptying the selection leaves the mode.
-    await userEvent.click(canvas.getAllByRole("option")[4] as HTMLElement);
+    await userEvent.click(optionAt(canvas.getAllByRole("option"), 4));
     await expect(canvas.getAllByRole("option", { selected: true })).toHaveLength(2);
-    await userEvent.click(canvas.getAllByRole("option")[4] as HTMLElement);
+    await userEvent.click(optionAt(canvas.getAllByRole("option"), 4));
     await userEvent.click(item);
     await waitFor(() => expect(root).not.toHaveAttribute("data-selecting"));
     // Keyboard entry: Space selects; Escape leaves and clears.

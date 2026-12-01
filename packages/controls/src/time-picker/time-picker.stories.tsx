@@ -1,14 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useActionState } from "react";
-import type { Mock } from "storybook/test";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, isMockFunction, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
+
 import { Button } from "../button/button.js";
 import { TimePicker } from "./time-picker.js";
 
 const time = (value: string): Temporal.PlainTime => Temporal.PlainTime.from(value);
 /** Temporal values have no enumerable fields, so compare their ISO strings. */
-const lastValue = (spy: unknown): string => String((spy as Mock).mock.lastCall?.[0]);
+const lastValue = (spy: unknown): string => {
+  if (!isMockFunction(spy)) throw new Error("Expected a spy.");
+  return String(spy.mock.lastCall?.[0]);
+};
+/** The element at `index`, failing the test when it is missing. */
+const at = (elements: readonly HTMLElement[], index: number): HTMLElement => {
+  const element = elements.at(index);
+  if (!element) throw new Error(`Expected an element at ${index}.`);
+  return element;
+};
 
 const meta = {
   title: "Controls/Pickers/TimePicker",
@@ -30,7 +39,8 @@ export const Dropdowns: Story = {
   play: async ({ args, canvas }) => {
     const fields = within(canvas.getByRole("group", { name: "Alarm" })).getAllByRole("combobox");
     await expect(fields.map((field) => field.textContent)).toEqual(["9", "41", "AM"]);
-    const [hour, , period] = fields as [HTMLElement, HTMLElement, HTMLElement];
+    const hour = at(fields, 0);
+    const period = at(fields, 2);
     period.focus();
     await userEvent.keyboard("{ArrowDown}");
     await expect(lastValue(args.onValueChange)).toBe("21:41:00");
@@ -55,7 +65,7 @@ export const TwentyFourHourStep: Story = {
   play: async ({ canvas }) => {
     const fields = within(canvas.getByRole("group", { name: "Alarm" })).getAllByRole("combobox");
     await expect(fields.map((field) => field.textContent)).toEqual(["18", "45"]);
-    await userEvent.click(fields[1] as HTMLElement);
+    await userEvent.click(at(fields, 1));
     const minutes = await within(document.body).findByRole("listbox", {
       name: "minute",
     });
@@ -103,7 +113,7 @@ export const OfficeHours: Story = {
   play: async ({ canvas }) => {
     const fields = within(canvas.getByRole("group", { name: "Alarm" })).getAllByRole("combobox");
     await expect(fields.map((field) => field.textContent)).toEqual(["9", "00"]);
-    await userEvent.click(fields[0] as HTMLElement);
+    await userEvent.click(at(fields, 0));
     const hours = await within(document.body).findByRole("listbox", {
       name: "hour",
     });
@@ -115,9 +125,8 @@ export const OfficeHours: Story = {
 export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
-    for (const field of within(canvas.getByRole("group")).getAllByRole("combobox")) {
-      await expect(field).toHaveAttribute("aria-disabled", "true");
-    }
+    const fields = within(canvas.getByRole("group")).getAllByRole("combobox");
+    await Promise.all(fields.map((field) => expect(field).toHaveAttribute("aria-disabled", "true")));
   },
 };
 
@@ -125,7 +134,7 @@ export const Disabled: Story = {
 export const Phone: Story = {
   parameters: { platform: "phone" },
   play: async ({ args, canvas }) => {
-    const field = canvas.getByRole("button", { name: /Alarm/ });
+    const field = canvas.getByRole("combobox", { name: /Alarm/u });
     await expect(field).toHaveTextContent("9:41 AM");
     await userEvent.click(field);
     const dialog = await within(document.body).findByRole("dialog", {
@@ -133,7 +142,9 @@ export const Phone: Story = {
     });
     const wheels = within(dialog).getAllByRole("listbox");
     await expect(wheels.map((wheel) => wheel.getAttribute("aria-label"))).toEqual(["hour", "minute", "AM/PM"]);
-    const [hour, minute, period] = wheels as [HTMLElement, HTMLElement, HTMLElement];
+    const hour = at(wheels, 0);
+    const minute = at(wheels, 1);
+    const period = at(wheels, 2);
     hour.focus();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
     minute.focus();
@@ -154,7 +165,7 @@ export const Phone24Hour: Story = {
   args: { hourCycle: "h23", locale: "en-GB", defaultValue: time("23:59") },
   parameters: { platform: "phone" },
   play: async ({ args, canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Alarm/ }));
+    await userEvent.click(canvas.getByRole("combobox", { name: /Alarm/u }));
     const dialog = await within(document.body).findByRole("dialog", {
       name: "CHOOSE TIME",
     });
@@ -172,9 +183,15 @@ export const Phone24Hour: Story = {
 };
 
 /** Forms: submits `HH:mm` in 24-hour form. */
+/** Reads the submitted alarm time for `useActionState`. */
+const savedAlarm = (_: string, data: FormData): string => {
+  const alarm = data.get("alarm");
+  return typeof alarm === "string" ? alarm : "";
+};
+
 export const InAForm: Story = {
-  render: () => {
-    const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("alarm") ?? ""), "");
+  render: function Render() {
+    const [saved, save] = useActionState(savedAlarm, "");
     return (
       <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <TimePicker label="Wake up" name="alarm" defaultValue={time("06:30")} locale="en-US" />
@@ -199,8 +216,8 @@ export const OffGridBoundsInAForm: Story = {
     defaultValue: time("09:18"),
     name: "alarm",
   },
-  render: (args) => {
-    const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("alarm") ?? ""), "");
+  render: function Render(args) {
+    const [saved, save] = useActionState(savedAlarm, "");
     return (
       <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <TimePicker {...args} />
@@ -269,7 +286,7 @@ export const PhoneRequired: Story = {
     </form>
   ),
   play: async ({ args, canvas }) => {
-    const field = canvas.getByRole("button", { name: /Quiet hours start/ });
+    const field = canvas.getByRole("combobox", { name: /Quiet hours start/u });
     const withinPage = within(document.body);
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(field).toHaveFocus();
@@ -292,7 +309,8 @@ export const PhoneRequired: Story = {
     await userEvent.click(within(reopened).getByRole("button", { name: "done" }));
     await waitFor(() => expect(withinPage.queryByRole("dialog")).toBeNull());
     await expect(lastValue(args.onValueChange)).toBe("09:15:00");
-    await expect(field).toHaveAccessibleName(/Quiet hours start 09:15/);
+    await expect(field).toHaveAccessibleName("Quiet hours start");
+    await expect(field).toHaveTextContent("09:15");
     await expect(field).not.toHaveAttribute("aria-invalid");
     await expect(field).toHaveFocus();
   },

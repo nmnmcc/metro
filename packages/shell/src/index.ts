@@ -3,6 +3,8 @@
 // App bar
 export { AppBar, MAX_APP_BAR_COMMANDS, MAX_PHONE_BAR_BUTTONS } from "./app-bar/app-bar.js";
 export type { AppBarProps } from "./app-bar/app-bar.js";
+export { AppBarGroup, useAppBarGroup } from "./app-bar/app-bar-group.js";
+export type { AppBarGroupProps, AppBarGroupState } from "./app-bar/app-bar-group.js";
 export { AppBarButton, AppBarMenuItem, AppBarSeparator, AppBarToggleButton } from "./app-bar/commands.js";
 export type {
   AppBarButtonProps,
@@ -11,6 +13,8 @@ export type {
   AppBarToggleButtonProps,
   CommandIcon,
 } from "./app-bar/commands.js";
+export { AppBarNavItem } from "./app-bar/nav-item.js";
+export type { AppBarNavItemProps } from "./app-bar/nav-item.js";
 export { fitCommands } from "./app-bar/overflow.js";
 export type { MeasuredCommand, OverflowInput, OverflowLayout } from "./app-bar/overflow.js";
 
@@ -28,6 +32,7 @@ export type {
   DevicesHandler,
   SearchHandler,
   SearchPaneSuggestion,
+  SearchRequest,
   SettingsEntry,
   SettingsHandler,
   ShareHandler,
@@ -36,6 +41,10 @@ export type {
   ShellPane,
   ShellProviderProps,
 } from "./charms-bar/shell-provider.js";
+
+// Shortcuts
+export { shellShortcut } from "./internal/keys.js";
+export type { ShellShortcut, ShellShortcutKey } from "./internal/keys.js";
 
 // Status bar
 export { StatusBar, statusBarLabels } from "./status-bar/status-bar.js";

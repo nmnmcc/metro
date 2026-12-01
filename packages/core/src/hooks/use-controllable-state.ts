@@ -1,12 +1,18 @@
 import { useState } from "react";
+
 import { useEvent } from "./use-event.js";
 
+/** Options for `useControllableState`. Map a component's `value`, `defaultValue`, and change callback to them. */
 export interface ControllableStateOptions<T> {
+  /** The controlled value. Leave it `undefined` to let the hook own the state. */
   value?: T | undefined;
+  /** The first value when uncontrolled. */
   defaultValue: T;
+  /** Receives each requested change, whether controlled or not. */
   onChange?: ((value: T) => void) | undefined;
 }
 
+/** A new value, or a function that computes it from the previous value. */
 export type StateUpdate<T> = T | ((previous: T) => T);
 
 function resolve<T>(update: StateUpdate<T>, previous: T): T {

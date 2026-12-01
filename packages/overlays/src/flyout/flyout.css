@@ -13,7 +13,7 @@
   }
   /* Full: centered in the window, as large as the limits allow. */
   .metro-flyout[data-placement="full"] {
-    --metro-popup-from: 0 0.75rem;
+    --metro-popup-from: 0 3.125rem;
     inset: 0;
     margin: auto;
     position-anchor: none;

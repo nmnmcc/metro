@@ -1,8 +1,12 @@
-import { Icon, classes, useEvent, useMetroPlatform, useMetroTheme } from "@nmnmcc/metro-core";
 import { Button, IconButton, Text } from "@nmnmcc/metro-controls";
-import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { ComponentPropsWithRef, CSSProperties, KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
+import { Icon, classes, useEvent, useMetroPlatform, useMetroTheme } from "@nmnmcc/metro-core";
+import type { MetroStyle } from "@nmnmcc/metro-core";
+import type * as MapLibre from "maplibre-gl";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref } from "react";
+
+import { useDelayedFlag } from "../internal/hooks.js";
 import { MediaProgress } from "../internal/media-progress.js";
 import { cameraDestination, clampPitch, clampZoom, moveCamera, stopCameraMotion } from "./camera-motion.js";
 import { MapContext, defaultMapLabels } from "./context.js";
@@ -88,7 +92,7 @@ export interface MapProps extends Omit<ComponentPropsWithRef<"div">, "ref" | "ch
   children?: ReactNode;
 }
 
-type Engine = typeof import("maplibre-gl");
+type Engine = typeof MapLibre;
 let engineLoader: Promise<Engine> | undefined;
 
 /** Loads the map engine on first use, so pages without a map don't pay for it. */
@@ -113,6 +117,30 @@ function webglAvailable(): boolean {
   }
 }
 
+const DEFAULT_CENTER: GeoPoint = { latitude: 0, longitude: 0 };
+/** Progress appears only when loading takes longer than about 500 ms. */
+const PROGRESS_DELAY = 500;
+
+/** Moves the engine to the controlled camera values at once. Axes left out stay where they are. */
+function jumpToControlled(
+  instance: MapLibreMap,
+  controlled: { [Axis in keyof MapCamera]-?: MapCamera[Axis] | undefined },
+): void {
+  const target: { center?: [number, number]; zoom?: number; bearing?: number; pitch?: number } = {};
+  const zoom = controlled.zoom === undefined ? instance.getZoom() : clampZoom(instance, controlled.zoom);
+  const pitch = controlled.pitch === undefined ? instance.getPitch() : clampPitch(instance, controlled.pitch);
+  if (controlled.center && !samePoint(fromLngLat(instance.getCenter().wrap()), controlled.center))
+    target.center = toPosition(controlled.center);
+  if (Math.abs(instance.getZoom() - zoom) > 1e-6) target.zoom = zoom;
+  if (controlled.bearing !== undefined && !sameAngle(instance.getBearing(), controlled.bearing))
+    target.bearing = controlled.bearing;
+  if (Math.abs(instance.getPitch() - pitch) > 1e-6) target.pitch = pitch;
+  if (Object.keys(target).length > 0) {
+    stopCameraMotion(instance);
+    instance.jumpTo(target, { metroCameraFrame: true });
+  }
+}
+
 function isThemed(style: MapStyle | ThemedMapStyle): style is ThemedMapStyle {
   return typeof style === "object" && "light" in style && "dark" in style && !("version" in style);
 }
@@ -125,11 +153,15 @@ function blankStyle(color: string): StyleSpecification {
   };
 }
 
-/** Resolves any CSS color, including custom-property tokens, against `element`. */
-function cssColor(element: HTMLElement | null, value: string): string {
+/**
+ * Resolves any CSS color, including custom-property tokens, against `element`. Tokens use `light-dark()`, so the
+ * probe takes the color scheme the map draws in.
+ */
+function cssColor(element: HTMLElement | null, value: string, scheme: "light" | "dark"): string {
   if (!element) return value;
-  const probe = document.createElement("span");
+  const probe = element.ownerDocument.createElement("span");
   probe.style.color = value;
+  probe.style.colorScheme = scheme;
   probe.style.display = "none";
   element.append(probe);
   const resolved = getComputedStyle(probe).color;
@@ -146,7 +178,7 @@ function cssColor(element: HTMLElement | null, value: string): string {
  */
 export function Map({
   center: centerProp,
-  defaultCenter = { latitude: 0, longitude: 0 },
+  defaultCenter = DEFAULT_CENTER,
   onCenterChange,
   zoom: zoomProp,
   defaultZoom = 1,
@@ -177,19 +209,20 @@ export function Map({
   style,
   ...props
 }: MapProps): ReactElement {
-  const labels: MapLabels = { ...defaultMapLabels, ...labelOverrides };
+  const labels = useMemo<MapLabels>(() => ({ ...defaultMapLabels, ...labelOverrides }), [labelOverrides]);
   const platform = useMetroPlatform();
   const metroTheme = useMetroTheme();
   const scheme = colorScheme ?? metroTheme;
   const rootRef = useRef<HTMLDivElement>(null);
-  const canvasHost = useRef<HTMLDivElement>(null);
+  // Each attempt gets a fresh canvas host, so "Try again" creates a new engine.
+  const [canvasHost, setCanvasHost] = useState<HTMLDivElement | null>(null);
   const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
   const [engine, setEngine] = useState<MapLibreMap | null>(null);
   const [status, setStatus] = useState<MapStatus>("loading");
   const [styleVersion, setStyleVersion] = useState(0);
   const [styleReady, setStyleReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [showProgress, setShowProgress] = useState(false);
+  const showProgress = useDelayedFlag(status === "loading", attempt, PROGRESS_DELAY);
   const [rotation, setRotation] = useState({
     bearing: bearingProp ?? defaultBearing,
     pitch: pitchProp ?? defaultPitch,
@@ -205,18 +238,13 @@ export function Map({
     pitch: pitchProp ?? defaultPitch,
   });
   // Style for the current theme. Style objects are compared by content.
-  const resolveStyle = useEvent((): MapStyle => {
-    if (!mapStyle) return blankStyle(cssColor(rootRef.current, "var(--metro-canvas)"));
-    return isThemed(mapStyle) ? mapStyle[scheme] : mapStyle;
-  });
   const chosenStyle = mapStyle ? (isThemed(mapStyle) ? mapStyle[scheme] : mapStyle) : null;
   const styleKey = `${scheme}|${typeof chosenStyle === "string" ? chosenStyle : JSON.stringify(chosenStyle)}`;
-
-  const resolveColor = useCallback(
-    (value: string): string => cssColor(rootRef.current, value),
-    // biome-ignore lint/correctness/useExhaustiveDependencies: colors change with the theme.
-    [scheme, metroTheme],
+  const resolveStyle = useEvent(
+    (): MapStyle => chosenStyle ?? blankStyle(cssColor(rootRef.current, "var(--metro-canvas)", scheme)),
   );
+  // A new function for each scheme tells shapes to resolve their colors again.
+  const resolveColor = useCallback((value: string): string => cssColor(rootRef.current, value, scheme), [scheme]);
 
   const report = useEvent((instance: MapLibreMap) => {
     const last = camera.current;
@@ -241,99 +269,86 @@ export function Map({
     const next = { atMin: value <= instance.getMinZoom(true) + 1e-6, atMax: value >= instance.getMaxZoom() - 1e-6 };
     setZoomLimits((current) => (current.atMin === next.atMin && current.atMax === next.atMax ? current : next));
   });
-  const applyControlled = useEvent((instance: MapLibreMap) => {
-    const target: { center?: [number, number]; zoom?: number; bearing?: number; pitch?: number } = {};
-    const zoom = zoomProp === undefined ? instance.getZoom() : clampZoom(instance, zoomProp);
-    const pitch = pitchProp === undefined ? instance.getPitch() : clampPitch(instance, pitchProp);
-    if (centerProp && !samePoint(fromLngLat(instance.getCenter().wrap()), centerProp))
-      target.center = toPosition(centerProp);
-    if (Math.abs(instance.getZoom() - zoom) > 1e-6) target.zoom = zoom;
-    if (bearingProp !== undefined && !sameAngle(instance.getBearing(), bearingProp)) target.bearing = bearingProp;
-    if (Math.abs(instance.getPitch() - pitch) > 1e-6) target.pitch = pitch;
-    if (Object.keys(target).length > 0) {
-      stopCameraMotion(instance);
-      instance.jumpTo(target, { metroCameraFrame: true });
-    }
-  });
+  const applyControlled = useEvent((instance: MapLibreMap) =>
+    jumpToControlled(instance, { center: centerProp, zoom: zoomProp, bearing: bearingProp, pitch: pitchProp }),
+  );
   const fail = useEvent((error: unknown) => {
     setStatus("error");
     onError?.(error);
   });
-  const loaded = useEvent(() => onLoad?.());
-  const clicked = useEvent((location: GeoPoint) => onMapClick?.(location));
+  const appliedStyle = useRef(styleKey);
+  // Options are read when the engine is created; the effects below apply later changes.
+  const createEngine = useEvent((library: Engine, container: HTMLDivElement): MapLibreMap => {
+    if (workerUrl) library.setWorkerUrl(workerUrl);
+    const initial = camera.current;
+    appliedStyle.current = styleKey;
+    const map = new library.Map({
+      container,
+      style: resolveStyle(),
+      center: toPosition(initial.center),
+      zoom: initial.zoom,
+      bearing: initial.bearing,
+      pitch: initial.pitch,
+      minZoom,
+      maxZoom,
+      maxPitch,
+      interactive,
+      attributionControl: { compact: false },
+      maplibreLogo: false,
+      locale: { "Map.Title": label ?? labels.map },
+    });
+    map.getCanvas().setAttribute("aria-describedby", helpId);
+    let ready = false;
+    map.on("load", () => {
+      ready = true;
+      setEngine(map);
+      setStatus("ready");
+      syncRotation(map);
+      syncZoomLimits(map);
+      onLoad?.();
+    });
+    map.on("style.load", () => {
+      setStyleReady(true);
+      setStyleVersion((value) => value + 1);
+    });
+    map.on("error", (event) => {
+      if (ready) onError?.(event.error);
+      else fail(event.error);
+    });
+    map.on("move", () => report(map));
+    map.on("rotate", () => syncRotation(map));
+    map.on("pitch", () => syncRotation(map));
+    map.on("zoomend", () => syncZoomLimits(map));
+    // A controlled camera that the owner did not update snaps back when the gesture ends.
+    map.on("moveend", (event) => {
+      if (!("metroCameraFrame" in event)) applyControlled(map);
+    });
+    map.on("movestart", (event) => {
+      if ("originalEvent" in event) stopCameraMotion(map);
+    });
+    map.on("click", (event) => onMapClick?.(fromLngLat(event.lngLat)));
+    return map;
+  });
 
-  // Create the engine (lazily loaded) once per attempt; remove it on unmount.
+  // Load the engine on first use and create one map for each canvas host. Remove it on unmount.
   useEffect(() => {
-    const container = canvasHost.current;
-    if (!container) return;
-    if (!webglAvailable()) {
-      setStatus("unsupported");
-      return;
-    }
+    if (!canvasHost) return;
     let disposed = false;
     let instance: MapLibreMap | undefined;
-    let ready = false;
-    setStatus("loading");
-    loadEngine().then(
-      (library) => {
-        if (disposed) return;
-        if (workerUrl) library.setWorkerUrl(workerUrl);
-        const initial = camera.current;
-        try {
-          instance = new library.Map({
-            container,
-            style: resolveStyle(),
-            center: toPosition(initial.center),
-            zoom: initial.zoom,
-            bearing: initial.bearing,
-            pitch: initial.pitch,
-            minZoom,
-            maxZoom,
-            maxPitch,
-            interactive,
-            attributionControl: { compact: false },
-            maplibreLogo: false,
-            locale: { "Map.Title": label ?? labels.map },
-          });
-        } catch (error) {
-          fail(error);
-          return;
-        }
-        const map = instance;
-        map.getCanvas().setAttribute("aria-describedby", helpId);
-        map.on("load", () => {
-          ready = true;
-          setEngine(map);
-          setStatus("ready");
-          syncRotation(map);
-          syncZoomLimits(map);
-          loaded();
-        });
-        map.on("style.load", () => {
-          setStyleReady(true);
-          setStyleVersion((value) => value + 1);
-        });
-        map.on("error", (event) => {
-          if (!ready) fail(event.error);
-          else onError?.(event.error);
-        });
-        map.on("move", () => report(map));
-        map.on("rotate", () => syncRotation(map));
-        map.on("pitch", () => syncRotation(map));
-        map.on("zoomend", () => syncZoomLimits(map));
-        // A controlled camera that the owner did not update snaps back when the gesture ends.
-        map.on("moveend", (event) => {
-          if (!("metroCameraFrame" in event)) applyControlled(map);
-        });
-        map.on("movestart", (event) => {
-          if ("originalEvent" in event) stopCameraMotion(map);
-        });
-        map.on("click", (event) => clicked(fromLngLat(event.lngLat)));
-      },
-      (error: unknown) => {
+    const open = async (): Promise<void> => {
+      // Check before loading the engine, so browsers without WebGL do not download it.
+      if (!webglAvailable()) {
+        setStatus("unsupported");
+        return;
+      }
+      try {
+        const library = await loadEngine();
+        if (!disposed) instance = createEngine(library, canvasHost);
+      } catch (error) {
         if (!disposed) fail(error);
-      },
-    );
+      }
+    };
+    void open();
     return () => {
       disposed = true;
       if (instance) {
@@ -343,16 +358,21 @@ export function Map({
       setEngine(null);
       setStyleReady(false);
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the engine is created once per attempt; later prop changes are applied below.
-  }, [attempt]);
+  }, [canvasHost, createEngine, fail]);
 
   // Controlled camera changes.
+  const centerLatitude = centerProp?.latitude;
+  const centerLongitude = centerProp?.longitude;
   useEffect(() => {
-    if (engine) applyControlled(engine);
-  }, [engine, centerProp?.latitude, centerProp?.longitude, zoomProp, bearingProp, pitchProp, applyControlled]);
+    if (!engine) return;
+    const center =
+      centerLatitude === undefined || centerLongitude === undefined
+        ? undefined
+        : { latitude: centerLatitude, longitude: centerLongitude };
+    jumpToControlled(engine, { center, zoom: zoomProp, bearing: bearingProp, pitch: pitchProp });
+  }, [engine, centerLatitude, centerLongitude, zoomProp, bearingProp, pitchProp]);
 
   // Theme and style changes.
-  const appliedStyle = useRef(styleKey);
   useEffect(() => {
     if (!engine || appliedStyle.current === styleKey) return;
     appliedStyle.current = styleKey;
@@ -381,22 +401,13 @@ export function Map({
 
   // Follow the element's size (the engine only watches the window).
   useEffect(() => {
-    const container = canvasHost.current;
-    if (!engine || !container) return;
-    const observer = new ResizeObserver(() => engine.resize());
-    observer.observe(container);
+    if (!engine || !canvasHost) return;
+    const observer = new ResizeObserver(() => {
+      engine.resize();
+    });
+    observer.observe(canvasHost);
     return () => observer.disconnect();
-  }, [engine]);
-
-  // Progress appears only when loading takes longer than about 500 ms.
-  useEffect(() => {
-    if (status !== "loading") {
-      setShowProgress(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowProgress(true), 500);
-    return () => clearTimeout(timer);
-  }, [status]);
+  }, [engine, canvasHost]);
 
   const flyTo = useEvent((target: MapCamera): void => {
     if (engine) moveCamera(engine, target, 550, () => applyControlled(engine));
@@ -472,36 +483,43 @@ export function Map({
       resolveColor,
       labels,
     }),
-    // biome-ignore lint/correctness/useExhaustiveDependencies: labels are compared through their text.
-    [
-      engine,
-      flyTo,
-      status,
-      styleVersion,
-      styleReady,
-      controlsHost,
-      resolveColor,
-      JSON.stringify(labelOverrides ?? null),
-    ],
+    [engine, flyTo, status, styleVersion, styleReady, controlsHost, resolveColor, labels],
   );
 
   const rotated = !sameAngle(rotation.bearing, 0, 0.5) || rotation.pitch > 0.5;
   const unavailable = status === "unsupported" || status === "error";
+  const rootStyle: MetroStyle = {
+    // Pins and controls follow the scheme of the drawn map.
+    ...(colorScheme ? { colorScheme } : {}),
+    ...style,
+    "--metro-map-bearing": `${rotation.bearing}deg`,
+  };
+  const retry = (event: MouseEvent<HTMLButtonElement>): void => {
+    // The button leaves with the message, so focus stays on the map.
+    if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
+      rootRef.current?.focus({ preventScroll: true });
+    }
+    setStatus("loading");
+    setAttempt((value) => value + 1);
+  };
 
   return (
     <div
       {...props}
       ref={rootRef}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the map names its pins and controls as one group; fieldset would add form semantics.
       role="group"
+      tabIndex={props.tabIndex ?? -1}
       aria-label={label ?? labels.map}
       aria-busy={status === "loading" || undefined}
       className={classes("metro-map", `metro-map--${platform}`, className)}
-      style={{ ...style, "--metro-map-bearing": `${rotation.bearing}deg` } as CSSProperties}
+      style={rootStyle}
       data-status={status}
       data-color-scheme={scheme}
     >
       <div
-        ref={canvasHost}
+        key={attempt}
+        ref={setCanvasHost}
         className="metro-map-canvas"
         dir="ltr"
         hidden={unavailable}
@@ -525,13 +543,13 @@ export function Map({
             <Text as="p" textStyle="body" muted>
               {status === "unsupported" ? labels.unsupportedMessage : labels.errorMessage}
             </Text>
-            {status === "error" && <Button onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</Button>}
+            {status === "error" && <Button onClick={retry}>{labels.retry}</Button>}
           </div>
         )}
         {unavailable && children !== undefined && (
-          <div className="metro-map-places" role="list" aria-label={labels.places}>
+          <ul className="metro-map-places" aria-label={labels.places}>
             {children}
-          </div>
+          </ul>
         )}
       </MapContext>
       {showProgress && <MediaProgress label={labels.loading} />}

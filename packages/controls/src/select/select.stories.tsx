@@ -1,7 +1,9 @@
 import { Icon } from "@nmnmcc/metro-core";
+import type { IconName } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useActionState, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import type { SelectOption } from "./select.js";
 import { Select } from "./select.js";
@@ -23,6 +25,12 @@ const colors: SelectOption[] = [
   { value: "amber", label: "Amber" },
   { value: "yellow", label: "Yellow" },
   { value: "brown", label: "Brown" },
+];
+
+const shareTargets: (SelectOption & { readonly icon: IconName })[] = [
+  { value: "mail", label: "Mail", icon: "mail" },
+  { value: "people", label: "People", icon: "people" },
+  { value: "phone", label: "Messaging", icon: "phone" },
 ];
 
 const sizes: SelectOption[] = [
@@ -47,7 +55,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const field = (canvas: ReturnType<typeof within>, name: string): HTMLElement => canvas.getByRole("combobox", { name });
+interface Queries {
+  getByRole: (role: "combobox", options: { name: string }) => HTMLElement;
+}
+
+const field = (canvas: Queries, name: string): HTMLElement => canvas.getByRole("combobox", { name });
+
+const fontSize = (element: Element): number => Number(getComputedStyle(element).fontSize.replace(/px$/u, ""));
 
 /** Desktop: the dropdown opens over the field with the selected option exactly over the value. */
 export const Dropdown: Story = {
@@ -154,7 +168,7 @@ export const Disabled: Story = {
 
 /** Multiple selection in the dropdown: rows toggle and the list stays open. */
 export const MultipleDropdown: Story = {
-  render: (args) => {
+  render: function Render(args) {
     const [value, setValue] = useState<readonly string[]>(["teal"]);
     return (
       <Select
@@ -185,7 +199,7 @@ export const MultipleDropdown: Story = {
 export const PhoneInline: Story = {
   args: {
     label: "Ringtone volume",
-    options: sizes.slice(0, 3).map((option) => ({ ...option, disabled: false })),
+    options: sizes.slice(0, 3).map(({ value, label }) => ({ value, label })),
     defaultValue: "medium",
   },
   parameters: { platform: "phone" },
@@ -265,9 +279,7 @@ export const PhonePage: Story = {
     await waitFor(() => expect(listbox).toHaveFocus());
     const selected = within(listbox).getByRole("option", { name: "Cobalt" });
     await expect(selected).toHaveAttribute("aria-selected", "true");
-    await expect(Number.parseFloat(getComputedStyle(selected).fontSize)).toBeGreaterThan(
-      Number.parseFloat(getComputedStyle(listbox).fontSize),
-    );
+    await expect(fontSize(selected)).toBeGreaterThan(fontSize(listbox));
     const frame = page.closest<HTMLElement>(".metro-provider");
     if (!frame) throw new Error("Expected a framed phone story");
     const inlineSize = frame.style.inlineSize;
@@ -306,7 +318,7 @@ export const PhonePage: Story = {
 
 /** Phone multiple selection: check rows, then commit with done (✓) or discard with cancel (✕). */
 export const PhoneMultiple: Story = {
-  render: () => {
+  render: function Render() {
     const [value, setValue] = useState<readonly string[]>([]);
     return (
       <Select
@@ -351,7 +363,7 @@ export const PhoneMultiple: Story = {
 
 /** A controlled picker opens a fresh draft after Escape discards earlier changes. */
 export const PhoneControlledDraft: Story = {
-  render: () => {
+  render: function Render() {
     const [open, setOpen] = useState(false);
     return (
       <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
@@ -389,25 +401,27 @@ export const PhoneControlledDraft: Story = {
 export const CustomOptions: Story = {
   args: {
     label: "Share with",
-    options: [
-      { value: "mail", label: "Mail" },
-      { value: "people", label: "People" },
-      { value: "phone", label: "Messaging" },
-    ],
+    options: shareTargets,
     defaultValue: "mail",
-    renderOption: (option) => (
-      <span style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
-        <Icon name={option.value as "mail" | "people" | "phone"} />
-        {option.label}
-      </span>
-    ),
+    renderOption: (option) => {
+      const icon = shareTargets.find((target) => target.value === option.value)?.icon;
+      return (
+        <span style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
+          {icon && <Icon name={icon} />}
+          {option.label}
+        </span>
+      );
+    },
   },
 };
 
 /** Forms: name, required, reset and React form actions through a hidden native select. */
 export const InAForm: Story = {
-  render: () => {
-    const [submitted, submit] = useActionState((_: string, data: FormData) => String(data.get("color") ?? ""), "");
+  render: function Render() {
+    const [submitted, submit] = useActionState((_: string, data: FormData) => {
+      const color = data.get("color");
+      return typeof color === "string" ? color : "";
+    }, "");
     return (
       <form action={submit} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <Select
@@ -443,7 +457,7 @@ export const InAForm: Story = {
 
 /** Reset follows the native form owner, including canceled resets and reassociation at runtime. */
 export const ExternalFormReset: Story = {
-  render: () => {
+  render: function Render() {
     const [owner, setOwner] = useState("first");
     return (
       <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
@@ -466,7 +480,9 @@ export const ExternalFormReset: Story = {
     await userEvent.keyboard("{ArrowDown}");
     await expect(combobox).toHaveTextContent("Medium");
     await userEvent.click(canvas.getByRole("button", { name: "Reset first" }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     await expect(combobox).toHaveTextContent("Medium");
     await userEvent.click(canvas.getByRole("button", { name: "Switch form" }));
     await userEvent.click(canvas.getByRole("button", { name: "Reset second" }));

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+
+import type { HostNotificationAdapter } from "../host/host.js";
 import { createToastQueue, toastNotice } from "./queue.js";
-import type { ToastClock } from "./queue.js";
+import type { Toast, ToastClock, ToastDismissReason } from "./queue.js";
 
 function fakeClock(start = 0): ToastClock & { advance: (ms: number) => void } {
   let now = start;
@@ -19,7 +21,8 @@ function fakeClock(start = 0): ToastClock & { advance: (ms: number) => void } {
     advance(ms) {
       const end = now + ms;
       for (;;) {
-        const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+        let due: (typeof timers)[number] | undefined;
+        for (const timer of timers) if (timer.at <= end && (!due || timer.at < due.at)) due = timer;
         if (!due) break;
         timers = timers.filter((timer) => timer !== due);
         now = due.at;
@@ -70,14 +73,16 @@ describe("createToastQueue", () => {
 
   it("times out short and long toasts and promotes queued toasts", () => {
     const clock = fakeClock();
-    const dismissed = vi.fn();
+    const dismissed = vi.fn<(reason: ToastDismissReason, toast: Toast) => void>();
     const queue = createToastQueue({ clock, capacity: 1 });
     queue.show({ title: "short" }, { onDismiss: dismissed });
     queue.show({ title: "long", duration: "long" });
     clock.advance(6_999);
     expect(texts(queue.getSnapshot())).toEqual(["short"]);
     clock.advance(1);
-    expect(dismissed).toHaveBeenCalledWith("timed-out", expect.objectContaining({ content: expect.anything() }));
+    expect(dismissed).toHaveBeenCalledOnce();
+    expect(dismissed.mock.calls[0]?.[0]).toBe("timed-out");
+    expect(dismissed.mock.calls[0]?.[1].content.title).toBe("short");
     expect(texts(queue.getSnapshot())).toEqual(["long"]);
     clock.advance(24_999);
     expect(texts(queue.getSnapshot())).toEqual(["long"]);
@@ -87,8 +92,8 @@ describe("createToastQueue", () => {
 
   it("reports activation with launch arguments", () => {
     const clock = fakeClock();
-    const onActivate = vi.fn();
-    const own = vi.fn();
+    const onActivate = vi.fn<(launch: string, toast: Toast) => void>();
+    const own = vi.fn<(launch: string, toast: Toast) => void>();
     const queue = createToastQueue({ clock, onActivate });
     const toast = queue.show({ title: "Hi", launch: "photo=1" }, { onActivate: own });
     queue.activate(toast);
@@ -164,8 +169,9 @@ describe("createToastQueue", () => {
 
   it("sends toasts to the system while the app is in the background", async () => {
     const clock = fakeClock();
-    const publish = vi.fn();
-    const queue = createToastQueue({ clock, system: { publish, clear: vi.fn() }, background: () => true });
+    const publish = vi.fn<HostNotificationAdapter["publish"]>();
+    const clear = vi.fn<HostNotificationAdapter["clear"]>();
+    const queue = createToastQueue({ clock, system: { publish, clear }, background: () => true });
     queue.show({ title: "Away" });
     await Promise.resolve();
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({ title: "Away" }));
@@ -174,7 +180,7 @@ describe("createToastQueue", () => {
 
   it("hides queued toasts and notifies subscribers", () => {
     const clock = fakeClock();
-    const listener = vi.fn();
+    const listener = vi.fn<() => void>();
     const queue = createToastQueue({ clock, capacity: 1 });
     queue.subscribe(listener);
     queue.show({ title: "a" });

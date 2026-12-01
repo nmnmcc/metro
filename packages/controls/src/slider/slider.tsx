@@ -11,6 +11,7 @@ import {
 } from "@ui-sdk/react/slider";
 import { useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent, ReactElement, ReactNode } from "react";
+
 import { tickValues } from "./ticks.js";
 
 /** Where tick marks are drawn: across the track, before it (above / start side), after it, or on both sides. */
@@ -104,10 +105,11 @@ export function Slider({
   const flipVertical = reversed && orientation === "vertical";
   const sliderDir = reversed && orientation === "horizontal" ? (dir === "rtl" ? "ltr" : "rtl") : dir;
   const length = orientation === "horizontal" ? size.width : size.height;
+  // Wait for the first measurement, so marks closer than the minimum spacing never flash in.
   const marks =
-    ticks === "none" || !tickInterval || tickInterval <= 0
+    ticks === "none" || !tickInterval || tickInterval <= 0 || length <= 0
       ? []
-      : tickValues(min, max, tickInterval, length > 0 ? minTickSpacing / length : 0);
+      : tickValues(min, max, tickInterval, minTickSpacing / length);
   const sides = ticks === "both" ? (["before", "after"] as const) : ticks === "none" ? [] : [ticks];
   const rootId = id ?? fallbackId;
   const labelId = `${rootId}-label`;

@@ -7,11 +7,13 @@ export interface BadgingNavigator {
   clearAppBadge?: () => Promise<void>;
 }
 
+/** Mirrors a tile's badge to the installed app's icon. */
 export interface BadgeAdapter {
   /** `true` when the host exposes the Badging API (installed web apps). */
   readonly supported: boolean;
   /** Mirrors a badge on the app icon: counts as counts, icons as the flag dot, no badge clears. */
   set(badge: BadgeContent | null): Promise<void>;
+  /** Removes the badge from the app icon. */
   clear(): Promise<void>;
 }
 
@@ -21,11 +23,13 @@ export interface BadgeAdapter {
  * flag badge, and no badge clears it. Without the API every call resolves without effect.
  */
 export function badgeAdapter(
-  host: BadgingNavigator | undefined = typeof navigator === "undefined" ? undefined : (navigator as BadgingNavigator),
+  host: BadgingNavigator | undefined = typeof navigator === "undefined" ? undefined : navigator,
 ): BadgeAdapter {
-  const supported = typeof host?.setAppBadge === "function" && typeof host.clearAppBadge === "function";
+  const setAppBadge = host?.setAppBadge?.bind(host);
+  const clearAppBadge = host?.clearAppBadge?.bind(host);
+  const supported = setAppBadge !== undefined && clearAppBadge !== undefined;
   const clear = async (): Promise<void> => {
-    if (supported) await host?.clearAppBadge?.();
+    if (supported) await clearAppBadge();
   };
   return {
     supported,
@@ -33,9 +37,9 @@ export function badgeAdapter(
     async set(badge) {
       const normalized = normalizeBadge(badge);
       if (!supported) return;
-      if (!normalized) await clear();
-      else if (normalized.kind === "number") await host?.setAppBadge?.(normalized.value);
-      else await host?.setAppBadge?.();
+      if (!normalized) await clearAppBadge();
+      else if (normalized.kind === "number") await setAppBadge(normalized.value);
+      else await setAppBadge();
     },
   };
 }

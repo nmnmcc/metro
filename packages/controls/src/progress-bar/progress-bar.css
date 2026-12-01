@@ -72,6 +72,10 @@
     border-radius: 50%;
     background: var(--metro-accent-text);
   }
+  /* Phone: the running dots are small squares. */
+  :where([data-metro-platform="phone"]) .metro-progress-bar-dot {
+    border-radius: 0;
+  }
   /* Reduced motion: the dots rest together in the middle of the bar. */
   .metro-progress-bar[data-reduced-motion] .metro-progress-bar-dots {
     inset-inline: 0;

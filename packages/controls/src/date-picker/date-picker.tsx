@@ -1,14 +1,15 @@
 import type { Platform } from "@nmnmcc/metro-core";
 import { classes, useControllableState, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+
 import { useFormParticipation } from "../select/form-field.js";
-import { PickerPage } from "../select/picker-page.js";
+import { PickerField, PickerPage } from "../select/picker-page.js";
 import { pickerStrings } from "../select/picker-strings.js";
+import { resolveLocale } from "../select/select-logic.js";
 import type { SelectOption } from "../select/select.js";
 import { Select } from "../select/select.js";
-import { resolveLocale } from "../select/select-logic.js";
 import { WheelPicker } from "../wheel-picker/wheel-picker.js";
 import type { DateField, DateRange, DayFormat, MonthFormat, YearFormat } from "./date-logic.js";
 import {
@@ -26,7 +27,6 @@ import {
   withField,
   yearValues,
 } from "./date-logic.js";
-import { PickerField } from "./picker-field.js";
 
 export interface DatePickerProps extends Omit<
   ComponentPropsWithRef<"div">,
@@ -109,15 +109,15 @@ export function DatePicker({
   const locale = resolveLocale(localeProp);
   const strings = pickerStrings(locale);
   const fallbackId = useId();
-  const baseId = id ?? `metro-date-${fallbackId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const baseId = id ?? `metro-date${fallbackId}`;
   const labelId = `${baseId}-label`;
 
-  const now = useMemo(() => today(), []);
+  const [now] = useState(today);
   const range: DateRange = useMemo(() => defaultDateRange(now, min, max), [min, max, now]);
-  const initial = useRef(defaultValue === undefined ? clampDate(now, range) : defaultValue);
+  const [initial] = useState(() => (defaultValue === undefined ? clampDate(now, range) : defaultValue));
   const [date, setDate] = useControllableState<Temporal.PlainDate | null>({
     value,
-    defaultValue: initial.current,
+    defaultValue: initial,
     onChange: onValueChange,
   });
   const commit = (next: Temporal.PlainDate | null): void => {
@@ -132,15 +132,18 @@ export function DatePicker({
   };
   const order = dateFieldOrder(locale, fields, fieldFormats);
 
+  // The hidden date input reports a missing or out-of-range date, so the error clears once the date is valid.
+  const constraintFailed = !disabled && (date === null ? required : !clampDate(date, range).equals(date));
   const [invalidState, setInvalidState] = useState(false);
+  if (invalidState && !constraintFailed) setInvalidState(false);
   const invalid = invalidProp ?? invalidState;
   const nativeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLButtonElement>(null);
-  const groupRef = useRef<HTMLDivElement>(null);
+  const groupRef = useRef<HTMLFieldSetElement>(null);
   useFormParticipation(nativeRef, {
     onReset: () => {
       setInvalidState(false);
-      commit(initial.current);
+      commit(initial);
     },
     onInvalid: () => {
       setInvalidState(true);
@@ -148,10 +151,6 @@ export function DatePicker({
       else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
     },
   });
-  useEffect(() => {
-    if (invalidState && nativeRef.current?.validity.valid) setInvalidState(false);
-  }, [date, disabled, invalidState, range, required]);
-
   // Phone page state: a draft the wheels edit until done.
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Temporal.PlainDate>(() => clampDate(date ?? now, range));
@@ -209,9 +208,8 @@ export function DatePicker({
         data-disabled={disabled ? "" : undefined}
       >
         {header}
-        <div
+        <fieldset
           ref={groupRef}
-          role="group"
           aria-labelledby={ariaLabelledBy ?? (label ? labelId : undefined)}
           aria-label={ariaLabelledBy || label ? undefined : ariaLabel}
           aria-describedby={ariaDescribedBy}
@@ -236,7 +234,7 @@ export function DatePicker({
               locale={locale}
             />
           ))}
-        </div>
+        </fieldset>
         {native}
       </div>
     );
@@ -290,7 +288,7 @@ export function DatePicker({
                   })
                 : field === "day"
                   ? formatWeekday(cellDate(item), locale)
-                  : "\u00a0"}
+                  : "\u00A0"}
             </span>
           </span>
         )}

@@ -1,11 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+
 import { systemScheduler } from "../scheduler/scheduler.js";
 import type { TileScheduler } from "../scheduler/scheduler.js";
 import type { BadgeAdapter } from "./badge-adapter.js";
 import { normalizeBadge } from "./badge-content.js";
 import type { BadgeContent } from "./badge-content.js";
 
+/** Options for `createBadgeStore` and `useBadge`. */
 export interface BadgeStoreOptions {
+  /** Clock for expiry (default `systemScheduler`). */
   scheduler?: TileScheduler;
   /** Mirrors every change to the host, for example, `badgeAdapter()` for the Badging API. */
   adapter?: BadgeAdapter;
@@ -45,7 +48,8 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
   const commit = (badge: BadgeContent | null): void => {
     if (same(badge, runtime.badge)) return;
     runtime.badge = badge;
-    void options.adapter?.set(badge).catch(() => undefined);
+    // Mirroring to the app icon is best effort; the tile's own badge is the source of truth.
+    options.adapter?.set(badge).catch(() => {});
     for (const listener of listeners) listener();
   };
   const cancelExpiry = (): void => {
@@ -88,12 +92,17 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
     },
     subscribe: (listener) => {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }
 
-/** A badge for the component's lifetime: `[badge, store]`, re-rendering when it changes or expires. */
+/**
+ * A badge for the component's lifetime: `[badge, store]`, re-rendering when it changes or expires. The options are
+ * read once, on the first render. Expiry pauses while the component is unmounted.
+ */
 export function useBadge(options: BadgeStoreOptions = {}): [BadgeContent | null, BadgeStore] {
   const [store] = useState(() => createBadgeStore(options));
   useEffect(() => {

@@ -1,20 +1,33 @@
+/// <reference types="vite/client" />
+import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { StyleSpecification } from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useRef, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { Button } from "@nmnmcc/metro-controls";
-import { Map } from "./map.js";
-import type { MapHandle, MapProps } from "./map.js";
+
 import { MapPin } from "./map-pin.js";
 import { MapArea, MapLine } from "./map-shapes.js";
 import { MapUserLocation } from "./map-user-location.js";
+import { Map } from "./map.js";
+import type { MapHandle, MapProps } from "./map.js";
+
+interface HarborFeature {
+  type: "Feature";
+  properties: Record<string, string>;
+  geometry: { type: "Polygon"; coordinates: number[][][] } | { type: "LineString"; coordinates: number[][] };
+}
+
+interface HarborCollection {
+  type: "FeatureCollection";
+  features: HarborFeature[];
+}
 
 /*
  * A small fictional harbor drawn from inline GeoJSON, with no tiles, fonts or network requests, so the stories
  * are deterministic. Real apps pass any provider's style URL.
  */
-const land: GeoJSON = {
+const land: HarborCollection = {
   type: "FeatureCollection",
   features: [
     {
@@ -53,7 +66,7 @@ const land: GeoJSON = {
     },
   ],
 };
-const roads: GeoJSON = {
+const roads: HarborCollection = {
   type: "FeatureCollection",
   features: [
     [
@@ -75,17 +88,12 @@ const roads: GeoJSON = {
   })),
 };
 
-type GeoJSON = {
-  type: "FeatureCollection";
-  features: { type: "Feature"; properties: Record<string, string>; geometry: { type: string; coordinates: unknown } }[];
-};
-
 function harborStyle(colors: { water: string; land: string; park: string; road: string }): StyleSpecification {
   return {
     version: 8,
     sources: {
-      land: { type: "geojson", data: land as never, attribution: "Fictional harbor" },
-      roads: { type: "geojson", data: roads as never },
+      land: { type: "geojson", data: land, attribution: "Fictional harbor" },
+      roads: { type: "geojson", data: roads },
     },
     layers: [
       { id: "water", type: "background", paint: { "background-color": colors.water } },
@@ -130,6 +138,8 @@ const district = [
   { latitude: 47.607, longitude: -122.345 },
 ];
 
+const centerChange = fn<NonNullable<MapProps["onCenterChange"]>>();
+
 const meta = {
   title: "Media/Map",
   component: Map,
@@ -139,7 +149,7 @@ const meta = {
     workerUrl,
     defaultCenter: { latitude: 47.6045, longitude: -122.336 },
     defaultZoom: 13.5,
-    onCenterChange: fn(),
+    onCenterChange: centerChange,
     onZoomChange: fn(),
     onBearingChange: fn(),
     onMapClick: fn(),
@@ -196,11 +206,10 @@ export const ZoomAndPan: Story = {
 
     const surface = canvas.getByRole("region", { name: "Harbor map" });
     surface.focus();
-    await expect(surface).toHaveAccessibleDescription(/Arrow keys pan the map/);
+    await expect(surface).toHaveAccessibleDescription(/Arrow keys pan the map/u);
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(args.onCenterChange).toHaveBeenCalled(), { timeout: 5000 });
-    const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [{ longitude: number }];
-    await expect(center.longitude).toBeGreaterThan(-122.336);
+    await expect(centerChange.mock.lastCall?.[0].longitude).toBeGreaterThan(-122.336);
   },
 };
 
@@ -210,7 +219,8 @@ export const RapidCameraCommands: Story = {
     await ready(canvasElement);
     const surface = canvas.getByRole("region", { name: "Harbor map" });
     const pin = canvas.getByRole("button", { name: "Market" });
-    const position = () => Number.parseFloat(pin.style.translate);
+    // The pin's `translate` is "<x>px <y>px"; the first length is its horizontal screen position.
+    const position = () => Number(pin.style.translate.split("px")[0]);
     const start = position();
     surface.focus();
     const press = (key: string, shiftKey = false) =>
@@ -275,11 +285,9 @@ export const Camera: Story = {
     // Programmatic movement can take a focused pin out of view while the user stays on the map.
     canvas.getByRole("button", { name: "Go to the station" }).click();
     await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(15), { timeout: 5000 });
-    const [center] = (args.onCenterChange as ReturnType<typeof fn>).mock.lastCall as [
-      { latitude: number; longitude: number },
-    ];
-    await expect(center.latitude).toBeCloseTo(station.latitude, 4);
-    await expect(center.longitude).toBeCloseTo(station.longitude, 4);
+    const center = centerChange.mock.lastCall?.[0];
+    await expect(center?.latitude).toBeCloseTo(station.latitude, 4);
+    await expect(center?.longitude).toBeCloseTo(station.longitude, 4);
     await expect(marketPin).toHaveAttribute("inert");
     await expect(canvas.getByRole("region", { name: "Harbor map" })).toHaveFocus();
   },
@@ -323,13 +331,18 @@ export const Dark: Story = {
 /** Without WebGL, the map says why and lists its places, which stay usable. */
 export const Unsupported: Story = {
   beforeEach: () => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
-      if (type === "webgl" || type === "webgl2") return null;
-      return original.call(this, type as "2d", options as CanvasRenderingContext2DSettings);
-    } as typeof original;
+    const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
+    const getContext: unknown = original?.value;
+    if (!original || typeof getContext !== "function") throw new Error("Expected HTMLCanvasElement.getContext");
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      ...original,
+      value(this: HTMLCanvasElement, type: string, ...options: unknown[]): unknown {
+        if (type === "webgl" || type === "webgl2") return null;
+        return Reflect.apply(getContext, this, [type, ...options]);
+      },
+    });
     return () => {
-      HTMLCanvasElement.prototype.getContext = original;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", original);
     };
   },
   play: async ({ canvas, canvasElement }) => {
@@ -337,10 +350,11 @@ export const Unsupported: Story = {
     await waitFor(() => expect(map).toHaveAttribute("data-status", "unsupported"));
     await expect(canvas.getByRole("alert")).toHaveTextContent("The map can't be shown");
     const places = canvas.getByRole("list", { name: "Places on this map" });
-    await expect(within(places).getByRole("button", { name: /Market/ })).toBeInTheDocument();
+    await expect(within(places).getByRole("button", { name: /Market/u })).toBeInTheDocument();
     const placeButtons = within(places).getAllByRole("button");
     const targets = placeButtons.map((button) => button.getBoundingClientRect());
-    const [marketTarget, ferryTarget] = targets;
+    const marketTarget = targets.at(0);
+    const ferryTarget = targets.at(1);
     if (!marketTarget || !ferryTarget) throw new Error("Expected separate market and ferry targets");
     expect(targets.every((box) => box.height >= 48)).toBe(true);
     expect(ferryTarget.top - marketTarget.bottom).toBeGreaterThanOrEqual(10);
@@ -383,10 +397,25 @@ export const StyleError: Story = {
   },
 };
 
-const locationFix = {
-  coords: { latitude: ferry.latitude, longitude: ferry.longitude, accuracy: 120, heading: null },
+const locationCoordinates: GeolocationCoordinates = {
+  latitude: ferry.latitude,
+  longitude: ferry.longitude,
+  accuracy: 120,
+  altitude: null,
+  altitudeAccuracy: null,
+  heading: null,
+  speed: null,
+  toJSON() {
+    return { latitude: ferry.latitude, longitude: ferry.longitude, accuracy: 120 };
+  },
+};
+const locationFix: GeolocationPosition = {
+  coords: locationCoordinates,
   timestamp: 0,
-} as GeolocationPosition;
+  toJSON() {
+    return { coords: { latitude: ferry.latitude, longitude: ferry.longitude, accuracy: 120 }, timestamp: 0 };
+  },
+};
 const locationDenied = {
   code: 1,
   message: "Denied",
@@ -404,12 +433,12 @@ function installGeolocation(
     }, 10);
     return 1;
   },
-  clearWatch: Geolocation["clearWatch"] = () => undefined,
+  clearWatch: Geolocation["clearWatch"] = fn(),
 ): () => void {
-  const geolocation = { watchPosition, clearWatch, getCurrentPosition: () => undefined };
+  const geolocation = { watchPosition, clearWatch, getCurrentPosition: fn() };
   Object.defineProperty(navigator, "geolocation", { value: geolocation, configurable: true });
   Object.defineProperty(navigator, "permissions", {
-    value: { query: async () => ({ state, addEventListener: () => undefined, removeEventListener: () => undefined }) },
+    value: { query: () => Promise.resolve({ state, addEventListener: fn(), removeEventListener: fn() }) },
     configurable: true,
   });
   return () => {
@@ -428,7 +457,7 @@ export const UserLocation: Story = {
   ),
   play: async ({ canvas, canvasElement }) => {
     await ready(canvasElement);
-    await expect(await canvas.findByRole("img", { name: "Your location" })).toBeInTheDocument();
+    await expect(await canvas.findByText("Your location")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Show my location" }));
   },
 };
@@ -458,7 +487,7 @@ export const UserLocationDenied: Story = {
     const statusBounds = status.getBoundingClientRect();
     await expect(statusBounds.top).toBeGreaterThanOrEqual(bounds.top);
     await expect(statusBounds.bottom).toBeLessThanOrEqual(bounds.bottom);
-    await expect(canvas.queryByRole("img", { name: "Your location" })).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Your location")).not.toBeInTheDocument();
   },
 };
 
@@ -495,7 +524,7 @@ export const UserLocationLifecycle: Story = {
   play: async ({ canvas, canvasElement }) => {
     await ready(canvasElement);
     const locate = canvas.getByRole("button", { name: "Show my location" });
-    const marker = () => canvas.queryByRole("img", { name: "Your location" });
+    const marker = () => canvas.queryByText("Your location");
     await expect(watchPosition).not.toHaveBeenCalled();
 
     await userEvent.click(locate);
@@ -508,7 +537,7 @@ export const UserLocationLifecycle: Story = {
     await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(2));
     await expect(clearWatch).toHaveBeenCalledWith(1);
     watchPosition.mock.calls[1]?.[0](locationFix);
-    await expect(await canvas.findByRole("img", { name: "Your location" })).toBeVisible();
+    await expect(await canvas.findByText("Your location")).toBeVisible();
 
     await userEvent.click(canvas.getByRole("button", { name: "Pause tracking" }));
     await waitFor(() => expect(clearWatch).toHaveBeenLastCalledWith(2));

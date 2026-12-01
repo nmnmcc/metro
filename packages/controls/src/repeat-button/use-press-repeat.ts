@@ -1,6 +1,7 @@
 import { useEvent } from "@nmnmcc/metro-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from "react";
+
 import { capturePointer } from "../field/pointer.js";
 
 export interface PressRepeatOptions {

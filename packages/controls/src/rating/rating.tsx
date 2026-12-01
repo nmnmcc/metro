@@ -3,6 +3,7 @@ import type { MetroStyle } from "@nmnmcc/metro-core";
 import { bindDrag, isRTL } from "@ui-sdk/core";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement } from "react";
+
 import { useFormReset } from "../field/form.js";
 import { clampRating, ratingFromPoint, starFill } from "./rating-logic.js";
 
@@ -74,6 +75,9 @@ export function Rating({
   tabIndex,
   onKeyDown,
   onBlur,
+  onPointerDown,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: RatingProps): ReactElement {
   const max = Number.isFinite(maxProp) && maxProp >= 1 ? Math.floor(maxProp) : 5;
@@ -193,7 +197,7 @@ export function Rating({
         cancel();
       }}
       onPointerDown={(event) => {
-        props.onPointerDown?.(event);
+        onPointerDown?.(event);
         if (event.defaultPrevented || !interactive || event.button !== 0 || !event.isPrimary) return;
         const target = event.currentTarget;
         stopDrag();
@@ -211,12 +215,12 @@ export function Rating({
         });
       }}
       onPointerMove={(event) => {
-        props.onPointerMove?.(event);
+        onPointerMove?.(event);
         if (event.defaultPrevented || !interactive || dragCleanup.current || pending?.source === "keyboard") return;
         if (event.pointerType === "mouse" && event.buttons === 0) preview(fromPoint(event.clientX), "pointer");
       }}
       onPointerLeave={(event) => {
-        props.onPointerLeave?.(event);
+        onPointerLeave?.(event);
         if (!dragCleanup.current && pending?.source === "pointer" && event.pointerType === "mouse") cancel();
       }}
     >

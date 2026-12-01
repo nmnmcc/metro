@@ -63,9 +63,13 @@ export function tiltPage(element: Element, direction: "in" | "out", signal?: Abo
  * Title and rows swivel in from 45° (entrance) or out to 90° (exit), one after another from the top. Rows wait
  * edge-on (invisible) until their turn to enter.
  */
-export function swivelRows(elements: readonly Element[], direction: "in" | "out", signal?: AbortSignal): Promise<void> {
+export async function swivelRows(
+  elements: readonly Element[],
+  direction: "in" | "out",
+  signal?: AbortSignal,
+): Promise<void> {
   const options = signal ? { signal } : {};
-  return Promise.all(
+  await Promise.all(
     elements.map((element, index) => {
       const delay = index * pageMotion.swivelStagger;
       if (direction === "out") {
@@ -99,5 +103,5 @@ export function swivelRows(elements: readonly Element[], direction: "in" | "out"
         options,
       );
     }),
-  ).then(() => undefined);
+  );
 }

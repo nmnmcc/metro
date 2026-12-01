@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { createHubTileAnimator } from "./hub-tile-animator.js";
 import type { HubTileRegistration, HubTileState } from "./hub-tile-animator.js";
@@ -12,7 +13,7 @@ function tile(group: string, options: { drop?: boolean; flip?: boolean; small?: 
     frozen: options.frozen ?? false,
     canDrop: () => options.drop ?? true,
     canFlip: () => options.flip ?? true,
-    isSmall: () => options.small ?? false,
+    small: () => options.small ?? false,
     getState: () => current.state,
     setState: (state) => {
       current.state = state;
@@ -68,13 +69,13 @@ describe("createHubTileAnimator", () => {
     service.register(a);
     service.register(b);
     service.freezeGroup("photos");
-    expect(service.isFrozen(a)).toBe(true);
-    expect(service.isFrozen(b)).toBe(false);
+    expect(service.frozen(a)).toBe(true);
+    expect(service.frozen(b)).toBe(false);
     for (let tick = 0; tick < 20; tick++) scheduler.runNext();
     expect(a.history).toEqual([]);
     expect(b.history.length).toBeGreaterThan(0);
     service.unfreezeGroup("photos");
-    expect(service.isFrozen(a)).toBe(false);
+    expect(service.frozen(a)).toBe(false);
     for (let tick = 0; tick < 20; tick++) scheduler.runNext();
     expect(a.history.length).toBeGreaterThan(0);
   });
@@ -84,7 +85,7 @@ describe("createHubTileAnimator", () => {
     const service = createHubTileAnimator({ scheduler });
     const a = tile("g", { frozen: true });
     const unregister = service.register(a);
-    expect(service.isFrozen(a)).toBe(true);
+    expect(service.frozen(a)).toBe(true);
     expect(scheduler.pending()).toBe(0);
     scheduler.runNext();
     expect(a.history).toEqual([]);

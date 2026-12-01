@@ -1,9 +1,10 @@
-import { MetroProvider } from "@nmnmcc/metro-core";
 import { Button, Link, Text } from "@nmnmcc/metro-controls";
+import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { CSSProperties } from "react";
 import { useState } from "react";
 import { expect, fireEvent, fn, waitFor } from "storybook/test";
+
 import { Panorama, PanoramaSection } from "./panorama.js";
 
 const background =
@@ -62,9 +63,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** The inline translation of a layer in px (its computed `translate` is `none` or `<x>px <y>px`). */
 function translateX(element: Element | null): number {
   const value = element ? getComputedStyle(element).translate : "none";
-  return value === "none" ? 0 : Number.parseFloat(value);
+  return value === "none" ? 0 : Number(value.split(" ")[0]?.replace("px", ""));
 }
 
 function holdNativeScroll(event: Event): void {
@@ -160,15 +162,18 @@ export const Default: Story = {
     region.focus();
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
-    await expect(await canvas.findByText(/2 of 4/)).toBeInTheDocument();
+    await expect(await canvas.findByText(/2 of 4/u)).toBeInTheDocument();
     // The title moves, but less than the sections.
     const moved = Math.abs(translateX(title) - before);
     expect(moved).toBeLessThan(history.left - view.left);
 
-    for (const value of ["new", "apps", "collection"]) {
-      await userEvent.keyboard("{ArrowRight}");
-      await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(value));
-    }
+    // Each step waits for the previous one; the last step wraps to the first section.
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("new"));
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("apps"));
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("collection"));
     await userEvent.keyboard("{ArrowLeft}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("apps"));
   },
@@ -534,7 +539,7 @@ function Controlled() {
   const [value, setValue] = useState("new");
   return (
     <>
-      <Text as="p" role="status">{`Showing ${value}`}</Text>
+      <output className="metro-type--body">{`Showing ${value}`}</output>
       <Panorama
         title="music+videos"
         background={background}

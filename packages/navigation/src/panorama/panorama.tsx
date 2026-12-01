@@ -1,7 +1,8 @@
-import { classes, mergeRefs, useControllableState, useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
+import { classes, useControllableState, useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { Children, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
+
 import {
   canonicalPosition,
   headerDrift,
@@ -60,6 +61,7 @@ export function PanoramaSection({
     <div
       {...props}
       id={id}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a panorama section is a carousel slide group, not a landmark
       role="group"
       tabIndex={tabIndex}
       aria-labelledby={header ? headerId : undefined}
@@ -92,6 +94,7 @@ export interface PanoramaProps extends Omit<
   value?: string;
   /** Section shown first. Return users to the section they left on their next visit. */
   defaultValue?: string;
+  /** Runs with the new section's value once the panorama comes to rest on it. */
   onValueChange?: (value: string) => void;
   /** Wrap from the last section to the first and back (default). Turns off when everything fits on screen. */
   loop?: boolean;
@@ -101,12 +104,31 @@ export interface PanoramaProps extends Omit<
   headingLevel?: 1 | 2 | 3;
 }
 
+/** Layout read from the DOM: the scrollport, each real section slot, the title and the background tile. */
 interface Measured {
   readonly viewport: number;
   readonly widths: readonly number[];
+  /** Whether each slot holds a `wide` section, in slot order. */
+  readonly wide: readonly boolean[];
   readonly titleWidth: number;
   readonly titlePeriod: number;
   readonly background: number;
+}
+
+function defaultPositionLabel(position: number, count: number): string {
+  return `${position} of ${count}`;
+}
+
+function sameMeasure(previous: Measured, next: Measured): boolean {
+  return (
+    previous.viewport === next.viewport &&
+    previous.titleWidth === next.titleWidth &&
+    previous.titlePeriod === next.titlePeriod &&
+    previous.background === next.background &&
+    previous.widths.length === next.widths.length &&
+    previous.widths.every((width, index) => width === next.widths[index]) &&
+    previous.wide.every((wide, index) => wide === next.wide[index])
+  );
 }
 
 function restProgress(geometry: PanoramaGeometry, index: number, position: number): number {
@@ -133,7 +155,7 @@ export function Panorama({
   defaultValue,
   onValueChange,
   loop = true,
-  positionLabel = (position, count) => `${position} of ${count}`,
+  positionLabel = defaultPositionLabel,
   headingLevel = 1,
   className,
   style,
@@ -151,8 +173,7 @@ export function Panorama({
   const selectedIndex = Math.max(0, values.indexOf(selected));
   const reduced = usePrefersReducedMotion();
   const titleId = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const titleLayer = useRef<HTMLDivElement>(null);
   const backgroundLayer = useRef<HTMLDivElement>(null);
   const refreshParallax = useRef<(() => void) | null>(null);
@@ -172,20 +193,15 @@ export function Panorama({
     latest.current = { selectedIndex, values };
   });
 
-  const wideFlags = sections.map((section) => (section.props.wide ? "1" : "0")).join("");
   const geometry: PanoramaGeometry | null = useMemo(
     () =>
-      measured
-        ? panoramaGeometry(
-            Array.from(wideFlags, (flag, index) => ({
-              width: measured.widths[index] ?? 0,
-              horizontal: flag === "1",
-            })),
-            measured.viewport,
-            loop,
-          )
-        : null,
-    [measured, loop, wideFlags],
+      measured &&
+      panoramaGeometry(
+        measured.widths.map((width, index) => ({ width, horizontal: measured.wide[index] ?? false })),
+        measured.viewport,
+        loop,
+      ),
+    [measured, loop],
   );
   const copies = useMemo(
     () =>
@@ -199,7 +215,8 @@ export function Panorama({
     [geometry, measured],
   );
 
-  // Measure the viewport, the sections and the title.
+  // Measure the viewport, the sections and the title after every commit, because sections can be added, removed,
+  // reordered or made wide. The observer catches later size changes, such as content that loads into a section.
   useLayoutEffect(() => {
     const element = scroller.current;
     const titleElement = titleLayer.current;
@@ -208,25 +225,20 @@ export function Panorama({
       const slots = Array.from(element.querySelectorAll<HTMLElement>(realSlots));
       const original = titleElement.querySelector<HTMLElement>("[data-metro-title-original]");
       const text = original?.querySelector<HTMLElement>(".metro-panorama-title-text");
-      const inset = original ? Number.parseFloat(getComputedStyle(original).paddingInlineStart) || 0 : 0;
+      const copy = original?.getBoundingClientRect();
+      const glyphs = text?.getBoundingClientRect();
+      // The title's extent runs from the copy's start edge (including its inset) to the end of the text.
+      const titleWidth =
+        copy && glyphs ? (isRtl(titleElement) ? copy.right - glyphs.left : glyphs.right - copy.left) : 0;
       const next: Measured = {
         viewport: element.clientWidth,
         widths: slots.map((slot) => slot.getBoundingClientRect().width),
-        titleWidth: text ? text.getBoundingClientRect().width + inset : 0,
-        titlePeriod: original?.getBoundingClientRect().width ?? element.clientWidth,
+        wide: slots.map((slot) => slot.classList.contains("metro-panorama-slot--wide")),
+        titleWidth,
+        titlePeriod: copy?.width ?? element.clientWidth,
         background: (backgroundLayer.current?.getBoundingClientRect().width ?? 3 * element.clientWidth) / 3,
       };
-      setMeasured((previous) =>
-        previous &&
-        previous.viewport === next.viewport &&
-        previous.titleWidth === next.titleWidth &&
-        previous.titlePeriod === next.titlePeriod &&
-        previous.background === next.background &&
-        previous.widths.length === next.widths.length &&
-        previous.widths.every((width, index) => width === next.widths[index])
-          ? previous
-          : next,
-      );
+      setMeasured((previous) => (previous && sameMeasure(previous, next) ? previous : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -234,7 +246,7 @@ export function Panorama({
     observer.observe(titleElement);
     for (const slot of element.querySelectorAll(realSlots)) observer.observe(slot);
     return () => observer.disconnect();
-  }, [sections.length]);
+  });
 
   const select = useEvent((index: number, position: number) => {
     const next = latest.current.values[index];
@@ -342,7 +354,7 @@ export function Panorama({
     if (pending ? pending.index === selectedIndex : rest.current.index === selectedIndex) return;
     const position = forwardScroll(element, "x") - copies.lead;
     moveTo({ index: selectedIndex, position: sectionTarget(geometry, selectedIndex, position) });
-  }, [selected, selectedIndex, geometry, copies.lead, moveTo, scrollTarget]);
+  }, [selected, selectedIndex, geometry, copies.lead, moveTo, scrollTarget, rest]);
 
   // Only native touch/pen/trackpad scrolling uses scrollend as its completion signal.
   useLayoutEffect(() => {
@@ -520,7 +532,7 @@ export function Panorama({
     return () => element.removeEventListener("wheel", wheel);
   }, [step]);
 
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const keyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable]")) return;
     const rtl = isRtl(event.currentTarget);
@@ -589,16 +601,16 @@ export function Panorama({
   const scrollStyle: MetroStyle = { "--metro-panorama-wrap-gap": `${geometry?.gap ?? 0}px` };
 
   return (
-    <div {...props} ref={mergeRefs(root, ref)} style={rootStyle} className={classes("metro-panorama", className)}>
+    <div {...props} ref={ref} style={rootStyle} className={classes("metro-panorama", className)}>
       <div ref={backgroundLayer} className="metro-panorama-background" aria-hidden="true" />
       <div ref={titleLayer} className="metro-panorama-title">
         {titleCopy("before", false)}
         {titleCopy("title", true)}
         {titleCopy("after", false)}
       </div>
-      <div
+      <section
         ref={scroller}
-        role="region"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the canvas takes the arrow, Home and End keys
         tabIndex={0}
         {...(ariaLabel ? { "aria-label": ariaLabel } : { "aria-labelledby": titleId })}
         className="metro-panorama-scroller"
@@ -614,7 +626,7 @@ export function Panorama({
           const section = sections[index];
           return section ? slot(section, index, `trail-${order}`, true) : null;
         })}
-      </div>
+      </section>
       <div className="metro-visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>

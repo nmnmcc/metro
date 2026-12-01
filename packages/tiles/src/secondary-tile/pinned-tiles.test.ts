@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { createPinnedTileStore, readTileLaunch, tileLaunchUrl, validatePinnedTile } from "./pinned-tiles.js";
 
 function memoryStorage() {
@@ -40,7 +41,7 @@ describe("createPinnedTileStore", () => {
     const { storage } = memoryStorage();
     let now = 1;
     const store = createPinnedTileStore({ storage, now: () => now++ });
-    const listener = vi.fn();
+    const listener = vi.fn<() => void>();
     store.subscribe(listener);
     store.pin(seattle);
     store.pin({ ...seattle, name: "Home" });
@@ -54,8 +55,12 @@ describe("createPinnedTileStore", () => {
   it("drops invalid and duplicate stored tiles", () => {
     const { store, storage } = memoryStorage();
     store.set("metro-pinned-tiles", JSON.stringify({ version: 1, tiles: [seattle, seattle, { id: "" }] }));
-    const onError = vi.fn();
-    expect(createPinnedTileStore({ storage, onError }).list().map((tile) => tile.id)).toEqual(["city.seattle"]);
+    const onError = vi.fn<(error: unknown) => void>();
+    expect(
+      createPinnedTileStore({ storage, onError })
+        .list()
+        .map((tile) => tile.id),
+    ).toEqual(["city.seattle"]);
     expect(onError).toHaveBeenCalledOnce();
     store.set("metro-pinned-tiles", "not json");
     expect(createPinnedTileStore({ storage, onError }).list()).toEqual([]);

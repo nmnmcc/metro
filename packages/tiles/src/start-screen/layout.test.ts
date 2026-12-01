@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { layoutTiles, moveItem, moveTile, nearestInDirection, updateTile } from "./layout.js";
 
 const cells = (layout: ReturnType<typeof layoutTiles>) =>
@@ -91,7 +92,8 @@ describe("moveTile", () => {
     { id: "a", tiles: [{ id: "1" }, { id: "2" }, { id: "3" }] },
     { id: "b", tiles: [{ id: "4" }] },
   ];
-  const ids = (result: typeof groups | readonly { tiles: readonly { id: string }[] }[]) => result.map((group) => group.tiles.map((tile) => tile.id));
+  const ids = (result: typeof groups | readonly { tiles: readonly { id: string }[] }[]) =>
+    result.map((group) => group.tiles.map((tile) => tile.id));
 
   it("moves within a group", () => {
     expect(ids(moveTile(groups, "1", "3"))).toEqual([["2", "3", "1"], ["4"]]);
@@ -99,7 +101,10 @@ describe("moveTile", () => {
   });
 
   it("moves across groups", () => {
-    expect(ids(moveTile(groups, "2", "4"))).toEqual([["1", "3"], ["2", "4"]]);
+    expect(ids(moveTile(groups, "2", "4"))).toEqual([
+      ["1", "3"],
+      ["2", "4"],
+    ]);
   });
 
   it("ignores unknown tiles", () => {

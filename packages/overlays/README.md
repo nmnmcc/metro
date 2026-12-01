@@ -7,7 +7,7 @@ Native popovers (`popover="auto"` and `popover="hint"`) can close on an outside 
 `@nmnmcc/metro-motion` plays the animations, including the phone swivel, the opening of the context menu, and page zoom. A new open or close request picks up from the current position. Only the latest request can finish closing a modal. Discrete top-layer transitions keep popovers visible while they animate out.
 
 ```tsx
-import { ContextMenu, Dialog, Flyout, Menu, MenuItem, SettingsPane, Tooltip } from "@nmnmcc/metro-overlays";
+import { ContextMenu, Dialog, Flyout, Menu, MenuItem, RadialMenu, SettingsPane, Tooltip } from "@nmnmcc/metro-overlays";
 import "@nmnmcc/metro-overlays/styles.css";
 ```
 
@@ -23,15 +23,19 @@ The CSS uses `@layer metro.overlays`. All colors come from `@nmnmcc/metro-core` 
 | `Dialog`, `AlertDialog` | Ask for a choice or confirmation before the app can go on | Full-width band, centered | Band that turns in from the top |
 | `SettingsPane` | Settings, account, help, about | Panel at the end edge, 346 or 646 px | Full screen |
 | `Tooltip` | A short hint for a control | 400 ms hover, keyboard focus, press-and-hold | Same, in the theme colors |
+| `RadialMenu`, `RadialMenuItem`, `RadialMenuSpacer` | Formatting or drawing commands right beside the content, for mouse, touch, pen and keyboard | Round button that opens into a 300 px ring | Same |
 
 ### Shared behavior
 
 - **Outside actions and Escape.** Flyout, Menu, ContextMenu, and Tooltip use native popovers. Tapping or clicking outside, or pressing Esc, closes them. The settings pane uses a modal `<dialog>`. A click on its clear backdrop closes it. It checks that the press and click both happen outside the panel.
 - **Focus.** When the surface opens, focus moves to the first focusable thing in the flyout, the first enabled item in the menu, Back in the settings pane, or the safe action in the dialog. Focus returns to its earlier place on close. Modal dialogs use `showModal()` to make the page inert.
+- **Presence.** UI SDK's panel binding (`bindPanel`) tracks each surface's entry and exit. It writes `data-open`, `data-closed`, `data-starting-style`, and `data-ending-style`, makes a leaving surface inert, and moves focus from a closing popover to its invoker. Dialogs and the settings pane stay in the top layer until the Metro exit keyframes finish. Popovers leave through the browser's `display` and `overlay` transitions.
+- **Triggers.** `trigger` takes an element, such as `<Button>Sort</Button>`, or a function that renders one from the trigger props. An element is cloned with the props: the overlay's ids and ARIA win, `style` merges, and its own event handlers run first. Use an element to keep the trigger inline without a nested component.
 - **Placement.** Anchored surfaces can use `top`, `bottom`, `start`, or `end`. The default is `top`. The start and end sides follow the writing direction. The surface stays 4 px from the anchor and uses the other side when it needs more room.
 - **Theme.** Anchored surfaces use the nearest Metro theme through their portal host. The fill and outline make the overlay stand out from the canvas in both themes.
-- **Motion.** Anchored surfaces slide 0.75 rem away from the anchor and fade in over 333 ms
-  (`--metro-ease`) and fade out over 167 ms. Dialogs fade with their scrim on desktop and swivel on phones. The settings pane enters from the end edge over 550 ms and leaves through the same edge over 333 ms. With reduced motion all changes happen at once.
+- **Landmarks.** Flyouts and dialogs are `<dialog>` elements. Menus and context menus render into the landmark around their trigger, such as `<main>` or a named `<section>`, so their items stay inside a landmark for assistive technology. Without a landmark inside the provider, they use the portal host. An `AppBar` measures its commands without a portal host, so a command's flyout or menu exists once.
+- **Motion.** Anchored surfaces slide 50 px away from the anchor over 367 ms (decelerate) while they fade in over
+  83 ms, and fade out over 83 ms. Dialogs fade with their scrim on desktop and swivel on phones. The settings pane enters from the end edge over 550 ms and leaves through the same edge over 333 ms. With reduced motion all changes happen at once.
 
 ## Flyout
 
@@ -44,6 +48,7 @@ The CSS uses `@layer metro.overlays`. All colors come from `@nmnmcc/metro-core` 
 - A non-modal `<dialog popover="auto">`. If it has a `title`, the title names it through `aria-labelledby`.
 - Use a 2 px border and padding of 17 px above and 20 px on the other sides. The size runs from 70 × 54 px to 450 × 718 px within the viewport. Taller content scrolls.
 - `placement="full"` centers the flyout in the window.
+- `anchor` places the flyout against any element, or a ref to one, instead of its trigger: a calendar cell, an app bar command, or a marker at the point the user tapped. Without a trigger, focus returns to where it was before the flyout opened.
 - Children can be a function that receives `close`. Use it to close the flyout after a command that runs once.
 
 ## Menu
@@ -126,6 +131,25 @@ The CSS uses `@layer metro.overlays`. All colors come from `@nmnmcc/metro-core` 
 - Use 12 px text, padding of 6 / 10 / 7 px, a 2 px border in the muted color, and square corners. Fade in and out without moving.
 - It stays until the user dismisses it, moves away, or takes focus off it. This meets the WCAG 1.4.13 rule for content that opens on hover or focus.
 
+## RadialMenu
+
+```tsx
+<RadialMenu label="Text formatting" icon={<Icon name="edit" />} anchor={caretPoint} open={open} onOpenChange={setOpen}>
+  <RadialMenuItem id="bold" label="Bold" icon={<Icon name="bold" />} checked={bold} onSelect={toggleBold} />
+  <RadialMenuItem id="size" label="Font size" icon={<Icon name="font" />} dial>
+    <RadialMenuItem id="11" label="11 point" text="11" checked={size === 11} onSelect={() => setSize(11)} />
+  </RadialMenuItem>
+  <RadialMenuSpacer />
+</RadialMenu>
+```
+
+- Build the ring from `RadialMenuItem` children, or pass plain data in `items`. Slots go clockwise from the top; a spacer or `null` leaves one empty. Eight slots fill the ring.
+- `anchor` is the center in viewport coordinates. While `anchor` is set, a 48 px round button shows there. Opening grows it into a 300 px ring kept 8 px inside the window. The ring turns in from 60° and 25% scale over 280 ms (decelerate), and a sub-ring turns in from 30° over 220 ms. Closing shrinks it over 167 ms (accelerate). With reduced motion all changes happen at once.
+- A wedge with `onSelect` runs it and closes the menu. A wedge with nested items opens its own ring; with `onSelect` too, the rim arrow (or a release past the rim, or a flick from the center) opens the ring. A `dial` ring picks one value and previews it in the center while the pointer sweeps around.
+- The center steps back one ring, or closes the menu. A press outside closes it.
+- Each ring is a `menu`. Wedges are `menuitem`, `menuitemcheckbox` when `checked` is set, or `menuitemradio` on a dial. Arrow keys, Home and End move around the ring, and the arrows follow the writing direction. Enter or Space runs, Esc steps back, and Tab closes. Focus returns to the element that had it when the menu opened, or `onReturnFocus` moves it, for example to restore a text selection.
+- The ring mirrors in right-to-left layouts. `closeLabel`, `backLabel` and `moreLabel` translate the generated names.
+
 ## Decisions
 
 - Native popovers provide outside dismissal, Esc, the top layer, and focus return. The menu adds tested support for arrow keys, Home, End, and type-ahead to match the WAI-ARIA menu pattern.
@@ -153,7 +177,7 @@ These sources show the behavior, sizes, and colors behind the components. Metro 
 | https://github.com/timheuer/callisto | A period recreation of the full-width dialog band and the settings pane header |
 | https://dlaa.me/blog/post/10063348 | Phone context menu: press-and-hold, the page zooms out behind the menu |
 | https://www.smartdomotik.com/2011/08/19/wp7-contextmenu-in-depth-part1-key-concepts-and-api/ | Phone context menu behavior: placement relative to the owner and the finger, closing by tap outside and Back |
-| https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/ | Menu button and menu keyboard pattern |
+| https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/ | Menu button and menu keyboard pattern, which the radial menu follows around its ring |
 | https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/ | Modal dialog focus and keyboard |
 | https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html | Tooltips stay until dismissed (no timeout) |
 

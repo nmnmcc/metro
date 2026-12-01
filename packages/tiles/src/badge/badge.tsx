@@ -3,9 +3,11 @@ import type { IconName } from "@nmnmcc/metro-core";
 import { curves, groupMotion, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
 import { useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { badgeDisplay, badgeGlyphLabels } from "./badge-content.js";
 import type { BadgeContent, BadgeGlyph } from "./badge-content.js";
 
+/** Accessible descriptions for each status icon and for counts. */
 export interface BadgeLabels extends Partial<Record<BadgeGlyph, string>> {
   /** Describes a count (default: the translated number, "99+" above 99). */
   count?: (count: number, text: string) => string;
@@ -22,61 +24,60 @@ export interface BadgeProps extends Omit<ComponentPropsWithRef<"span">, "childre
   animate?: boolean;
 }
 
-/** Icons drawn with core icons. */
-const iconGlyphs: Partial<Record<BadgeGlyph, IconName>> = {
-  activity: "sync",
-  away: "clock",
-  error: "close",
-  "new-message": "comment",
-  paused: "pause",
-  playing: "play",
-};
+const stroke = { fill: "none", stroke: "currentColor" } as const;
 
-/** Icons the core icon set has no equivalent for, drawn in the same flat 24 × 24 style. */
-function LocalGlyph({ glyph }: { glyph: BadgeGlyph }): ReactElement | null {
-  const shape = (() => {
-    switch (glyph) {
-      case "alarm":
-        return (
-          <>
-            <circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path
-              d="M12 9v4.5l3 1.8M3 6.5 6.5 3M21 6.5 17.5 3M7 20l-1.5 1.5M17 20l1.5 1.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-          </>
-        );
-      case "alert":
-        return <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" fill="none" stroke="currentColor" strokeWidth="3" />;
-      case "attention":
-        return (
-          <path d="M10.5 3h3l-.5 12h-2zM12 17.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5z" fill="currentColor" />
-        );
-      case "available":
-        return <circle cx="12" cy="12" r="7" fill="currentColor" />;
-      case "busy":
-        return (
-          <path fillRule="evenodd" d="M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM7.5 10.75v2.5h9v-2.5z" fill="currentColor" />
-        );
-      case "unavailable":
-        return (
-          <>
-            <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" strokeWidth="2.5" />
-            <path d="M7 17 17 7" stroke="currentColor" strokeWidth="2.5" />
-          </>
-        );
-      default:
-        return null;
-    }
-  })();
-  if (!shape) return null;
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="metro-icon">
-      {shape}
-    </svg>
-  );
+const icon = (name: IconName): ReactElement => <Icon name={name} />;
+
+const local = (shape: ReactElement): ReactElement => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="metro-icon">
+    {shape}
+  </svg>
+);
+
+/**
+ * Draws a status icon. Icons with a core icon use it; the rest are drawn here in the same flat 24 × 24 style.
+ */
+function BadgeIcon({ glyph }: { glyph: BadgeGlyph }): ReactElement {
+  switch (glyph) {
+    case "activity":
+      return icon("sync");
+    case "away":
+      return icon("clock");
+    case "error":
+      return icon("close");
+    case "new-message":
+      return icon("comment");
+    case "paused":
+      return icon("pause");
+    case "playing":
+      return icon("play");
+    case "alarm":
+      return local(
+        <>
+          <circle cx="12" cy="13" r="7" {...stroke} strokeWidth="2" />
+          <path d="M12 9v4.5l3 1.8M3 6.5 6.5 3M21 6.5 17.5 3M7 20l-1.5 1.5M17 20l1.5 1.5" {...stroke} strokeWidth="2" />
+        </>,
+      );
+    case "alert":
+      return local(<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" {...stroke} strokeWidth="3" />);
+    case "attention":
+      return local(
+        <path d="M10.5 3h3l-.5 12h-2zM12 17.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5z" fill="currentColor" />,
+      );
+    case "available":
+      return local(<circle cx="12" cy="12" r="7" fill="currentColor" />);
+    case "busy":
+      return local(
+        <path fillRule="evenodd" d="M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM7.5 10.75v2.5h9v-2.5z" fill="currentColor" />,
+      );
+    case "unavailable":
+      return local(
+        <>
+          <circle cx="12" cy="12" r="7" {...stroke} strokeWidth="2.5" />
+          <path d="M7 17 17 7" stroke="currentColor" strokeWidth="2.5" />
+        </>,
+      );
+  }
 }
 
 /** Accessible description of a badge, or `""` for none. */
@@ -111,12 +112,12 @@ export function Badge({
   const formFactor = useMetroPlatform();
   const display = badgeDisplay(badge, formFactor, lang);
   const ref = useRef<HTMLSpanElement>(null);
-  const key = display ? (display.kind === "number" ? display.text : display.glyph) : "";
+  /** What the badge shows; the entrance plays each time it changes. */
+  const shown = display ? (display.kind === "number" ? display.text : display.glyph) : "";
   const refs = useMemo(() => mergeRefs(ref, forwardedRef), [forwardedRef]);
 
-  const appearance = useMemo(() => ({ animate, key }), [animate, key]);
-  useMotionChange(ref, appearance, (element, next, previous) => {
-    if (!next.animate || next.key === previous.key) return;
+  useMotionChange(ref, shown, (element) => {
+    if (!animate) return;
     return groupMotion([
       startMotion(element, [{ opacity: 0 }, { opacity: 1 }], { duration: 367, easing: curves.decelerate }),
       startMotion(element, [{ translate: "0 24px" }, { translate: "0 0" }], {
@@ -127,11 +128,10 @@ export function Badge({
   });
 
   if (!display) return null;
-  const glyphIcon = display.kind === "glyph" ? iconGlyphs[display.glyph] : undefined;
   return (
     <span
       {...props}
-      {...(lang === undefined ? {} : { lang })}
+      lang={lang}
       ref={refs}
       {...(decorative
         ? { "aria-hidden": true }
@@ -141,10 +141,8 @@ export function Badge({
     >
       {display.kind === "number" ? (
         <span className="metro-badge-count">{display.text}</span>
-      ) : glyphIcon ? (
-        <Icon name={glyphIcon} />
       ) : (
-        <LocalGlyph glyph={display.glyph} />
+        <BadgeIcon glyph={display.glyph} />
       )}
     </span>
   );

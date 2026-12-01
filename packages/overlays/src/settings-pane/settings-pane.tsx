@@ -11,7 +11,10 @@ import {
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
+
 import { domId } from "../shared/dom.js";
+import { renderTrigger } from "../shared/trigger.js";
+import type { OverlayTrigger } from "../shared/trigger.js";
 import { useDialogScreen } from "../shared/use-dialog-screen.js";
 import { useSlidingDialog } from "../shared/use-sliding-dialog.js";
 
@@ -44,8 +47,8 @@ export interface SettingsPaneProps extends Omit<
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
-  /** Renders a button that opens the pane. */
-  trigger?: ((props: SettingsPaneTriggerProps) => ReactNode) | undefined;
+  /** A button that opens the pane: an element that receives the trigger props, or a function that renders one. */
+  trigger?: OverlayTrigger<SettingsPaneTriggerProps> | undefined;
 }
 
 /**
@@ -110,7 +113,7 @@ export function SettingsPane({
 
   return (
     <>
-      {trigger?.({
+      {renderTrigger(trigger, {
         "aria-haspopup": "dialog",
         "aria-expanded": open,
         onClick: openFromTrigger,

@@ -1,23 +1,21 @@
-import {
-  focusMenuEdge,
-  useMenuKeyboard,
-  MetroPortal,
-  classes,
-  mergeRefs,
-  useEvent,
-  useMetroPlatform,
-} from "@nmnmcc/metro-core";
+import { focusMenuEdge, useMenuKeyboard, classes, mergeRefs, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useCallback, useId, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
+
 import { anchorName, domId } from "../shared/dom.js";
 import type { Placement } from "../shared/placement.js";
-import type { PopoverTriggerProps } from "../shared/trigger.js";
+import { PopupPortal } from "../shared/popup-portal.js";
+import { renderTrigger } from "../shared/trigger.js";
+import type { OverlayTrigger, PopoverTriggerProps } from "../shared/trigger.js";
 import { usePopoverState } from "../shared/use-popover.js";
 import { MenuContext } from "./menu-context.js";
 
 export interface MenuProps extends Omit<ComponentPropsWithRef<"div">, "children" | "popover" | "role"> {
-  /** Renders the button that opens the menu and anchors it. Spread the props on a `<button>`. */
-  trigger: (props: PopoverTriggerProps) => ReactNode;
+  /**
+   * The button that opens the menu and anchors it: a `<button>` element that receives the trigger props, or a
+   * function that renders one from them.
+   */
+  trigger: OverlayTrigger<PopoverTriggerProps>;
   /** Side of the trigger the menu opens on. The default is `top`; flips when there is no room. */
   placement?: Placement | undefined;
   open?: boolean | undefined;
@@ -85,7 +83,7 @@ export function Menu({
 
   return (
     <>
-      {trigger({
+      {renderTrigger(trigger, {
         id: triggerId,
         popoverTarget: menuId,
         "aria-haspopup": "menu",
@@ -94,7 +92,7 @@ export function Menu({
         style: { anchorName: anchor },
         onKeyDown: openFromKeyboard,
       })}
-      <MetroPortal>
+      <PopupPortal>
         <div
           aria-labelledby={triggerId}
           aria-orientation="vertical"
@@ -115,7 +113,7 @@ export function Menu({
         >
           <MenuContext value={context}>{children}</MenuContext>
         </div>
-      </MetroPortal>
+      </PopupPortal>
     </>
   );
 }

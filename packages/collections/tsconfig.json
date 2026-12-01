@@ -2,17 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "module": "NodeNext",
-    "types": [
-      "vite/client"
-    ],
+    "types": ["vite/client"],
     "skipLibCheck": true,
     "declaration": true,
     "isolatedDeclarations": true
   },
-  "include": [
-    "src"
-  ],
-  "exclude": [
-    "src/**/*.stories.tsx"
-  ]
+  "include": ["src"],
+  "exclude": ["src/**/*.stories.tsx"]
 }

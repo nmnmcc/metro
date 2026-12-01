@@ -13,7 +13,13 @@
     block-size: 100%;
     min-block-size: 0;
   }
+  /* The first column starts on the page's start guide and the grid still pans to the window edge. */
+  .metro-grid-view--page-inset {
+    --metro-grid-view-start: var(--metro-page-start, 0px);
+    --metro-grid-view-end: var(--metro-page-start, 0px);
+  }
   .metro-grid-view-viewport {
+    scroll-padding-inline: var(--metro-grid-view-start) var(--metro-grid-view-end);
     position: relative;
     flex: 1 1 auto;
     min-block-size: 0;

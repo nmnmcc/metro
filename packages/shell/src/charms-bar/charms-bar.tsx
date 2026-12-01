@@ -12,7 +12,8 @@ import {
 import { useSlidingDialog } from "@nmnmcc/metro-overlays";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
-import { useEdgeSwipe, useLightDismiss, useWindowsShortcut } from "../internal/hooks.js";
+
+import { useEdgeSwipe, useLightDismiss, useShellShortcut } from "../internal/hooks.js";
 import { BatteryGlyph, WifiGlyph } from "../status-bar/indicators.js";
 import { formatStatusTime, useBattery, useClock, useNetwork } from "../status-bar/status.js";
 import { nextCharmsState } from "./charms-pointer.js";
@@ -28,14 +29,15 @@ const glyphs: Readonly<Record<CharmName, IconName>> = {
   settings: "settings",
 };
 
+/** Props of `CharmsBar`. */
 export interface CharmsBarProps {
   /** Pointing at the top or bottom corner of the end edge shows the charms. `true` by default. */
   hotCorners?: boolean;
   /** An inward swipe from the end edge opens the charms. `true` by default. */
   edgeGestures?: boolean;
   /**
-   * Win+C opens the charms; Win+Q, Win+H, Win+K and Win+I run Search, Share, Devices and Settings. `true` by
-   * default.
+   * Win+C opens the charms; Win+Q, Win+H, Win+K and Win+I run Search, Share, Devices and Settings. On Apple
+   * platforms the same letters work with Control+Shift (⌃⇧C, ⌃⇧I, …). `true` by default.
    */
   shortcuts?: boolean;
   /** A fixed time for the clock (tests and screenshots); defaults to the live clock. */
@@ -72,7 +74,7 @@ function Clock({ time, locale, label }: { time: Date; locale: string | undefined
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(time);
   const date = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(time);
   return (
-    <div role="group" aria-label={label} className="metro-charms-clock-content">
+    <section aria-label={label} className="metro-charms-clock-content">
       <span className="metro-charms-clock-status" aria-hidden="true">
         {network.online && <WifiGlyph />}
         {battery && <BatteryGlyph level={battery.level} charging={battery.charging} />}
@@ -84,12 +86,12 @@ function Clock({ time, locale, label }: { time: Date; locale: string | undefined
         <span>{weekday}</span>
         <span>{date}</span>
       </span>
-    </div>
+    </section>
   );
 }
 
 /**
- * The charms: Search, Share, Start, Devices and Settings on a themed bar at the end edge (the left edge in
+ * The charms: Search, Share, Start, Devices and Settings on a black strip at the end edge (the left edge in
  * right-to-left languages), with the large date and time panel at the bottom of the start edge.
  *
  * Pointing at the top or bottom corner of the end edge shows the charm icons; moving along the edge opens the bar,
@@ -139,11 +141,11 @@ export function CharmsBar({
   const run = (charm: CharmName): void => invokeCharm(shell, charm);
   if (state.pane && state.pane !== displayedPane) setDisplayedPane(state.pane);
 
-  useWindowsShortcut("c", openBar, shortcuts);
-  useWindowsShortcut("q", () => run("search"), shortcuts);
-  useWindowsShortcut("h", () => run("share"), shortcuts);
-  useWindowsShortcut("k", () => run("devices"), shortcuts);
-  useWindowsShortcut("i", () => run("settings"), shortcuts);
+  useShellShortcut("c", openBar, shortcuts);
+  useShellShortcut("q", () => run("search"), shortcuts);
+  useShellShortcut("h", () => run("share"), shortcuts);
+  useShellShortcut("k", () => run("devices"), shortcuts);
+  useShellShortcut("i", () => run("settings"), shortcuts);
   useEdgeSwipe(["end"], openBar, { enabled: edgeGestures, dir });
   useLightDismiss(bar, {
     open: explicit,
@@ -216,12 +218,12 @@ export function CharmsBar({
           {
             translate: previous === "hidden" && next === "open" ? outside : rest,
             opacity: previous === "hidden" && next === "hint" ? 0 : 1,
-            backgroundColor: previous === "open" ? "var(--metro-chrome)" : "transparent",
+            backgroundColor: previous === "open" ? "var(--metro-canvas)" : "transparent",
           },
           {
             translate: next === "hidden" && previous === "open" ? outside : rest,
             opacity: next === "hidden" && previous === "hint" ? 0 : 1,
-            backgroundColor: next === "open" ? "var(--metro-chrome)" : "transparent",
+            backgroundColor: next === "open" ? "var(--metro-canvas)" : "transparent",
           },
         ],
         {
@@ -306,13 +308,8 @@ export function CharmsBar({
       >
         <Clock time={clockTime} locale={language} label={labels.dateTime} />
       </div>
-      <dialog
-        {...dialog}
-        ref={setPane}
-        aria-labelledby={titleId}
-        inert={state.pane === null}
-        className="metro-charms-pane"
-      >
+      {/* No `inert` prop: the panel binding owns `inert` during the exit, and a React-owned value would come back on reopen. */}
+      <dialog {...dialog} ref={setPane} aria-labelledby={titleId} className="metro-charms-pane">
         <PaneContent pane={state.pane ?? displayedPane} shell={shell} close={closeShell} titleId={titleId} now={now} />
       </dialog>
     </Surface>

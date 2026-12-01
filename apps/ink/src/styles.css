@@ -1,0 +1,835 @@
+.paint-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Home */
+
+.paint-home-error {
+  margin: 0 0 var(--metro-row-gap);
+  color: var(--metro-error);
+}
+
+.paint-new {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  inline-size: 310px;
+}
+
+.paint-new-blank {
+  grid-column: 1 / -1;
+  position: relative;
+  display: grid;
+  align-content: end;
+  block-size: 310px;
+  padding: 12px 14px;
+  border: 0;
+  background: var(--metro-accent);
+  color: var(--metro-on-accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.paint-new-blank-sheet {
+  position: absolute;
+  inset: 34px 50px 84px;
+  display: grid;
+  place-items: center;
+}
+
+.paint-new-blank-sheet img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.paint-new-blank-sheet .metro-icon {
+  position: relative;
+  --metro-icon-size: 3.5rem;
+  color: var(--metro-accent);
+}
+
+.paint-new-blank-label {
+  font-size: var(--metro-subtitle-size);
+  line-height: var(--metro-subtitle-leading);
+}
+
+.paint-new-blank-detail {
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+.paint-new-papers {
+  display: contents;
+  list-style: none;
+}
+
+.paint-paper-tile {
+  display: grid;
+  gap: 4px;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+  text-align: start;
+  cursor: pointer;
+}
+
+.paint-paper-tile img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 6 / 5;
+  object-fit: cover;
+  outline: 1px solid var(--metro-rule);
+  outline-offset: -1px;
+}
+
+.paint-empty {
+  max-inline-size: 250px;
+  margin: 0;
+  color: var(--metro-muted);
+}
+
+.paint-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paint-item {
+  position: relative;
+}
+
+.paint-item-button {
+  display: grid;
+  gap: 6px;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.paint-item-art {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--metro-chrome);
+}
+
+.paint-item-art img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.paint-item-art--sheet {
+  /* The activity's paper is content, so it keeps the paper color in both themes. */
+  background: #f7f6f2;
+  outline: 1px solid var(--metro-rule);
+  outline-offset: -1px;
+}
+
+.paint-item-art--sheet img {
+  object-fit: contain;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.paint-item-label {
+  overflow: hidden;
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paint-item-button:focus-visible {
+  outline: 2px solid var(--metro-focus);
+  outline-offset: 2px;
+}
+
+/* A selected painting: accent frame with a check in the corner. */
+.paint-item--painting[data-selected] .paint-item-art {
+  outline: 4px solid var(--metro-accent);
+  outline-offset: -4px;
+}
+
+.paint-item-check {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: start end;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 3px;
+  box-sizing: border-box;
+  background: var(--metro-accent);
+  color: var(--metro-on-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.paint-item-check:dir(rtl) {
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.paint-item-check .metro-icon {
+  --metro-icon-size: 1rem;
+}
+
+.paint-item-check input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.paint-item--painting[data-selected] .paint-item-check,
+.paint-item-check:has(:focus-visible) {
+  opacity: 1;
+}
+
+.paint-item-check:has(:focus-visible) {
+  outline: 2px solid var(--metro-focus);
+}
+
+@media (hover: hover) {
+  .paint-item--painting:hover .paint-item-check:not(:has(:checked)) {
+    opacity: 0.5;
+  }
+}
+
+/* Wide hub: groups run in columns of three rows and the page pans sideways. */
+@container metro (min-width: 80em) {
+  .paint-grid {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-template-rows: repeat(3, auto);
+    grid-auto-columns: 240px;
+  }
+
+  .paint-item-art {
+    block-size: 150px;
+    aspect-ratio: auto;
+  }
+}
+
+@container metro (max-width: 30em) {
+  .paint-new {
+    inline-size: 100%;
+  }
+
+  .paint-new-blank {
+    block-size: auto;
+    aspect-ratio: 1;
+    max-block-size: 310px;
+  }
+}
+
+/* Painting */
+
+.paint-studio {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--metro-canvas);
+  color: var(--metro-text);
+}
+
+.paint-studio--loading {
+  background: var(--metro-canvas-dark);
+}
+
+.paint-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.paint-canvas {
+  display: block;
+  touch-action: none;
+  cursor: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  opacity: 0;
+  transition: opacity var(--metro-motion) var(--metro-ease);
+}
+
+.paint-canvas[data-ready] {
+  opacity: 1;
+}
+
+.paint-cursor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border: 1px solid var(--metro-text);
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  will-change: transform;
+}
+
+.paint-cursor:dir(rtl) {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  translate: 100% 0;
+}
+
+.paint-cursor[hidden] {
+  display: none;
+}
+
+.paint-back {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-start: 14px;
+}
+
+.paint-back .metro-icon-button-glyph {
+  background: var(--metro-canvas);
+}
+
+.paint-bar-trigger {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 4px;
+}
+
+.paint-bar-trigger .metro-icon-button-glyph {
+  background: var(--metro-canvas);
+}
+
+.paint-failed {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--metro-row-gap);
+  min-block-size: 100dvb;
+  padding-inline: 120px;
+}
+
+.paint-text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--metro-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Tool palette */
+
+.paint-palette {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  block-size: 140px;
+  padding-inline: 24px;
+  padding-block: 0 14px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--metro-chrome);
+  color: var(--metro-chrome-text);
+}
+
+.paint-palette-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.paint-dry {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  inline-size: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.paint-dry-ring {
+  inline-size: 56px;
+  block-size: 56px;
+  rotate: -90deg;
+}
+
+.paint-dry-track,
+.paint-dry-level {
+  fill: none;
+  stroke-width: 3;
+}
+
+.paint-dry-track {
+  stroke: var(--metro-rule);
+}
+
+.paint-dry-level {
+  stroke: var(--metro-accent);
+  stroke-linecap: butt;
+  transition: stroke-dasharray 200ms linear;
+}
+
+.paint-dry-glyph {
+  position: absolute;
+  inset-block-start: 0;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+}
+
+.paint-dry[data-wet] .paint-dry-glyph {
+  color: var(--metro-accent-text);
+}
+
+.paint-dry[data-drying] .paint-dry-glyph {
+  animation: paint-blow 180ms ease-in-out infinite alternate;
+}
+
+.paint-dry[aria-disabled="true"] {
+  color: var(--metro-muted);
+  cursor: default;
+}
+
+.paint-dry-label {
+  font-size: var(--metro-caption-size);
+  line-height: var(--metro-caption-leading);
+}
+
+@keyframes paint-blow {
+  to {
+    translate: -2px 0;
+  }
+}
+
+.paint-round {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  margin-block-end: 24px;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.paint-round:disabled {
+  color: var(--metro-disabled);
+  cursor: default;
+}
+
+.paint-round:not(:disabled):active {
+  background: var(--metro-pressed);
+  color: var(--metro-on-pressed);
+  border-color: var(--metro-pressed);
+}
+
+/* The brushes stand in a tray; the chosen one rises out of it. */
+.paint-tray {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 0;
+  margin-block-end: -14px;
+  padding: 0 6px;
+  list-style: none;
+  border-block-end: 14px solid var(--metro-rule);
+}
+
+.paint-tool {
+  display: block;
+  inline-size: 44px;
+  block-size: 118px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  translate: 0 34px;
+  transition: translate 250ms var(--metro-ease);
+}
+
+.paint-tool:hover {
+  translate: 0 28px;
+}
+
+.paint-tool[aria-pressed="true"] {
+  translate: 0 4px;
+}
+
+.paint-tool:focus-visible {
+  outline: 2px solid var(--metro-focus);
+  outline-offset: -2px;
+}
+
+.paint-tool-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.paint-tool-handle {
+  fill: var(--metro-muted);
+}
+
+.paint-tool-metal {
+  fill: color-mix(in srgb, var(--metro-text) 62%, transparent);
+}
+
+.paint-tool-eraser {
+  fill: var(--metro-input);
+  stroke: var(--metro-text);
+  stroke-width: 1.5;
+}
+
+.paint-tool-line {
+  fill: none;
+  stroke: var(--metro-chrome);
+  stroke-width: 1.4;
+}
+
+.paint-size {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  inline-size: 150px;
+}
+
+.paint-size-preview {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+}
+
+.paint-size-preview span {
+  border: 1px solid var(--metro-muted);
+  border-radius: 50%; /* the brush footprint, not chrome */
+  box-sizing: border-box;
+}
+
+.paint-size-slider {
+  inline-size: 100%;
+}
+
+.paint-colors {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin-inline-start: auto;
+}
+
+.paint-wells {
+  display: grid;
+  grid-template-columns: repeat(9, 30px);
+  gap: 8px;
+  margin: 0;
+  margin-block-end: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.paint-well {
+  display: block;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border: 1px solid var(--metro-input-border);
+  box-sizing: border-box;
+  background: var(--paint-well);
+  cursor: grab;
+  touch-action: none;
+  transition: scale 120ms var(--metro-ease);
+}
+
+.paint-well::after {
+  content: "";
+  position: absolute;
+}
+
+.paint-well:hover {
+  scale: 1.08;
+}
+
+.paint-well[aria-pressed="true"] {
+  outline: 2px solid var(--metro-text);
+  outline-offset: 3px;
+}
+
+.paint-well:focus-visible {
+  outline: 2px dashed var(--metro-focus);
+  outline-offset: 3px;
+}
+
+.paint-drag-dab {
+  position: fixed;
+  z-index: var(--metro-z-overlay);
+  inline-size: 34px;
+  block-size: 34px;
+  margin-block-start: -17px;
+  margin-inline-start: -17px;
+  background: var(--paint-well);
+  pointer-events: none;
+  outline: 2px solid var(--metro-text);
+}
+
+.paint-drag-dab:dir(rtl) {
+  margin-inline-start: 0;
+  margin-inline-end: -17px;
+}
+
+.paint-drag-dab[data-over] {
+  scale: 1.3;
+}
+
+.paint-mixer {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.paint-mix {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 150px;
+  block-size: 96px;
+  padding: 0;
+  border: 2px solid var(--metro-rule);
+  background: var(--metro-canvas);
+  color: var(--metro-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.paint-mixer:has(+ .paint-drag-dab[data-over]) .paint-mix,
+.paint-colors:has(.paint-drag-dab[data-over]) .paint-mix {
+  border-color: var(--metro-accent);
+}
+
+.paint-mix[aria-pressed="true"] {
+  border-color: var(--metro-text);
+}
+
+.paint-mix-art {
+  position: absolute;
+  inset: 8px;
+  inline-size: calc(100% - 16px);
+  block-size: calc(100% - 16px);
+}
+
+.paint-mix-hint {
+  position: relative;
+  font-size: var(--metro-caption-size);
+}
+
+.paint-mix-actions {
+  display: grid;
+}
+
+.paint-mix-actions .metro-icon-button {
+  min-inline-size: 40px;
+  min-block-size: 44px;
+}
+
+/* Narrow and phone: one row of controls; brushes and colors open in flyouts. */
+.paint-palette--compact {
+  align-items: center;
+  gap: 10px;
+  block-size: 72px;
+  padding: 4px 12px;
+}
+
+.paint-palette--compact .paint-round {
+  margin: 0;
+}
+
+.paint-palette--compact .paint-dry {
+  inline-size: 56px;
+}
+
+.paint-palette--compact .paint-dry-ring,
+.paint-palette--compact .paint-dry-glyph {
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.paint-palette--compact .paint-dry-label {
+  display: none;
+}
+
+.paint-compact-button {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.paint-compact-tool {
+  display: block;
+  inline-size: 30px;
+  block-size: 90px;
+  translate: 0 18px;
+  rotate: 30deg;
+}
+
+.paint-compact-color {
+  display: block;
+  inline-size: 40px;
+  block-size: 40px;
+  background: var(--paint-well);
+  outline: 2px solid var(--metro-text);
+  outline-offset: 3px;
+}
+
+.paint-compact-spacer {
+  flex: 1;
+}
+
+.paint-flyout {
+  max-inline-size: calc(100vi - 20px);
+}
+
+.paint-flyout-body {
+  display: grid;
+  gap: 20px;
+}
+
+.paint-flyout-body .paint-tray {
+  margin: 0;
+  overflow: hidden;
+}
+
+.paint-flyout-body .paint-colors {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0;
+}
+
+.paint-flyout-body .paint-wells {
+  grid-template-columns: repeat(6, 34px);
+  gap: 12px;
+}
+
+.paint-flyout-body .paint-well {
+  inline-size: 34px;
+  block-size: 34px;
+}
+
+.paint-flyout-body .paint-size {
+  inline-size: 100%;
+}
+
+.paint-paper-picker {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 30px;
+}
+
+.paint-paper-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.paint-paper-option img {
+  inline-size: 32px;
+  block-size: 32px;
+  outline: 1px solid var(--metro-rule);
+  outline-offset: -1px;
+}
+
+/* Settings */
+
+.paint-settings {
+  display: grid;
+  gap: 30px;
+}
+
+.paint-settings-text {
+  gap: 0;
+}
+
+.paint-settings-text p {
+  margin: 0 0 var(--metro-row-gap);
+}
+
+.paint-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 10px 0 0;
+}
+
+.paint-keys dd {
+  margin: 0;
+}
+
+.paint-mark {
+  display: block;
+  inline-size: 30px;
+  block-size: 30px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paint-tool,
+  .paint-canvas,
+  .paint-dry-level {
+    transition: none;
+  }
+
+  .paint-dry[data-drying] .paint-dry-glyph {
+    animation: none;
+  }
+}

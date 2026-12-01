@@ -156,6 +156,11 @@ interface TimeFormatter {
   formatToParts: (time: Temporal.PlainTime) => Intl.DateTimeFormatPart[];
 }
 
+/** The wall-clock time as a UTC instant on the epoch day, so formatting in UTC never shifts it. */
+function epochInstant(time: Temporal.PlainTime): Date {
+  return new Date(Date.UTC(1970, 0, 1, time.hour, time.minute));
+}
+
 /** Formats wall-clock times as UTC instants on the epoch day, so the time zone never shifts them. */
 function timeFormat(locale: string, cycle: HourCycle, options: Intl.DateTimeFormatOptions): TimeFormatter {
   const formatter = new Intl.DateTimeFormat(locale, {
@@ -163,10 +168,9 @@ function timeFormat(locale: string, cycle: HourCycle, options: Intl.DateTimeForm
     timeZone: "UTC",
     ...options,
   });
-  const instant = (time: Temporal.PlainTime): Date => new Date(Date.UTC(1970, 0, 1, time.hour, time.minute));
   return {
-    format: (time) => formatter.format(instant(time)),
-    formatToParts: (time) => formatter.formatToParts(instant(time)),
+    format: (time) => formatter.format(epochInstant(time)),
+    formatToParts: (time) => formatter.formatToParts(epochInstant(time)),
   };
 }
 

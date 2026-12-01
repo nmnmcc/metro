@@ -24,8 +24,9 @@ export function pageTransitionTypes(
   to: HistoryLocation,
 ): MetroTransitionType[] | false {
   if (!from || from.pathname === to.pathname) return false;
-  const before = from.state.__TSR_index ?? 0;
-  const after = to.state.__TSR_index ?? 0;
+  // TanStack Router stores the history position under this key in each entry's state.
+  const before = from.state["__TSR_index"] ?? 0;
+  const after = to.state["__TSR_index"] ?? 0;
   return [after < before ? "metro-back" : "metro-forward"];
 }
 

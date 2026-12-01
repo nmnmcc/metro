@@ -108,6 +108,92 @@
     opacity: 0.85;
     pointer-events: none;
   }
+  /* A tile can be selected or dragged straight away: a touch slide across the pan direction is the tile's own. */
+  .metro-start:is([data-selection-mode], [data-reorderable]):not([data-rearranging]) .metro-start-cell {
+    touch-action: pan-x;
+  }
+  .metro-start[data-form-factor="phone"]:is([data-selection-mode], [data-reorderable]):not([data-rearranging])
+    .metro-start-cell {
+    touch-action: pan-y;
+  }
+  .metro-start:is([data-reorderable], [data-rearranging]) .metro-start-cell {
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  /*
+   * Selection: a 4 px frame and a 40 × 40 corner triangle with a check at the top end, in
+   * `--metro-start-selection` (the accent by default). They scale with the tile.
+   */
+  .metro-start-mark {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: 0.25rem solid var(--metro-start-selection, var(--metro-accent));
+    scale: var(--metro-start-scale);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .metro-start-mark-corner {
+    position: absolute;
+    inset-block-start: -0.25rem;
+    inset-inline-end: -0.25rem;
+    display: grid;
+    justify-items: end;
+    align-items: start;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    padding: 0.125rem;
+    color: var(--metro-on-accent);
+    background: var(--metro-start-selection, var(--metro-accent));
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    --metro-icon-size: 0.9375rem;
+  }
+  .metro-start-mark-corner:dir(rtl) {
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  .metro-start-cell[data-checked] .metro-start-mark,
+  .metro-start-cell[data-cross-slide="selecting"] .metro-start-mark {
+    opacity: 1;
+  }
+  .metro-start-cell[data-checked][data-cross-slide="selecting"] .metro-start-mark {
+    opacity: 0.5;
+  }
+  .metro-start-cell[data-dragging] .metro-start-mark {
+    display: none;
+  }
+
+  /* While a tile is dragged, the space between groups becomes a gap that starts a new group. */
+  .metro-start[data-dragging] .metro-start-groups {
+    column-gap: 0;
+  }
+  .metro-start-new-group {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    inline-size: var(--metro-group-gap);
+    transition: inline-size 167ms var(--metro-ease);
+  }
+  .metro-start-new-group[data-drop-target] {
+    inline-size: calc(2 * var(--metro-group-gap));
+  }
+  .metro-start-new-group[data-drop-target]::before {
+    content: "";
+    position: absolute;
+    inset-block: calc(var(--metro-subtitle-leading) + 0.625rem) 0;
+    inset-inline: 0;
+    margin-inline: auto;
+    inline-size: 0.625rem;
+    /* The group names' colour, so the bar shows on a coloured or pictured Start too. */
+    background: currentColor;
+    opacity: 0.6;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .metro-start-new-group {
+      transition: none;
+    }
+  }
+
   .metro-start-unpin,
   .metro-start-resize {
     position: absolute;

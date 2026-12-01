@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, use } from "react";
 import type { Context } from "react";
 
 export interface MenuContextValue {
@@ -6,13 +6,16 @@ export interface MenuContextValue {
   readonly close: () => void;
 }
 
-function ignore(): void {
-  // Outside a menu there is nothing to close.
-}
+/** Outside a menu there is nothing to close. */
+const standalone: MenuContextValue = {
+  close: () => {
+    // Nothing to close.
+  },
+};
 
 export const MenuContext: Context<MenuContextValue | null> = createContext<MenuContextValue | null>(null);
 
 /** The surrounding `Menu` or `ContextMenu`. Items outside one still render, but do not close anything. */
 export function useMenuContext(): MenuContextValue {
-  return useContext(MenuContext) ?? { close: ignore };
+  return use(MenuContext) ?? standalone;
 }

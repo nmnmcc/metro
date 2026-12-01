@@ -1,4 +1,5 @@
 import type { StorybookConfig } from "@storybook/react-vite";
+
 import { demoApps } from "./demo-apps.js";
 
 const config: StorybookConfig = {

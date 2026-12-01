@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
+
 import { useTilt } from "./hooks.js";
 
 function TiltTarget(): ReactElement {
@@ -22,7 +23,12 @@ export const InterruptedPress: Story = {
     const view = button.ownerDocument.defaultView;
     if (!view) throw new Error("Expected a browser window");
     const bounds = button.getBoundingClientRect();
-    const press = { isPrimary: true, button: 0, clientX: bounds.left + 12, clientY: bounds.top + 12 };
+    const press = {
+      isPrimary: true,
+      button: 0,
+      clientX: bounds.left + bounds.width / 4,
+      clientY: bounds.top + bounds.height / 4,
+    };
     if (view.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       fireEvent.pointerDown(button, { ...press, pointerId: 1 });
       await expect(button.style.transform).toBe("");
@@ -30,7 +36,21 @@ export const InterruptedPress: Story = {
     }
 
     fireEvent.pointerDown(button, { ...press, pointerId: 1 });
-    await expect(button.style.transform).toContain("rotateX");
+    const topLeft = new DOMMatrix(view.getComputedStyle(button).transform);
+    // Depth increases to the right and down, so the pressed top-left corner recedes.
+    await expect(topLeft.m13).toBeGreaterThan(0);
+    await expect(topLeft.m23).toBeGreaterThan(0);
+
+    fireEvent.pointerMove(button, {
+      ...press,
+      pointerId: 1,
+      clientX: bounds.right - bounds.width / 4,
+      clientY: bounds.bottom - bounds.height / 4,
+    });
+    const bottomRight = new DOMMatrix(view.getComputedStyle(button).transform);
+    await expect(bottomRight.m13).toBeLessThan(0);
+    await expect(bottomRight.m23).toBeLessThan(0);
+
     fireEvent.lostPointerCapture(button, { pointerId: 2 });
     await expect(button.style.transform).toContain("rotateX");
 

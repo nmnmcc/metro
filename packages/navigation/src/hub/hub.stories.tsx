@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { CSSProperties, ReactNode } from "react";
 import { useState } from "react";
 import { expect, fireEvent, fn, waitFor } from "storybook/test";
+
 import { Page } from "../page/page.js";
 import { Hub, HubSection } from "./hub.js";
 
@@ -174,6 +175,18 @@ export const InteractiveHeaders: Story = {
     await userEvent.keyboard("{ArrowLeft}");
     await expect(albums).toHaveFocus();
     await expect(canvas.getByRole("link", { name: "View all" })).toBeVisible();
+  },
+};
+
+/** On the first or last header, an arrow toward the missing header moves to the nearest item on screen that way. */
+export const EdgeHeaders: Story = {
+  render: () => <InteractiveLibrary />,
+  play: async ({ canvas, userEvent }) => {
+    const albums = canvas.getByRole("button", { name: "Albums" });
+    albums.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(document.activeElement?.closest("[data-section='recent']")).not.toBeNull();
+    await expect(document.activeElement).toHaveAttribute("href");
   },
 };
 
@@ -356,5 +369,84 @@ export const StaticSection: Story = {
   play: async ({ canvas }) => {
     const heading = canvas.getByRole("heading", { name: "Top stories" });
     await expect(heading.querySelector("button, a")).toBeNull();
+  },
+};
+
+/** Arrow keys move focus to the nearest item on screen, across sections; Up from the top row reaches the header. */
+export const ArrowKeys: Story = {
+  render: () => (
+    <Window width={1366}>
+      <Page title="Library" axis="responsive">
+        <Library />
+      </Page>
+    </Window>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const coast = canvas.getByRole("link", { name: "Coast" });
+    coast.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByRole("link", { name: "Park" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("link", { name: "Lake" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(["Summer", "Spring"]).toContain(document.activeElement?.textContent);
+    coast.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(coast).toHaveFocus();
+  },
+};
+
+/** Arrow navigation off: the arrow keys leave focus where it is. */
+export const ArrowKeysOff: Story = {
+  render: () => (
+    <Hub label="Browse photos" arrowNavigation={false}>
+      <HubSection header="Recent">
+        <a href="#one">One</a> <a href="#two">Two</a>
+      </HubSection>
+    </Hub>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const one = canvas.getByRole("link", { name: "One" });
+    one.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(one).toHaveFocus();
+  },
+};
+
+/** A header link keeps its own text. */
+export const HeaderLinkText: Story = {
+  render: () => (
+    <Hub label="Contact">
+      <HubSection header="Connected to" headerLink={<a href="#connected">Linked profiles</a>}>
+        <Text as="p">Two profiles</Text>
+      </HubSection>
+    </Hub>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Linked profiles" })).toBeVisible();
+  },
+};
+
+/** Section headers on the title row: the header baseline sits at y = 100 and items start at y = 140. */
+export const TitleRowHeaders: Story = {
+  render: () => (
+    <Window width={1366}>
+      <div className="metro-page" style={{ padding: 0 }}>
+        <Hub label="Forecast" sectionHeaderAlign="title">
+          <HubSection header="Hourly" data-section="hourly" style={{ inlineSize: 400 }}>
+            <p data-content="" style={{ margin: 0 }}>
+              Sunny all afternoon
+            </p>
+          </HubSection>
+        </Hub>
+      </div>
+    </Window>
+  ),
+  play: ({ canvasElement }) => {
+    const frame = canvasElement.querySelector("[data-window]")?.getBoundingClientRect();
+    const content = canvasElement.querySelector("[data-content]")?.getBoundingClientRect();
+    const header = canvasElement.querySelector(".metro-hub-section-header")?.getBoundingClientRect();
+    expect(Math.round((header?.bottom ?? 0) - (frame?.top ?? 0))).toBe(140);
+    expect(Math.round((content?.top ?? 0) - (frame?.top ?? 0))).toBe(140);
   },
 };

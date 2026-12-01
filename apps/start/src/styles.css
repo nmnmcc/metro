@@ -1,0 +1,111 @@
+@import "./start.css";
+@import "./apps.css";
+@import "./system.css";
+
+/*
+ * The shell fills the window. Start and the Apps view stack on the desktop and slide through the bottom edge;
+ * on phones they sit side by side in a pager that snaps.
+ */
+.start-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.start-shell {
+  position: absolute;
+  inset: 0;
+}
+.start-views {
+  position: absolute;
+  inset: 0;
+}
+.start-pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.start-pane[data-hidden] {
+  visibility: hidden;
+}
+.start-views[data-covered] .start-pane {
+  visibility: hidden;
+}
+.start-shell[data-platform="phone"] .start-views {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.start-shell[data-platform="phone"] .start-pane {
+  position: relative;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* Running apps: one frame each, stacked; only the one in front takes input. */
+.start-frames {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.start-frame {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  transform-origin: 50% 50%;
+}
+.start-frame[data-shown] {
+  visibility: visible;
+}
+.start-frame[data-front] {
+  z-index: 1;
+  pointer-events: auto;
+}
+.start-frame iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+
+/* Launch: the turning tile and the splash screen behind it. */
+.start-launch {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  visibility: hidden;
+  pointer-events: none;
+}
+.start-launch[data-active] {
+  visibility: visible;
+  pointer-events: auto;
+}
+.start-launch-front > * {
+  z-index: 1;
+  backface-visibility: hidden;
+  transform-origin: 50% 50%;
+  pointer-events: none;
+}
+.start-splash {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  backface-visibility: hidden;
+  transform-origin: 50% 50%;
+}
+.start-splash-logo {
+  inline-size: 7.5rem;
+  block-size: 7.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-apps-button {
+    transition: none;
+  }
+}

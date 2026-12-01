@@ -1,8 +1,10 @@
 import { classes, mergeRefs, usePrefersReducedMotion } from "@nmnmcc/metro-core";
-import { clearMotion, startMotion, useMotionChange, useTilt } from "@nmnmcc/metro-motion";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { clearMotion, startMotion, useMotionChange } from "@nmnmcc/metro-motion";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { useMotionAllowed } from "../live-tile/use-tile-motion.js";
+import { TileTarget } from "../shared/tile-target.js";
 import { hubTileAnimator } from "./hub-tile-animator.js";
 import type { HubTileAnimator, HubTileRegistration, HubTileState } from "./hub-tile-animator.js";
 
@@ -69,11 +71,7 @@ export function HubTile({
 }: HubTileProps): ReactElement {
   const [state, setState] = useState<HubTileState>("expanded");
   const [element, setElement] = useState<HTMLElement | null>(null);
-  const tiltRef = useTilt<HTMLElement>({ disabled: !tilt });
-  const refs = useCallback(
-    (node: HTMLElement | null) => mergeRefs<HTMLElement>(setElement, tiltRef, ref)(node),
-    [tiltRef, ref],
-  );
+  const refs = useMemo(() => mergeRefs<HTMLElement>(setElement, ref), [ref]);
   const reduced = usePrefersReducedMotion();
   const allowed = useMotionAllowed(element, false);
 
@@ -93,7 +91,7 @@ export function HubTile({
       },
       canDrop: () => latest.current.canDrop,
       canFlip: () => latest.current.canFlip,
-      isSmall: () => latest.current.small,
+      small: () => latest.current.small,
       active: () => latest.current.active,
       getState: () => latest.current.state,
       setState: (next) => {
@@ -111,7 +109,7 @@ export function HubTile({
   }, [frozen, animator, registration]);
   const frozenNow = useSyncExternalStore(
     animator.subscribe,
-    () => animator.isFrozen(registration),
+    () => animator.frozen(registration),
     () => frozen,
   );
   const reported = useRef(frozenNow);
@@ -159,17 +157,18 @@ export function HubTile({
   const label =
     ariaLabel ??
     [title.replaceAll(/\s+/gu, " ").trim(), back.replaceAll(/\s+/gu, " ").trim()].filter(Boolean).join(", ");
-  const shared = {
-    ...props,
-    ref: refs,
-    ...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel }),
-    "data-size": size,
-    "data-state": state,
-    "data-frozen": frozenNow ? "" : undefined,
-    className: classes("metro-hub-tile", className),
-  };
-  const content = (
-    <>
+  return (
+    <TileTarget
+      {...props}
+      href={href}
+      ref={refs}
+      tilt={tilt}
+      aria-label={ariaLabel}
+      data-size={size}
+      data-state={state}
+      data-frozen={frozenNow ? "" : undefined}
+      className={classes("metro-hub-tile", className)}
+    >
       {ariaLabel === undefined && <span className="metro-visually-hidden">{label}</span>}
       <span ref={viewport} className="metro-hub-tile-viewport" aria-hidden="true">
         <span ref={panel} className="metro-hub-tile-panel">
@@ -187,15 +186,6 @@ export function HubTile({
           </span>
         </span>
       </span>
-    </>
-  );
-  return href === undefined ? (
-    <button type="button" {...(shared as unknown as ComponentPropsWithRef<"button">)}>
-      {content}
-    </button>
-  ) : (
-    <a href={href} {...shared}>
-      {content}
-    </a>
+    </TileTarget>
   );
 }

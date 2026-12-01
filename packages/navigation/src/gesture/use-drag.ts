@@ -1,6 +1,7 @@
 import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect } from "react";
 import type { RefObject } from "react";
+
 import { createVelocityTracker, lockAxis, panSlop } from "./gesture.js";
 
 export interface DragHandlers {

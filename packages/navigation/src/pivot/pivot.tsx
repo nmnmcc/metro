@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
+
 import { linearKeyframes, settlePage, wrapIndex } from "../gesture/gesture.js";
 import { forwardScroll, isRtl, linkToScroll, scrollToForward } from "../gesture/scroller.js";
 import { useDrag } from "../gesture/use-drag.js";
@@ -71,8 +72,11 @@ export interface PivotProps extends Omit<ComponentPropsWithRef<"div">, "title" |
   label?: string;
   /** PivotTab elements. Keep to five or fewer so users keep their bearings. */
   children: ReactNode;
+  /** Value of the selected tab. */
   value?: string;
+  /** Tab selected first when `value` is not set. Defaults to the first tab. */
   defaultValue?: string;
+  /** Runs with the new tab's value after a swipe, a tap on a header or a key press. */
   onValueChange?: (value: string) => void;
   /**
    * Render a tab's content only once it has been shown (plus the tabs next to the selected one, so a swipe never

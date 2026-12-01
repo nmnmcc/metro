@@ -1,12 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement } from "react";
 import { expect, fn } from "storybook/test";
+
 import { countBadge } from "../badge/badge-content.js";
+import { validateTileContent } from "../content/tile-content.js";
 import type {
   LargeTileLayout,
   MediumTileLayout,
   SmallTileLayout,
   TileImage,
+  TileLayout,
   TileSize,
   WideTileLayout,
 } from "../content/tile-content.js";
@@ -209,15 +212,15 @@ const large: readonly LargeTileLayout[] = [
       [false, "end", { kind: "heading-body", heading: "Ann", body }],
       [true, "start", { kind: "lines", lines: lines.slice(0, 2) }],
     ] as const
-  ).map(([heading, placement, text]): LargeTileLayout => ({
-    layout: "thumbnail-list",
-    ...(heading ? { heading: "Inbox" } : {}),
-    placement,
-    items: [0, 1, 2].map((index) => ({
+  ).map(([heading, placement, text]): LargeTileLayout => {
+    const items = [0, 1, 2].map((index) => ({
       image: photo(40 * index, placement === "end" ? 45 : 60, placement === "end" ? 65 : 60),
       text,
-    })),
-  })),
+    }));
+    return heading
+      ? { layout: "thumbnail-list", heading: "Inbox", placement, items }
+      : { layout: "thumbnail-list", placement, items };
+  }),
   { layout: "thumbnail-summary", image: photo(240, 80, 80), heading: "Ferry", body, line: "Pier 52" },
 ];
 
@@ -226,13 +229,7 @@ const small: readonly SmallTileLayout[] = [
   { layout: "icon", icon: icon() },
 ];
 
-function Gallery<L extends { layout: string }>({
-  size,
-  layouts,
-}: {
-  size: TileSize;
-  layouts: readonly L[];
-}): ReactElement {
+function Gallery({ size, layouts }: { size: TileSize; layouts: readonly TileLayout[] }): ReactElement {
   return (
     <ul style={{ display: "flex", flexWrap: "wrap", gap: 20, padding: 0, margin: 0, listStyle: "none" }}>
       {layouts.map((layout, index) => (
@@ -240,7 +237,7 @@ function Gallery<L extends { layout: string }>({
           <LiveTile
             name={`${size} ${index + 1}`}
             size={size}
-            content={{ [size]: layout }}
+            content={validateTileContent({ [size]: layout })}
             paused
             badge={index === 0 ? countBadge(8) : null}
           />
@@ -279,19 +276,16 @@ export const Wide: Story = {
   render: () => <Gallery size="wide" layouts={wide} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("button")).toHaveLength(wide.length);
-    const tile = canvas.getByRole("button", { name: /^wide 6, Standings, Team 1 0 pts/ });
+    const tile = canvas.getByRole("button", { name: /^wide 6, Standings, Team 1 0 pts/u });
     await expect(tile).toBeVisible();
     const columns = tile.querySelector(".metro-tile-columns");
     if (!columns) throw new Error("Expected standings columns");
     const tileBounds = tile.getBoundingClientRect();
     const cells = Array.from(columns.children, (cell) => cell.getBoundingClientRect());
     await expect(cells).toHaveLength(8);
-    for (const cell of cells) {
-      await expect(cell.left).toBeGreaterThan(tileBounds.left);
-      await expect(cell.right).toBeLessThan(tileBounds.right);
-      await expect(cell.bottom).toBeLessThan(tileBounds.bottom);
-    }
-    await expect(canvas.getByRole("button", { name: /^wide 16, .*Photo 180$/ })).toBeVisible();
+    await expect(cells.every((cell) => cell.left > tileBounds.left && cell.right < tileBounds.right)).toBe(true);
+    await expect(cells.every((cell) => cell.bottom < tileBounds.bottom)).toBe(true);
+    await expect(canvas.getByRole("button", { name: /^wide 16, .*Photo 180$/u })).toBeVisible();
     const peek = canvas.getByRole("button", { name: "wide 31, Photo 230" });
     await expect(peek).toHaveAttribute("data-side", "front");
     await expect(peek.getAnimations({ subtree: true })).toHaveLength(0);
@@ -302,7 +296,7 @@ export const Large: Story = {
   render: () => <Gallery size="large" layouts={large} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("button")).toHaveLength(large.length);
-    const thumbnailSummary = canvas.getByRole("button", { name: /^large 29, Ferry, .*Photo 240$/ });
+    const thumbnailSummary = canvas.getByRole("button", { name: /^large 29, Ferry, .*Photo 240$/u });
     const thumbnail = thumbnailSummary.querySelector(".metro-tile-thumbnail");
     if (!thumbnail) throw new Error("Expected a summary thumbnail");
     const bounds = thumbnail.getBoundingClientRect();
@@ -339,7 +333,7 @@ export const BrandedColumnsRtl: Story = {
     </div>
   ),
   play: async ({ canvas, userEvent }) => {
-    const tile = canvas.getByRole("button", { name: /^نتائج الدوري, الترتيب, .*فريق الحديقة ٠ نقطة$/ });
+    const tile = canvas.getByRole("button", { name: /^نتائج الدوري, الترتيب, .*فريق الحديقة ٠ نقطة$/u });
     const brand = tile.querySelector(".metro-live-tile-brand-logo");
     const columns = tile.querySelector<HTMLElement>(".metro-tile-columns");
     const label = columns?.children[0];
@@ -389,7 +383,7 @@ export const PhoneWide: Story = {
   play: async ({ canvas }) => {
     // Column layouts are desktop only: the phone shows the default face.
     await expect(canvas.getByRole("button", { name: "wide 6" })).toHaveAttribute("data-layout", "default");
-    const itinerary = canvas.getByRole("button", { name: /^wide 1, Itinerary/ });
+    const itinerary = canvas.getByRole("button", { name: /^wide 1, Itinerary/u });
     const lastLine = itinerary.querySelector(".metro-tile-text > .metro-tile-line:last-child");
     const brand = itinerary.querySelector(".metro-live-tile-name");
     if (!lastLine || !brand) throw new Error("Expected the itinerary and its brand name");
@@ -398,8 +392,8 @@ export const PhoneWide: Story = {
     await expect(lastLineBounds.left).toBeGreaterThan(itineraryBounds.left);
     await expect(lastLineBounds.right).toBeLessThan(itineraryBounds.right);
     await expect(lastLineBounds.bottom).toBeLessThan(brand.getBoundingClientRect().top);
-    const tile = canvas.getByRole("button", { name: /^wide 18, The ferry leaves/ });
-    await expect(tile).not.toHaveAccessibleName(/Photo 10/);
+    const tile = canvas.getByRole("button", { name: /^wide 18, The ferry leaves/u });
+    await expect(tile).not.toHaveAccessibleName(/Photo 10/u);
     const thumbnail = tile.querySelector(".metro-tile-thumbnail");
     if (!thumbnail) throw new Error("Expected the wide desktop thumbnail");
     await expect(thumbnail).not.toBeVisible();

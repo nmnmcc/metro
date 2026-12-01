@@ -30,7 +30,13 @@ export type {
   TileText,
   WideTileLayout,
 } from "./content/tile-content.js";
-export { opaqueTileColor, phoneTileCount, phoneTileSummary, updatePhoneTile, validatePhoneTile } from "./content/phone-tile.js";
+export {
+  opaqueTileColor,
+  phoneTileCount,
+  phoneTileSummary,
+  updatePhoneTile,
+  validatePhoneTile,
+} from "./content/phone-tile.js";
 export type { CycleTile, FlipTile, IconicTile, PhoneTile, PhoneTileChange } from "./content/phone-tile.js";
 
 // Badge
@@ -52,8 +58,9 @@ export { createBadgeStore, useBadge } from "./badge/badge-state.js";
 export type { BadgeStore, BadgeStoreOptions } from "./badge/badge-state.js";
 
 // Live tile
-export { LiveTile, tileMotion, tileSizes } from "./live-tile/live-tile.js";
+export { LiveTile, tileSizes } from "./live-tile/live-tile.js";
 export type { LiveTileProps } from "./live-tile/live-tile.js";
+export { tileMotion } from "./live-tile/use-tile-motion.js";
 export type { TileInterval } from "./live-tile/use-tile-motion.js";
 export {
   createTileQueue,
@@ -94,14 +101,33 @@ export type { PinTileFlyoutLabels, PinTileFlyoutProps } from "./secondary-tile/p
 // Hub tile
 export { HubTile } from "./hub-tile/hub-tile.js";
 export type { HubTileProps, HubTileSize } from "./hub-tile/hub-tile.js";
-export { createHubTileAnimator, freezeHubTiles, hubTileAnimator, unfreezeHubTiles } from "./hub-tile/hub-tile-animator.js";
+export {
+  createHubTileAnimator,
+  freezeHubTiles,
+  hubTileAnimator,
+  unfreezeHubTiles,
+} from "./hub-tile/hub-tile-animator.js";
 export type { HubTileAnimator, HubTileRegistration, HubTileState } from "./hub-tile/hub-tile-animator.js";
 
 // Start
 export { StartScreen } from "./start-screen/start-screen.js";
 export type { StartScreenLabels, StartScreenProps, StartTile, TileRenderState } from "./start-screen/start-screen.js";
-export { layoutTiles, moveTile, nearestInDirection, updateTile } from "./start-screen/layout.js";
-export type { Box, GridDirection, StartGroup, TileLayoutOptions, TilePlacement } from "./start-screen/layout.js";
+export {
+  layoutTiles,
+  moveTile,
+  moveTileIntoGroup,
+  moveTileToNewGroup,
+  nearestInDirection,
+  updateTile,
+} from "./start-screen/layout.js";
+export type {
+  Box,
+  GridDirection,
+  StartDropTarget,
+  StartGroup,
+  TileLayoutOptions,
+  TilePlacement,
+} from "./start-screen/layout.js";
 
 // Content tile and launch tiles
 export { ContentTile } from "./content-tile/content-tile.js";

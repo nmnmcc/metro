@@ -15,6 +15,11 @@ export interface TextProps extends ComponentPropsWithRef<"span">, Pick<Component
   muted?: boolean;
 }
 
+/**
+ * Text in one style of the Metro type ramp (`header`, `subheader`, `title`, `subtitle`, `body` or `caption`). Pick the
+ * element with `as` for the document outline and the look with `textStyle`. With `truncate`, the text stays on one
+ * line with an ellipsis; clipped text takes keyboard focus and shows in full on hover or focus.
+ */
 export function Text({
   as: Element = "span",
   textStyle = "body",

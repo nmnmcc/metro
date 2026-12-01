@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { expect, fireEvent, fn, isMockFunction, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { IconButton } from "../icon-button/icon-button.js";
 import { RepeatButton } from "./repeat-button.js";

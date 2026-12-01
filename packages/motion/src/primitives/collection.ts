@@ -1,9 +1,10 @@
 import { flushSync } from "react-dom";
+
 import { clearMotion, reducedMotion, run, startMotion } from "./run.js";
 import type { MotionPlayback } from "./run.js";
-import { curves } from "./timing.js";
+import { curves, durations } from "./timing.js";
 
-const timing = { duration: 333, easing: curves.decelerate };
+const move = { duration: durations.listMove, easing: curves.decelerate };
 const leavingByRoot = new WeakMap<HTMLElement, Map<string, { clone: HTMLElement; motion: MotionPlayback }>>();
 
 function items(root: HTMLElement): Map<string, HTMLElement> {
@@ -17,8 +18,8 @@ function items(root: HTMLElement): Map<string, HTMLElement> {
 
 /**
  * Start all collection animations in one batch. Mark each item with `data-metro-motion-item="<stable id>"` and
- * apply the change in `update`. New items fade and grow in. Removed items fade in place as they leave. Moved items
- * slide to their new places.
+ * apply the change in `update`. New items grow in from 85% over 400 ms while they fade in over 167 ms. Removed items
+ * fade and shrink in place over 120 ms. Moved items slide to their new places over 400 ms.
  */
 export function animateCollectionChange(root: HTMLElement | null, update: () => void): void {
   if (!root || reducedMotion()) {
@@ -41,20 +42,14 @@ export function animateCollectionChange(root: HTMLElement | null, update: () => 
     }
     const before = bounds.get(id);
     if (!before) {
-      void run(
-        element,
-        [
-          { opacity: 0, scale: 0.85 },
-          { opacity: 1, scale: 1 },
-        ],
-        timing,
-      );
+      void run(element, [{ scale: 0.85 }, { scale: 1 }], move);
+      void run(element, [{ opacity: 0 }, { opacity: 1 }], { duration: durations.quick, easing: curves.linear });
       continue;
     }
     const rect = element.getBoundingClientRect();
     const x = before.left - rect.left;
     const y = before.top - rect.top;
-    if (x || y) void run(element, [{ translate: `${x}px ${y}px` }, { translate: "0 0" }], timing);
+    if (x || y) void run(element, [{ translate: `${x}px ${y}px` }, { translate: "0 0" }], move);
   }
   for (const [id, element] of previous) {
     const rect = bounds.get(id);
@@ -83,7 +78,7 @@ export function animateCollectionChange(root: HTMLElement | null, update: () => 
         { opacity: 1, scale: 1 },
         { opacity: 0, scale: 0.85 },
       ],
-      { ...timing, duration: 167, fill: "forwards" },
+      { duration: durations.listRemove, easing: curves.linear, fill: "forwards" },
     );
     leaving.set(id, { clone, motion });
     void (async () => {

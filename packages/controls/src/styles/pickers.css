@@ -164,9 +164,6 @@
     color: var(--metro-on-accent);
     background: var(--metro-accent);
   }
-  .metro-select--dropdown .metro-select-option[aria-selected="true"][data-active] {
-    background: var(--metro-accent-hover, var(--metro-accent));
-  }
   .metro-select:has(.metro-select-field:focus-visible) .metro-select-option[data-active] {
     outline: 2px dotted currentColor;
     outline-offset: -4px;
@@ -425,7 +422,6 @@
     inline-size: calc(32 * var(--metro-wp));
     block-size: calc(32 * var(--metro-wp));
     border-width: max(var(--metro-border-width), calc(3 * var(--metro-wp)));
-    border-color: currentColor;
     --metro-icon-size: calc(24 * var(--metro-wp));
   }
 
@@ -515,6 +511,10 @@
   /* Date and time pickers: desktop */
   .metro-date-picker-fields,
   .metro-time-picker-fields {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
     display: flex;
     flex-wrap: wrap;
     gap: var(--metro-target-gap);
@@ -526,6 +526,39 @@
   .metro-date-picker-field--year,
   .metro-time-picker-field {
     min-inline-size: 5rem;
+  }
+
+  /* DateRangePicker: a start and an end picker side by side, wrapping onto two rows when narrow. */
+  .metro-date-range-picker {
+    display: inline-flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .metro-date-range-picker-label {
+    margin-block-end: 0.5rem;
+    padding: 0;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font-semilight);
+    color: var(--metro-text);
+    overflow-wrap: anywhere;
+  }
+  .metro-date-range-picker[data-disabled] .metro-date-range-picker-label {
+    color: var(--metro-disabled);
+  }
+  .metro-date-range-picker-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--metro-row-gap) var(--metro-grid);
+  }
+  :where([data-metro-platform="phone"]) .metro-date-range-picker {
+    display: flex;
+  }
+  :where([data-metro-platform="phone"]) .metro-date-range-picker-fields {
+    flex-direction: column;
+    row-gap: calc(24 * var(--metro-wp));
   }
 
   @media (forced-colors: active) {

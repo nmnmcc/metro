@@ -1,6 +1,7 @@
 import { focusMenuEdge } from "@nmnmcc/metro-core";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+
 import { fitCommands } from "./overflow.js";
 import type { MeasuredCommand, OverflowLayout } from "./overflow.js";
 

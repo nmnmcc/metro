@@ -1,9 +1,9 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useActionState } from "react";
-import type { Mock } from "storybook/test";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, isMockFunction, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
+
 import { Button } from "../button/button.js";
 import { DatePicker } from "./date-picker.js";
 
@@ -26,7 +26,16 @@ type Story = StoryObj<typeof meta>;
 
 const page = (): HTMLElement => within(document.body).getByRole("dialog");
 /** Temporal values have no enumerable fields, so compare their ISO strings. */
-const lastValue = (spy: unknown): string => String((spy as Mock).mock.lastCall?.[0]);
+const lastValue = (spy: unknown): string => {
+  if (!isMockFunction(spy)) throw new Error("Expected a spy.");
+  return String(spy.mock.lastCall?.[0]);
+};
+/** The element at `index`, failing the test when it is missing. */
+const at = (elements: readonly HTMLElement[], index: number): HTMLElement => {
+  const element = elements.at(index);
+  if (!element) throw new Error(`Expected an element at ${index}.`);
+  return element;
+};
 const fieldNames = (locale: string): string[] =>
   (["day", "month", "year"] as const).map(
     (field) => new Intl.DisplayNames(locale, { type: "dateTimeField" }).of(field) ?? field,
@@ -38,7 +47,8 @@ export const Dropdowns: Story = {
     const group = canvas.getByRole("group", { name: "Date of birth" });
     const fields = within(group).getAllByRole("combobox");
     await expect(fields.map((field) => field.getAttribute("aria-label"))).toEqual(["month", "day", "year"]);
-    const [month, day] = fields as [HTMLElement, HTMLElement, HTMLElement];
+    const month = at(fields, 0);
+    const day = at(fields, 1);
     await expect(month).toHaveTextContent("January");
     // 31 January → February in a leap year gives 29 February.
     month.focus();
@@ -99,10 +109,9 @@ export const RangeAndFormats: Story = {
     defaultValue: date("2026-12-01"),
   },
   play: async ({ canvas }) => {
-    const [month, year] = within(canvas.getByRole("group", { name: "Card expiry" })).getAllByRole("combobox") as [
-      HTMLElement,
-      HTMLElement,
-    ];
+    const fields = within(canvas.getByRole("group", { name: "Card expiry" })).getAllByRole("combobox");
+    const month = at(fields, 0);
+    const year = at(fields, 1);
     await expect(month).toHaveTextContent("12");
     await userEvent.click(month);
     const months = await within(document.body).findByRole("listbox", {
@@ -126,9 +135,8 @@ export const RangeAndFormats: Story = {
 export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
-    for (const field of within(canvas.getByRole("group")).getAllByRole("combobox")) {
-      await expect(field).toHaveAttribute("aria-disabled", "true");
-    }
+    const fields = within(canvas.getByRole("group")).getAllByRole("combobox");
+    await Promise.all(fields.map((field) => expect(field).toHaveAttribute("aria-disabled", "true")));
   },
 };
 
@@ -136,7 +144,7 @@ export const Disabled: Story = {
 export const Phone: Story = {
   parameters: { platform: "phone" },
   play: async ({ args, canvas }) => {
-    const field = canvas.getByRole("button", { name: /Date of birth/ });
+    const field = canvas.getByRole("combobox", { name: /Date of birth/u });
     await expect(field).toHaveTextContent("1/31/2024");
     await userEvent.click(field);
     const dialog = await within(document.body).findByRole("dialog", {
@@ -144,7 +152,7 @@ export const Phone: Story = {
     });
     const wheels = within(dialog).getAllByRole("listbox");
     await expect(wheels.map((wheel) => wheel.getAttribute("aria-label"))).toEqual(["month", "day", "year"]);
-    const [month] = wheels as [HTMLElement, HTMLElement, HTMLElement];
+    const month = at(wheels, 0);
     month.focus();
     await userEvent.keyboard("{ArrowDown}");
     // The day wheel shrinks to February's 29 days and keeps the date valid.
@@ -167,7 +175,7 @@ export const Phone: Story = {
 export const PhoneShortView: Story = {
   parameters: { platform: "phone" },
   play: async ({ canvas }) => {
-    const field = canvas.getByRole("button", { name: /Date of birth/u });
+    const field = canvas.getByRole("combobox", { name: /Date of birth/u });
     const frame = field.closest<HTMLElement>(".metro-provider");
     if (!frame) throw new Error("Expected a phone frame.");
     const previousSize = frame.style.blockSize;
@@ -199,7 +207,7 @@ export const PhoneShortView: Story = {
 export const PhoneCancel: Story = {
   parameters: { platform: "phone" },
   play: async ({ args, canvas }) => {
-    const field = canvas.getByRole("button", { name: /Date of birth/ });
+    const field = canvas.getByRole("combobox", { name: /Date of birth/u });
     await userEvent.click(field);
     await within(document.body).findByRole("dialog");
     await userEvent.keyboard("{ArrowDown}");
@@ -223,7 +231,7 @@ export const PhoneTraditionalChinese: Story = {
   },
   parameters: { platform: "phone" },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /出生日期/ }));
+    await userEvent.click(canvas.getByRole("combobox", { name: /出生日期/u }));
     const dialog = await within(document.body).findByRole("dialog", {
       name: "選擇日期",
     });
@@ -240,8 +248,11 @@ export const PhoneTraditionalChinese: Story = {
 
 /** Forms: submits the ISO date; required, reset and React form actions work. */
 export const InAForm: Story = {
-  render: () => {
-    const [saved, save] = useActionState((_: string, data: FormData) => String(data.get("birthday") ?? ""), "");
+  render: function Render() {
+    const [saved, save] = useActionState((_: string, data: FormData) => {
+      const birthday = data.get("birthday");
+      return typeof birthday === "string" ? birthday : "";
+    }, "");
     return (
       <form action={save} className="sb-metro-stack" style={{ justifyItems: "start" }}>
         <DatePicker label="Birthday" name="birthday" required defaultValue={date("1990-07-04")} locale="en-US" />
@@ -251,7 +262,7 @@ export const InAForm: Story = {
     );
   },
   play: async ({ canvas }) => {
-    const [month] = within(canvas.getByRole("group", { name: "Birthday" })).getAllByRole("combobox") as [HTMLElement];
+    const month = at(within(canvas.getByRole("group", { name: "Birthday" })).getAllByRole("combobox"), 0);
     month.focus();
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
@@ -295,14 +306,15 @@ export const PhoneExternalLabel: Story = {
     </>
   ),
   play: async ({ canvas }) => {
-    const field = canvas.getByRole("button", { name: "Delivery date" });
+    const field = canvas.getByRole("combobox", { name: "Delivery date" });
     // A pointer can activate a button without focusing it in WebKit.
     field.click();
     const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
     await expect(within(dialog).getByRole("listbox", { name: "month" })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole("button", { name: "done" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
-    await expect(field).toHaveAccessibleName("Delivery date 2/29/2024");
+    await expect(field).toHaveAccessibleName("Delivery date");
+    await expect(field).toHaveTextContent("2/29/2024");
     await expect(field).toHaveFocus();
   },
 };
@@ -316,13 +328,15 @@ export const PhoneLandscape: Story = {
     </MetroProvider>
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Date of birth/ }));
+    await userEvent.click(canvas.getByRole("combobox", { name: /Date of birth/u }));
     const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
     const done = within(dialog).getByRole("button", { name: "done" });
     const wheels = within(dialog).getAllByRole("listbox");
-    for (const wheel of wheels) {
-      await expect(wheel.getBoundingClientRect().bottom).toBeLessThanOrEqual(done.getBoundingClientRect().top);
-    }
+    await Promise.all(
+      wheels.map((wheel) =>
+        expect(wheel.getBoundingClientRect().bottom).toBeLessThanOrEqual(done.getBoundingClientRect().top),
+      ),
+    );
     await userEvent.click(done);
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },

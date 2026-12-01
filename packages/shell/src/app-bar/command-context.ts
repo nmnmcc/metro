@@ -23,3 +23,14 @@ export const CommandContext: Context<CommandHost> = createContext<CommandHost>({
   compact: false,
   invoked: () => {},
 });
+
+/** The open state that app bars in an `AppBarGroup` share. */
+export interface AppBarGroupState {
+  /** Whether the bars in the group are open. */
+  readonly open: boolean;
+  /** Opens or closes every bar in the group. */
+  readonly setOpen: (open: boolean) => void;
+}
+
+/** The enclosing `AppBarGroup`, or `null`. */
+export const AppBarGroupContext: Context<AppBarGroupState | null> = createContext<AppBarGroupState | null>(null);

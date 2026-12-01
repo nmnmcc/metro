@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const channel = process.env["METRO_BROWSER_CHANNEL"];
-const port = 5193;
+const port = 6106;
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({

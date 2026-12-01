@@ -10,9 +10,22 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Frame } from "../frame/frame.js";
 import { metroRouterDefaults } from "../transitions/transitions.js";
-import { RouterLink } from "./router-link.js";
+import { RouterLink, createRouterLink } from "./router-link.js";
+import type { RouterAnchorProps } from "./router-link.js";
+
+/** An app's own anchor, made into a typed router link once at module level. */
+function AlbumTile({ count, children, ...props }: RouterAnchorProps & { count: number }) {
+  return (
+    <a {...props} className="sb-album-tile" style={{ display: "inline-block", padding: 10 }}>
+      {children} <small>{`${count} photos`}</small>
+    </a>
+  );
+}
+
+const AlbumTileLink = createRouterLink(AlbumTile);
 
 const onDownload = fn();
 const onBlockedNavigation = fn();
@@ -56,6 +69,16 @@ function Links({ blockAlbums = false }: DemoProps) {
           <RouterLink to="/albums" continuum onClick={(event) => event.preventDefault()}>
             Keep browsing
           </RouterLink>
+        </li>
+        <li>
+          <RouterLink to="/albums" tilt>
+            Albums with tilt
+          </RouterLink>
+        </li>
+        <li>
+          <AlbumTileLink to="/albums" count={24} tilt continuum>
+            <span data-metro-continuum="">Holiday</span>
+          </AlbumTileLink>
         </li>
         <li>
           <RouterLink to={albumExport} download="albums.csv" continuum onClick={onDownload}>
@@ -172,5 +195,23 @@ export const NativeDestinations: Story = {
     await expect(nativeClicks).toHaveBeenCalledWith(false);
     await expect(doc.documentElement).not.toHaveAttribute("data-metro-continuum");
     await expect(canvas.getByRole("heading", { name: "Photos" })).toBeInTheDocument();
+  },
+};
+
+/** `tilt` tilts the link toward the press; `createRouterLink` gives an app anchor the same typed route options. */
+export const TiltAndCustomAnchor: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const tilted = await canvas.findByRole("link", { name: "Albums with tilt" });
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: tilted });
+    await waitFor(() => expect(tilted.style.transform).not.toBe(""));
+    // Release away from the link so the press does not also navigate; the tile click below is the navigation.
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: tilted.ownerDocument.body });
+    await waitFor(() => expect(tilted.style.transform).toBe(""));
+
+    const tile = canvas.getByRole("link", { name: "Holiday 24 photos" });
+    await expect(tile).toHaveAttribute("href", "/albums");
+    await expect(tile).toHaveClass("sb-album-tile");
+    await userEvent.click(tile);
+    await canvas.findByRole("heading", { name: "Albums" });
   },
 };

@@ -26,6 +26,8 @@ export type {
 } from "../search-field/search-field.js";
 export { Rating } from "../rating/rating.js";
 export type { RatingProps } from "../rating/rating.js";
+export { RatingDisplay } from "../rating/rating-display.js";
+export type { RatingDisplayProps } from "../rating/rating-display.js";
 export { ProgressBar } from "../progress-bar/progress-bar.js";
 export type { ProgressBarProps } from "../progress-bar/progress-bar.js";
 export { ProgressRing } from "../progress-ring/progress-ring.js";

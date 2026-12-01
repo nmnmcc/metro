@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createAgent } from "@ui-sdk/react/agent";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
+
 import { Button } from "../button/button.js";
 import { Combobox } from "./combobox.js";
 
@@ -243,7 +244,8 @@ export const NativeForm: Story = {
         className="sb-metro-stack"
         onSubmit={(event) => {
           event.preventDefault();
-          setSubmitted(String(new FormData(event.currentTarget).get("city")));
+          const city = new FormData(event.currentTarget).get("city");
+          setSubmitted(typeof city === "string" ? city : "");
         }}
         aria-label="City preferences"
       >

@@ -53,7 +53,7 @@
   .metro-rating-tooltip {
     position: absolute;
     inset-block-end: calc(100% + 0.5rem);
-    left: 50%;
+    inset-inline-start: 50%;
     translate: -50% 0;
     padding: 0.3125rem 0.5rem 0.4375rem;
     border: var(--metro-border-width) solid var(--metro-surface-border);
@@ -64,16 +64,47 @@
     pointer-events: none;
     z-index: var(--metro-z-tooltip);
   }
+  .metro-rating-tooltip:dir(rtl) {
+    translate: 50% 0;
+  }
   .metro-rating-tooltip--clear {
     inset-block-end: calc(100% - 0.25rem);
-    left: auto;
     inset-inline-start: 0;
     translate: none;
+  }
+
+  /* RatingDisplay: small read-only stars in the text color, beside an optional count. */
+  .metro-rating-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    vertical-align: middle;
+  }
+  .metro-rating-display-stars {
+    display: inline-flex;
+  }
+  .metro-rating-display .metro-rating-star {
+    padding-inline: 0 0.125rem;
+    --metro-icon-size: 1rem;
+  }
+  .metro-rating-display .metro-rating-empty {
+    color: inherit;
+    opacity: 0.5;
+  }
+  .metro-rating-display .metro-rating-full {
+    color: inherit;
+  }
+  .metro-rating-display-count {
+    color: var(--metro-muted);
+    font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
   }
 
   /* Phone: larger stars. */
   :where([data-metro-platform="phone"]) .metro-rating-star {
     --metro-icon-size: calc(36 * var(--metro-wp));
+  }
+  :where([data-metro-platform="phone"]) .metro-rating-display .metro-rating-star {
+    --metro-icon-size: calc(20 * var(--metro-wp));
   }
 
   @media (forced-colors: active) {

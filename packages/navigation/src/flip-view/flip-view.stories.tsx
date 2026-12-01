@@ -1,8 +1,9 @@
-import { MetroProvider } from "@nmnmcc/metro-core";
 import { Button } from "@nmnmcc/metro-controls";
+import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, fn, spyOn, waitFor } from "storybook/test";
+
 import { FlipView } from "./flip-view.js";
 
 interface Slide {

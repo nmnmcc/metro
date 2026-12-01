@@ -40,7 +40,7 @@ export function typeahead(
   const fresh = !previous || now - previous.time > typeaheadTimeout;
   const typed = fresh ? key : previous.query + key;
   // Repeating one character (for example, "aaa") cycles through options starting with it.
-  const repeated = typed.length > 1 && [...typed].every((character) => character === typed[0]);
+  const repeated = typed.length > 1 && typed.replaceAll(key, "") === "";
   const query = repeated ? key : typed;
   const state = { query: typed, time: now };
   const count = labels.length;
@@ -199,7 +199,7 @@ export function dropdownLayout(input: DropdownInput): DropdownLayout {
 /** Resolves a BCP 47 language tag: the explicit one, else the document language, else the browser's. */
 export function resolveLocale(locale?: string): string {
   if (locale) return locale;
-  if (typeof document !== "undefined" && document.documentElement.lang) return document.documentElement.lang;
-  if (typeof navigator !== "undefined" && navigator.language) return navigator.language;
+  if (typeof document !== "undefined" && document.documentElement.lang !== "") return document.documentElement.lang;
+  if (typeof navigator !== "undefined" && navigator.language !== "") return navigator.language;
   return "en";
 }

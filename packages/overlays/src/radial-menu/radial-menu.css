@@ -1,0 +1,240 @@
+@layer metro.overlays {
+  /*
+   * Radial menu: a 48 px round button that opens into a 300 px ring of wedges around the same center. The ring
+   * keeps CSS px so pointer angles and drawn wedges line up at any text size.
+   */
+  .metro-radial-menu {
+    --metro-radial-size: 48px;
+    position: fixed;
+    z-index: var(--metro-z-overlay);
+    inset-block-start: calc(var(--metro-radial-y) - var(--metro-radial-size) / 2);
+    inset-inline-start: calc(var(--metro-radial-x) - var(--metro-radial-size) / 2);
+    inline-size: var(--metro-radial-size);
+    block-size: var(--metro-radial-size);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .metro-radial-menu[data-open] {
+    --metro-radial-size: 300px;
+  }
+
+  .metro-radial-menu-center {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-block-start: -22px;
+    margin-inline-start: -22px;
+    padding: 0;
+    border: var(--metro-border-width) solid var(--metro-accent);
+    border-radius: 50%;
+    background: var(--metro-canvas);
+    color: var(--metro-accent-text);
+    cursor: pointer;
+    transition: background-color var(--metro-quick) linear;
+  }
+
+  .metro-radial-menu-center:hover {
+    background: color-mix(in srgb, var(--metro-accent) 12%, var(--metro-canvas));
+  }
+
+  .metro-radial-menu[data-open] .metro-radial-menu-center {
+    inline-size: 72px;
+    block-size: 72px;
+    margin-block-start: -36px;
+    margin-inline-start: -36px;
+    background: var(--metro-accent);
+    color: var(--metro-on-accent);
+  }
+
+  .metro-radial-menu[data-open] .metro-radial-menu-center:hover {
+    background: var(--metro-accent-hover);
+  }
+
+  .metro-radial-menu-center:focus-visible,
+  .metro-radial-menu-item:focus-visible,
+  .metro-radial-menu-more:focus-visible {
+    outline: 2px solid var(--metro-focus);
+    outline-offset: 2px;
+  }
+
+  .metro-radial-menu-center .metro-icon {
+    --metro-icon-size: 24px;
+  }
+
+  .metro-radial-menu-ring,
+  .metro-radial-menu-items {
+    position: absolute;
+    inset: 0;
+  }
+
+  .metro-radial-menu-ring {
+    transform-origin: 50% 50%;
+  }
+
+  .metro-radial-menu-face {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+
+  .metro-radial-menu-face:dir(rtl) {
+    scale: -1 1;
+  }
+
+  .metro-radial-menu-disc {
+    fill: var(--metro-canvas);
+    stroke: var(--metro-accent);
+    stroke-width: 2;
+  }
+
+  .metro-radial-menu-wedge {
+    fill: transparent;
+  }
+
+  [data-checked] > .metro-radial-menu-wedge {
+    fill: color-mix(in srgb, var(--metro-accent) 14%, var(--metro-canvas));
+  }
+
+  [data-hot] > .metro-radial-menu-wedge {
+    fill: color-mix(in srgb, var(--metro-accent) 26%, var(--metro-canvas));
+  }
+
+  .metro-radial-menu-rim {
+    fill: color-mix(in srgb, var(--metro-accent) 18%, var(--metro-canvas));
+  }
+
+  .metro-radial-menu-rim[data-more] {
+    fill: var(--metro-accent);
+  }
+
+  [data-hot] > .metro-radial-menu-rim[data-more] {
+    fill: var(--metro-accent-pressed);
+  }
+
+  .metro-radial-menu-divider {
+    stroke: color-mix(in srgb, var(--metro-accent) 30%, var(--metro-canvas));
+    stroke-width: 1;
+  }
+
+  .metro-radial-menu-item {
+    position: absolute;
+    inset-block-start: calc(50% + var(--y) - 26px);
+    inset-inline-start: calc(50% + var(--x) - 26px);
+    display: grid;
+    place-items: center;
+    inline-size: 52px;
+    block-size: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--metro-text);
+    cursor: pointer;
+  }
+
+  .metro-radial-menu-item[data-hot] {
+    color: var(--metro-accent-text);
+  }
+
+  .metro-radial-menu-item[aria-disabled="true"] {
+    color: var(--metro-disabled);
+    cursor: default;
+  }
+
+  .metro-radial-menu-item .metro-icon {
+    --metro-icon-size: 26px;
+  }
+
+  .metro-radial-menu-text {
+    font: 600 18px / 1 var(--metro-font);
+  }
+
+  .metro-radial-menu-value {
+    font: 300 28px / 1 var(--metro-font-light);
+  }
+
+  .metro-radial-menu-swatch {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 24px;
+    block-size: 24px;
+    border: 1px solid var(--metro-text);
+  }
+
+  .metro-radial-menu-swatch[data-none] {
+    position: relative;
+    overflow: hidden;
+    background: var(--metro-canvas) !important;
+  }
+
+  .metro-radial-menu-swatch[data-none]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(50% - 1px);
+    inset-inline: -8px;
+    border-block-start: 2px solid var(--metro-error);
+    rotate: -45deg;
+  }
+
+  .metro-radial-menu-swatch--center {
+    inline-size: 32px;
+    block-size: 32px;
+    border-color: var(--metro-on-accent);
+  }
+
+  .metro-radial-menu-more {
+    position: absolute;
+    inset-block-start: calc(50% + var(--y) - 14px);
+    inset-inline-start: calc(50% + var(--x) - 14px);
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
+    block-size: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--metro-on-accent);
+    cursor: pointer;
+  }
+
+  .metro-radial-menu-more svg {
+    inline-size: 12px;
+    block-size: 12px;
+    fill: currentColor;
+    rotate: var(--turn);
+  }
+
+  .metro-radial-menu-more:dir(rtl) svg {
+    transform: scaleX(-1);
+  }
+
+  .metro-radial-menu-hint {
+    position: absolute;
+    inset-block-start: calc(100% + 8px);
+    inset-inline: -64px;
+    margin: 0;
+    color: var(--metro-text);
+    font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .metro-radial-menu-disc,
+    .metro-radial-menu-rim[data-more] {
+      stroke: CanvasText;
+    }
+
+    [data-hot] > .metro-radial-menu-wedge {
+      fill: Highlight;
+    }
+  }
+}

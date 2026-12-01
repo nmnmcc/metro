@@ -10,7 +10,8 @@ import {
   useTilt,
 } from "@nmnmcc/metro-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactElement, ReactNode, Ref } from "react";
+import type { MouseEvent, ReactElement, ReactNode, Ref } from "react";
+
 import { CROSS_SLIDE_SELECT, useCrossSlide } from "./cross-slide.js";
 import type { Entry } from "./types.js";
 import { ITEM_KEY, MOUSE_DRAG_THRESHOLD } from "./use-items-view.js";
@@ -37,7 +38,11 @@ export interface CollectionItemProps<T> {
   tilt?: boolean;
   /** Group anchor or other markers. */
   anchor?: string | undefined;
-  ref?: Ref<HTMLDivElement> | undefined;
+  /** Key of the item's group when its header is a sibling rather than an ancestor, for SemanticZoom. */
+  groupAnchor?: string | undefined;
+  /** Renders the item as a link to this address (`<a role="option">`). */
+  href?: string | undefined;
+  ref?: Ref<HTMLElement> | undefined;
   /** Virtualizer index (`data-index`) for measuring the item. */
   measureIndex?: number | undefined;
   /**
@@ -69,6 +74,8 @@ export function CollectionItem<T>({
   bodyClassName = "metro-collection-item-body",
   tilt = true,
   anchor,
+  groupAnchor,
+  href,
   ref,
   measureIndex,
   edgeEntry = false,
@@ -80,7 +87,7 @@ export function CollectionItem<T>({
   const [hint, setHint] = useState(false);
   const [exposed, setExposed] = useState(false);
   const [edgeHover, setEdgeHover] = useState(false);
-  const item = useRef<HTMLDivElement>(null);
+  const item = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const edgeVisual = useRef<HTMLSpanElement>(null);
   const edge = useRef<{ pointerId: number; x: number; y: number } | null>(null);
@@ -162,14 +169,29 @@ export function CollectionItem<T>({
   );
 
   const itemRef = useMemo(() => mergeRefs(item, ref), [ref]);
+  const click = (event: MouseEvent<HTMLElement>): void => {
+    if (event.defaultPrevented) return;
+    const modifiers = { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey };
+    if (href !== undefined) {
+      // While items select, a click selects; otherwise a modified click opens the link in a new tab or window.
+      if (view.itemClick === "select") event.preventDefault();
+      else if (modifiers.toggle || modifiers.range || event.altKey) return;
+      else if (view.itemClick === "callback") event.preventDefault();
+    }
+    view.activate(entry, modifiers);
+  };
   const bodyRef = useMemo(() => mergeRefs(body, tiltRef), [tiltRef]);
   const releaseHint = (): void => setHint(false);
 
+  // A link item is an `<a href>` with the option role, which ARIA allows, so the browser's link features work.
+  const Root = href === undefined ? "div" : "a";
   return (
-    <div
+    <Root
       ref={itemRef}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native <option> cannot hold rich item templates
       role="option"
+      href={href}
+      draggable={href === undefined ? undefined : false}
       className={classes(className, "metro-collection-item")}
       style={{ ...style, "--metro-collection-shift": translate } as MetroStyle}
       tabIndex={view.tabKey === key ? 0 : -1}
@@ -178,6 +200,7 @@ export function CollectionItem<T>({
       aria-posinset={entry.index + 1}
       {...{ [ITEM_KEY]: key }}
       data-metro-anchor={anchor ?? key}
+      data-metro-group-anchor={groupAnchor}
       data-metro-focus={key}
       data-metro-motion-item={key}
       data-index={measureIndex}
@@ -241,13 +264,11 @@ export function CollectionItem<T>({
           event.stopPropagation();
         }
       }}
-      onClick={(event) => {
-        if (event.defaultPrevented) return;
-        view.activate(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
-      }}
+      onClick={click}
       onContextMenu={(event) => {
-        // Desktop: right-click selects or deselects an item (the app bar then shows selection commands).
-        if (platform === "phone" || !selectable || event.defaultPrevented) return;
+        // Desktop: right-click selects or deselects an item (the app bar then shows selection commands). A link
+        // keeps the browser's link menu.
+        if (platform === "phone" || !selectable || href !== undefined || event.defaultPrevented) return;
         event.preventDefault();
         view.toggle(entry);
       }}
@@ -295,6 +316,6 @@ export function CollectionItem<T>({
           <span ref={edgeVisual} className="metro-selection-edge-visual" data-hover={edgeHover || undefined} />
         </span>
       )}
-    </div>
+    </Root>
   );
 }

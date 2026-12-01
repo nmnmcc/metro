@@ -1,8 +1,9 @@
 import { Icon, MetroPortal, classes, mergeRefs } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion, useOpenMotion } from "@nmnmcc/metro-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
+
 import { BatteryGlyph, SignalGlyph, WifiGlyph } from "./indicators.js";
 import { ProgressIndicator } from "./progress-indicator.js";
 import type { ProgressIndicatorProps } from "./progress-indicator.js";
@@ -29,6 +30,7 @@ export interface StatusBarLabels {
   battery: (percent: number, charging: boolean) => string;
 }
 
+/** The default English names of the status bar and its indicators. */
 export const statusBarLabels: StatusBarLabels = {
   bar: "Status bar",
   reveal: "Show status indicators",
@@ -40,6 +42,7 @@ export const statusBarLabels: StatusBarLabels = {
   battery: (percent, charging) => `Battery ${percent}%${charging ? ", charging" : ""}`,
 };
 
+/** Props of `StatusBar`. */
 export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "children"> {
   /** Whether the bar is shown. `true` by default. */
   visible?: boolean;
@@ -63,6 +66,7 @@ export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "
   signal?: number | false;
   /** Data connection label (4G, 3G, H, E, G); `false` hides it. */
   dataConnection?: string | false;
+  /** Shows the roaming indicator ("R"). */
   roaming?: boolean;
   /** Wi‑Fi bars (0–5). The default is the network approximation; `false` hides it. */
   wifi?: number | false;
@@ -74,9 +78,11 @@ export interface StatusBarProps extends Omit<ComponentPropsWithRef<"section">, "
   time?: Date | number | false;
   /** Locale for the clock. The default is the document language. */
   locale?: string;
+  /** Translations of the indicator names; missing entries use `statusBarLabels`. */
   labels?: Partial<StatusBarLabels>;
 }
 
+/** Progress shown in the status bar: status text with running dots, or a thin bar for a known value. */
 export type StatusBarProgress = Omit<ProgressIndicatorProps, "className">;
 
 /**
@@ -114,6 +120,7 @@ export function StatusBar({
   const [reveal, setReveal] = useState(0);
   const revealed = reveal > 0;
   const [element, setElement] = useState<HTMLElement | null>(null);
+  const setRef = useMemo(() => mergeRefs(ref, setElement), [ref]);
   const kind = connectionKind(network);
   const bars = signal ?? (kind === "cellular" ? signalBars(network) : false);
   const wifiBars = wifi ?? (kind === "wifi" ? signalBars(network) : false);
@@ -166,7 +173,7 @@ export function StatusBar({
     <MetroPortal>
       <section
         {...props}
-        ref={mergeRefs(ref, setElement)}
+        ref={setRef}
         aria-label={labels.bar}
         data-collapsible={collapsed || undefined}
         data-reserves-space={reserveSpace || undefined}

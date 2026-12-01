@@ -1,8 +1,10 @@
 import { Icon, classes, composeHandlers } from "@nmnmcc/metro-core";
 import { cloneElement, isValidElement } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode, RefObject } from "react";
+
 import { PanRegion } from "../pan-region/pan-region.js";
 import type { PanOrientation } from "../pan-region/pan-region.js";
+import { arrowSteps, nearestInDirection } from "./spatial.js";
 
 export interface HubProps extends ComponentPropsWithRef<"div"> {
   /** Name that assistive technology reads for the hub's scroll region. */
@@ -14,10 +16,45 @@ export interface HubProps extends ComponentPropsWithRef<"div"> {
   orientation?: PanOrientation;
   /** Receives the scrolling element (for view-state restore). */
   scrollRef?: RefObject<HTMLDivElement | null>;
+  /**
+   * Arrow keys move focus to the nearest link, button or other tab stop on screen in that direction, across
+   * sections. Lists, grids, menus and fields inside the hub keep their own arrow keys. On by default.
+   */
+  arrowNavigation?: boolean;
+  /**
+   * `content` (the default) puts each section header just above its items. `title` puts the header text on the
+   * page title's baseline and the items on the content top, for a hub that fills the page without a page title.
+   */
+  sectionHeaderAlign?: "content" | "title";
 }
 
 const headerSelector = ".metro-hub-section-header-link";
 const panSelector = "[data-metro-pan]";
+const stopSelector = "a[href],button,input,select,textarea,summary,[tabindex]";
+/** Parts that use the arrow keys themselves. */
+const ownArrowsSelector = [
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]:not([contenteditable='false'])",
+  ...[
+    "combobox",
+    "grid",
+    "listbox",
+    "menu",
+    "menubar",
+    "radiogroup",
+    "scrollbar",
+    "separator",
+    "slider",
+    "spinbutton",
+    "tablist",
+    "textbox",
+    "toolbar",
+    "tree",
+    "treegrid",
+  ].map((role) => `[role='${role}']`),
+].join(",");
 
 /**
  * A Hub is the first level of Hub → Section → Detail. Wide views put sections side by side with 80 px between
@@ -26,13 +63,18 @@ const panSelector = "[data-metro-pan]";
  *
  * - Left and Right move focus between section headers in a wide view and mirror in right-to-left layouts. In
  *   narrow views, use Up and Down. Page Up and Page Down also line the header up with the start guide.
+ * - Arrow keys move focus to the nearest item on screen in that direction, from section to section.
  * - Home and End pan to the ends without moving focus.
  * - When the region itself has focus, Left, Right, Page Up, Page Down, Home, and End pan it.
+ *
+ * Put a `HubHero` first for a full-bleed photo with the page title over it.
  */
 export function Hub({
   label,
   orientation = "responsive",
   scrollRef,
+  arrowNavigation = true,
+  sectionHeaderAlign = "content",
   className,
   children,
   onKeyDown,
@@ -44,20 +86,23 @@ export function Hub({
       label={label}
       orientation={orientation}
       {...(scrollRef && { scrollRef })}
-      className={classes("metro-hub", className)}
+      className={classes("metro-hub", sectionHeaderAlign === "title" && "metro-hub--title-headers", className)}
       contentClassName="metro-hub-sections"
-      onKeyDown={composeHandlers(onKeyDown, handleHubKeyDown)}
+      onKeyDown={composeHandlers(onKeyDown, (event: KeyboardEvent<HTMLDivElement>) =>
+        handleHubKeyDown(event, arrowNavigation),
+      )}
     >
       {children}
     </PanRegion>
   );
 }
 
-function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>, arrowNavigation: boolean): void {
   const pan = event.currentTarget;
   if (!(event.target instanceof HTMLElement) || event.target.closest(panSelector) !== pan) return;
   const header = event.target.closest<HTMLElement>(headerSelector);
   if (!header || !pan.contains(header)) {
+    if (arrowNavigation && moveSpatially(event, pan)) return;
     if ((event.key === "Home" || event.key === "End") && event.target !== pan && pans(pan) && !editable(event.target)) {
       event.preventDefault();
       const rtl = getComputedStyle(pan).direction === "rtl";
@@ -87,12 +132,49 @@ function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     event.preventDefault();
     pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
     return;
-  } else return;
+  } else {
+    if (arrowNavigation) moveSpatially(event, pan);
+    return;
+  }
   const align = event.key === "PageDown" || event.key === "PageUp";
-  if (!target) return;
+  if (!target) {
+    // No header that way (the first or last section): the arrow goes to the nearest item on screen instead.
+    if (arrowNavigation && !align) moveSpatially(event, pan);
+    return;
+  }
   event.preventDefault();
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: "nearest", inline: align ? "start" : "nearest" });
+}
+
+/** Moves focus to the nearest tab stop on screen in the arrow's direction. Returns whether it handled the key. */
+function moveSpatially(event: KeyboardEvent<HTMLDivElement>, pan: HTMLElement): boolean {
+  const step = arrowSteps[event.key];
+  const from = event.target;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return false;
+  if (!(from instanceof HTMLElement) || from === pan || !from.matches(stopSelector)) return false;
+  const own = from.closest(ownArrowsSelector);
+  if (own && pan.contains(own)) return false;
+  const stops = Array.from(pan.querySelectorAll<HTMLElement>(stopSelector)).filter(
+    (element) =>
+      element !== from &&
+      element.tabIndex >= 0 &&
+      element.closest(panSelector) === pan &&
+      !element.closest("[hidden],[inert]") &&
+      !element.matches(":disabled") &&
+      !(element instanceof HTMLInputElement && element.type === "radio" && !element.checked),
+  );
+  const index = nearestInDirection(
+    from.getBoundingClientRect(),
+    stops.map((element) => element.getBoundingClientRect()),
+    step,
+  );
+  const target = stops[index];
+  if (!target) return false;
+  event.preventDefault();
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  return true;
 }
 
 function pans(element: HTMLElement): boolean {
@@ -101,6 +183,15 @@ function pans(element: HTMLElement): boolean {
 
 function editable(element: HTMLElement): boolean {
   return element.matches("input,textarea,select,[contenteditable]:not([contenteditable='false'])");
+}
+
+function headerContent(text: ReactNode): ReactElement {
+  return (
+    <>
+      <span className="metro-hub-section-header-text">{text}</span>
+      <Icon name="next" className="metro-hub-section-chevron" />
+    </>
+  );
 }
 
 export interface HubSectionProps extends Omit<ComponentPropsWithRef<"section">, "title"> {
@@ -137,22 +228,18 @@ export function HubSection({
   ...props
 }: HubSectionProps): ReactElement {
   const Heading = `h${headingLevel}` as const;
-  const content = (
-    <>
-      <span className="metro-hub-section-header-text">{header}</span>
-      <Icon name="next" className="metro-hub-section-chevron" />
-    </>
-  );
   let title: ReactNode = header;
   if (headerLink && isValidElement(headerLink)) {
+    // Text the link brings with it stays; otherwise it shows the header.
+    const own = headerLink.props.children;
     title = cloneElement(headerLink, {
       className: classes("metro-hub-section-header-link", headerLink.props.className),
-      children: content,
+      children: headerContent(own === undefined || own === null || own === false || own === "" ? header : own),
     });
   } else if (onHeaderClick) {
     title = (
       <button type="button" className="metro-hub-section-header-link" onClick={onHeaderClick}>
-        {content}
+        {headerContent(header)}
       </button>
     );
   }

@@ -2,7 +2,10 @@ import { motionPreference, playbackResult } from "./run.js";
 import type { MotionPlayback } from "./run.js";
 import { curves } from "./timing.js";
 
-/** Starts a can be canceled position tween. Canceling leaves the last rendered position in place. */
+/**
+ * Tweens a number, such as a scroll position, on animation frames with a Metro curve. Canceling leaves the last
+ * position in place. With reduced motion it jumps to `to` at once.
+ */
 export function animatePosition(
   from: number,
   to: number,
@@ -46,7 +49,10 @@ export function animatePosition(
   };
 }
 
-/** Tracks native scroll in logical coordinates through the caller's update. */
+/**
+ * Calls `update` now and on each native scroll of `element`, for parallax and position tracking. The axis is not
+ * used yet; `update` reads the position it needs.
+ */
 export function observeScroll(element: HTMLElement, _axis: "x" | "y", update: () => void): () => void {
   update();
   element.addEventListener("scroll", update, { passive: true });

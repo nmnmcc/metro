@@ -68,7 +68,11 @@ export function applySelection(
 }
 
 /** Every selectable key, for Ctrl+A in multiple and extended modes. */
-export function selectAll(mode: SelectionMode, order: readonly string[], selected: readonly string[]): readonly string[] {
+export function selectAll(
+  mode: SelectionMode,
+  order: readonly string[],
+  selected: readonly string[],
+): readonly string[] {
   return mode === "multiple" || mode === "extended" ? order : selected;
 }
 

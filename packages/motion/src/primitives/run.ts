@@ -8,12 +8,14 @@ export function reducedMotion(): boolean {
   return motionPreference()?.matches ?? false;
 }
 
+/** The reduced-motion media query for `view`, or for the global window. `undefined` outside a browser. */
 export function motionPreference(view: Window | null = null): MediaQueryList | undefined {
   const query = "(prefers-reduced-motion: reduce)";
   if (view) return view.matchMedia(query);
   return "matchMedia" in globalThis ? matchMedia(query) : undefined;
 }
 
+/** Options shared by every Metro motion. */
 export interface MotionOptions {
   /** Delay before the animation starts, in ms. */
   delay?: number;
@@ -23,6 +25,7 @@ export interface MotionOptions {
   pseudoElement?: string;
 }
 
+/** A running motion that can be awaited or canceled. */
 export interface MotionPlayback {
   /** True when it reaches its destination, false when canceled or replaced. Always settles. */
   readonly finished: Promise<boolean>;
@@ -74,6 +77,7 @@ function keyframeOffsets(keyframes: Keyframe[]): number[] {
   return offsets;
 }
 
+/** A promise for a playback result and the function that settles it. */
 export function playbackResult(): { promise: Promise<boolean>; resolve: (finished: boolean) => void } {
   let resolve: (finished: boolean) => void = ignoreResult;
   const promise = new Promise<boolean>((settle) => {

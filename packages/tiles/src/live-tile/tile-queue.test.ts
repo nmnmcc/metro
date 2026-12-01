@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+
 import type { TileContent } from "../content/tile-content.js";
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { createTileQueue, validateTileNotification, visibleTileNotifications } from "./tile-queue.js";
 
-const both = (text: string): TileContent => ({ medium: { layout: "body", body: text }, wide: { layout: "body", body: text } });
+const both = (text: string): TileContent => ({
+  medium: { layout: "body", body: text },
+  wide: { layout: "body", body: text },
+});
 const wideOnly = (text: string): TileContent => ({ wide: { layout: "body", body: text } });
 const bodies = (notifications: readonly { content: TileContent }[]) =>
   notifications.map((entry) => {
@@ -11,6 +15,28 @@ const bodies = (notifications: readonly { content: TileContent }[]) =>
     return layout && "body" in layout ? layout.body : undefined;
   });
 const desktop = { formFactor: "desktop" } as const;
+
+/** A `Storage` stand-in backed by a map. */
+function memoryStorage() {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string): string | null => store.get(key) ?? null,
+    setItem: (key: string, value: string): void => {
+      store.set(key, value);
+    },
+    removeItem: (key: string): void => {
+      store.delete(key);
+    },
+  };
+  return { store, storage };
+}
+
+/** A `fetch` stand-in that answers every request with `body` as JSON. */
+function feed(body: unknown) {
+  return vi.fn<(input: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>>(() =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }),
+  );
+}
 
 describe("createTileQueue", () => {
   it("shows the newest update without cycling and keeps five", () => {
@@ -26,8 +52,7 @@ describe("createTileQueue", () => {
   it("cycles per size", () => {
     const queue = createTileQueue({ scheduler: createManualScheduler() });
     queue.setCycling(true, ["wide"]);
-    queue.push({ content: both("a") });
-    queue.push({ content: both("b") });
+    for (const text of ["a", "b"]) queue.push({ content: both(text) });
     expect(visibleTileNotifications(queue.getSnapshot(), "wide", desktop)).toHaveLength(2);
     expect(visibleTileNotifications(queue.getSnapshot(), "medium", desktop)).toHaveLength(1);
   });
@@ -35,17 +60,20 @@ describe("createTileQueue", () => {
   it("replaces tagged updates", () => {
     const queue = createTileQueue({ scheduler: createManualScheduler() });
     queue.setCycling(true);
-    queue.push({ content: both("weather"), tag: "weather" });
-    queue.push({ content: both("mail"), tag: "mail" });
-    queue.push({ content: both("weather 2"), tag: "weather" });
+    for (const [text, tag] of [
+      ["weather", "weather"],
+      ["mail", "mail"],
+      ["weather 2", "weather"],
+    ] as const) {
+      queue.push({ content: both(text), tag });
+    }
     expect(bodies(queue.getSnapshot().notifications)).toEqual(["weather 2", "mail"]);
     expect(() => queue.push({ content: both("x"), tag: "a-very-long-tag-name" })).toThrow("1–16 characters");
   });
 
   it("skips updates without content for the size", () => {
     const queue = createTileQueue({ scheduler: createManualScheduler() });
-    queue.push({ content: both("both") });
-    queue.push({ content: wideOnly("wide") });
+    for (const content of [both("both"), wideOnly("wide")]) queue.push({ content });
     const state = queue.getSnapshot();
     expect(bodies(visibleTileNotifications(state, "wide", desktop))).toEqual(["wide"]);
     expect(bodies(visibleTileNotifications(state, "medium", desktop))).toEqual(["both"]);
@@ -55,12 +83,16 @@ describe("createTileQueue", () => {
   it("drops updates when they expire and after a week", () => {
     const scheduler = createManualScheduler({ now: 0 });
     const queue = createTileQueue({ scheduler });
-    const listener = vi.fn();
+    const listener = vi.fn<() => void>();
     queue.subscribe(listener);
     queue.setCycling(true);
-    queue.push({ content: both("old") });
-    queue.push({ content: both("short"), expires: 60_000 });
-    queue.push({ content: both("gone"), expires: 0 });
+    for (const notification of [
+      { content: both("old") },
+      { content: both("short"), expires: 60_000 },
+      { content: both("gone"), expires: 0 },
+    ]) {
+      queue.push(notification);
+    }
     expect(bodies(queue.getSnapshot().notifications)).toEqual(["short", "old"]);
     scheduler.advance(60_000);
     expect(bodies(queue.getSnapshot().notifications)).toEqual(["old"]);
@@ -97,17 +129,14 @@ describe("createTileQueue", () => {
   it("hides private updates on public surfaces", () => {
     const queue = createTileQueue({ scheduler: createManualScheduler() });
     queue.push({ content: both("secret"), private: true });
-    expect(visibleTileNotifications(queue.getSnapshot(), "medium", { formFactor: "desktop", publicSurface: true })).toEqual([]);
+    expect(
+      visibleTileNotifications(queue.getSnapshot(), "medium", { formFactor: "desktop", publicSurface: true }),
+    ).toEqual([]);
     expect(visibleTileNotifications(queue.getSnapshot(), "medium", desktop)).toHaveLength(1);
   });
 
   it("persists and validates storage", () => {
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-    };
+    const { store, storage } = memoryStorage();
     const scheduler = createManualScheduler({ now: 0 });
     const first = createTileQueue({ scheduler, storage });
     first.setCycling(true);
@@ -115,9 +144,12 @@ describe("createTileQueue", () => {
     const second = createTileQueue({ scheduler, storage });
     expect(bodies(second.getSnapshot().notifications)).toEqual(["kept"]);
     expect(second.getSnapshot().cycle.wide).toBe(true);
-    store.set("metro-tile-queue", JSON.stringify({ version: 1, notifications: [{ content: { medium: { layout: "nope" } }, deliveredAt: 0 }] }));
+    store.set(
+      "metro-tile-queue",
+      JSON.stringify({ version: 1, notifications: [{ content: { medium: { layout: "nope" } }, deliveredAt: 0 }] }),
+    );
     expect(createTileQueue({ scheduler, storage }).getSnapshot().notifications).toEqual([]);
-    const onError = vi.fn();
+    const onError = vi.fn<(error: unknown) => void>();
     store.set("metro-tile-queue", "{");
     createTileQueue({ scheduler, storage, onError });
     expect(onError).toHaveBeenCalled();
@@ -126,7 +158,7 @@ describe("createTileQueue", () => {
 
   it("polls a JSON feed", async () => {
     const scheduler = createManualScheduler({ now: 0 });
-    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ content: both("Polled"), tag: "feed", expires: 3_600_000 }) }));
+    const fetch = feed({ content: both("Polled"), tag: "feed", expires: 3_600_000 });
     const queue = createTileQueue({ scheduler, fetch });
     queue.poll("https://example.com/tile.json", { every: "half-hour" });
     scheduler.advance(0);
@@ -141,8 +173,8 @@ describe("createTileQueue", () => {
   });
 
   it("reports invalid feed responses", async () => {
-    const onError = vi.fn();
-    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ content: {} }) }));
+    const onError = vi.fn<(error: unknown) => void>();
+    const fetch = feed({ content: {} });
     const scheduler = createManualScheduler({ now: 0 });
     const queue = createTileQueue({ scheduler, fetch, onError });
     queue.poll(["https://a.example/", "https://b.example/"], { every: 60_000 });
@@ -154,7 +186,10 @@ describe("createTileQueue", () => {
 
 describe("validateTileNotification", () => {
   it("validates updates from any source", () => {
-    expect(validateTileNotification({ content: both("x"), tag: "t", expires: 5, private: true })).toMatchObject({ tag: "t", private: true });
+    expect(validateTileNotification({ content: both("x"), tag: "t", expires: 5, private: true })).toMatchObject({
+      tag: "t",
+      private: true,
+    });
     expect(() => validateTileNotification({ content: both("x"), expires: "soon" })).toThrow("expires");
     expect(() => validateTileNotification({ content: both("x"), private: "yes" })).toThrow("private");
     expect(() => validateTileNotification(null)).toThrow("A tile update is");

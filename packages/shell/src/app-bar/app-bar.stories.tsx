@@ -1,8 +1,10 @@
 import { Button } from "@nmnmcc/metro-controls";
+import { Flyout, Menu, MenuItem } from "@nmnmcc/metro-overlays";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
+
 import { AppBar } from "./app-bar.js";
 import type { AppBarProps } from "./app-bar.js";
 import { AppBarButton, AppBarMenuItem, AppBarToggleButton } from "./commands.js";
@@ -260,6 +262,46 @@ export const PairedBars: Story = {
   },
 };
 
+function RouterNavigation(): ReactElement {
+  const [page, setPage] = useState("Photos");
+  return (
+    <>
+      <h1>{page}</h1>
+      <p id="albums-hint">Albums grouped by month</p>
+      <AppBar edge="top" label="Photo navigation" triggerLabel="Show navigation">
+        <AppBarButton
+          icon="folder"
+          label="Albums"
+          href="#albums"
+          data-route="albums"
+          aria-describedby="albums-hint"
+          onClick={(event) => {
+            // A client-side router handles the link itself.
+            event.preventDefault();
+            setPage("Albums");
+          }}
+        />
+      </AppBar>
+    </>
+  );
+}
+
+/** A link command that a client-side router handles still closes the bar, and keeps its own attributes. */
+export const RouterLinks: Story = {
+  render: () => <RouterNavigation />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Show navigation" }));
+    const bar = await canvas.findByRole("dialog", { name: "Photo navigation" });
+    const link = within(bar).getByRole("link", { name: "Albums" });
+    await expect(link).toHaveAttribute("data-route", "albums");
+    await expect(link).toHaveAccessibleDescription("Albums grouped by month");
+    await userEvent.click(link);
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Albums");
+    await expect(window.location.hash).not.toBe("#albums");
+    await waitFor(() => expect(bar.matches(":popover-open")).toBe(false));
+  },
+};
+
 export const Phone: Story = {
   parameters: { platform: "phone" },
   play: async ({ canvas }) => {
@@ -295,6 +337,51 @@ export const Phone: Story = {
     await expect(more).toHaveFocus();
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await waitFor(() => expect(group).not.toBeVisible());
+  },
+};
+
+/** A command's flyout and menu render once: the copy that measures overflow leaves its popups out. */
+export const CommandPopups: Story = {
+  render: function CommandPopups(args) {
+    const [sortOpen, setSortOpen] = useState(false);
+    return (
+      <>
+        <h1>Photo library</h1>
+        <AppBar {...args} defaultOpen sticky>
+          <Flyout
+            key="sort"
+            title="Sort by"
+            open={sortOpen}
+            onOpenChange={setSortOpen}
+            trigger={<AppBarButton icon="list" label="Sort" keepOpen />}
+          >
+            <Button onClick={() => setSortOpen(false)}>Date taken</Button>
+          </Flyout>
+          <Menu key="view" trigger={<AppBarButton icon="document" label="View" keepOpen />}>
+            <MenuItem>Details</MenuItem>
+            <MenuItem>Thumbnails</MenuItem>
+          </Menu>
+        </AppBar>
+      </>
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const bar = await canvas.findByRole("dialog", { name: "Photo commands" });
+    const commands = within(bar);
+    await waitFor(() => expect(commands.getByRole("button", { name: "Sort" })).toBeVisible());
+    const root = canvasElement.ownerDocument;
+    await expect(root.querySelectorAll(".metro-flyout")).toHaveLength(1);
+    await expect(root.querySelectorAll(".metro-menu")).toHaveLength(1);
+    await userEvent.click(commands.getByRole("button", { name: "Sort" }));
+    const flyout = await canvas.findByRole("dialog", { name: "Sort by" });
+    await waitFor(() => expect(flyout).toBeVisible());
+    await expect(canvas.getAllByRole("dialog", { name: "Sort by" })).toHaveLength(1);
+    await userEvent.click(within(flyout).getByRole("button", { name: "Date taken" }));
+    await waitFor(() => expect(flyout).not.toBeVisible());
+    await userEvent.click(commands.getByRole("button", { name: "View" }));
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Details" })).toHaveFocus());
+    await expect(canvas.getAllByRole("menuitem", { name: "Details" })).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
   },
 };
 

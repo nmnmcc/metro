@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { packTileGrid } from "./pack.js";
 
 describe("packTileGrid", () => {
@@ -26,10 +27,7 @@ describe("packTileGrid", () => {
 
   it("packs Start-style tiles and backfills holes", () => {
     // Wide (2×1), medium, large (2×2), then two small tiles in a 4-row panel.
-    const { placements } = packTileGrid(
-      [{ colSpan: 2 }, {}, { rowSpan: 2, colSpan: 2 }, {}, {}],
-      4,
-    );
+    const { placements } = packTileGrid([{ colSpan: 2 }, {}, { rowSpan: 2, colSpan: 2 }, {}, {}], 4);
     expect(placements).toEqual([
       { row: 0, column: 0, rowSpan: 1, colSpan: 2 },
       { row: 1, column: 0, rowSpan: 1, colSpan: 1 },

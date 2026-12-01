@@ -1,9 +1,13 @@
 import type { MotionPlayback } from "./run.js";
 
+/** Holds one playback at a time for a surface. */
 export interface MotionController {
+  /** The playback that owns the surface now. */
   readonly current: MotionPlayback | undefined;
-  replace(playback?: MotionPlayback, onFinished?: () => void): void;
-  cancel(): void;
+  /** Cancels the current playback and takes `playback`. `onFinished` runs only if it ends while still current. */
+  replace: (playback?: MotionPlayback, onFinished?: () => void) => void;
+  /** Cancels the current playback. */
+  cancel: () => void;
 }
 
 /** Owns a single transition and only delivers completion for the current intent. */

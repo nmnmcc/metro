@@ -1,19 +1,20 @@
 import { fileURLToPath } from "node:url";
-import { storybookTest } from "/Users/n/Programming/playground/metro/apps/storybook/node_modules/@storybook/addon-vitest/dist/vitest-plugin/index.js";
-import { playwright } from "/Users/n/Programming/playground/metro/apps/storybook/node_modules/@vitest/browser-playwright/dist/index.js";
-import { defineConfig } from "/Users/n/Programming/playground/metro/apps/storybook/node_modules/vitest/dist/config.js";
+
+import { storybookTest } from "../../../apps/storybook/node_modules/@storybook/addon-vitest/dist/vitest-plugin/index.js";
+import { playwright } from "../../../apps/storybook/node_modules/@vitest/browser-playwright/dist/index.js";
+import { defineConfig } from "../../../apps/storybook/node_modules/vitest/dist/config.js";
+
+const storybookConfig = fileURLToPath(new URL("../../../apps/storybook/vitest.config.ts", import.meta.url));
 
 export default defineConfig({
   plugins: [
     {
       name: "harness-resolve",
       enforce: "pre",
-      async resolveId(source, _importer, options) {
+      // Storybook packages are installed only in apps/storybook, so resolve them from there.
+      resolveId(source, _importer, options) {
         if (!source.startsWith("@storybook/") && !source.startsWith("storybook")) return null;
-        return this.resolve(source, "/Users/n/Programming/playground/metro/apps/storybook/vitest.config.ts", {
-          ...options,
-          skipSelf: true,
-        });
+        return this.resolve(source, storybookConfig, { ...options, skipSelf: true });
       },
     },
   ],

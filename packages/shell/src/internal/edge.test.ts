@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { distanceToEdge, edgeAt, isEdgeSwipe, physicalEdge } from "./edge.js";
 
 const viewport = { left: 0, top: 0, width: 1000, height: 800 };

@@ -1,8 +1,9 @@
 import { Button, Text } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { CSSProperties } from "react";
 import { expect, fireEvent, fn, spyOn, waitFor } from "storybook/test";
+
 import { Hub, HubSection } from "../hub/hub.js";
 import { SemanticZoom } from "./semantic-zoom.js";
 
@@ -353,5 +354,89 @@ export const DifferentViewHeights: Story = {
     await expect(stage.offsetHeight).toBe(overviewHeight);
     expect(scroller.scrollHeight).toBe(scrollHeight);
     expect(scroller.scrollTop).toBe(scrollTop);
+  },
+};
+
+const anchoredItems = (
+  <div style={{ display: "grid", gap: 40 }}>
+    {groups.slice(0, 3).map((group) => (
+      <section key={group.id} data-metro-anchor={group.id}>
+        <Text as="h2" textStyle="title" tabIndex={-1}>
+          {group.label}
+        </Text>
+        {["a", "b"].map((key) => (
+          <a key={key} href={`#${group.id}-${key}`} data-metro-anchor={`${group.id}-${key}`} style={photo}>
+            {`${group.label} photo ${key}`}
+          </a>
+        ))}
+      </section>
+    ))}
+  </div>
+);
+
+/** Items with their own `data-metro-anchor` (for view restore) still zoom out to their group. */
+export const ItemAnchors: Story = {
+  args: { children: anchoredItems },
+  play: async ({ args, canvas, userEvent }) => {
+    canvas.getByRole("link", { name: "February 2026 photo b" }).focus();
+    await userEvent.keyboard("{Control>}-{/Control}");
+    await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(canvas.getByRole("button", { name: /February 2026/u })).toHaveFocus());
+    await animationsDone();
+  },
+};
+
+/** In a pane with a fixed height, the stage and the showing view fill it, so a full-height child gets a size. */
+export const FillsHeight: Story = {
+  render: ({ showOverviewLabel: _overview, showItemsLabel: _items, ...args }) => (
+    <SemanticZoom {...args} style={{ blockSize: 300 }}>
+      <div data-fill="" style={{ blockSize: "100%", overflow: "auto" }}>
+        {items}
+      </div>
+    </SemanticZoom>
+  ),
+  play: ({ canvasElement }) => {
+    const fill = canvasElement.querySelector<HTMLElement>("[data-fill]");
+    expect(Math.round(fill?.getBoundingClientRect().height ?? 0)).toBe(300);
+  },
+};
+
+const flatItems = (
+  <div style={{ display: "grid", gap: 10 }}>
+    {groups.slice(0, 3).map((group) => (
+      <Fragment key={group.id}>
+        <Text as="h2" textStyle="title" data-metro-anchor={group.id}>
+          {group.label}
+        </Text>
+        {["a", "b", "c"].map((name) => (
+          <div key={name} data-metro-group-anchor={group.id}>
+            <a href={`#${group.id}-${name}`} data-metro-anchor={`${group.id}-${name}`} style={photo}>
+              {`${group.label} photo ${name}`}
+            </a>
+          </div>
+        ))}
+      </Fragment>
+    ))}
+  </div>
+);
+
+/**
+ * In a flat list the headers sit beside their items; items name their group with `data-metro-group-anchor`. Inside
+ * the page's main landmark, both views and their controls stay inside it.
+ */
+export const SiblingHeaders: Story = {
+  args: { children: flatItems },
+  parameters: { a11y: { config: { rules: [{ id: "region", enabled: true }] } } },
+  render: (args) => (
+    <main>
+      <SemanticZoom {...args} />
+    </main>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    canvas.getByRole("link", { name: "March 2026 photo b" }).focus();
+    await userEvent.keyboard("{Control>}-{/Control}");
+    await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(canvas.getByRole("button", { name: /March 2026/u })).toHaveFocus());
+    await animationsDone();
   },
 };

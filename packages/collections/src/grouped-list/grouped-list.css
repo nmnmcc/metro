@@ -53,6 +53,11 @@
   div.metro-grouped-list-tile {
     cursor: default;
   }
+  /* Single letters sit at the bottom start of the square in large Semilight type, like the jump list tiles. */
+  .metro-grouped-list[data-header-layout="grid"] .metro-grouped-list-tile {
+    /* 50 px lines plus 6 px padding on each side keep the 62 × 62 square. */
+    font: 350 calc(48 * var(--metro-wp)) / calc(50 * var(--metro-wp)) var(--metro-font-semilight);
+  }
 
   /*
    * Jump list letter tiles start at 113 × 113, with 12 px between tiles. Rows grow for wrapped labels.
@@ -112,7 +117,7 @@
     border: 0;
     color: var(--metro-on-accent);
     background: var(--metro-accent);
-    font: 600 calc(48 * var(--metro-wp)) / 1.25 var(--metro-font);
+    font: 350 calc(48 * var(--metro-wp)) / 1.25 var(--metro-font-semilight);
     text-align: start;
     overflow-wrap: anywhere;
     cursor: pointer;

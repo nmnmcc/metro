@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { opaqueTileColor, phoneTileCount, phoneTileSummary, updatePhoneTile, validatePhoneTile } from "./phone-tile.js";
 import type { PhoneTile } from "./phone-tile.js";
 import {
@@ -12,6 +13,15 @@ import {
 import type { TileContent } from "./tile-content.js";
 
 const image = { src: "/a.png", alt: "Coast" };
+
+function catchError(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected an error");
+}
 
 describe("validateTileContent", () => {
   it("accepts every layout family at every size", () => {
@@ -91,9 +101,13 @@ describe("validateTileContent", () => {
       "does not fit here",
     ],
     [{ wide: { layout: "image-collection", images: [] } }, "wide.images", "At least 1 entry is needed"],
-    [{ wide: { layout: "image-collection", images: Array(6).fill(image) } }, "wide.images", "At most 5"],
     [
-      { wide: { layout: "columns", heading: "h", rows: Array(5).fill(["a", "b"]), split: "even" } },
+      { wide: { layout: "image-collection", images: Array.from({ length: 6 }, () => image) } },
+      "wide.images",
+      "At most 5",
+    ],
+    [
+      { wide: { layout: "columns", heading: "h", rows: Array.from({ length: 5 }, () => ["a", "b"]), split: "even" } },
       "wide.rows",
       "At most 4",
     ],
@@ -109,19 +123,19 @@ describe("validateTileContent", () => {
       "wide.back.kind",
       "heading-body, large-body",
     ],
-    [{ large: { layout: "list", items: Array(4).fill({ kind: "body", body: "x" }) } }, "large.items", "At most 3"],
+    [
+      { large: { layout: "list", items: Array.from({ length: 4 }, () => ({ kind: "body", body: "x" })) } },
+      "large.items",
+      "At most 3",
+    ],
     [{ large: { layout: "overlay", image } }, "large", "needs a heading or text"],
     [{ large: { layout: "thumbnail-list", placement: "middle", items: [] } }, "large.placement", "start or end"],
     [{ medium: { layout: "body", body: "x" }, branding: "brand" }, "branding", "none, logo or name"],
   ])("rejects %j", (value, path, message) => {
-    try {
-      validateTileContent(value);
-      expect.unreachable();
-    } catch (error) {
-      expect(isTileContentError(error)).toBe(true);
-      expect((error as { path: string }).path).toBe(path);
-      expect((error as Error).message).toContain(message);
-    }
+    const error = catchError(() => validateTileContent(value));
+    expect(isTileContentError(error)).toBe(true);
+    expect(error).toHaveProperty("path", path);
+    expect(String(error)).toContain(message);
   });
 });
 
@@ -200,11 +214,13 @@ describe("layout rules", () => {
 
 describe("phone tiles", () => {
   it("validates styles", () => {
-    expect(() => validatePhoneTile({ style: "cycle", images: Array(10).fill(image) })).toThrow("one to nine");
+    expect(() => validatePhoneTile({ style: "cycle", images: Array.from({ length: 10 }, () => image) })).toThrow(
+      "up to nine",
+    );
     expect(() => validatePhoneTile({ style: "iconic", lines: ["a", "b", "c", "d"] })).toThrow("three lines");
     expect(() => validatePhoneTile({ style: "flip", count: -1 })).toThrow("whole number");
-    expect(() => validatePhoneTile({ style: "flip", lines: [] } as never)).toThrow('Unknown field "lines"');
-    expect(() => validatePhoneTile({ style: "spin" } as never)).toThrow("flip, cycle or iconic");
+    expect(() => validatePhoneTile({ style: "flip", lines: [] })).toThrow('Unknown field "lines"');
+    expect(() => validatePhoneTile({ style: "spin" })).toThrow("flip, cycle or iconic");
   });
 
   it("applies changes and clears fields", () => {
@@ -223,9 +239,7 @@ describe("phone tiles", () => {
   });
 
   it("clamps counts, checks colors and summarizes", () => {
-    expect([phoneTileCount(undefined), phoneTileCount(0), phoneTileCount(7), phoneTileCount(150)]).toEqual([
-      0, 0, 7, 99,
-    ]);
+    expect([phoneTileCount(), phoneTileCount(0), phoneTileCount(7), phoneTileCount(150)]).toEqual([0, 0, 7, 99]);
     expect(opaqueTileColor("#524742")).toBe("#524742");
     expect(opaqueTileColor("#AbC")).toBe("#aabbcc");
     expect(opaqueTileColor("#80524742")).toBeUndefined();

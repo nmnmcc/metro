@@ -1,5 +1,5 @@
-import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { classes, mergeRefs, useEvent } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
@@ -7,16 +7,28 @@ import { CLEAR_HISTORY_COMMAND, HISTORY_MERGE_TAG } from "lexical";
 import type { LexicalEditor } from "lexical";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, Ref } from "react";
+
 import { FieldFrame, present, useFieldIds } from "../field/field.js";
 import type { FieldProps } from "../field/field.js";
-import { FormatCommands, defaultLabels } from "./editor-commands.js";
-import type { RichTextEditorLabels } from "./editor-commands.js";
-import { createRichTextExtension, registerSingleLine } from "./editor-setup.js";
+import { FormatCommands, defaultLabels, useRichTextCommands } from "./editor-commands.js";
+import type {
+  AnyRichTextExtension,
+  RichTextEditorCommands,
+  RichTextEditorLabels,
+  RichTextFormatState,
+} from "./editor-commands.js";
+import { createRichTextExtension, registerPlainPaste, registerSingleLine } from "./editor-setup.js";
 import { emptyRichTextValue, isRichTextEmpty } from "./value.js";
 import type { RichTextValue } from "./value.js";
 
 export type { RichTextEditorLabels, RichTextFormat } from "./editor-commands.js";
 export type { RichTextValue } from "./value.js";
+export type {
+  RichTextEditorCommands,
+  RichTextFormatState,
+  RichTextListType,
+  RichTextTextFormat,
+} from "./editor-commands.js";
 
 export interface RichTextEditorProps
   extends
@@ -57,12 +69,34 @@ export interface RichTextEditorProps
   fieldClassName?: string;
   /** Receives the underlying editor instance (commands, custom updates). */
   editorRef?: Ref<LexicalEditor>;
+  /**
+   * Receives commands for a toolbar outside the editor, such as an app bar: character formats, font, size,
+   * color, highlight, lists, indent, links, inserted text, undo and redo.
+   */
+  commandsRef?: Ref<RichTextEditorCommands>;
+  /** Runs when the formats at the selection change, so an outside toolbar can show pressed states. */
+  onFormatsChange?: (formats: RichTextFormatState) => void;
+  /**
+   * Content beyond text, lists and links, such as `richTextTables`, `richTextImages` or `richTextMarkers(…)`. Read
+   * once when the editor mounts; pass the same extensions to the conversion functions.
+   */
+  extensions?: readonly AnyRichTextExtension[];
+  /**
+   * The editor keeps its own undo history. `true` by default; read once when the editor mounts. With `false` the
+   * app keeps the history (for example one that spans several editors): Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y
+   * reach `onKeyDown` without changing the text, and a new `value` replaces the document.
+   */
+  history?: boolean;
+  /** Paste keeps only the text, without formatting, links or other content. */
+  pastePlainText?: boolean;
 }
 
 /**
  * Metro rich text editor: a themed text box (2 px border, square corners) with a label, placeholder and inline
- * error, for formatted text. Ctrl/Cmd+B, I and U toggle bold, italic and underline; Ctrl/Cmd+Z and
- * Ctrl/Cmd+Shift+Z (or Ctrl+Y) undo and redo; paste keeps basic formatting. The optional command row holds Bold /
+ * error, for formatted text. An app bar or flyout outside the editor drives it through `commandsRef` (formats,
+ * font, size, color, highlight, lists, indent, links, undo) and follows the selection with `onFormatsChange`. Ctrl/Cmd+B, I and U toggle bold, italic and underline; Ctrl/Cmd+Z and
+ * Ctrl/Cmd+Shift+Z (or Ctrl+Y) undo and redo; paste keeps basic formatting. `extensions` add content such as
+ * tables, pictures and markers, with their own commands and state. The optional command row holds Bold /
  * Italic / Underline toggle buttons that follow the selection. The editor takes part in native forms (`name`,
  * `required`, reset) through a proxy field carrying the serialized document.
  */
@@ -71,21 +105,37 @@ export function RichTextEditor({
   defaultValue,
   readOnly = false,
   disabled = false,
+  extensions: extensionList,
+  history = true,
   ...props
 }: RichTextEditorProps): ReactElement {
-  const [extension] = useState(() => createRichTextExtension(value ?? defaultValue, !readOnly && !disabled));
+  const [extensions] = useState(() => extensionList ?? []);
+  const [extension] = useState(() =>
+    createRichTextExtension(value ?? defaultValue, !readOnly && !disabled, extensions, history),
+  );
   return (
     <LexicalExtensionComposer extension={extension} contentEditable={null}>
-      <EditorBody {...props} value={value} defaultValue={defaultValue} readOnly={readOnly} disabled={disabled} />
+      <EditorBody
+        {...props}
+        value={value}
+        defaultValue={defaultValue}
+        readOnly={readOnly}
+        disabled={disabled}
+        extensions={extensions}
+      />
     </LexicalExtensionComposer>
   );
 }
 
-interface BodyProps extends Omit<RichTextEditorProps, "value" | "defaultValue" | "readOnly" | "disabled"> {
+interface BodyProps extends Omit<
+  RichTextEditorProps,
+  "value" | "defaultValue" | "readOnly" | "disabled" | "extensions" | "history"
+> {
   value: RichTextValue | undefined;
   defaultValue: RichTextValue | undefined;
   readOnly: boolean;
   disabled: boolean;
+  extensions: readonly AnyRichTextExtension[];
 }
 
 function EditorBody({
@@ -112,6 +162,10 @@ function EditorBody({
   style,
   autoCapitalize,
   editorRef,
+  commandsRef,
+  onFormatsChange,
+  extensions,
+  pastePlainText = false,
   ref,
   tabIndex,
   "aria-describedby": describedBy,
@@ -138,6 +192,10 @@ function EditorBody({
   useLayoutEffect(() => {
     editor.setEditable(editable);
   }, [editor, editable]);
+
+  useLayoutEffect(() => (pastePlainText ? registerPlainPaste(editor) : undefined), [editor, pastePlainText]);
+
+  useRichTextCommands(commandsRef, onFormatsChange, extensions, pastePlainText);
 
   const emit = useEvent((next: RichTextValue) => onValueChange?.(next));
 
@@ -195,16 +253,21 @@ function EditorBody({
   useLayoutEffect(() => {
     const root = proxy.current?.getRootNode();
     if (!root) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onReset = (event: Event): void => {
       const owner = proxy.current?.form;
       if (!owner || event.target !== owner) return;
       // A trusted reset can run microtasks before later handlers cancel the event.
-      setTimeout(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
         if (!event.defaultPrevented && proxy.current?.form === owner) reset();
       }, 0);
     };
     root.addEventListener("reset", onReset, true);
-    return () => root.removeEventListener("reset", onReset, true);
+    return () => {
+      clearTimeout(timer);
+      root.removeEventListener("reset", onReset, true);
+    };
   }, [reset]);
 
   const invalid = Boolean(fieldError) || ariaInvalid === true || ariaInvalid === "true";

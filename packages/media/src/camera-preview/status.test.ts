@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { nextDevice, shouldMirror, statusForError, videoConstraints } from "./status.js";
 
 describe("camera preview status", () => {

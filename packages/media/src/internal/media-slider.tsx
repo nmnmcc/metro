@@ -2,6 +2,7 @@ import { classes, useEvent } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
+
 import { clamp } from "./format.js";
 
 export interface MediaSliderProps {
@@ -60,7 +61,7 @@ export function MediaSlider({
   const scrub = useEvent((active: boolean) => onScrubChange?.(active));
   const scrubbable = onScrubChange !== undefined;
 
-  // Desktop shows a thin track with accent fill up to a small square thumb. Show the value in a bubble above the thumb while it moves with a drag or keys. Phone uses a thick track and accent fill, with the thumb hidden. Both support steps, a large step, tick marks, vertical or reversed direction, and native forms.
+  // The native `change` event marks the end of a drag; React's `onChange` fires on every `input`.
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;

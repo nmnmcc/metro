@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+
 import { ListCollection } from "./list-collection.js";
 import type { ListCollectionProps } from "./list-collection.js";
 

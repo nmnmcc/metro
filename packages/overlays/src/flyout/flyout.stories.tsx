@@ -1,9 +1,9 @@
 import { Button, Text, TextField } from "@nmnmcc/metro-controls";
 import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import type { ReactElement } from "react";
+import { type ComponentProps, type ReactElement, useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
+
 import { Flyout } from "./flyout.js";
 import type { FlyoutProps } from "./flyout.js";
 
@@ -14,7 +14,7 @@ const meta = {
     title: "Delete this album?",
     placement: "top",
     onOpenChange: fn(),
-    trigger: (props) => <Button {...props}>Delete album</Button>,
+    trigger: ((props) => <Button {...props}>Delete album</Button>) as ComponentProps<typeof Flyout>["trigger"],
     children: <Text>The 24 photos stay in your collection.</Text>,
   },
   argTypes: { placement: { control: "inline-radio", options: ["top", "bottom", "start", "end", "full"] } },
@@ -300,6 +300,16 @@ export const Phone: Story = {
   },
 };
 
+/** Resolves a theme token in the palette and platform of `scope`, as a computed color. */
+function tokenColor(scope: Element, token: string): string {
+  const probe = scope.ownerDocument.createElement("span");
+  probe.style.backgroundColor = `var(${token})`;
+  scope.append(probe);
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+}
+
 function ThemeExample({ args, platform }: { args: FlyoutProps; platform: "desktop" | "phone" }): ReactElement {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   return (
@@ -331,16 +341,17 @@ export const ThemeSwitch: Story = {
     await expect(getComputedStyle(flyout).colorScheme).toBe("dark");
     if (!forcedColors) {
       await expect(getComputedStyle(flyout).backgroundColor).toBe("rgb(40, 40, 40)");
-      await expect(getComputedStyle(frame).backgroundColor).toBe("rgb(22, 22, 22)");
+      await expect(getComputedStyle(frame).backgroundColor).toBe(tokenColor(frame, "--metro-input"));
     }
     await user.type(input, "At the coast");
-    if (!forcedColors) await expect(getComputedStyle(frame).backgroundColor).toBe("rgb(37, 37, 37)");
+    if (!forcedColors)
+      await expect(getComputedStyle(frame).backgroundColor).toBe(tokenColor(frame, "--metro-input-focus"));
 
     await user.click(canvas.getByRole("button", { name: "Switch theme" }));
     await expect(getComputedStyle(flyout).colorScheme).toBe("light");
     if (!forcedColors) {
       await expect(getComputedStyle(flyout).backgroundColor).toBe("rgb(255, 255, 255)");
-      await expect(getComputedStyle(frame).backgroundColor).toBe("rgb(255, 255, 255)");
+      await expect(getComputedStyle(frame).backgroundColor).toBe(tokenColor(frame, "--metro-input-focus"));
     }
     await expect(input).toHaveValue("At the coast");
     await user.keyboard("{Escape}");
@@ -349,3 +360,58 @@ export const ThemeSwitch: Story = {
 };
 
 export const PhoneThemeSwitch: Story = { ...ThemeSwitch, parameters: { platform: "phone" } };
+
+/** A trigger element instead of a render function: the flyout clones it with the trigger props. */
+export const TriggerElement: Story = {
+  args: { trigger: <Button className="story-trigger">Delete album</Button> },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Delete album" });
+    await expect(trigger).toHaveClass("story-trigger");
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await userEvent.click(trigger);
+    const flyout = await canvas.findByRole("dialog", { name: "Delete this album?" });
+    await waitFor(() => expect(flyout).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+function AnchoredFlyout(props: Omit<FlyoutProps, "anchor" | "trigger" | "open" | "onOpenChange">): ReactElement {
+  const [cell, setCell] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10 }}>
+        {["Monday", "Tuesday", "Wednesday"].map((day) => (
+          <Button key={day} onClick={(event) => setCell(event.currentTarget)}>
+            {day}
+          </Button>
+        ))}
+      </div>
+      <Flyout
+        {...props}
+        anchor={cell}
+        open={cell !== null}
+        onOpenChange={(open) => {
+          if (!open) setCell(null);
+        }}
+      />
+    </>
+  );
+}
+
+/** `anchor` places the flyout against any element, here the day the user picked, without a trigger. */
+export const Anchor: Story = {
+  args: { title: "New event", placement: "bottom", children: <TextField label="Title" /> },
+  render: ({ trigger: _trigger, open: _open, onOpenChange: _change, ...args }) => <AnchoredFlyout {...args} />,
+  play: async ({ canvas }) => {
+    const day = canvas.getByRole("button", { name: "Tuesday" });
+    await userEvent.click(day);
+    const flyout = await canvas.findByRole("dialog", { name: "New event" });
+    await waitFor(() => expect(flyout).toBeVisible());
+    const cell = day.getBoundingClientRect();
+    await waitFor(() => expect(flyout.getBoundingClientRect().top).toBeGreaterThanOrEqual(cell.bottom - 1));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(flyout).not.toBeVisible());
+    await waitFor(() => expect(day).toHaveFocus());
+  },
+};

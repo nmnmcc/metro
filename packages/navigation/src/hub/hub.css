@@ -27,7 +27,10 @@
     font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
     overflow-wrap: anywhere;
   }
-  /* Interactive header: the whole title opens the section; the chevron marks it. */
+  /*
+   * Interactive header: the whole title opens the section and a chevron in the same color marks it. Like the other
+   * Metro text commands, it dims on hover and press instead of showing an underline.
+   */
   .metro-hub-section-header-link {
     display: inline-flex;
     align-items: center;
@@ -44,17 +47,76 @@
   }
   .metro-hub-section-chevron {
     --metro-icon-size: 1.125rem;
-    color: var(--metro-accent-text);
-  }
-  .metro-hub-section-header-link:hover .metro-hub-section-header-text {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
   }
   .metro-hub-section-header-link:active {
     color: var(--metro-muted);
   }
+  @media (hover: hover) {
+    .metro-hub-section-header-link:hover {
+      color: var(--metro-muted);
+    }
+  }
   .metro-hub-section-view-all :where(a, button):not(:hover) {
     text-decoration: none;
+  }
+
+  /*
+   * Hero: a full-bleed lead section with no header. Stacked, it runs edge to edge under the page title. While the
+   * hub pans sideways, it fills the hub's height and runs from the window's start edge.
+   */
+  .metro-hub-hero {
+    position: relative;
+    overflow: hidden;
+    min-inline-size: 0;
+    block-size: clamp(18rem, 62vh, 34rem);
+    margin-inline: calc(-1 * var(--metro-page-start, 1.25rem));
+    background: var(--metro-canvas-dark);
+  }
+  .metro-pan--horizontal > .metro-hub-sections > .metro-hub-hero {
+    flex: none;
+    align-self: stretch;
+    block-size: auto;
+    inline-size: var(--metro-hub-hero-size, min(72cqi, 80rem));
+    margin-block: -0.25rem -0.625rem;
+    margin-inline-end: 0;
+  }
+  @container metro (width >= 80em) {
+    .metro-pan--responsive > .metro-hub-sections > .metro-hub-hero {
+      flex: none;
+      align-self: stretch;
+      block-size: auto;
+      inline-size: var(--metro-hub-hero-size, min(72cqi, 80rem));
+      margin-block: -0.25rem -0.625rem;
+      margin-inline-end: 0;
+    }
+  }
+
+  /*
+   * Section headers on the title row: the header text sits on the page title's baseline and the items start at
+   * the content top, for a hub that fills the page without a page title.
+   */
+  .metro-hub--title-headers {
+    padding-block-start: 0;
+  }
+  .metro-hub--title-headers .metro-hub-section-header {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto;
+    justify-content: space-between;
+    align-items: first baseline;
+    block-size: var(--metro-content-top, 8.75rem);
+    min-block-size: 0;
+    margin: 0;
+  }
+  .metro-hub--title-headers .metro-hub-section-header::before {
+    content: "";
+    grid-area: 1 / 1;
+    block-size: var(--metro-title-baseline, 6.25rem);
+  }
+  .metro-hub--title-headers .metro-hub-section-title {
+    grid-area: 1 / 1;
+  }
+  .metro-hub--title-headers .metro-hub-section-view-all {
+    grid-area: 1 / 2;
   }
 
   .metro-provider[data-metro-platform="phone"] .metro-hub-section-title {
@@ -62,7 +124,7 @@
   }
 
   @media (forced-colors: active) {
-    .metro-hub-section-chevron {
+    .metro-hub-section-header-link {
       color: LinkText;
     }
   }

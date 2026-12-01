@@ -33,3 +33,7 @@ export { MapArea, MapLine } from "./map/map-shapes.js";
 export type { MapAreaProps, MapLineProps } from "./map/map-shapes.js";
 export { MapUserLocation } from "./map/map-user-location.js";
 export type { MapUserLocationProps, UserLocationStatus, UserPosition } from "./map/map-user-location.js";
+
+export { PanoramaViewer } from "./panorama-viewer/panorama-viewer.js";
+export type { PanoramaViewerLabels, PanoramaViewerProps } from "./panorama-viewer/panorama-viewer.js";
+export type { PanoramaSeam } from "./panorama-viewer/panorama.js";

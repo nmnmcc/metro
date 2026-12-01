@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { nextMenuIndex } from "./menu-keys.js";
 
 describe("nextMenuIndex", () => {

@@ -2,13 +2,21 @@ import { classes } from "@nmnmcc/metro-core";
 import { Toggle } from "@ui-sdk/react/toggle";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
+import { withDisabledClick } from "../button/disabled-click.js";
+
 export interface ToggleButtonProps extends Omit<ComponentPropsWithRef<"button">, "onChange"> {
+  /** Whether the button is on. Pass it with `onPressedChange` to control the state. */
   pressed?: boolean;
+  /** The starting state when the button controls itself. */
   defaultPressed?: boolean;
+  /** Runs with the new state when the user turns the button on or off. */
   onPressedChange?: (pressed: boolean) => void;
 }
 
-/** A button with checked (filled, inverted) and unchecked states, exposed as `aria-pressed`. */
+/**
+ * A Metro button that stays on or off, exposed as `aria-pressed`. On fills it with the accent color; pressing it
+ * still inverts it to the pressed colors. `aria-disabled="true"` keeps it focusable but inactive.
+ */
 export function ToggleButton({
   pressed,
   defaultPressed = false,
@@ -30,15 +38,9 @@ export function ToggleButton({
       {...(style === undefined ? {} : { style })}
       disabled={disabled || focusableWhenDisabled}
       focusableWhenDisabled={focusableWhenDisabled}
+      // Pass only the new state; the library's second argument is not part of this API.
       onPressedChange={(next) => onPressedChange?.(next)}
-      onClick={(event) => {
-        if (event.currentTarget.getAttribute("aria-disabled") === "true") {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        onClick?.(event);
-      }}
+      onClick={withDisabledClick(onClick)}
       render={({ children, ...button }) => (
         <button {...button} type={type} value={value}>
           {children}
