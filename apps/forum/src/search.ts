@@ -30,7 +30,7 @@ export function validateComposeSearch(search: Record<string, unknown>): ComposeS
   const reply = search["reply"];
   const mode = search["mode"];
   return {
-    id: typeof id === "string" && id !== "" ? id : "new",
+    id: typeof id === "string" ? id : "",
     ...(account === "lumen" || account === "harbor" ? { account } : {}),
     ...(typeof reply === "string" ? { reply } : {}),
     ...(mode === "reply" || mode === "replyAll" || mode === "forward" ? { mode } : {}),

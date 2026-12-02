@@ -1,5 +1,5 @@
-import { ignoreResult, readingOrder, inlineSign, run } from "./run.js";
-import type { MotionOptions } from "./run.js";
+import { groupMotion, ignoreResult, inlineSign, readingOrder, startMotion } from "./run.js";
+import type { MotionOptions, MotionPlayback } from "./run.js";
 import { curves, durations } from "./timing.js";
 
 export type TurnstileMode = "forward-in" | "forward-out" | "backward-in" | "backward-out";
@@ -22,6 +22,11 @@ const angles: Readonly<Record<TurnstileMode, readonly [number, number]>> = {
   "backward-out": [0, -80],
 };
 
+const activeHinges = new WeakMap<
+  Element,
+  { origin: string; sign: number; viewport: number; playback: MotionPlayback }
+>();
+
 /**
  * Turnstile page transition: elements swing in or out around a vertical hinge on the screen's start edge.
  * The hinge is the viewport's start edge, so every element turns as part of one door.
@@ -31,18 +36,20 @@ export function turnstile(
   mode: TurnstileMode,
   { feather = false, stagger = 50, ...options }: TurnstileOptions = {},
 ): Promise<void> {
-  const list = elements instanceof Element ? [elements] : readingOrder(elements);
+  const list = Symbol.iterator in elements ? readingOrder(elements) : [elements];
   const [from, to] = angles[mode];
   const entering = mode.endsWith("-in");
   return Promise.all(
-    list.map((element, index) => {
+    list.map(async (element, index) => {
       const sign = inlineSign(element);
-      const rect = element.getBoundingClientRect();
       const viewport = element.ownerDocument.documentElement.clientWidth;
-      // Hinge on the screen edge: offset the origin from the element's own box to the viewport's start edge.
-      const originX = sign === 1 ? -rect.left : viewport - rect.left;
+      const hinge = activeHinges.get(element);
+      // A turning item's visible rect already contains the rotation around this hinge.
+      const origin =
+        hinge?.sign === sign && hinge.viewport === viewport
+          ? hinge.origin
+          : `${(sign === 1 ? 0 : viewport) - element.getBoundingClientRect().left}px 50%`;
       const delay = feather ? index * stagger : 0;
-      const origin = `${originX}px 50%`;
       const timing = {
         duration: entering ? durations.turnstileIn : durations.turnstileOut,
         easing: entering ? curves.exponentialOut : curves.exponentialIn,
@@ -50,8 +57,8 @@ export function turnstile(
         fill: entering ? ("backwards" as const) : ("forwards" as const),
       };
       // Rotation carries the motion; visibility switches only at the edge-on end so the door never fades.
-      return Promise.all([
-        run(
+      const playback = groupMotion([
+        startMotion(
           element,
           [
             { transformOrigin: origin, transform: `perspective(1000px) rotateY(${from * sign}deg)` },
@@ -60,7 +67,7 @@ export function turnstile(
           timing,
           options,
         ),
-        run(
+        startMotion(
           element,
           entering
             ? [{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1 }]
@@ -69,6 +76,9 @@ export function turnstile(
           options,
         ),
       ]);
+      activeHinges.set(element, { origin, sign, viewport, playback });
+      await playback.finished;
+      if (activeHinges.get(element)?.playback === playback) activeHinges.delete(element);
     }),
   ).then(ignoreResult);
 }

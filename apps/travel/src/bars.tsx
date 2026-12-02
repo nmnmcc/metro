@@ -26,7 +26,7 @@ export function PageBar({
   const path = useRouterState({ select: (state) => state.location.pathname });
   if (!phone && !children) return null;
   return (
-    <AppBar label={label} trigger={false} reserveSpace={!phone} minimized={phone && !children}>
+    <AppBar label={label} trigger={false} minimized={phone && !children}>
       {children}
       {phone &&
         sections

@@ -1,5 +1,6 @@
 import { Button, Link, Text } from "@nmnmcc/metro-controls";
 import { MetroProvider } from "@nmnmcc/metro-core";
+import type { MetroStyle } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { CSSProperties } from "react";
 import { useState } from "react";
@@ -583,5 +584,88 @@ export const RightToLeft: Story = {
     region.focus();
     await userEvent.keyboard("{ArrowLeft}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("history"));
+  },
+};
+
+export const WritingDirectionChange: Story = {
+  args: { defaultValue: "history", onValueChange: fn() },
+  render: function Render(args) {
+    const [rtl, setRtl] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setRtl(!rtl)}>Change direction</Button>
+        <MetroProvider dir={rtl ? "rtl" : "ltr"} platform="phone">
+          <Panorama {...args} style={{ blockSize: "35rem" }}>
+            {sections}
+          </Panorama>
+        </MetroProvider>
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    const history = canvas.getByRole("group", { name: "history" });
+    const title = canvasElement.querySelector(".metro-panorama-title");
+    expect(translateX(title)).toBeLessThan(0);
+    await userEvent.click(canvas.getByRole("button", { name: "Change direction" }));
+    await waitFor(() => {
+      expect(translateX(title)).toBeGreaterThan(0);
+      expect(history.getBoundingClientRect().right).toBeCloseTo(region.getBoundingClientRect().right, 0);
+    });
+    expect(args.onValueChange).not.toHaveBeenCalled();
+    region.focus({ preventScroll: true });
+    await userEvent.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("new"));
+  },
+};
+
+export const SingleSectionWheel: Story = {
+  render: (args) => (
+    <Panorama {...args} style={{ blockSize: "35rem" }}>
+      {sections[0]}
+    </Panorama>
+  ),
+  play: ({ canvas }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    expect(region.scrollWidth).toBe(region.clientWidth);
+    const wheel = new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true });
+    fireEvent(region, wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(region).not.toHaveAttribute("data-metro-settling");
+  },
+};
+
+const clampedLayout: MetroStyle = {
+  inlineSize: "min(100%, 400px)",
+  blockSize: "35rem",
+  "--metro-panorama-section": "100px",
+};
+
+export const SharedEndOffset: Story = {
+  args: { loop: false, onValueChange: fn() },
+  render: (args) => (
+    <Panorama {...args} style={clampedLayout}>
+      <PanoramaSection value="featured" header="featured" wide>
+        <div style={{ inlineSize: 500 }}>Featured photos</div>
+      </PanoramaSection>
+      <PanoramaSection value="photos" header="photos">
+        Photos
+      </PanoramaSection>
+      <PanoramaSection value="albums" header="albums">
+        Albums
+      </PanoramaSection>
+    </Panorama>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const region = canvas.getByRole("region", { name: "music+videos" });
+    region.focus();
+    await userEvent.keyboard("{End}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("albums"));
+    const end = region.scrollLeft;
+    await userEvent.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith("photos"));
+    expect(region.scrollLeft).toBe(end);
+    fireEvent(region, new Event("scrollend"));
+    expect(args.onValueChange).toHaveBeenLastCalledWith("photos");
   },
 };

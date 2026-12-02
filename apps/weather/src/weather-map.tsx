@@ -7,6 +7,7 @@ import { isWet, observe } from "./forecast.js";
 import type { Observation } from "./forecast.js";
 import { landPath, seaPath } from "./land.js";
 import type { MapLayer } from "./routes.js";
+import type { Unit } from "./units.js";
 
 export type Bounds = readonly [west: number, south: number, east: number, north: number];
 
@@ -32,15 +33,36 @@ export function inside(bounds: Bounds, city: City): boolean {
   return city.lon >= west && city.lon <= east && city.lat >= south && city.lat <= north;
 }
 
-/** Temperature band used for map color classes (`wx-heat-0` … `wx-heat-6`). */
-export function heatBand(celsius: number): number {
-  if (celsius < -15) return 0;
-  if (celsius < -5) return 1;
-  if (celsius < 5) return 2;
-  if (celsius < 13) return 3;
-  if (celsius < 21) return 4;
-  if (celsius < 29) return 5;
-  return 6;
+const heatThresholds = [-15, -5, 5, 13, 21, 29] as const;
+
+function heatBand(celsius: number): number {
+  const index = heatThresholds.findIndex((threshold) => celsius < threshold);
+  return index === -1 ? heatThresholds.length : index;
+}
+
+/** The temperature intervals used by the map, in the selected unit. */
+export function TemperatureLegend({ unit }: { unit: Unit }): ReactElement {
+  const thresholds = heatThresholds.map((celsius) =>
+    unit === "F" ? String((celsius * 18 + 320) / 10) : String(celsius),
+  );
+  const labels = [
+    `<${thresholds[0]}°`,
+    ...thresholds.slice(1).map((upper, index) => `${thresholds[index]}–${upper}°`),
+    `≥${thresholds.at(-1)}°`,
+  ];
+  return (
+    <ul
+      className="wx-heat-legend metro-theme--dark"
+      aria-label={`Temperature scale in degrees ${unit === "F" ? "Fahrenheit" : "Celsius"}`}
+    >
+      {labels.map((label, band) => (
+        <li key={label}>
+          <span className={`wx-heat-swatch wx-heat-bg-${band}`} aria-hidden="true" />
+          <span>{label}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 interface Sample {
@@ -53,7 +75,8 @@ function samples(now: number): Sample[] {
 }
 
 function weightAt(sample: Sample, lon: number, lat: number): number {
-  const dx = (lon - sample.city.lon) * Math.cos((lat * Math.PI) / 180);
+  const distance = Math.abs(lon - sample.city.lon) % 360;
+  const dx = Math.min(distance, 360 - distance) * Math.cos((lat * Math.PI) / 180);
   const dy = lat - sample.city.lat;
   return 1 / (dx * dx + dy * dy + 6);
 }
@@ -74,7 +97,7 @@ function wetnessAt(all: readonly Sample[], lon: number, lat: number): number {
   let weights = 1 / 300;
   for (const sample of all) {
     const weight = weightAt(sample, lon, lat) ** 1.6;
-    total += (sample.observation.today.precipitation / 100) * weight;
+    total += (sample.observation.precipitation / 100) * weight;
     weights += weight;
   }
   return total / weights;

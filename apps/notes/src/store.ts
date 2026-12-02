@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Notebook, NotePage, NotesData, Section, Swatch } from "./model.js";
-import { blankPage, loadData, locatePage, newId, notebookColors, saveData, sectionColors } from "./model.js";
+import { blankPage, firstPage, loadData, locatePage, newId, notebookColors, saveData, sectionColors } from "./model.js";
 import { seedData } from "./seed.js";
 
 export type SaveStatus = "saved" | "saving" | "unsaved" | "unreadable";
@@ -59,7 +59,10 @@ function initialState(): { data: NotesData; status: SaveStatus } {
   const loaded = loadData();
   if (loaded === null) return { data: seedData(), status: "saved" };
   if (loaded.status === "unreadable") return { data: seedData(), status: "unreadable" };
-  return { data: loaded.data, status: "saved" };
+  const { data } = loaded;
+  const page = locatePage(data, data.pageId) ?? firstPage(data);
+  if (!page) return { data: seedData(), status: "unreadable" };
+  return { data: { ...data, pageId: page.page.id }, status: "saved" };
 }
 
 export function useNotesStore(): NotesStore {
@@ -151,7 +154,7 @@ export function useNotesStore(): NotesStore {
     history.key = "";
     publish(pageId, history);
     setRevision((value) => value + 1);
-    commit(mapPage(current.current, pageId, () => next));
+    commit(mapPage(current.current, pageId, () => ({ ...next, pinned: page.pinned, subpage: page.subpage })));
   }
 
   const [past, future] = counts.get(data.pageId) ?? [0, 0];

@@ -1,13 +1,13 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
-import { flickDistance, stopsOf, zoneAt } from "./geometry.js";
+import { flickDistance, outerRadius, stopsOf, zoneAt } from "./geometry.js";
 import type { RadialPoint, RadialRing, RadialStop, RadialZone } from "./geometry.js";
 
 interface RadialInputOptions {
   open: boolean;
   /** The menu's element; its box gives the center the pointer angles are measured from. */
-  root: { readonly current: HTMLElement | null };
+  root: HTMLElement | null;
   ring: RadialRing;
   rtl: boolean;
   hot: number | null;
@@ -17,6 +17,7 @@ interface RadialInputOptions {
   show: (focus: boolean) => void;
   back: (focus: boolean) => void;
   collapse: (focus: boolean) => void;
+  dismiss: () => void;
   activate: (stop: RadialStop, fromKeyboard: boolean) => void;
   focusStopElement: (stop: RadialStop | undefined) => void;
 }
@@ -37,7 +38,8 @@ interface RadialInput {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => void;
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => void;
-    onPointerCancel: () => void;
+    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => void;
+    onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => void;
     onPointerLeave: () => void;
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   };
@@ -54,16 +56,36 @@ const dragDistance = 8;
 export function useRadialInput(options: RadialInputOptions): RadialInput {
   const { open, root, ring, rtl, hot, focusStop, setHot, setFocusStop } = options;
   const press = useRef<Press | null>(null);
+  useLayoutEffect(() => {
+    if (!open) press.current = null;
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!root) return;
+    return () => {
+      press.current = null;
+    };
+  }, [root]);
+
   const zone = (event: PointerEvent): RadialZone => {
-    const box = root.current?.getBoundingClientRect();
-    if (!box) return { kind: "center" };
+    const box = root?.getBoundingClientRect();
+    if (!box?.width) return { kind: "center" };
     const center: RadialPoint = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    return zoneAt({ x: event.clientX, y: event.clientY }, center, ring.items.length, rtl);
+    return zoneAt(
+      { x: event.clientX, y: event.clientY },
+      center,
+      ring.items.length,
+      rtl,
+      box.width / (2 * outerRadius),
+    );
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || press.current) return;
     const at: RadialZone = open ? zone(event) : { kind: "center" };
+    if (at.kind === "slot" && at.outside) {
+      options.dismiss();
+      return;
+    }
     press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, zone: at, moved: false, opening: !open };
     event.currentTarget.setPointerCapture(event.pointerId);
     // Keep focus and the caret in the content while the pointer works the menu.
@@ -74,15 +96,13 @@ export function useRadialInput(options: RadialInputOptions): RadialInput {
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     const pressed = press.current;
-    if (
-      pressed?.id === event.pointerId &&
-      Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > dragDistance
-    ) {
+    if (pressed && pressed.id !== event.pointerId) return;
+    if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > dragDistance) {
       pressed.moved = true;
     }
     if (!open || (!pressed && event.pointerType !== "mouse")) return;
     const at = zone(event);
-    const slot = at.kind === "slot" && ring.items[at.slot] ? at.slot : null;
+    const slot = at.kind === "slot" && !at.outside && ring.items[at.slot] ? at.slot : null;
     if (slot !== hot) setHot(slot);
   };
 
@@ -90,6 +110,7 @@ export function useRadialInput(options: RadialInputOptions): RadialInput {
     const pressed = press.current;
     if (pressed?.id !== event.pointerId) return;
     press.current = null;
+    if (event.pointerType !== "mouse") setHot(null);
     if (!open) return;
     const at = zone(event);
     if (at.kind === "center") {
@@ -99,8 +120,14 @@ export function useRadialInput(options: RadialInputOptions): RadialInput {
     const travelled = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
     if (pressed.zone.kind === "center" && travelled < flickDistance) return;
     const item = ring.items[at.slot];
-    if (!item) return;
+    if (!item || (at.outside && (pressed.zone.kind !== "center" || !item.items))) return;
     options.activate({ slot: at.slot, part: at.rim && item.items ? "more" : "item" }, false);
+  };
+
+  const cancelPress = (event: PointerEvent<HTMLDivElement>): void => {
+    if (press.current?.id !== event.pointerId) return;
+    press.current = null;
+    setHot(null);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -125,11 +152,6 @@ export function useRadialInput(options: RadialInputOptions): RadialInput {
       case "End":
         next = stops.length - 1;
         break;
-      case "Escape":
-        event.preventDefault();
-        event.stopPropagation();
-        options.back(true);
-        return;
       case "Tab":
         event.preventDefault();
         options.collapse(true);
@@ -151,9 +173,8 @@ export function useRadialInput(options: RadialInputOptions): RadialInput {
       onPointerDown,
       onPointerMove,
       onPointerUp,
-      onPointerCancel: () => {
-        press.current = null;
-      },
+      onPointerCancel: cancelPress,
+      onLostPointerCapture: cancelPress,
       onPointerLeave: () => {
         if (!press.current) setHot(null);
       },

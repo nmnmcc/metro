@@ -52,6 +52,41 @@ describe("createPinnedTileStore", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("updates a pin in place and reads writes from other stores using the same key", () => {
+    const { storage } = memoryStorage();
+    let now = 1;
+    const first = createPinnedTileStore({ storage, now: () => now });
+    const second = createPinnedTileStore({ storage, now: () => now });
+    const other = createPinnedTileStore({ storage, key: "other-app-pins" });
+    const listener = vi.fn<() => void>();
+    const otherListener = vi.fn<() => void>();
+    const unsubscribe = second.subscribe(listener);
+    const unsubscribeOther = other.subscribe(otherListener);
+    const portland = { ...seattle, id: "city.portland", name: "Portland" };
+
+    expect(first.list()).toEqual([]);
+    first.pin(seattle);
+    now = 2;
+    second.pin(portland);
+    now = 3;
+    first.pin({ ...seattle, name: "Home" });
+
+    expect(second.list()).toEqual([
+      { ...seattle, name: "Home", pinnedAt: 1 },
+      { ...portland, pinnedAt: 2 },
+    ]);
+    expect(second.list()).toBe(second.list());
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(otherListener).not.toHaveBeenCalled();
+    unsubscribe();
+    unsubscribeOther();
+
+    storage.removeItem("metro-pinned-tiles");
+    second.pin(portland);
+    expect(first.list()).toEqual([{ ...portland, pinnedAt: 3 }]);
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+
   it("drops invalid and duplicate stored tiles", () => {
     const { store, storage } = memoryStorage();
     store.set("metro-pinned-tiles", JSON.stringify({ version: 1, tiles: [seattle, seattle, { id: "" }] }));

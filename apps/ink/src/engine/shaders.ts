@@ -93,6 +93,11 @@ Seg segment(vec2 p) {
   float t = s.len > 1e-4 ? clamp(along / s.len, 0.0, 1.0) : 0.0;
   s.r = max(mix(u_r.x, u_r.y, t), 0.6);
   s.a = mix(u_a.x, u_a.y, t);
+  if (s.len <= 1e-4) {
+    s.n = length(q) / s.r;
+    s.c = sqrt(max(0.0, 1.0 - s.n * s.n));
+    return s;
+  }
   s.n = across / s.r;
   float h2 = s.r * s.r - across * across;
   if (h2 <= 0.0) {
@@ -100,7 +105,7 @@ Seg segment(vec2 p) {
     return s;
   }
   float h = sqrt(h2);
-  float overlap = s.len > 1e-4 ? clamp(along + h, 0.0, s.len) - clamp(along - h, 0.0, s.len) : 2.0 * h;
+  float overlap = clamp(along + h, 0.0, s.len) - clamp(along - h, 0.0, s.len);
   s.c = overlap / (2.0 * s.r);
   return s;
 }

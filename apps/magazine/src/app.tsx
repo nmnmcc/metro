@@ -17,6 +17,7 @@ const brand = "#b4262b";
 interface Location {
   readonly hash: string;
   readonly depth: number;
+  readonly returnFocus: string | null;
 }
 
 function readLocation(): Location {
@@ -25,7 +26,24 @@ function readLocation(): Location {
     typeof entry === "object" && entry !== null && "readerDepth" in entry && typeof entry.readerDepth === "number"
       ? entry.readerDepth
       : 0;
-  return { hash: window.location.hash || home, depth };
+  const returnFocus =
+    typeof entry === "object" && entry !== null && "readerFocus" in entry && typeof entry.readerFocus === "string"
+      ? entry.readerFocus
+      : null;
+  return {
+    hash: window.location.hash || home,
+    depth: Number.isSafeInteger(depth) && depth > 0 ? depth : 0,
+    returnFocus,
+  };
+}
+
+function documentId(hash: string): string | null {
+  if (!hash.startsWith(docPrefix)) return null;
+  try {
+    return decodeURIComponent(hash.slice(docPrefix.length));
+  } catch {
+    return null;
+  }
 }
 
 function Routes({ onSettings }: { onSettings: (pane: SettingsName | null) => void }): ReactElement {
@@ -33,31 +51,34 @@ function Routes({ onSettings }: { onSettings: (pane: SettingsName | null) => voi
   const [location, setLocation] = useState(readLocation);
 
   useEffect(() => {
-    const changed = (): void => setLocation(readLocation());
+    const changed = (): void => {
+      setLocation(readLocation());
+      onSettings(null);
+    };
     window.addEventListener("popstate", changed);
     window.addEventListener("hashchange", changed);
     return () => {
       window.removeEventListener("popstate", changed);
       window.removeEventListener("hashchange", changed);
     };
-  }, []);
+  }, [onSettings]);
 
   const navigate = useEvent((hash: string, replace = false) => {
     if (hash === location.hash) return;
     const depth = replace ? location.depth : location.depth + 1;
     if (replace) history.replaceState({ readerDepth: depth }, "", hash);
     else history.pushState({ readerDepth: depth }, "", hash);
-    setLocation({ hash, depth });
+    setLocation({ hash, depth, returnFocus: null });
     onSettings(null);
   });
 
-  const id = location.hash.startsWith(docPrefix) ? decodeURIComponent(location.hash.slice(docPrefix.length)) : null;
+  const id = documentId(location.hash);
   const doc = id === null ? undefined : findDocument(id);
 
   useEffect(() => {
     if (doc) touchRecent(doc.id);
-    else if (id !== null) history.replaceState({ readerDepth: location.depth }, "", home);
-  }, [doc, id, location.depth]);
+    else if (location.hash !== home) navigate(home, true);
+  }, [doc, location.hash, navigate]);
 
   const openDocs = data.open.flatMap((entry) => {
     const found = findDocument(entry);
@@ -67,7 +88,11 @@ function Routes({ onSettings }: { onSettings: (pane: SettingsName | null) => voi
   if (!doc) {
     return (
       <Start
-        onOpen={(target) => navigate(`${docPrefix}${encodeURIComponent(target)}`)}
+        onOpen={(target, source) => {
+          history.replaceState({ readerDepth: location.depth, readerFocus: source }, "", location.hash);
+          navigate(`${docPrefix}${encodeURIComponent(target)}`);
+        }}
+        returnFocus={location.returnFocus}
         back={location.depth > 0 ? () => history.back() : undefined}
       />
     );
@@ -77,7 +102,9 @@ function Routes({ onSettings }: { onSettings: (pane: SettingsName | null) => voi
     closeDocument(target);
     if (target !== doc.id) return;
     const next = openDocs.find((entry) => entry.id !== target);
-    navigate(next ? `${docPrefix}${encodeURIComponent(next.id)}` : home, true);
+    if (next) navigate(`${docPrefix}${encodeURIComponent(next.id)}`, true);
+    else if (location.depth > 0) history.back();
+    else navigate(home, true);
   };
 
   return (

@@ -1,11 +1,22 @@
-import { Icon, MetroPortal, classes, useControllableState, useMetroDirection } from "@nmnmcc/metro-core";
+import {
+  Icon,
+  MetroPortal,
+  classes,
+  mergeRefs,
+  useControllableState,
+  useEvent,
+  useMetroDirection,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { curves, run } from "@nmnmcc/metro-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { curves, run, startMotion } from "@nmnmcc/metro-motion";
+import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import { bindLayer } from "@ui-sdk/core";
+import type { LayerDismissReason } from "@ui-sdk/core";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
 
 import { domId } from "../shared/dom.js";
-import { clampCenter, findRing, stopsOf } from "./geometry.js";
+import { clampCenter, findRing, fitScale, hasBoth, outerRadius, stopsOf } from "./geometry.js";
 import type { RadialMenuItemData, RadialPoint, RadialRing as Ring, RadialStop } from "./geometry.js";
 import { itemsFromChildren } from "./radial-menu-item.js";
 import { RadialRing, Swatch } from "./radial-ring.js";
@@ -72,7 +83,9 @@ export function RadialMenu({
   moreLabel = defaultMoreLabel,
   onReturnFocus,
   className,
+  ref,
   style,
+  onLostPointerCapture,
   ...props
 }: RadialMenuProps): ReactElement | null {
   const [open, setOpen] = useControllableState({ value: openProp, defaultValue: defaultOpen, onChange: onOpenChange });
@@ -85,10 +98,13 @@ export function RadialMenu({
   const pending = useRef<"first" | RadialStop | null>(null);
   const motion = useRef<"sub" | "back" | null>(null);
   const wasOpen = useRef(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const rootRef = useMemo(() => mergeRefs(ref, setElement), [ref]);
   const ringRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
-  const closing = useRef(0);
+  const exiting = useRef<MotionPlayback | null>(null);
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
 
   if (shownOpen !== open) {
     setShownOpen(open);
@@ -101,33 +117,52 @@ export function RadialMenu({
 
   const root: Ring = { id: "", label, items: items ?? itemsFromChildren(children), dial: false };
   const ring = findRing(root, path);
-  const center = anchor && open ? clampCenter(anchor, window.innerWidth, window.innerHeight) : anchor;
+  const scale = viewport ? fitScale(viewport.width, viewport.height) : 1;
+  const center =
+    anchor && viewport ? clampCenter(anchor, viewport.width, viewport.height, open ? outerRadius * scale : 24) : anchor;
+
+  useLayoutEffect(() => {
+    const view = element?.ownerDocument.defaultView;
+    if (!view) return;
+    const resize = (): void => setViewport({ width: view.innerWidth, height: view.innerHeight });
+    resize();
+    view.addEventListener("resize", resize);
+    return () => view.removeEventListener("resize", resize);
+  }, [element]);
 
   const focusStopElement = (stop: RadialStop | undefined): void => {
-    if (stop) rootRef.current?.querySelector<HTMLElement>(`[data-stop="${stop.slot}-${stop.part}"]`)?.focus();
+    const target = stop && element?.querySelector<HTMLElement>(`[data-stop="${stop.slot}-${stop.part}"]`);
+    (target ?? centerRef.current)?.focus({ preventScroll: true });
   };
 
   const returnFocus = (): void => {
+    const doc = element?.ownerDocument;
+    const active = doc?.activeElement;
+    if (active && active !== doc.body && active !== returnTo.current && !element?.contains(active)) return;
     if (onReturnFocus) onReturnFocus();
     else if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
   };
 
   const show = (focus: boolean): void => {
-    closing.current += 1;
     setPath([]);
-    setOpen(true);
     if (focus) pending.current = "first";
+    setOpen(true);
+  };
+
+  const dismiss = (): void => {
+    exiting.current?.cancel();
+    exiting.current = null;
+    setOpen(false);
   };
 
   const collapse = (focus: boolean): void => {
-    const element = ringRef.current;
-    const token = (closing.current += 1);
+    if (exiting.current) return;
+    const node = ringRef.current;
     const finish = (): void => {
-      if (token !== closing.current) return;
       setOpen(false);
       if (focus) returnFocus();
     };
-    if (!element) {
+    if (!node) {
       finish();
       return;
     }
@@ -135,32 +170,48 @@ export function RadialMenu({
       { opacity: 1, scale: "1" },
       { opacity: 0, scale: "0.25" },
     ];
-    void run(element, frames, { duration: 167, easing: curves.accelerate, fill: "forwards" }).then(finish);
+    const playback = startMotion(node, frames, { duration: 167, easing: curves.accelerate });
+    exiting.current = playback;
+    const waitForExit = async (): Promise<void> => {
+      const finished = await playback.finished;
+      if (exiting.current !== playback) return;
+      exiting.current = null;
+      if (finished) finish();
+    };
+    void waitForExit();
   };
+
+  const hasMenuFocus = (): boolean => element?.contains(element.ownerDocument.activeElement) ?? false;
 
   const enter = (item: RadialMenuItemData, focus: boolean): void => {
     if (!item.items) return;
     setPath((current) => [...current, item.id]);
     setHot(null);
     motion.current = "sub";
-    if (focus) pending.current = "first";
+    if (focus || hasMenuFocus()) pending.current = "first";
     else setFocusStop(null);
   };
 
   const back = (focus: boolean): void => {
+    if (exiting.current) return;
+    const moveFocus = focus || hasMenuFocus();
     if (path.length === 0) {
-      collapse(focus);
+      collapse(moveFocus);
       return;
     }
     const parentId = path.at(-1);
-    const slot = findRing(root, path.slice(0, -1)).items.findIndex((item) => item?.id === parentId);
+    const parentItems = findRing(root, path.slice(0, -1)).items;
+    const slot = parentItems.findIndex((item) => item?.id === parentId);
+    const parentItem = parentItems[slot];
     setPath((current) => current.slice(0, -1));
     setHot(null);
     motion.current = "back";
-    if (focus && slot >= 0) pending.current = { slot, part: "item" };
+    if (moveFocus) pending.current = parentItem ? { slot, part: hasBoth(parentItem) ? "more" : "item" } : "first";
+    else setFocusStop(null);
   };
 
   const activate = (stop: RadialStop, fromKeyboard: boolean): void => {
+    if (exiting.current) return;
     const item = ring.items[stop.slot];
     if (!item || item.disabled) return;
     if (stop.part === "more" || !item.onSelect) {
@@ -173,7 +224,7 @@ export function RadialMenu({
 
   const input = useRadialInput({
     open,
-    root: rootRef,
+    root: element,
     ring,
     rtl,
     hot,
@@ -183,51 +234,57 @@ export function RadialMenu({
     show,
     back,
     collapse,
+    dismiss,
     activate,
     focusStopElement,
   });
 
   // Ring changes play their motion and move focus once the new ring is in the DOM.
   useLayoutEffect(() => {
-    const element = ringRef.current;
-    const entering = open && !wasOpen.current ? "open" : motion.current;
-    wasOpen.current = open;
+    const node = ringRef.current;
+    if (!open || !element || !node) {
+      wasOpen.current = false;
+      return;
+    }
+    const entering = wasOpen.current ? motion.current : "open";
+    wasOpen.current = true;
     if (entering === "open") {
-      const active = rootRef.current?.ownerDocument.activeElement;
+      const active = element.ownerDocument.activeElement;
       returnTo.current = active instanceof HTMLElement ? active : null;
       // Opening from outside the menu, such as a shortcut, moves focus into the ring.
       if (pending.current === null && !input.pressing()) pending.current = "first";
     }
-    if (element && entering) {
+    if (entering) {
       motion.current = null;
       const turn = rtl ? 1 : -1;
       const from =
         entering === "open"
           ? { opacity: 0, scale: "0.25", rotate: `${turn * 60}deg` }
           : { opacity: 0, scale: entering === "sub" ? "0.85" : "1.1", rotate: `${turn * 30}deg` };
-      void run(element, [from, { opacity: 1, scale: "1", rotate: "0deg" }], {
+      void run(node, [from, { opacity: 1, scale: "1", rotate: "0deg" }], {
         duration: entering === "open" ? 280 : 220,
         easing: curves.decelerate,
       });
     }
     const target = pending.current;
-    if (target === null || !element) return;
+    if (target === null) return;
     pending.current = null;
     focusStopElement(target === "first" ? stopsOf(ring)[0] : target);
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const doc = rootRef.current?.ownerDocument;
-    if (!doc) return;
-    const dismiss = (event: PointerEvent): void => {
-      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
-      closing.current += 1;
-      setOpen(false);
+  const dismissLayer = useEvent((reason: LayerDismissReason) => {
+    if (reason === "escape-key") back(true);
+    else dismiss();
+  });
+  useLayoutEffect(() => {
+    if (!open || !element) return;
+    const unbind = bindLayer(element, { onDismiss: dismissLayer });
+    return () => {
+      exiting.current?.cancel();
+      exiting.current = null;
+      unbind();
     };
-    doc.addEventListener("pointerdown", dismiss, true);
-    return () => doc.removeEventListener("pointerdown", dismiss, true);
-  }, [open, rootRef, setOpen]);
+  }, [open, element, dismissLayer]);
 
   if (!center) return null;
 
@@ -238,8 +295,13 @@ export function RadialMenu({
   const parent = path.length > 0 ? findRing(root, path.slice(0, -1)) : null;
   let centerLabel = label;
   if (open) centerLabel = parent ? backLabel(parent.label) : closeLabel;
-  const inlineX = rtl ? window.innerWidth - center.x : center.x;
-  const position: MetroStyle = { "--metro-radial-x": `${inlineX}px`, "--metro-radial-y": `${center.y}px` };
+  const inlineX = rtl && viewport ? viewport.width - center.x : center.x;
+  const hintAbove = viewport && viewport.height - center.y - outerRadius * scale < 40 && center.y > viewport.height / 2;
+  const position: MetroStyle = {
+    "--metro-radial-x": `${inlineX}px`,
+    "--metro-radial-y": `${center.y}px`,
+    "--metro-radial-scale": scale,
+  };
   let glyph: ReactNode = open && path.length > 0 ? backIcon : icon;
   if (preview?.swatch) glyph = <Swatch color={preview.swatch} center />;
   else if (preview) glyph = <span className="metro-radial-menu-value">{preview.text ?? preview.label}</span>;
@@ -253,6 +315,10 @@ export function RadialMenu({
         data-open={open ? "" : undefined}
         style={{ ...position, ...style }}
         {...input.handlers}
+        onLostPointerCapture={(event) => {
+          input.handlers.onLostPointerCapture(event);
+          onLostPointerCapture?.(event);
+        }}
       >
         {open && (
           <RadialRing
@@ -269,13 +335,15 @@ export function RadialMenu({
           />
         )}
         {open && shown && (
-          <p className="metro-radial-menu-hint" aria-hidden="true">
+          <p className="metro-radial-menu-hint" data-hint-above={hintAbove ? "" : undefined} aria-hidden="true">
             {shown.label}
           </p>
         )}
         <button
+          ref={centerRef}
           type="button"
           className="metro-radial-menu-center"
+          tabIndex={open && focusStop ? -1 : 0}
           aria-label={centerLabel}
           aria-haspopup="menu"
           aria-expanded={open}

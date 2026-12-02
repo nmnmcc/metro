@@ -152,8 +152,15 @@ export interface TileQueue {
  * default face again. Read the plain state data with `useSyncExternalStore`.
  */
 export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
+  return makeTileQueue(options, "active");
+}
+
+type QueueStatus = "active" | "suspended" | "disposed";
+
+function makeTileQueue(options: TileQueueOptions, status: QueueStatus): TileQueue {
   const scheduler = options.scheduler ?? systemScheduler;
   const staleAfter = options.staleAfter ?? 7 * day;
+  if (!(staleAfter >= 0)) throw new RangeError("The tile update age limit must be nonnegative");
   const storageKey = options.storageKey ?? "metro-tile-queue";
   const listeners = new Set<() => void>();
   const runtime = {
@@ -163,6 +170,7 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
       cycle: { medium: false, wide: false, large: false },
       enabled: true,
     } as TileQueueState,
+    status,
     sequence: 0,
     cancelTimer: undefined as (() => void) | undefined,
     cancelPoll: undefined as (() => void) | undefined,
@@ -170,8 +178,22 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
   };
   const key = (prefix: string): string =>
     `${prefix}${scheduler.now().toString(36)}-${(runtime.sequence++).toString(36)}`;
+  let restoreNeedsSave = false;
+  let storageFailure: { error: unknown } | undefined;
 
+  const reportStorageFailure = (): void => {
+    if (!storageFailure) return;
+    const { error } = storageFailure;
+    storageFailure = undefined;
+    try {
+      options.storage?.removeItem(storageKey);
+    } catch {
+      // Storage unavailable; start empty.
+    }
+    options.onError?.(error);
+  };
   const save = (): void => {
+    restoreNeedsSave = false;
     if (!options.storage) return;
     try {
       options.storage.setItem(
@@ -189,12 +211,14 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
     }
   };
   const emit = (): void => {
+    reportStorageFailure();
     save();
     for (const listener of listeners) listener();
   };
   const arm = (): void => {
     runtime.cancelTimer?.();
     runtime.cancelTimer = undefined;
+    if (runtime.status !== "active") return;
     const times = [
       ...runtime.state.notifications.flatMap((entry) => [
         entry.expires ?? Number.POSITIVE_INFINITY,
@@ -204,7 +228,7 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
     ].filter(Number.isFinite);
     if (times.length === 0) return;
     const delay = Math.max(0, Math.min(...times) - scheduler.now());
-    runtime.cancelTimer = scheduler.schedule(() => tick(true), delay);
+    runtime.cancelTimer = scheduler.schedule(tick, delay);
   };
   const commit = (state: TileQueueState): void => {
     runtime.state = state;
@@ -212,92 +236,115 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
     arm();
   };
 
-  const push = (notification: TileNotification): void => {
-    const valid = validateTileNotification(notification);
-    const now = scheduler.now();
-    if (valid.expires !== undefined && valid.expires <= now) return;
+  const isLive = (entry: Pick<QueuedTileNotification, "expires" | "deliveredAt">, now: number): boolean =>
+    (entry.expires === undefined || entry.expires > now) && now - entry.deliveredAt < staleAfter;
+
+  const enqueue = (
+    notifications: readonly QueuedTileNotification[],
+    valid: TileNotification,
+    deliveredAt: number,
+  ): readonly QueuedTileNotification[] => {
+    if (!isLive({ ...valid, deliveredAt }, deliveredAt)) return notifications;
+    const tag = valid.tag;
+    if (tag !== undefined && notifications.some((queued) => queued.tag === tag && queued.deliveredAt > deliveredAt)) {
+      return notifications;
+    }
     const entry: QueuedTileNotification = {
       key: key("n"),
       content: valid.content,
-      ...(valid.tag === undefined ? {} : { tag: valid.tag }),
+      ...(tag === undefined ? {} : { tag }),
       ...(valid.expires === undefined ? {} : { expires: valid.expires }),
-      deliveredAt: now,
+      deliveredAt,
       private: valid.private ?? false,
     };
-    const rest = runtime.state.notifications.filter((queued) => valid.tag === undefined || queued.tag !== valid.tag);
-    commit({ ...runtime.state, notifications: [entry, ...rest].slice(0, tileQueueLength) });
+    const rest = notifications.filter((queued) => tag === undefined || queued.tag !== tag);
+    return [entry, ...rest].toSorted((a, b) => b.deliveredAt - a.deliveredAt).slice(0, tileQueueLength);
   };
 
-  /** Drops expired and stale updates, delivers due scheduled ones, then arms the next timer. */
-  function tick(notify: boolean): void {
+  const push = (notification: TileNotification): void => {
+    const valid = validateTileNotification(notification);
+    const notifications = enqueue(runtime.state.notifications, valid, scheduler.now());
+    if (notifications !== runtime.state.notifications) commit({ ...runtime.state, notifications });
+  };
+
+  /** Applies the elapsed deadlines together so subscribers only see the final queue. */
+  function tick(): void {
     const now = scheduler.now();
-    const due = runtime.state.scheduled.filter((entry) => entry.at <= now);
-    if (due.length > 0) {
-      runtime.state = { ...runtime.state, scheduled: runtime.state.scheduled.filter((entry) => entry.at > now) };
-      for (const entry of due) {
-        push({
-          content: entry.content,
-          ...(entry.tag === undefined ? {} : { tag: entry.tag }),
-          ...(entry.expires === undefined ? {} : { expires: entry.expires }),
-          private: entry.private,
-        });
-      }
+    const state = runtime.state;
+    let notifications = state.notifications;
+    const due = state.scheduled.filter((entry) => entry.at <= now);
+    const scheduled = due.length > 0 ? state.scheduled.filter((entry) => entry.at > now) : state.scheduled;
+    for (const entry of due) {
+      notifications = enqueue(
+        notifications.filter((queued) => isLive(queued, entry.at)),
+        entry,
+        entry.at,
+      );
     }
-    const live = runtime.state.notifications.filter(
-      (entry) => (entry.expires === undefined || entry.expires > now) && now - entry.deliveredAt < staleAfter,
-    );
-    if (live.length !== runtime.state.notifications.length) {
-      runtime.state = { ...runtime.state, notifications: live };
-      if (notify) emit();
-      else save();
-    } else if (due.length > 0 && notify) {
-      emit();
+    notifications = notifications.filter((entry) => isLive(entry, now));
+    if (due.length === 0 && notifications.length === state.notifications.length) {
+      if (runtime.status === "active" && restoreNeedsSave) save();
+      arm();
+      return;
     }
-    arm();
+    const next = { ...state, notifications, scheduled };
+    if (runtime.status === "active") commit(next);
+    else {
+      // The hook prepares its first snapshot during render. Persist it once the component mounts.
+      runtime.state = next;
+      restoreNeedsSave = true;
+    }
   }
 
   const startPoll = (): void => {
     const poll = runtime.poll;
-    if (!poll) return;
+    if (runtime.status !== "active" || runtime.cancelPoll || !poll) return;
     const [urls, pollOptions] = poll;
-    const fetcher = options.fetch ?? (typeof fetch === "function" ? (input: string) => fetch(input) : undefined);
+    const abort = new AbortController();
+    const fetcher =
+      options.fetch ??
+      (typeof fetch === "function" ? (input: string) => fetch(input, { signal: abort.signal }) : undefined);
     if (!fetcher) throw new Error("Polling tile feeds needs fetch");
-    const control = { cancelled: false, cancelNext: undefined as (() => void) | undefined };
-    const fetchAll = async (): Promise<void> => {
-      await Promise.all(
-        urls.map(async (url, index) => {
-          try {
-            const response = await fetcher(url);
-            if (!response.ok) throw new Error(`Tile feed ${url} answered HTTP ${response.status}`);
-            const update = validateTileNotification(await response.json());
-            if (control.cancelled) return;
-            push(urls.length > 1 && update.tag === undefined ? { ...update, tag: `feed-${index + 1}` } : update);
-          } catch (error) {
-            options.onError?.(error);
-          }
-        }),
-      );
+    let cancelNext: (() => void) | undefined;
+    const inFlight = new Set<number>();
+    const fetchFeed = async (url: string, index: number): Promise<void> => {
+      inFlight.add(index);
+      try {
+        const response = await fetcher(url);
+        abort.signal.throwIfAborted();
+        if (!response.ok) throw new Error(`Tile feed ${url} answered HTTP ${response.status}`);
+        const data: unknown = await response.json();
+        abort.signal.throwIfAborted();
+        const update = validateTileNotification(data);
+        push(urls.length > 1 ? { ...update, tag: `feed-${index + 1}` } : update);
+      } catch (error) {
+        if (!abort.signal.aborted) options.onError?.(error);
+      } finally {
+        inFlight.delete(index);
+      }
     };
     const every = typeof pollOptions.every === "number" ? pollOptions.every : intervals[pollOptions.every];
     const schedule = (delay: number): void => {
-      control.cancelNext = scheduler.schedule(() => {
-        if (control.cancelled) return;
-        void fetchAll();
-        schedule(every);
+      cancelNext = scheduler.schedule(() => {
+        for (const [index, url] of urls.entries()) {
+          if (abort.signal.aborted) return;
+          if (!inFlight.has(index)) void fetchFeed(url, index);
+        }
+        if (!abort.signal.aborted) schedule(every);
       }, delay);
     };
-    schedule(Math.max(0, (pollOptions.start ?? scheduler.now()) - scheduler.now()));
     runtime.cancelPoll = () => {
-      control.cancelled = true;
-      control.cancelNext?.();
+      abort.abort();
+      cancelNext?.();
     };
+    schedule(Math.max(0, (pollOptions.start ?? scheduler.now()) - scheduler.now()));
   };
   const stopPolling = (): void => {
     runtime.poll = undefined;
     runtime.cancelPoll?.();
     runtime.cancelPoll = undefined;
   };
-  const suspend = (): void => {
+  const stopTimers = (): void => {
     runtime.cancelTimer?.();
     runtime.cancelTimer = undefined;
     runtime.cancelPoll?.();
@@ -318,16 +365,18 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
       const raw = options.storage.getItem(storageKey);
       if (raw) runtime.state = readStoredQueue(JSON.parse(raw), () => key("n"));
     } catch (error) {
-      options.onError?.(error);
-      try {
-        options.storage.removeItem(storageKey);
-      } catch {
-        // Storage unavailable; start empty.
-      }
+      storageFailure = { error };
     }
   }
-  tick(false);
+  if (runtime.status === "active") reportStorageFailure();
+  tick();
 
+  const hasScheduled = (id: string): boolean => runtime.state.scheduled.some((entry) => entry.id === id);
+  const newScheduledId = (): string => {
+    let id = key("s");
+    while (hasScheduled(id)) id = key("s");
+    return id;
+  };
   return {
     push,
     clear: () => commit({ ...runtime.state, notifications: [] }),
@@ -335,9 +384,8 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
     schedule: (notification) => {
       const valid = validateTileNotification(notification);
       if (finite(notification.at) === undefined) throw new TypeError("at is a time in ms since the epoch");
-      const id = notification.id ?? key("s");
-      if (runtime.state.scheduled.some((entry) => entry.id === id))
-        throw new RangeError(`An update with id "${id}" is already scheduled`);
+      const id = notification.id ?? newScheduledId();
+      if (hasScheduled(id)) throw new RangeError(`An update with id "${id}" is already scheduled`);
       const pending: PendingTileNotification = {
         id,
         at: notification.at,
@@ -355,21 +403,32 @@ export function createTileQueue(options: TileQueueOptions = {}): TileQueue {
     poll: (urls, pollOptions) => {
       const list = typeof urls === "string" ? [urls] : urls;
       if (list.length === 0 || list.length > tileQueueLength) throw new RangeError(`Poll 1–${tileQueueLength} feeds`);
-      if (typeof pollOptions.every === "number" && !(pollOptions.every > 0))
-        throw new RangeError("The poll interval must be positive");
+      if (typeof pollOptions.every === "number" && (!Number.isFinite(pollOptions.every) || pollOptions.every <= 0))
+        throw new RangeError("The poll interval must be finite and positive");
+      if (pollOptions.start !== undefined && !Number.isFinite(pollOptions.start))
+        throw new RangeError("The poll start must be a finite time in ms since the epoch");
+      if (runtime.status === "disposed") return;
       stopPolling();
-      if (list.length > 1) setCycling(true);
-      runtime.poll = [list, pollOptions];
+      runtime.poll = [[...list], { ...pollOptions }];
       startPoll();
+      if (list.length > 1) setCycling(true);
     },
     stopPolling,
-    suspend,
+    suspend: () => {
+      if (runtime.status === "disposed") return;
+      runtime.status = "suspended";
+      stopTimers();
+    },
     resume: () => {
-      tick(true);
-      if (!runtime.cancelPoll && runtime.poll) startPoll();
+      if (runtime.status === "disposed") return;
+      runtime.status = "active";
+      reportStorageFailure();
+      tick();
+      startPoll();
     },
     dispose: () => {
-      suspend();
+      runtime.status = "disposed";
+      stopTimers();
       runtime.poll = undefined;
     },
     subscribe: (listener) => {
@@ -431,7 +490,7 @@ function readStoredQueue(data: unknown, nextKey: () => string): TileQueueState {
   const cycle = isRecord(data["cycle"]) ? data["cycle"] : {};
   return {
     notifications: notifications.slice(0, tileQueueLength),
-    scheduled,
+    scheduled: scheduled.toSorted((a, b) => a.at - b.at),
     cycle: { medium: cycle["medium"] === true, wide: cycle["wide"] === true, large: cycle["large"] === true },
     enabled: data["enabled"] !== false,
   };
@@ -480,7 +539,7 @@ export interface TileQueueHandle {
  * schedule them, poll a feed. Timers pause while the component is unmounted.
  */
 export function useTileQueue(options: TileQueueOptions = {}): TileQueueHandle {
-  const [queue] = useState(() => createTileQueue(options));
+  const [queue] = useState(() => makeTileQueue(options, "suspended"));
   useEffect(() => {
     queue.resume();
     return () => queue.suspend();

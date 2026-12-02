@@ -9,6 +9,9 @@
     padding: 0;
     margin-block-end: var(--metro-subgrid);
   }
+  .metro-radio-group:disabled > legend {
+    color: var(--metro-disabled);
+  }
   .metro-radio-group-items {
     display: flex;
     flex-direction: column;
@@ -70,7 +73,7 @@
     border-color: var(--metro-error);
   }
   @media (hover: hover) {
-    .metro-radio:hover:not(:active) .metro-radio-input:enabled {
+    .metro-radio:where(:hover:not(:active)) .metro-radio-input:enabled {
       border-color: var(--metro-input-hover-border);
     }
   }

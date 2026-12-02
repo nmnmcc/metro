@@ -1,4 +1,5 @@
 import { RouterLink } from "@nmnmcc/metro";
+import type { MetroStyle } from "@nmnmcc/metro";
 import type { ReactElement } from "react";
 
 import type { Destination } from "../data/destinations.js";
@@ -28,11 +29,11 @@ function streets(random: () => number): string[] {
 export function MapArt({
   destination,
   places,
-  compact = false,
+  linkPins = true,
 }: {
   destination: Destination;
   places: readonly Place[];
-  compact?: boolean;
+  linkPins?: boolean;
 }): ReactElement {
   const random = seeded(`map-${destination.id}`);
   const river = 120 + random() * 300;
@@ -45,7 +46,7 @@ export function MapArt({
   }));
   const roads = streets(random);
   return (
-    <div className={compact ? "travel-map travel-map--compact" : "travel-map"}>
+    <div className="travel-map">
       <svg className="travel-map-art" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <rect width="800" height="560" className="travel-map-land" />
         {parks.map((park) => (
@@ -64,27 +65,39 @@ export function MapArt({
         />
         {coast && <path d="M 640 -10 C 600 160, 700 300, 620 580 L 820 580 L 820 -10 Z" className="travel-map-water" />}
       </svg>
-      <span className="travel-map-name" aria-hidden="true">
-        {destination.name}
-      </span>
+      {!linkPins && (
+        <span className="travel-map-name" aria-hidden="true">
+          {destination.name}
+        </span>
+      )}
       <ol className="travel-map-pins" aria-label={`Places on the map of ${destination.name}`}>
-        {places.map((place, index) => {
-          const pin = `${letters[place.kind]}${index + 1}`;
+        {places.map((place) => {
+          const pin = `${letters[place.kind]}${place.id.slice(1)}`;
+          const label = `${pin}, ${place.name}, ${place.category}`;
+          const position: MetroStyle = {
+            "--travel-pin-x": `${place.x * 100}%`,
+            "--travel-pin-y": `${place.y * 100}%`,
+          };
+          const marker = <span className="travel-map-pin-glyph">{pin}</span>;
           return (
-            <li
-              key={`${place.kind}-${place.id}`}
-              style={{ insetInlineStart: `${place.x * 100}%`, insetBlockStart: `${place.y * 100}%` }}
-            >
-              <RouterLink
-                to="/destination/$id/$kind/$place"
-                params={{ id: destination.id, kind: place.kind, place: place.id }}
-                className="travel-map-pin"
-                data-kind={place.kind}
-                aria-label={`${pin}, ${place.name}, ${place.category}`}
-                title={place.name}
-              >
-                {pin}
-              </RouterLink>
+            <li key={`${place.kind}-${place.id}`} data-kind={place.kind} style={position}>
+              {linkPins ? (
+                <RouterLink
+                  to="/destination/$id/$kind/$place"
+                  params={{ id: destination.id, kind: place.kind, place: place.id }}
+                  className="metro-target travel-map-pin"
+                  data-metro-focus={`map-${place.kind}-${place.id}`}
+                  aria-label={label}
+                  title={place.name}
+                >
+                  {marker}
+                </RouterLink>
+              ) : (
+                <span className="travel-map-pin">
+                  <span aria-hidden="true">{marker}</span>
+                  <span className="metro-visually-hidden">{label}</span>
+                </span>
+              )}
             </li>
           );
         })}

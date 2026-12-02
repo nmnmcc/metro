@@ -139,6 +139,21 @@ export const ItemClick: Story = {
   },
 };
 
+export const MixedLinkItems: Story = {
+  args: { getItemHref: (person) => (person.id === "p1" ? "#team" : undefined) },
+  play: async ({ canvas, userEvent }) => {
+    const options = canvas.getAllByRole("option");
+    await expect(options[0]).toHaveAttribute("href", "#team");
+    await userEvent.click(optionAt(options, 1));
+    await expect(options[1]).toHaveAttribute("aria-selected", "true");
+    optionAt(options, 2).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(options[2]).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(options[3]).toHaveAttribute("aria-selected", "true");
+  },
+};
+
 export const MultipleSelection: Story = {
   args: { selectionMode: "multiple" },
   play: async ({ canvas, userEvent }) => {
@@ -220,6 +235,42 @@ export const Reorder: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("status")).toHaveTextContent(`${team[1]?.name} moved to position 3 of 6.`),
     );
+  },
+};
+
+function ChangingReorder({ onReorder }: Pick<ListViewProps<Person>, "onReorder">): ReactElement {
+  const [items, setItems] = useState(team);
+  return (
+    <div className="sb-metro-stack">
+      <button type="button" className="metro-button" onClick={() => setItems((current) => current.slice(1))}>
+        Remove first
+      </button>
+      <ListView<Person> {...base} items={items} reorderable onReorder={onReorder} />
+    </div>
+  );
+}
+
+export const ReorderWhileItemsChange: Story = {
+  args: { onReorder: fn() },
+  render: (args) => <ChangingReorder onReorder={args.onReorder} />,
+  play: async ({ args, canvas }) => {
+    const source = optionAt(canvas.getAllByRole("option"), 1);
+    const rect = source.getBoundingClientRect();
+    const pointer = {
+      pointerId: 7,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: rect.left + rect.width / 2,
+    };
+    fireEvent.pointerDown(source, { ...pointer, clientY: rect.top + 10 });
+    fireEvent.pointerMove(window, { ...pointer, clientY: rect.top + 40 });
+    await expect(source).toHaveAttribute("data-dragging", "true");
+    fireEvent.click(canvas.getByRole("button", { name: "Remove first" }));
+    await waitFor(() => expect(source).not.toHaveAttribute("data-dragging"));
+    fireEvent.pointerUp(window, { ...pointer, buttons: 0, clientY: rect.top + 70 });
+    await expect(args.onReorder).not.toHaveBeenCalled();
   },
 };
 
@@ -305,13 +356,34 @@ function alphabetical(list: readonly Person[]): ItemGroup<Person>[] {
 
 export const GroupedWithStickyHeaders: Story = {
   args: { groups: alphabetical(people(60)), selectionMode: "none", onItemClick: fn() },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     const groups = canvas.getAllByRole("group");
     await expect(groups[0]).toHaveAccessibleName("A");
     // Headers sit beside their items, so each item names its group for SemanticZoom.
     const [first] = canvas.getAllByRole("option");
     await expect(first).toHaveAttribute("data-metro-group-anchor", "A");
     const viewport = closestElement(canvas.getByRole("listbox"), ".metro-list-view-viewport");
+    const headers = Array.from(viewport.querySelectorAll<HTMLElement>(".metro-list-view-header"));
+    const firstHeader = headers.at(0);
+    const nextHeader = headers.at(1);
+    if (!firstHeader || !nextHeader) throw new Error("Expected two group headers");
+    const options = canvas.getAllByRole("option");
+    const second = optionAt(options, 1);
+    viewport.scrollTop = second.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    viewport.dispatchEvent(new Event("scroll"));
+    optionAt(options, 2).focus({ preventScroll: true });
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(second).toHaveFocus();
+    await waitFor(() =>
+      expect(second.getBoundingClientRect().top + 1).toBeGreaterThanOrEqual(firstHeader.getBoundingClientRect().bottom),
+    );
+
+    viewport.scrollTop += nextHeader.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 4;
+    await waitFor(() =>
+      expect(firstHeader.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        nextHeader.getBoundingClientRect().top + 1,
+      ),
+    );
     viewport.scrollTop = 900;
     viewport.dispatchEvent(new Event("scroll"));
     await waitFor(() => {
@@ -397,10 +469,22 @@ export const IncrementalLoading: Story = {
   },
 };
 
+export const IncrementalLoadingOnResize: Story = {
+  args: { items: team.slice(0, 4), hasMoreItems: true, onLoadMoreItems: fn() },
+  render: (args) => <Controlled {...args} style={{ blockSize: 100, maxInlineSize: 420 }} />,
+  play: async ({ args, canvas }) => {
+    await expect(args.onLoadMoreItems).not.toHaveBeenCalled();
+    const viewport = closestElement(canvas.getByRole("listbox"), ".metro-list-view");
+    viewport.style.blockSize = "400px";
+    await waitFor(() => expect(args.onLoadMoreItems).toHaveBeenCalledTimes(1));
+  },
+};
+
 export const CrossSlide: Story = {
-  args: { onItemClick: fn(), selectionMode: "multiple" },
+  args: { onItemClick: fn(), onReorder: fn(), reorderable: true, selectionMode: "multiple" },
   play: async ({ args, canvas }) => {
     const item = optionAt(canvas.getAllByRole("option"), 1);
+    await expect(getComputedStyle(item).touchAction).toContain("pan-y");
     const rect = item.getBoundingClientRect();
     const touch = { pointerId: 11, pointerType: "touch", isPrimary: true, bubbles: true };
     const y = rect.top + rect.height / 2;
@@ -409,6 +493,9 @@ export const CrossSlide: Story = {
     await waitFor(() => expect(item).toHaveAttribute("data-cross-slide", "selecting"));
     item.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: rect.left + 70, clientY: y + 1 }));
     await waitFor(() => expect(item).toHaveAttribute("data-cross-slide", "speed-bump"));
+    item.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: rect.left + 100, clientY: y + 70 }));
+    await waitFor(() => expect(item).not.toHaveAttribute("data-cross-slide"));
+    await expect(item).not.toHaveAttribute("data-dragging");
     item.dispatchEvent(new PointerEvent("pointerup", { ...touch, clientX: rect.left + 70, clientY: y + 1 }));
     item.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await waitFor(() => expect(canvas.getByTestId("selection")).toHaveTextContent("p2"));
@@ -438,7 +525,7 @@ function Multiselect(): ReactElement {
         {...base}
         aria-label="Inbox"
         style={{ minBlockSize: 0 }}
-        selectionMode="multiple"
+        selectionMode="extended"
         selectionEntry="edge"
         selecting={selecting}
         onSelectingChange={setSelecting}
@@ -485,6 +572,18 @@ export const PhoneMultiselect: Story = {
 export const PhoneSingle: Story = {
   args: { defaultSelectedKeys: ["p2"] },
   parameters: { platform: "phone" },
+};
+
+export const PhonePreselection: Story = {
+  args: { selectionMode: "extended", selectionEntry: "edge", defaultSelectedKeys: ["p2"] },
+  parameters: { platform: "phone" },
+  play: async ({ canvas, userEvent }) => {
+    const root = closestElement(canvas.getByRole("listbox"), ".metro-list-view");
+    await expect(root).toHaveAttribute("data-selecting", "true");
+    await userEvent.click(canvas.getByRole("option", { selected: true }));
+    await expect(root).not.toHaveAttribute("data-selecting");
+    await expect(canvas.queryAllByRole("option", { selected: true })).toHaveLength(0);
+  },
 };
 
 function Removing(): ReactElement {

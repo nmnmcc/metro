@@ -1,9 +1,10 @@
 import { useEvent } from "@nmnmcc/metro-core";
-import { curves, durations, startMotion } from "@nmnmcc/metro-motion";
-import { useRef } from "react";
+import { clearMotion, curves, durations, startMotion } from "@nmnmcc/metro-motion";
+import { useLayoutEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { classifySlide, slideOffset } from "./selection.js";
+import { suppressReleaseClick } from "./use-tile-drag.js";
 import type { DragPress } from "./use-tile-drag.js";
 
 interface Slide {
@@ -12,6 +13,8 @@ interface Slide {
   readonly x: number;
   readonly y: number;
   readonly cell: HTMLElement;
+  readonly view: Window;
+  readonly removeBlurListener: () => void;
   crossing: boolean;
 }
 
@@ -31,8 +34,7 @@ export interface TileSlide {
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** True once, right after a cross-slide, so its trailing click does not launch the tile. */
-  readonly consumeClick: () => boolean;
+  readonly onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
 /**
@@ -42,15 +44,16 @@ export interface TileSlide {
  */
 export function useTileSlide(options: TileSlideOptions): TileSlide {
   const slide = useRef<Slide | undefined>(undefined);
-  const consumed = useRef(false);
   const select = useEvent(options.onSelect);
   const startDrag = useEvent(options.onDrag);
   const { axis, selectable, draggable } = options;
+  const activeAxis = selectable || draggable ? axis : undefined;
 
-  const reset = (animate: boolean): void => {
+  const reset = useEvent((animate: boolean): void => {
     const current = slide.current;
     slide.current = undefined;
     if (!current) return;
+    current.removeBlurListener();
     delete current.cell.dataset["crossSlide"];
     const element = face(current.cell);
     if (!element) return;
@@ -62,20 +65,28 @@ export function useTileSlide(options: TileSlideOptions): TileSlide {
         easing: curves.decelerate,
       });
     }
-  };
+  });
+  useLayoutEffect(() => (activeAxis ? () => reset(false) : undefined), [activeAxis, reset]);
 
   return {
-    consumeClick: () => {
-      const value = consumed.current;
-      consumed.current = false;
-      return value;
-    },
     onPointerDown: (event, id) => {
-      consumed.current = false;
-      if ((!selectable && !draggable) || event.pointerType !== "touch" || !event.isPrimary) return;
+      if (!activeAxis || event.pointerType !== "touch" || !event.isPrimary) return;
       reset(false);
       const { pointerId, clientX: x, clientY: y, currentTarget: cell } = event;
-      slide.current = { id, pointerId, x, y, cell, crossing: false };
+      const view = cell.ownerDocument.defaultView;
+      if (!view) return;
+      const blur = (): void => reset(true);
+      slide.current = {
+        id,
+        pointerId,
+        x,
+        y,
+        cell,
+        view,
+        removeBlurListener: () => view.removeEventListener("blur", blur),
+        crossing: false,
+      };
+      view.addEventListener("blur", blur);
     },
     onPointerMove: (event) => {
       const current = slide.current;
@@ -90,6 +101,8 @@ export function useTileSlide(options: TileSlideOptions): TileSlide {
       }
       if (!current.crossing) {
         current.crossing = true;
+        const element = face(current.cell);
+        if (element) clearMotion(element);
         try {
           current.cell.setPointerCapture(event.pointerId);
         } catch {
@@ -99,8 +112,16 @@ export function useTileSlide(options: TileSlideOptions): TileSlide {
       if (intent === "drag") {
         const { id, x, y } = current;
         reset(false);
-        consumed.current = true;
-        startDrag(event, id, { x, y });
+        startDrag(
+          {
+            pointerId: event.pointerId,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            currentTarget: current.cell,
+          },
+          id,
+          { x, y },
+        );
         return;
       }
       const across = axis === "horizontal" ? dy : dx;
@@ -113,7 +134,7 @@ export function useTileSlide(options: TileSlideOptions): TileSlide {
       const current = slide.current;
       if (!current || current.pointerId !== event.pointerId) return;
       if (current.crossing) {
-        consumed.current = true;
+        suppressReleaseClick(current.view, event.nativeEvent);
         const dx = event.clientX - current.x;
         const dy = event.clientY - current.y;
         if (selectable && classifySlide(dx, dy, axis, { crossing: true }) === "select") select(current.id);
@@ -122,6 +143,11 @@ export function useTileSlide(options: TileSlideOptions): TileSlide {
     },
     onPointerCancel: (event) => {
       if (slide.current?.pointerId === event.pointerId) reset(true);
+    },
+    onLostPointerCapture: (event) => {
+      const current = slide.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      if (!current.crossing || event.target === current.cell) reset(true);
     },
   };
 }

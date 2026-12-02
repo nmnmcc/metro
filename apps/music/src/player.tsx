@@ -18,18 +18,15 @@ interface QueueState {
   readonly repeat: Repeat;
 }
 
-interface LoadRequest {
-  readonly token: number;
-  readonly autoplay: boolean;
-}
-
 export interface Player {
   /** Songs in play order. */
   readonly queue: readonly Track[];
   readonly position: number;
   readonly current: Track | undefined;
   readonly playing: boolean;
+  readonly pending: boolean;
   readonly loading: boolean;
+  readonly seekable: boolean;
   readonly error: string;
   readonly shuffle: boolean;
   readonly repeat: Repeat;
@@ -54,7 +51,8 @@ export interface Player {
 
 const queueKey = "metro-music:queue:v1";
 const cacheLimit = 5;
-const cache = new Map<string, Promise<string>>();
+const cache = new Map<string, string>();
+const pendingSources = new Map<string, Promise<string>>();
 const waiting = new Map<string, { resolve: (url: string) => void; reject: (cause: unknown) => void }>();
 let worker: Worker | null | undefined;
 
@@ -68,6 +66,7 @@ function synthWorker(): Worker | null {
       request?.resolve(URL.createObjectURL(event.data.audio));
     });
     worker.addEventListener("error", () => {
+      worker?.terminate();
       for (const request of waiting.values()) request.reject(new Error("The generator stopped."));
       waiting.clear();
       worker = null;
@@ -79,13 +78,16 @@ function synthWorker(): Worker | null {
 }
 
 /** The generated audio of a song, rendered off the main thread and kept for the last few songs. */
-function audioSource(track: Track): Promise<string> {
+async function audioSource(track: Track): Promise<string> {
   const cached = cache.get(track.id);
   if (cached) {
     cache.delete(track.id);
     cache.set(track.id, cached);
     return cached;
   }
+  const pending = pendingSources.get(track.id);
+  if (pending) return pending;
+
   const { seconds, tempo, root, pattern } = track;
   const synth = synthWorker();
   const promise = synth
@@ -95,20 +97,33 @@ function audioSource(track: Track): Promise<string> {
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker has no target origin
         synth.postMessage(request);
       })
-    : Promise.resolve(URL.createObjectURL(renderTrack({ seconds, tempo, root, pattern })));
-  cache.set(track.id, promise);
-  promise.catch(() => cache.delete(track.id));
-  while (cache.size > cacheLimit) {
-    const [oldest, url] = cache.entries().next().value ?? [];
-    if (oldest === undefined || !url) break;
-    cache.delete(oldest);
-    void url.then((value) => setTimeout(() => URL.revokeObjectURL(value), 60_000)).catch(() => null);
+    : Promise.resolve().then(() => URL.createObjectURL(renderTrack({ seconds, tempo, root, pattern })));
+  pendingSources.set(track.id, promise);
+  try {
+    const url = await promise;
+    cache.set(track.id, url);
+    if (cache.size > cacheLimit) {
+      const oldest = cache.entries().next().value;
+      if (oldest) {
+        cache.delete(oldest[0]);
+        setTimeout(() => URL.revokeObjectURL(oldest[1]), 60_000);
+      }
+    }
+    return url;
+  } finally {
+    waiting.delete(track.id);
+    pendingSources.delete(track.id);
   }
-  return promise;
 }
 
 function ignore(): void {
   // Nothing to clean up before the audio element exists.
+}
+
+function playbackError(cause: unknown): string {
+  return cause instanceof DOMException && cause.name === "NotAllowedError"
+    ? "Select Play to start listening."
+    : "This song couldn't play. Try another song.";
 }
 
 function shuffled(count: number, first: number): number[] {
@@ -133,15 +148,23 @@ function defaultQueue(): QueueState {
 }
 
 function isQueue(value: unknown): value is QueueState {
+  if (typeof value !== "object" || value === null || !("order" in value) || !Array.isArray(value.order)) return false;
+  const { order } = value;
   return (
-    typeof value === "object" &&
-    value !== null &&
     "trackIds" in value &&
     Array.isArray(value.trackIds) &&
-    "order" in value &&
-    Array.isArray(value.order) &&
+    order.length === value.trackIds.length &&
+    new Set(order).size === order.length &&
+    order.every((index) => Number.isInteger(index) && index >= 0 && index < order.length) &&
     "position" in value &&
-    typeof value.position === "number"
+    typeof value.position === "number" &&
+    Number.isInteger(value.position) &&
+    value.position >= 0 &&
+    value.position < Math.max(order.length, 1) &&
+    "shuffle" in value &&
+    typeof value.shuffle === "boolean" &&
+    "repeat" in value &&
+    (value.repeat === "off" || value.repeat === "one" || value.repeat === "all")
   );
 }
 
@@ -168,10 +191,12 @@ export function usePlayer(): Player {
 export function PlayerProvider({ children }: { children: ReactNode }): ReactElement {
   const audio = useRef<HTMLAudioElement>(null);
   const loadedId = useRef<string | null>(null);
+  const requestToken = useRef(0);
   const [queueState, setQueueState] = useState(restoreQueue);
-  const [request, setRequest] = useState<LoadRequest>({ token: 0, autoplay: false });
+  const [request, setRequest] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [seekable, setSeekable] = useState(false);
   const [error, setError] = useState("");
   const [volume, setVolumeState] = useState(80);
   const [muted, setMuted] = useState(false);
@@ -207,45 +232,55 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
 
   useEffect(() => {
     const element = audio.current;
-    if (!element || !currentId) return;
+    if (!element || !currentId || request === null) return;
     const track = tracks.get(currentId);
     if (!track) return;
-    if (!request.autoplay) {
-      if (loadedId.current !== currentId && element.getAttribute("src")) {
-        element.removeAttribute("src");
-        element.load();
-        loadedId.current = null;
-      }
-      return;
-    }
     let active = true;
-    const slow = setTimeout(() => setLoading(true), 300);
+    const currentRequest = (): boolean => active && requestToken.current === request;
+    const slow = setTimeout(() => {
+      if (currentRequest()) setLoading(true);
+    }, 300);
     audioSource(track)
       .then((url) => {
-        if (!active) return;
-        if (element.src === url) element.currentTime = 0;
-        else element.src = url;
+        if (!currentRequest()) return;
+        element.src = url;
         loadedId.current = currentId;
         return element.play();
       })
       .catch((cause: unknown) => {
-        if (!active || (cause instanceof DOMException && cause.name === "AbortError")) return;
+        if (!currentRequest() || (cause instanceof DOMException && cause.name === "AbortError")) return;
         setPlaying(false);
-        setError(
-          cause instanceof DOMException && cause.name === "NotAllowedError"
-            ? "Select Play to start listening."
-            : "This song couldn't play. Try another song.",
-        );
+        setError(playbackError(cause));
       })
       .finally(() => {
         clearTimeout(slow);
-        if (active) setLoading(false);
+        if (currentRequest()) {
+          setRequest(null);
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
       clearTimeout(slow);
     };
   }, [currentId, request]);
+
+  const reset = useCallback((): number => {
+    const token = ++requestToken.current;
+    const element = audio.current;
+    loadedId.current = null;
+    element?.pause();
+    if (element?.getAttribute("src")) {
+      element.removeAttribute("src");
+      element.load();
+    }
+    setRequest(null);
+    setPlaying(false);
+    setLoading(false);
+    setSeekable(false);
+    setError("");
+    return token;
+  }, []);
 
   // Render the next song while this one plays so the change is quick.
   const upcoming = queue[queueState.position + 1];
@@ -273,20 +308,20 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
     }
 
     function start(): void {
-      setError("");
-      setRequest(({ token }) => ({ token: token + 1, autoplay: true }));
+      setRequest(reset());
     }
 
-    function play(trackIds: readonly string[], first = 0, options: { shuffle?: boolean } = {}): void {
+    function play(trackIds: readonly string[], first?: number, options: { shuffle?: boolean } = {}): void {
       const ids = trackIds.filter((id) => tracks.has(id));
       if (ids.length === 0) return;
       const shuffle = options.shuffle ?? queueState.shuffle;
-      const startAt = Math.min(Math.max(first, 0), ids.length - 1);
+      const startAt = first ?? (shuffle ? Math.floor(Math.random() * ids.length) : 0);
+      const index = Math.min(Math.max(startAt, 0), ids.length - 1);
       setQueueState((state) => ({
         ...state,
         trackIds: ids,
-        order: shuffle ? shuffled(ids.length, startAt) : identity(ids.length),
-        position: shuffle ? 0 : startAt,
+        order: shuffle ? shuffled(ids.length, index) : identity(ids.length),
+        position: shuffle ? 0 : index,
         shuffle,
       }));
       start();
@@ -321,21 +356,24 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
         const shift = position < state.position ? 1 : 0;
         return { ...state, trackIds, order, position: Math.min(state.position - shift, order.length - 1) };
       });
+      if (position === queueState.position) {
+        if (playing || request !== null) start();
+        else reset();
+      }
       announce(`Removed ${track.title} from now playing.`);
     }
 
     function clear(): void {
-      audio.current?.pause();
+      reset();
       setQueueState((state) => ({ ...state, trackIds: [], order: [], position: 0 }));
       announce("Now playing is empty.");
     }
 
     function toggle(): void {
       const element = audio.current;
-      if (!element) return;
-      if (!current) {
-        const all = queueState.trackIds.length > 0 ? queueState.trackIds : defaultQueue().trackIds;
-        play(all);
+      if (!element || !current) return;
+      if (request !== null) {
+        reset();
         return;
       }
       if (loadedId.current !== current.id) {
@@ -344,7 +382,12 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
       }
       if (element.paused) {
         setError("");
-        void element.play().catch(() => setPlaying(false));
+        const token = requestToken.current;
+        void element.play().catch((cause: unknown) => {
+          if (requestToken.current !== token || (cause instanceof DOMException && cause.name === "AbortError")) return;
+          setPlaying(false);
+          setError(playbackError(cause));
+        });
       } else element.pause();
     }
 
@@ -358,7 +401,7 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
 
     function previous(): void {
       const element = audio.current;
-      if (!element) return;
+      if (!element || !current) return;
       if (element.currentTime > 3 || queueState.position === 0) {
         if (queueState.position === 0 && queueState.repeat === "all" && element.currentTime <= 3) {
           setQueueState((state) => ({ ...state, position: queue.length - 1 }));
@@ -389,7 +432,7 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
     }
 
     function setVolume(percent: number): void {
-      setVolumeState(percent);
+      setVolumeState(Math.min(100, Math.max(0, percent)));
       if (percent > 0) setMuted(false);
     }
 
@@ -403,7 +446,7 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
 
     function seek(seconds: number): void {
       const element = audio.current;
-      if (element && loadedId.current === current?.id) element.currentTime = seconds;
+      if (element && seekable && loadedId.current === current?.id) element.currentTime = seconds;
     }
 
     return {
@@ -411,7 +454,9 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
       position: queueState.position,
       current,
       playing,
+      pending: request !== null,
       loading,
+      seekable,
       error,
       shuffle: queueState.shuffle,
       repeat: queueState.repeat,
@@ -433,7 +478,7 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
       observeTime,
       announce,
     };
-  }, [queue, queueState, current, playing, loading, error, volume, muted, observeTime]);
+  }, [queue, queueState, current, request, playing, loading, seekable, error, volume, muted, observeTime, reset]);
 
   const handlers = useRef(player);
   useEffect(() => {
@@ -449,17 +494,43 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
   }, [current]);
 
   useEffect(() => {
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = playing ? "playing" : seekable ? "paused" : "none";
+    }
+  }, [playing, seekable]);
+
+  useEffect(() => {
     if (!("mediaSession" in navigator)) return;
     const session = navigator.mediaSession;
     const actions: [MediaSessionAction, () => void][] = [
-      ["play", () => handlers.current.toggle()],
-      ["pause", () => handlers.current.toggle()],
+      [
+        "play",
+        () => {
+          if (!handlers.current.playing && !handlers.current.pending) handlers.current.toggle();
+        },
+      ],
+      [
+        "pause",
+        () => {
+          if (handlers.current.playing || handlers.current.pending) handlers.current.toggle();
+        },
+      ],
       ["nexttrack", () => handlers.current.next()],
       ["previoustrack", () => handlers.current.previous()],
     ];
-    for (const [action, handler] of actions) session.setActionHandler(action, handler);
+    const registered: MediaSessionAction[] = [];
+    for (const [action, handler] of actions) {
+      try {
+        session.setActionHandler(action, handler);
+        registered.push(action);
+      } catch {
+        // Some browsers implement only a subset of the actions.
+      }
+    }
     return () => {
-      for (const [action] of actions) session.setActionHandler(action, null);
+      for (const action of registered) session.setActionHandler(action, null);
+      session.metadata = null;
+      session.playbackState = "none";
     };
   }, []);
 
@@ -470,27 +541,36 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactElem
         ref={audio}
         preload="auto"
         aria-hidden="true"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPlay={(event) => {
+          if (loadedId.current === currentId && !event.currentTarget.paused) setPlaying(true);
+        }}
+        onPause={(event) => {
+          if (event.currentTarget.paused) setPlaying(false);
+        }}
+        onLoadedMetadata={(event) => {
+          if (loadedId.current === currentId && Number.isFinite(event.currentTarget.duration)) setSeekable(true);
+        }}
         onEnded={() => {
           const element = audio.current;
-          if (queueState.repeat === "one" && element) {
+          if (!element?.ended || loadedId.current !== currentId) return;
+          if (queueState.repeat === "one") {
             element.currentTime = 0;
-            void element.play();
+            player.toggle();
             return;
           }
           const last = queueState.position >= queue.length - 1;
           if (last && queueState.repeat === "off") {
-            setPlaying(false);
+            reset();
             setQueueState((state) => ({ ...state, position: 0 }));
-            setRequest(({ token }) => ({ token: token + 1, autoplay: false }));
             return;
           }
           player.next();
         }}
         onError={() => {
-          if (!audio.current?.getAttribute("src")) return;
+          if (!audio.current?.error || loadedId.current !== currentId) return;
+          loadedId.current = null;
           setPlaying(false);
+          setSeekable(false);
           setError("This song couldn't play. Try another song.");
         }}
       />

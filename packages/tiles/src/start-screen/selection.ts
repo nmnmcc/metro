@@ -38,8 +38,8 @@ export function classifySlide(
     if (Math.max(along, across) < SLIDE_THRESHOLD) return "pending";
     if (along >= across) return "pan";
   }
-  if (draggable && across >= SLIDE_DRAG) return "drag";
-  return across >= SLIDE_THRESHOLD && across > along ? "select" : "none";
+  if (across < SLIDE_THRESHOLD || across <= along) return "none";
+  return draggable && across >= SLIDE_DRAG ? "drag" : "select";
 }
 
 /** How far the tile follows a cross-slide of `across` px: freely up to the hint, then with friction. */

@@ -489,3 +489,139 @@ export const ExternalFormReset: Story = {
     await waitFor(() => expect(combobox).toHaveTextContent("Small"));
   },
 };
+
+/** Disabled fieldsets suppress custom interaction and form data, with the native first-legend exception. */
+export const Fieldset: Story = {
+  render: function Render() {
+    const [disabled, setDisabled] = useState(true);
+    return (
+      <form aria-label="Sizes">
+        <Button onClick={() => setDisabled(!disabled)}>Toggle fieldset</Button>
+        <fieldset disabled={disabled}>
+          <legend>
+            <Select label="Legend size" name="legend" options={sizes} defaultValue="small" />
+          </legend>
+          <Select id="item-size" label="Item size" name="item" options={sizes} defaultValue="small" />
+        </fieldset>
+      </form>
+    );
+  },
+  play: async ({ canvas }) => {
+    const legend = field(canvas, "Legend size");
+    const item = field(canvas, "Item size");
+    const form = item.closest("form");
+    if (!form) throw new Error("Expected the owning form.");
+    await expect(item.closest(".metro-select")).toHaveAttribute("id", "item-size");
+    await expect(legend).not.toHaveAttribute("aria-disabled");
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(item);
+    await expect(item).toHaveAttribute("aria-expanded", "false");
+    await expect(item).not.toHaveFocus();
+    expect(new FormData(form).get("item")).toBeNull();
+    expect(new FormData(form).get("legend")).toBe("small");
+    await userEvent.click(canvas.getByRole("button", { name: "Toggle fieldset" }));
+    await waitFor(() => expect(item).not.toHaveAttribute("aria-disabled"));
+    item.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(item).toHaveTextContent("Medium");
+    expect(new FormData(form).get("item")).toBe("medium");
+  },
+};
+
+/** Native reset keeps a controlled value in the visible field and in the submission payload. */
+export const ControlledReset: Story = {
+  render: () => (
+    <form>
+      <Select label="Size" name="size" options={sizes} value="medium" />
+      <Button type="reset">Reset</Button>
+    </form>
+  ),
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Size");
+    const form = combobox.closest("form");
+    if (!form) throw new Error("Expected the owning form.");
+    await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+    await expect(combobox).toHaveTextContent("Medium");
+    expect(new FormData(form).get("size")).toBe("medium");
+  },
+};
+
+/** A controlled dropdown stays visible until the caller accepts a dismissal request. */
+export const ControlledDropdownDismissal: Story = {
+  args: { onOpenChange: fn() },
+  render: function Render(args) {
+    const [open, setOpen] = useState(false);
+    const [dismissible, setDismissible] = useState(false);
+    return (
+      <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
+        <Button>Outside</Button>
+        <Button onClick={() => setDismissible(true)}>Allow dismissal</Button>
+        <Select
+          {...args}
+          open={open}
+          onOpenChange={(next) => {
+            args.onOpenChange?.(next);
+            if (next || dismissible) setOpen(next);
+          }}
+        />
+      </div>
+    );
+  },
+  play: async ({ args, canvas }) => {
+    const combobox = field(canvas, "Accent color");
+    await userEvent.click(combobox);
+    const list = await canvas.findByRole("listbox");
+    const popup = list.closest("[popover]");
+    if (!popup) throw new Error("Expected the native dropdown.");
+    await userEvent.click(canvas.getByRole("button", { name: "Outside" }));
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
+    await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    expect(popup.matches(":popover-open")).toBe(true);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Allow dismissal" }));
+    combobox.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect(combobox).toHaveAttribute("aria-expanded", "false");
+    expect(popup.matches(":popover-open")).toBe(false);
+    await expect(combobox).toHaveFocus();
+
+    await userEvent.click(combobox);
+    await userEvent.click(canvas.getByRole("button", { name: "Outside" }));
+    await expect(combobox).toHaveAttribute("aria-expanded", "false");
+    expect(popup.matches(":popover-open")).toBe(false);
+  },
+};
+
+/** The desktop dropdown wraps long options inside the available width at the viewport edge. */
+export const NarrowDropdown: Story = {
+  render: () => (
+    <div style={{ position: "fixed", insetInlineEnd: 0, insetBlockStart: "10rem", inlineSize: "8rem" }}>
+      <Select
+        aria-label="Notification language"
+        style={{ inlineSize: "100%" }}
+        defaultValue="short"
+        options={[
+          { value: "short", label: "System" },
+          { value: "long", label: "Use the same language for apps and all notifications" },
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const combobox = field(canvas, "Notification language");
+    await userEvent.click(combobox);
+    const list = await canvas.findByRole("listbox");
+    const popup = list.closest("[popover]");
+    if (!popup) throw new Error("Expected the native dropdown.");
+    await waitFor(() => {
+      const bounds = popup.getBoundingClientRect();
+      const fieldBounds = combobox.getBoundingClientRect();
+      expect(bounds.width).toBeCloseTo(fieldBounds.width, 0);
+      expect(bounds.right).toBeLessThanOrEqual(document.documentElement.clientWidth + 1);
+    });
+    await userEvent.click(
+      within(list).getByRole("option", { name: "Use the same language for apps and all notifications" }),
+    );
+    await expect(combobox).toHaveTextContent("Use the same language for apps and all notifications");
+  },
+};

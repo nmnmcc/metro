@@ -43,6 +43,7 @@ export function Image({
   src,
   srcSet,
   style,
+  hidden,
   ref,
   ...props
 }: ImageProps): ReactElement {
@@ -76,7 +77,13 @@ export function Image({
     ...style,
   };
   return (
-    <span className={classes("metro-image", frameClassName)} data-fit={fit} data-state={state} style={frameStyle}>
+    <span
+      className={classes("metro-image", frameClassName)}
+      data-fit={fit}
+      data-state={state}
+      style={frameStyle}
+      hidden={hidden}
+    >
       {showFallback && (
         <span
           className="metro-image-fallback"

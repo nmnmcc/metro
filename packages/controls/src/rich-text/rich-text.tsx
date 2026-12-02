@@ -1,6 +1,6 @@
 import { classes, mergeRefs, useEvent, useMetro } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 import { createPortal } from "react-dom";
 
@@ -43,6 +43,9 @@ export interface RichTextProps extends ComponentPropsWithRef<"div"> {
 }
 
 const NO_REGIONS: readonly RichTextRegion[] = [];
+const subscribe = (): (() => void) => () => {
+  // Each snapshot is constant.
+};
 
 /**
  * Metro rich text: read-only formatted text (paragraphs, bold, italic, underline, links, line breaks, inline UI)
@@ -78,7 +81,14 @@ export function RichText({
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [source] = useState(() => (typeof document === "undefined" ? null : document.createElement("div")));
+  // The first hydration render must keep the inline server children before switching to a portal.
+  const client = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
   const flowing =
+    client &&
     source !== null &&
     (regions.length > 0 ||
       maxLines > 0 ||

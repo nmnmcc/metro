@@ -10,7 +10,7 @@ import { RouteLink } from "./route-link.js";
 import { goBack } from "./routes.js";
 import type { Route } from "./routes.js";
 import { temp } from "./units.js";
-import { WeatherMap, inside, place, worldBounds } from "./weather-map.js";
+import { TemperatureLegend, WeatherMap, inside, place, worldBounds } from "./weather-map.js";
 
 /** Cities shown on the world overview: a few per region so labels stay apart. */
 const overview = new Set([
@@ -43,6 +43,9 @@ const overview = new Set([
   "auckland",
 ]);
 
+// Place closely spaced city labels on opposite sides of their map anchors.
+const westLabels = new Set(["vancouver", "denver", "chicago"]);
+
 function Marker({ city, now, region }: { city: City; now: number; region: boolean }): ReactElement {
   const { unit } = usePreferences();
   const observation = observe(city, now);
@@ -50,17 +53,15 @@ function Marker({ city, now, region }: { city: City; now: number; region: boolea
   return (
     <RouteLink
       to={{ name: "place", id: city.id }}
-      className={`wx-marker${region ? " wx-marker--named" : ""}`}
+      className="wx-marker"
+      data-align={region ? (westLabels.has(city.id) ? "west" : "east") : undefined}
       style={place(bounds, city.lon, city.lat)}
+      aria-label={`${city.name}, ${temp(observation.temperature, unit)}${unit}, ${conditionName(observation.condition, observation.night)}`}
+      title={city.name}
     >
       <WeatherGlyph condition={observation.condition} night={observation.night} className="wx-marker-glyph" />
       <span className="wx-marker-temp">{temp(observation.temperature, unit)}</span>
-      {region ? (
-        <span className="wx-marker-name">{city.name}</span>
-      ) : (
-        <span className="metro-visually-hidden">{city.name}</span>
-      )}
-      <span className="metro-visually-hidden">, {conditionName(observation.condition, observation.night)}</span>
+      {region && <span className="wx-marker-name">{city.name}</span>}
     </RouteLink>
   );
 }
@@ -88,8 +89,9 @@ function CityList({ list, now }: { list: readonly City[]; now: number }): ReactE
 
 /** A temperature map of the world. Pick a region to see its cities, then a city to see its forecast. */
 export function WorldPage({ now, route }: { now: number; route: Extract<Route, { name: "world" }> }): ReactElement {
+  const { unit } = usePreferences();
   const phone = useMetroPlatform() === "phone";
-  const narrow = useMediaQuery("(max-width: 39.99em)") || phone;
+  const narrow = useMediaQuery("(width < 48em)") || phone;
   const region = route.region ? regionById(route.region) : undefined;
   const bounds = region?.bounds ?? worldBounds;
   const shown = region
@@ -146,11 +148,7 @@ export function WorldPage({ now, route }: { now: number; route: Extract<Route, {
               <Marker key={city.id} city={city} now={now} region={region !== undefined} />
             ))}
           </WeatherMap>
-          <div className="wx-heat-legend" aria-hidden="true">
-            {[0, 1, 2, 3, 4, 5, 6].map((band) => (
-              <span key={band} className={`wx-heat-swatch wx-heat-bg-${band}`} />
-            ))}
-          </div>
+          <TemperatureLegend unit={unit} />
         </div>
       )}
     </Page>

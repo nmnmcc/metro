@@ -45,9 +45,11 @@
 .people-empty {
   max-inline-size: 36rem;
   margin: 0;
-  padding-inline: var(--metro-page-start);
   font-size: var(--metro-subtitle-size);
   line-height: var(--metro-subtitle-leading);
+}
+.metro-page--responsive > .metro-page-content > .people-empty {
+  padding-inline: var(--metro-page-start);
 }
 .people-empty p {
   margin-block: 0 var(--metro-block-gap);
@@ -55,9 +57,8 @@
 
 /* Header: page title, then the What's new / Me links and the search box at the end edge. */
 
-.metro-page-utilities:has(.people-header-links, .people-search, .people-filter) {
-  flex-wrap: nowrap;
-  gap: 1.875rem;
+.people-page .metro-page-utilities:has(.people-header-links, .people-search, .people-filter) {
+  gap: var(--metro-block-gap) 1.875rem;
 }
 
 .people-header-links {
@@ -84,8 +85,15 @@
 }
 
 .people-search {
-  inline-size: 16.875rem;
-  flex: none;
+  flex: 1 1 10rem;
+  min-inline-size: min(100%, 10rem);
+  max-inline-size: 16.875rem;
+}
+
+@container metro (48em <= width < 80em) {
+  .people-home .metro-page-header:has(.people-header-links) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+  }
 }
 
 .people-filter {
@@ -110,12 +118,16 @@
 
 /* Pan regions fill the band between the content top and the bottom margin. */
 
-.people-home-hub.metro-pan--horizontal,
-.people-contact-hub.metro-pan--horizontal,
-.people-feed-pan.metro-pan--horizontal,
-.people-overview.metro-pan--horizontal {
+.people-feed-pan.metro-pan--horizontal {
   box-sizing: border-box;
   block-size: var(--people-band);
+}
+
+.people-home-hub.metro-pan--horizontal,
+.people-contact-hub.metro-pan--horizontal,
+.people-overview.metro-pan--horizontal {
+  box-sizing: border-box;
+  min-block-size: var(--people-band);
 }
 
 .people-home-hub > .metro-hub-sections {
@@ -191,6 +203,8 @@
 .people-portrait--blank {
   display: grid;
   place-items: center;
+  inline-size: var(--people-portrait-size);
+  block-size: var(--people-portrait-size);
   color: var(--metro-chrome);
   background: var(--metro-muted);
 }
@@ -208,7 +222,7 @@
   grid-template-rows: repeat(auto-fill, var(--people-tile));
   grid-auto-columns: 15.625rem;
   gap: 0.625rem 1.25rem;
-  block-size: var(--people-grid);
+  block-size: max(var(--people-tile), var(--people-grid));
 }
 
 .people-tile {
@@ -361,10 +375,7 @@
   line-height: var(--metro-body-leading);
 }
 .people-status-text {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 .people-status .people-muted,
 .people-work {
@@ -431,12 +442,10 @@
   line-height: var(--metro-subtitle-leading);
 }
 .people-action-detail {
-  overflow: hidden;
   color: var(--metro-muted);
   font-size: var(--metro-caption-size);
   line-height: var(--metro-caption-leading);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .people-flyout-body {
@@ -449,6 +458,7 @@
 }
 .people-address {
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .people-flyout-handle {
   display: flex;
@@ -475,6 +485,8 @@
 }
 .people-profile-item > :last-child {
   display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 .people-profile-item .people-network-mark,
@@ -504,30 +516,31 @@
 .people-details dd {
   margin: 0;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* Posts: picture, name, text, photo, time and network, likes and comments. */
 
 .people-post {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.625rem;
-  align-content: start;
+  position: relative;
   inline-size: 25rem;
   min-block-size: 0;
-  overflow: hidden;
+  box-sizing: border-box;
 }
-.people-post:not(:has(.people-post-author)) {
-  grid-template-columns: minmax(0, 1fr);
+.people-post:has(.people-post-portrait) {
+  padding-inline-start: 4.375rem;
 }
-.people-post-author {
-  display: block;
+.people-post-portrait {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
 }
 .people-post-body {
   display: grid;
   gap: 0.3125rem;
   align-content: start;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .people-post-name {
   justify-self: start;
@@ -541,11 +554,7 @@
   text-decoration: underline;
 }
 .people-post-text {
-  display: -webkit-box;
   margin: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 .people-post-photo {
   display: block;
@@ -563,14 +572,22 @@
   display: flex;
   gap: 1.25rem;
 }
+.people-reaction-count {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--metro-muted);
+  font-size: var(--metro-caption-size);
+}
 .people-reaction {
   display: inline-flex;
   gap: 0.3125rem;
   align-items: center;
-  min-block-size: 2rem;
+  justify-content: center;
+  min-inline-size: var(--metro-target);
+  min-block-size: var(--metro-target);
   padding: 0 0.3125rem;
-  margin-inline-start: -0.3125rem;
-  border: 0;
+  border: var(--metro-border-width) solid transparent;
   color: var(--metro-muted);
   background: none;
   font: inherit;
@@ -585,6 +602,7 @@
   background: var(--metro-hover);
 }
 .people-reaction[aria-pressed="true"] {
+  border-color: currentColor;
   color: var(--metro-accent-text);
 }
 .people-reaction:active {
@@ -601,6 +619,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--metro-block-gap);
+  align-items: center;
   margin: 0;
 }
 .people-comment-list {
@@ -617,6 +636,8 @@
 .people-comment-text {
   display: grid;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .people-comment-text .people-muted {
   font-size: var(--metro-caption-size);
@@ -643,6 +664,15 @@
   grid-auto-columns: 25rem;
   gap: 1.25rem 2.5rem;
   block-size: calc(var(--people-band) - 0.875rem);
+}
+.people-feed-pan.metro-pan--horizontal .people-post-body {
+  block-size: 100%;
+}
+.people-feed-pan.metro-pan--horizontal .people-post-body:has(.people-post-photo) {
+  grid-template-rows: auto auto minmax(0, max-content) auto auto;
+}
+.people-feed-pan.metro-pan--horizontal .people-post-photo {
+  max-block-size: 100%;
 }
 .people-post-columns {
   display: grid;
@@ -702,7 +732,7 @@
   margin: 0;
   padding: 0;
   max-block-size: var(--people-grid);
-  overflow: hidden;
+  overflow: auto;
   list-style: none;
 }
 .people-notification {
@@ -710,7 +740,7 @@
   gap: 0.625rem;
   color: inherit;
   text-decoration: none;
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .people-notification:hover {
   background: var(--metro-hover);
@@ -719,6 +749,7 @@
   display: grid;
   align-content: start;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 .people-notification-text .people-muted {
   font-size: var(--metro-caption-size);
@@ -767,11 +798,18 @@
 .people-form-row:not(:has(> :nth-child(3))) {
   grid-template-columns: 7.5rem minmax(0, 1fr);
 }
+.people-form--narrow .people-form-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.people-form--narrow .people-form-row:not(.people-form-address > *) > .people-form-kind {
+  grid-column: 1 / -1;
+}
 .people-form-address .people-form-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .people-form-address {
   display: grid;
+  min-inline-size: 0;
   gap: var(--metro-block-gap);
   margin: 0;
   padding: 0;
@@ -785,6 +823,7 @@
 .people-add-field {
   justify-self: start;
   min-block-size: var(--metro-target);
+  min-inline-size: var(--metro-target);
   padding: 0;
   border: 0;
   color: var(--metro-accent-text);
@@ -803,12 +842,13 @@
 /* Search results, album viewer and linked profiles. */
 
 .people-result-count {
+  display: block;
   margin: 0 0 1.25rem;
   color: var(--metro-muted);
 }
 .people-result-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 15.625rem);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.625rem), 1fr));
   grid-auto-rows: var(--people-tile);
   gap: 0.625rem 1.25rem;
 }
@@ -821,14 +861,14 @@
   margin: 0 0 var(--metro-block-gap);
 }
 .people-flip {
-  block-size: calc(var(--people-band) - 2.125rem);
-  max-inline-size: calc(var(--people-band) * 1.6);
+  block-size: clamp(12rem, calc(var(--people-band) - 2.125rem), 48rem);
+  max-inline-size: max(12rem, calc(var(--people-band) * 1.6));
 }
 .people-flip-photo {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .people-link-columns {
@@ -909,6 +949,7 @@
   color: var(--metro-muted);
   font-size: var(--metro-caption-size);
   line-height: var(--metro-caption-leading);
+  overflow-wrap: anywhere;
 }
 
 /* Narrow views stack the hub sections; let every block take the full width. */
@@ -950,13 +991,15 @@
   grid-template-rows: none;
   grid-template-columns: minmax(0, 1fr);
   block-size: auto;
+  max-inline-size: 34rem;
 }
 .people-page--narrow .metro-page-utilities {
   flex-wrap: wrap;
   gap: var(--metro-block-gap) 1.25rem;
 }
 .people-page--narrow .people-search {
-  inline-size: 100%;
+  flex-basis: 100%;
+  max-inline-size: none;
 }
 
 @media (forced-colors: active) {
@@ -965,6 +1008,11 @@
   }
   .people-favorite-name {
     border-block-start: 1px solid CanvasText;
+  }
+  .people-reaction[aria-pressed="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Button, IconButton, TextField } from "@nmnmcc/metro";
-import { useEffect, useRef } from "react";
-import type { ReactElement } from "react";
+import { useEffect } from "react";
+import type { ReactElement, RefObject } from "react";
 
 import { blocksOf, spanText } from "./documents.js";
 import type { PaperDocument } from "./documents.js";
@@ -202,6 +202,7 @@ export function HighlightColors({
 }
 
 interface FindBarProps {
+  readonly input: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
   readonly query: string;
   readonly total: number;
   readonly index: number;
@@ -211,15 +212,23 @@ interface FindBarProps {
 }
 
 /** The find band across the top of a document: query, match count, and previous and next match. */
-export function FindBar({ query, total, index, onQueryChange, onStep, onClose }: FindBarProps): ReactElement {
-  const input = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+export function FindBar({ input, query, total, index, onQueryChange, onStep, onClose }: FindBarProps): ReactElement {
   useEffect(() => {
     input.current?.focus();
-    if (input.current instanceof HTMLInputElement) input.current.select();
-  }, []);
+    input.current?.select();
+  }, [input]);
   const status = query.trim() ? (total === 0 ? "No matches" : `${index + 1} of ${total}`) : "";
   return (
-    <search className="reader-find" aria-label="Find in document">
+    <search
+      className="reader-find"
+      aria-label="Find in document"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
       <TextField
         ref={input}
         type="search"
@@ -229,12 +238,9 @@ export function FindBar({ query, total, index, onQueryChange, onStep, onClose }:
         fieldClassName="reader-find-field"
         onValueChange={onQueryChange}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             onStep(event.shiftKey ? -1 : 1);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            onClose();
           }
         }}
       />

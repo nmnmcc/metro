@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { ReactElement } from "react";
 
 import { refreshEdition } from "../state.js";
-import { Bars, LoadingBar, NewsPage, SettingsPanes, useAppCharms } from "./chrome.js";
+import { Bars, LoadingBar, MissingPage, SettingsPanes, useAppCharms } from "./chrome.js";
 
 /** Everything around the current page: the loading dots, the bars, the charms and the settings panes. */
 export function Shell(): ReactElement {
@@ -25,9 +25,5 @@ export function Shell(): ReactElement {
 }
 
 export function NotFound(): ReactElement {
-  return (
-    <NewsPage title="Page not found">
-      <p className="news-empty">That page isn’t in this edition.</p>
-    </NewsPage>
-  );
+  return <MissingPage title="Page not found">That page isn’t in this edition.</MissingPage>;
 }

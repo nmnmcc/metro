@@ -55,6 +55,7 @@ export function isPaperTint(value: unknown): value is PaperTint {
 }
 
 export const PAPER_TILE = 512;
+const paperCache = new Map<PaperTexture, Uint8Array<ArrayBuffer>>();
 
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -156,6 +157,8 @@ function weave(x: number, y: number, jitter: number): number {
  * paper takes up water, blue the fibers.
  */
 export function generatePaper(texture: PaperTexture): Uint8Array<ArrayBuffer> {
+  const cached = paperCache.get(texture);
+  if (cached) return cached;
   const next = random(texture.length * 7919 + 17);
   const size = PAPER_TILE;
   const fine = [lattice(64, next), lattice(128, next), lattice(256, next)];
@@ -208,5 +211,6 @@ export function generatePaper(texture: PaperTexture): Uint8Array<ArrayBuffer> {
   for (let index = 0; index < height.length; index += 1) {
     pixels[index * 4] = Math.round((((height[index] ?? 0) - low) / range) * 255);
   }
+  paperCache.set(texture, pixels);
   return pixels;
 }

@@ -39,10 +39,10 @@
   }
   .metro-rich-text-content :where(p) {
     text-indent: var(--metro-rich-text-indent, 0);
-    text-wrap: pretty;
+    text-wrap-style: pretty;
   }
   .metro-rich-text-content :where(h1, h2, h3, h4, h5, h6) {
-    text-wrap: balance;
+    text-wrap-style: balance;
   }
   .metro-rich-text-content :where(img, svg, video, canvas) {
     max-inline-size: 100%;
@@ -58,7 +58,7 @@
    * a line after measurement.
    */
   .metro-rich-text-content [data-metro-continued] {
-    text-wrap: wrap;
+    text-wrap-style: auto;
     text-indent: 0;
     margin-block-start: 0;
     padding-block-start: 0;
@@ -68,7 +68,7 @@
     margin-block-end: 0;
     padding-block-end: 0;
     border-block-end: 0;
-    text-wrap: wrap;
+    text-wrap-style: auto;
   }
   .metro-rich-text-content[data-text-align="justify"] [data-metro-continues] {
     text-align-last: justify;

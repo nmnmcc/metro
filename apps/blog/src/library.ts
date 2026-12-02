@@ -204,9 +204,9 @@ const seeds: readonly Seed[] = [
   },
   {
     id: "field-notebook",
-    title: "A notebook for familiar streets",
+    title: "A field notebook for familiar streets",
     source: "Slow Streets",
-    url: "https://slowstreets.example/a-notebook-for-familiar-streets",
+    url: "https://slowstreets.example/a-field-notebook-for-familiar-streets",
     description: "A simple way to record what changes on the same block over several visits.",
     image: null,
     saved: 98,

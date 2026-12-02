@@ -1,12 +1,12 @@
-import { AppBarButton } from "@nmnmcc/metro";
+import { AppBarButton, RouterLink } from "@nmnmcc/metro";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { topicArticles } from "../content/articles.js";
 import { findTopic } from "../content/catalog.js";
 import { addMyTopic, removeMyTopic, useMyTopics } from "../state.js";
-import { NewsPage, PageBar, RefreshCommand } from "../ui/chrome.js";
-import { ArticleCollection, MissingPage } from "../ui/collection.js";
+import { MissingPage, NewsPage, PageBar, RefreshCommand } from "../ui/chrome.js";
+import { ArticleCollection } from "../ui/collection.js";
 import { Ready } from "../ui/ready.js";
 
 /** A topic's articles, from Topics or a My News section header. */
@@ -21,7 +21,16 @@ export function TopicPage(): ReactElement {
   if (!topic) return <MissingPage title="Topic not found">This topic isn’t in My News anymore.</MissingPage>;
   const articles = topicArticles(topic);
   return (
-    <NewsPage title={topic.name} axis="responsive" className="news-collection-page">
+    <NewsPage
+      title={topic.name}
+      axis="responsive"
+      className="news-collection-page"
+      parent={
+        <RouterLink to={known ? "/topics" : "/my-news"} className="news-text-link metro-target">
+          {known ? "Topics" : "My News"}
+        </RouterLink>
+      }
+    >
       <Ready>
         {articles.length > 0 ? (
           <ArticleCollection label={`Articles about ${topic.name}`} articles={articles} />

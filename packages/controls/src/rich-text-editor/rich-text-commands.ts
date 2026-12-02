@@ -18,16 +18,19 @@ import {
   $getSelection,
   $isElementNode,
   $isLineBreakNode,
+  $isNodeSelection,
   $isRangeSelection,
   $isRootOrShadowRoot,
   $isTextNode,
+  CUT_TAG,
   INDENT_CONTENT_COMMAND,
   OUTDENT_CONTENT_COMMAND,
+  PASTE_TAG,
   REDO_COMMAND,
   SKIP_DOM_SELECTION_TAG,
   UNDO_COMMAND,
 } from "lexical";
-import type { BaseSelection, ElementNode, LexicalEditor, LexicalNode, RangeSelection } from "lexical";
+import type { BaseSelection, ElementNode, LexicalEditor, LexicalNode, RangeSelection, UpdateTag } from "lexical";
 
 import type { AnyRichTextExtension, RichTextCommandContext, RichTextExtension } from "./extension.js";
 import {
@@ -39,7 +42,7 @@ import {
   $isListNode,
   $leaveList,
 } from "./rich-text-nodes.js";
-import type { RichTextListType } from "./rich-text-nodes.js";
+import type { ListItemNode, ListNode, RichTextListType } from "./rich-text-nodes.js";
 
 export type { RichTextListType } from "./rich-text-nodes.js";
 
@@ -153,37 +156,39 @@ export function $blockOf(node: LexicalNode): ElementNode | null {
 
 /** A block of text (not a container of blocks, such as a table). */
 function isTextBlock(block: ElementNode): boolean {
-  return $isListNode(block) || block.getChildren().every((child) => !$isElementNode(child) || child.isInline());
+  return !$isListNode(block) && block.getChildren().every((child) => !$isElementNode(child) || child.isInline());
 }
 
 /** The blocks of text a selection touches, in document order. */
 export function $selectedBlocks(selection: RangeSelection): ElementNode[] {
-  const blocks: ElementNode[] = [];
+  const blocks = new Set<ElementNode>();
   for (const node of selection.getNodes()) {
     const block = $blockOf(node);
-    if (block && isTextBlock(block) && !blocks.includes(block)) blocks.push(block);
+    if (block && isTextBlock(block)) blocks.add(block);
   }
-  return blocks;
+  return [...blocks];
 }
 
 function $toggleList(selection: RangeSelection, type: RichTextListType): void {
   const blocks = $selectedBlocks(selection);
-  const inList = (block: ElementNode): boolean => {
-    const parent = block.getParent();
-    return $isListItemNode(block) && $isListNode(parent) && parent.getListType() === type;
-  };
-  if (blocks.length > 0 && blocks.every(inList)) {
+  if (
+    blocks.every((block) => {
+      const parent = block.getParent();
+      return $isListItemNode(block) && $isListNode(parent) && parent.getListType() === type;
+    })
+  ) {
     for (const block of blocks) if ($isListItemNode(block)) $leaveList(block, false);
     return;
   }
+  const lists = new Map<ListNode, ListItemNode[]>();
   for (const block of blocks) {
     const parent = block.getParent();
     if ($isListItemNode(block) && $isListNode(parent)) {
-      parent.setListType(type);
-      continue;
-    }
-    if ($isListNode(block)) {
-      block.setListType(type);
+      if (parent.getListType() !== type) {
+        const items = lists.get(parent);
+        if (items) items.push(block);
+        else lists.set(parent, [block]);
+      }
       continue;
     }
     const item = $createListItemNode().setIndent(block.getIndent()).setFormat(block.getFormatType());
@@ -191,6 +196,19 @@ function $toggleList(selection: RangeSelection, type: RichTextListType): void {
     const list = $createListNode(type);
     list.append(item);
     block.replace(list);
+  }
+  for (const [list, items] of lists) {
+    if (list.getChildrenSize() === items.length) {
+      list.setListType(type);
+      continue;
+    }
+    const last = items.at(-1);
+    const tail = last?.getNextSiblings() ?? [];
+    const converted = $createListNode(type);
+    list.insertAfter(converted);
+    converted.append(...items);
+    if (tail.length > 0) converted.insertAfter($createListNode(list.getListType()).append(...tail));
+    if (list.getChildrenSize() === 0) list.remove();
   }
 }
 
@@ -243,13 +261,26 @@ function $clearFormatting(selection: RangeSelection): void {
   selection.setStyle("");
 }
 
-/** Read the formats at the selection; `undefined` when the editor has no text selection. */
+/** Read the formats at the selection; `undefined` when the editor has no selection. */
 export function $readFormats(
   history: { canUndo: boolean; canRedo: boolean },
   extensions: readonly AnyRichTextExtension[] = [],
 ): RichTextFormatState | undefined {
   const selection = $getSelection();
-  if (!$isRangeSelection(selection)) return undefined;
+  if (!selection) return undefined;
+  const text = $isRangeSelection(selection);
+  const extensionStates = Object.fromEntries(
+    extensions.map((extension) => [
+      extension.name,
+      (extension.$readSelectionState
+        ? extension.$readSelectionState(selection)
+        : text
+          ? extension.$readState?.(selection)
+          : null) ?? null,
+    ]),
+  );
+  if (!text)
+    return { ...emptyFormatState, ...history, collapsed: selection.isCollapsed(), extensions: extensionStates };
   const style = (property: string): string | null =>
     $getSelectionStyleValueForProperty(selection, property, "") || null;
   const anchor = selection.anchor.getNode();
@@ -273,9 +304,7 @@ export function $readFormats(
     collapsed: selection.isCollapsed(),
     canUndo: history.canUndo,
     canRedo: history.canRedo,
-    extensions: Object.fromEntries(
-      extensions.map((extension) => [extension.name, extension.$readState?.(selection) ?? null]),
-    ),
+    extensions: extensionStates,
   };
 }
 
@@ -349,17 +378,19 @@ export function createRichTextCommands(
   getFormats: () => RichTextFormatState,
   options: { extensions?: readonly AnyRichTextExtension[]; plainPaste?: () => boolean } = {},
 ): RichTextEditorCommands {
-  const update = (change: (selection: BaseSelection) => void): void => {
+  const update = (change: (selection: BaseSelection) => void, tag?: UpdateTag): void => {
     if (!editor.isEditable()) return;
     const root = editor.getRootElement();
     const focused = root?.contains(root.ownerDocument.activeElement) ?? false;
+    const tags = focused ? [] : [SKIP_DOM_SELECTION_TAG];
+    if (tag) tags.push(tag);
     editor.update(
       () => {
         if ($getSelection() === null) $getRoot().selectEnd();
         const selection = $getSelection();
         if (selection) change(selection);
       },
-      focused ? undefined : { tag: SKIP_DOM_SELECTION_TAG },
+      { tag: tags },
     );
   };
   const run = (change: (selection: RangeSelection) => void): void =>
@@ -376,11 +407,11 @@ export function createRichTextCommands(
   const extensionCommands = new Map<AnyRichTextExtension, object>();
   for (const extension of options.extensions ?? [])
     extensionCommands.set(extension, extension.commands?.(context) ?? {});
-  const copy = async (): Promise<boolean> => {
-    const data = editor.getEditorState().read(() => $getClipboardDataFromSelection(), { editor });
+  const copy = async (state = editor.getEditorState()): Promise<boolean> => {
+    const data = state.read(() => $getClipboardDataFromSelection(), { editor });
     const text = data["text/plain"];
-    if (!text) return false;
     const html = data["text/html"];
+    if (!text && !html) return false;
     await navigator.clipboard.write([
       new ClipboardItem({
         "text/plain": new Blob([text], { type: "text/plain" }),
@@ -432,7 +463,15 @@ export function createRichTextCommands(
       await copy();
     },
     cut: async () => {
-      if (editor.isEditable() && (await copy())) run((selection) => selection.removeText());
+      if (!editor.isEditable()) return;
+      const state = editor.getEditorState();
+      const copied = state.read(() => $getSelection());
+      if (!($isRangeSelection(copied) || $isNodeSelection(copied)) || !(await copy(state))) return;
+      update((selection) => {
+        if (editor.getEditorState() !== state || !selection.is(copied)) return;
+        if ($isRangeSelection(selection)) selection.removeText();
+        else if ($isNodeSelection(selection)) for (const node of selection.getNodes()) node.remove();
+      }, CUT_TAG);
     },
     paste: async () => {
       if (!editor.isEditable()) return;
@@ -440,7 +479,7 @@ export function createRichTextCommands(
       update((selection) => {
         if (options.plainPaste?.()) $insertDataTransferForPlainText(transfer, selection);
         else $insertDataTransferForRichText(transfer, selection, editor);
-      });
+      }, PASTE_TAG);
     },
     undo: () => {
       // oxlint-disable-next-line unicorn/no-useless-undefined -- The command takes a void payload.

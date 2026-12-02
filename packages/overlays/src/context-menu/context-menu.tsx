@@ -21,7 +21,7 @@ import type {
 } from "react";
 
 import { MenuContext } from "../menu/menu-context.js";
-import { anchorName, domId, screenRect } from "../shared/dom.js";
+import { anchorName, domId, providerOf, screenRect } from "../shared/dom.js";
 import { PopupPortal } from "../shared/popup-portal.js";
 import { usePopoverState } from "../shared/use-popover.js";
 import { unfoldMenu, zoomOutPage } from "./phone-motion.js";
@@ -68,6 +68,7 @@ export interface ContextMenuProps extends Omit<ComponentPropsWithRef<"div">, "ch
 interface Request {
   readonly rect: { x: number; y: number; width: number; height: number };
   readonly point: boolean;
+  readonly invoker?: HTMLElement | null | undefined;
 }
 
 interface Contact {
@@ -82,6 +83,10 @@ function prefersNativeMenu(target: EventTarget): boolean {
   return target instanceof Element && target.closest(nativeEditing) !== null;
 }
 
+function focusTarget(target: Element): HTMLElement | null {
+  return target.closest<HTMLElement>("button:not(:disabled), a[href], [tabindex]:not(:disabled)");
+}
+
 function fromAnchor({ x, y, width, height }: ContextMenuAnchor): Request {
   return { rect: { x, y, width: width ?? 0, height: height ?? 0 }, point: width === undefined && height === undefined };
 }
@@ -93,12 +98,12 @@ function focusFirstCommand(menu: HTMLElement): void {
 function positionPhoneMenu(
   menu: HTMLElement,
   portal: HTMLElement,
-  owner: HTMLElement | null,
+  ownerBox: DOMRect | undefined,
   target: Request | null,
 ): PhoneMenuFrame {
   const screen = screenRect(portal);
   const wp = Number(getComputedStyle(menu).getPropertyValue("--metro-wp").replace("px", "")) || 1;
-  const ownerBox = owner?.getBoundingClientRect();
+  const region = target && !target.point ? target.rect : ownerBox;
   const point = target?.point ? { x: target.rect.x, y: target.rect.y } : undefined;
   const landscapeWidth = 480 * wp;
   Object.assign(menu.style, {
@@ -109,11 +114,7 @@ function positionPhoneMenu(
   const frame = placePhoneMenu({
     screen,
     menuHeight: menu.offsetHeight,
-    owner: ownerBox
-      ? { top: ownerBox.top, height: ownerBox.height }
-      : target
-        ? { top: target.rect.y, height: target.rect.height }
-        : undefined,
+    owner: region && { left: region.x, top: region.y, width: region.width, height: region.height },
     point,
     landscapeWidth,
   });
@@ -169,6 +170,7 @@ export function ContextMenu({
   const menuId = domId(reactId, "menu");
   const anchorId = anchorName(reactId);
   const owner = useRef<HTMLDivElement | null>(null);
+  const invoker = useRef<HTMLElement | null>(null);
   const pageZoom = useRef<PageZoom | null>(null);
   const releasingZoom = useRef<PageZoom | null>(null);
   const unfolding = useRef<AbortController | null>(null);
@@ -202,11 +204,18 @@ export function ContextMenu({
     onOpenChange,
     anchored: !phone,
     source: (element) => {
-      const active = element.ownerDocument.activeElement;
-      if (active instanceof HTMLElement && owner.current?.contains(active)) return active;
-      const contact = captureOnOpen.current?.target.closest<HTMLElement>("button, a[href], [tabindex]");
-      if (contact && owner.current?.contains(contact)) return contact;
-      return owner.current ?? undefined;
+      const document = element.ownerDocument;
+      const active = document.activeElement;
+      const focused =
+        active instanceof HTMLElement && active !== document.body && !element.contains(active) ? active : null;
+      const target = captureOnOpen.current?.target;
+      const ownerInvoker =
+        focused && owner.current?.contains(focused)
+          ? focused
+          : (request?.invoker ?? (target && focusTarget(target)) ?? (owner.current && focusTarget(owner.current)));
+      const lastInvoker = invoker.current?.isConnected ? invoker.current : null;
+      invoker.current = ownerInvoker ?? focused ?? lastInvoker;
+      return ownerInvoker ?? owner.current ?? invoker.current ?? undefined;
     },
     onShow: (element) => {
       pageZoom.current?.resume();
@@ -216,6 +225,7 @@ export function ContextMenu({
     onBeforeHide: () => pageZoom.current?.reveal(),
     onHide: () => {
       capturedPointer.current = null;
+      invoker.current = null;
       unfolding.current?.abort();
       const zoomed = pageZoom.current;
       pageZoom.current = null;
@@ -231,7 +241,14 @@ export function ContextMenu({
   const { element: surface, open: menuOpen, setOpen } = popover;
   const close = useCallback(() => setOpen(false), [setOpen]);
   const context = useMemo(() => ({ close }), [close]);
-  const keyboard = useMenuKeyboard(close);
+  const keyboard = useMenuKeyboard(
+    close,
+    () => {
+      pageZoom.current?.reveal();
+      return invoker.current;
+    },
+    surface,
+  );
   const ownerRef = useMemo(() => mergeRefs(ref, owner), [ref]);
 
   const openAt = (next: Request): void => {
@@ -268,8 +285,9 @@ export function ContextMenu({
     const menu = popover.element;
     if (!phone || !popover.open || !menu || !portal) return;
     const showBackdrop = (animateEnter: boolean, leaving?: PageZoom | null): void => {
-      const frame = positionPhoneMenu(menu, portal, owner.current, position);
-      pageZoom.current = leaving?.resume() ? leaving : zoomOutPage(owner.current, portal, { zoom, dim, animateEnter });
+      const backdrop = leaving?.resume() ? leaving : zoomOutPage(owner.current, portal, { zoom, dim, animateEnter });
+      pageZoom.current = backdrop;
+      const frame = positionPhoneMenu(menu, portal, backdrop.ownerBox, position);
       if (!animateEnter) return;
       const list = menu.querySelector<HTMLElement>(".metro-context-menu-list");
       const far = menu.querySelector<HTMLElement>(
@@ -281,21 +299,39 @@ export function ContextMenu({
         void unfoldMenu(menu, list, far, controller.signal);
       }
     };
-    if (!pageZoom.current) {
+    if (pageZoom.current) {
+      positionPhoneMenu(menu, portal, pageZoom.current.ownerBox, position);
+    } else {
       const leaving = releasingZoom.current;
       releasingZoom.current = null;
       showBackdrop(popover.animateEnter, leaving);
     }
 
+    let screen = screenRect(portal);
     const resize = (): void => {
       if (!menu.matches(":popover-open")) return;
+      const next = screenRect(portal);
+      if (
+        next.left === screen.left &&
+        next.top === screen.top &&
+        next.width === screen.width &&
+        next.height === screen.height
+      )
+        return;
+      screen = next;
       unfolding.current?.abort();
       pageZoom.current?.dispose();
       showBackdrop(false);
     };
     const viewport = menu.ownerDocument.defaultView;
+    const provider = providerOf(portal);
+    const observer = new ResizeObserver(resize);
+    if (provider) observer.observe(provider);
     viewport?.addEventListener("resize", resize);
-    return () => viewport?.removeEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener("resize", resize);
+    };
   }, [dim, phone, popover.animateEnter, popover.element, popover.open, portal, position, zoom]);
 
   useLayoutEffect(() => {
@@ -314,7 +350,8 @@ export function ContextMenu({
     delay: phone ? 1000 : 500,
     onHold: ({ x, y }) => {
       captureOnOpen.current = holdContact.current;
-      openAt({ rect: { x, y, width: 0, height: 0 }, point: true });
+      const targeted = holdContact.current?.target;
+      openAt({ rect: { x, y, width: 0, height: 0 }, point: true, invoker: targeted && focusTarget(targeted) });
       if (surface?.matches(":popover-open")) captureHold(surface);
     },
   });
@@ -324,7 +361,11 @@ export function ContextMenu({
     if (event.defaultPrevented || disabled || prefersNativeMenu(event.target)) return;
     event.preventDefault();
     if (event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === "touch") return;
-    const next = { rect: { x: event.clientX, y: event.clientY, width: 0, height: 0 }, point: true };
+    const next = {
+      rect: { x: event.clientX, y: event.clientY, width: 0, height: 0 },
+      point: true,
+      invoker: event.target instanceof Element ? focusTarget(event.target) : null,
+    };
     // WebKit can light-dismiss the current popover on release after firing contextmenu.
     if (menuOpen && (event.buttons & 2) !== 0) pendingRightClick.current = next;
     else openAt(next);
@@ -333,27 +374,32 @@ export function ContextMenu({
   const handlePointerDown = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
     pendingRightClick.current = null;
     onPointerDown?.(event);
-    if (event.defaultPrevented || disabled || prefersNativeMenu(event.target)) return;
+    if (event.defaultPrevented || disabled || event.button !== 0 || prefersNativeMenu(event.target)) return;
+    if (event.target instanceof Element && event.target.closest(".metro-context-menu-owner") !== event.currentTarget)
+      return;
     if (event.isPrimary && event.pointerType !== "mouse" && event.target instanceof Element) {
       holdContact.current = { target: event.target, pointerId: event.pointerId };
     }
     hold.onPointerDown(event);
   });
+  const clearContact = (pointerId: number): void => {
+    if (holdContact.current?.pointerId === pointerId) holdContact.current = null;
+    if (captureOnOpen.current?.pointerId === pointerId) captureOnOpen.current = null;
+  };
   const handlePointerUp = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
     onPointerUp?.(event);
-    hold.onPointerUp();
-    holdContact.current = null;
-    captureOnOpen.current = null;
+    hold.onPointerUp(event);
+    clearContact(event.pointerId);
     if (event.button !== 2) return;
     const next = pendingRightClick.current;
     pendingRightClick.current = null;
     if (next && !disabled && !event.defaultPrevented) openAt(next);
   });
-  const cancelPress = useEvent(() => {
-    pendingRightClick.current = null;
-    holdContact.current = null;
-    captureOnOpen.current = null;
-    hold.onPointerCancel();
+  const cancelPress = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.isPrimary) pendingRightClick.current = null;
+    clearContact(event.pointerId);
+    if (event.type === "pointerleave") hold.onPointerLeave(event);
+    else hold.onPointerCancel(event);
   });
   const handleMenuPointerUp = useEvent((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerId !== capturedPointer.current) return;
@@ -378,7 +424,11 @@ export function ContextMenu({
     event.preventDefault();
     const target = event.target instanceof Element ? event.target : event.currentTarget;
     const box = target.getBoundingClientRect();
-    openAt({ rect: { x: box.x, y: box.y, width: box.width, height: box.height }, point: false });
+    openAt({
+      rect: { x: box.x, y: box.y, width: box.width, height: box.height },
+      point: false,
+      invoker: focusTarget(target),
+    });
   });
 
   const menuContent = <MenuContext value={context}>{items}</MenuContext>;

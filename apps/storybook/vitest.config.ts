@@ -29,7 +29,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(channel ? { launchOptions: { channel } } : {}),
+            provider: playwright(),
             instances: [
               {
                 browser: "chromium",

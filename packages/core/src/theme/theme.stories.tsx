@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 
+import { useMetroTheme } from "../provider/environment.js";
 import { MetroProvider } from "../provider/metro-provider.js";
 import { MetroPortal } from "../provider/portal.js";
 import { accentColors, accentNames } from "./accents.js";
@@ -171,6 +172,66 @@ export const NestedTheme: Story = {
   },
 };
 
+function InheritedTheme(): ReactElement {
+  return <p>Inherited theme: {useMetroTheme()}</p>;
+}
+
+export const ThemeInNestedProvider: Story = {
+  render: () => (
+    <MetroProvider theme="light">
+      <div className="metro-theme--dark" data-testid="theme-override">
+        <p>Dark section</p>
+        <MetroProvider>
+          <InheritedTheme />
+        </MetroProvider>
+      </div>
+    </MetroProvider>
+  ),
+  play: async ({ canvas }) => {
+    await expect(getComputedStyle(canvas.getByTestId("theme-override")).colorScheme).toBe("dark");
+    await expect(getComputedStyle(canvas.getByText("Inherited theme: light")).colorScheme).toBe("light");
+  },
+};
+
+export const KeyboardViewport: Story = {
+  render: () => (
+    <MetroProvider data-testid="keyboard-provider">
+      <label>
+        Draft <input />
+      </label>
+      <label>
+        Published text <input readOnly value="Sea air" />
+      </label>
+    </MetroProvider>
+  ),
+  play: async ({ canvas }) => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const provider = canvas.getByTestId("keyboard-provider");
+    const offset = (): string => provider.style.getPropertyValue("--metro-keyboard-offset");
+    let top = 0;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, get: () => window.innerHeight - 160 },
+      offsetTop: { configurable: true, get: () => top },
+    });
+    try {
+      canvas.getByRole("textbox", { name: "Draft" }).focus();
+      await waitFor(() => expect(offset()).toBe("160px"));
+
+      top = 60;
+      viewport.dispatchEvent(new Event("scroll"));
+      await waitFor(() => expect(offset()).toBe("100px"));
+
+      canvas.getByRole("textbox", { name: "Published text" }).focus();
+      await waitFor(() => expect(offset()).toBe("0px"));
+    } finally {
+      Reflect.deleteProperty(viewport, "height");
+      Reflect.deleteProperty(viewport, "offsetTop");
+      viewport.dispatchEvent(new Event("resize"));
+    }
+  },
+};
+
 /**
  * `.metro-theme--dark`, `.metro-theme--light` and `.metro-on-media` switch the theme for a subtree without a nested
  * provider. Use them for text and controls laid over a photo. Portaled overlays still follow the provider.
@@ -181,7 +242,7 @@ export const SubtreeTheme: Story = {
       <div className="metro-theme--dark" data-testid="dark" style={{ background: "var(--metro-canvas)", padding: 20 }}>
         <p className="metro-type--subtitle">Dark section</p>
       </div>
-      <div className="metro-on-media" data-testid="media" style={{ backgroundColor: "#3a6e8f", padding: 20 }}>
+      <div className="metro-on-media" data-testid="media" style={{ backgroundColor: "white", padding: 20 }}>
         <p className="metro-on-media--scrim metro-type--subtitle" data-testid="scrim" style={{ padding: 10 }}>
           Over a photo
         </p>
@@ -196,6 +257,6 @@ export const SubtreeTheme: Story = {
     await expect(getComputedStyle(dark).color).toBe("rgb(255, 255, 255)");
     await expect(getComputedStyle(dark).backgroundColor).toBe("rgb(29, 29, 29)");
     await expect(getComputedStyle(media).color).toBe("rgb(255, 255, 255)");
-    await expect(getComputedStyle(canvas.getByTestId("scrim")).backgroundColor).toBe("rgba(0, 0, 0, 0.4)");
+    await expect(getComputedStyle(canvas.getByTestId("scrim")).backgroundColor).toBe("rgba(0, 0, 0, 0.76)");
   },
 };

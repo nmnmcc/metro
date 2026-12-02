@@ -9,6 +9,7 @@ export type MediaPlayerState = "empty" | "loading" | "buffering" | "playing" | "
 export type MediaSignal =
   | "emptied"
   | "loadstart"
+  | "suspend"
   | "loadedmetadata"
   | "play"
   | "playing"
@@ -39,15 +40,17 @@ export function nextMediaState(
     case "emptied":
     case "loadstart":
       return media.hasSource ? "loading" : "empty";
+    case "suspend":
+      return previous === "loading" && media.paused ? "paused" : previous;
     case "loadedmetadata":
-      if (previous === "error") return previous;
+      if (previous === "error" || previous === "stopped") return previous;
       return media.paused ? "paused" : media.readyState >= HAVE_FUTURE_DATA ? "playing" : "buffering";
     case "play":
       return media.readyState >= HAVE_FUTURE_DATA ? "playing" : "buffering";
     case "playing":
       return "playing";
     case "waiting":
-      return media.paused ? previous : "buffering";
+      return media.paused || media.readyState >= HAVE_FUTURE_DATA ? previous : "buffering";
     case "pause":
       // `pause` also follows `ended` and `stop()`, and can precede the first frame; those states stay.
       if (
@@ -64,9 +67,12 @@ export function nextMediaState(
     case "error":
       return "error";
     case "stop":
-      return media.hasSource ? "stopped" : "empty";
+      return previous === "error" ? previous : media.hasSource ? "stopped" : "empty";
     case "seeked":
-      if (previous === "buffering") return media.paused ? "paused" : "playing";
+      if (previous === "buffering") {
+        if (media.paused) return "paused";
+        return media.readyState >= HAVE_FUTURE_DATA ? "playing" : previous;
+      }
       if (previous === "ended" && media.paused) return "paused";
       return previous;
   }

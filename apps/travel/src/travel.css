@@ -30,11 +30,16 @@
 
 /* Top navigation bar: picture tiles aligned with the page's content margin. */
 .travel-nav-bar {
-  padding-inline: 7.5rem;
+  padding-inline: 1.25rem;
 }
-@container metro (width < 48em) {
+@container metro (width >= 48em) {
   .travel-nav-bar {
-    padding-inline: 1.25rem;
+    padding-inline: 3.75rem;
+  }
+}
+@container metro (width >= 80em) {
+  .travel-nav-bar {
+    padding-inline: 7.5rem;
   }
 }
 
@@ -56,7 +61,7 @@
   inset-block-end: 0;
   display: grid;
   padding: 0.375rem 0.625rem 0.5rem;
-  background: var(--metro-scrim);
+  background: color-mix(in srgb, var(--metro-canvas) 80%, transparent);
 }
 .travel-tile-title {
   font-size: var(--metro-subtitle-size);
@@ -104,6 +109,11 @@
 .travel-hero-hub {
   --metro-hub-hero-size: calc(100cqi - 15rem);
 }
+.travel-hero {
+  display: grid;
+  block-size: auto;
+  min-block-size: clamp(25rem, 62dvh, 34rem);
+}
 .travel-hero::before {
   content: "";
   position: absolute;
@@ -114,8 +124,12 @@
   pointer-events: none;
 }
 .travel-hero-cycle {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  min-inline-size: 0;
+  padding-block-start: var(--metro-content-top);
   background: var(--metro-canvas);
 }
 .travel-hero-photo {
@@ -128,15 +142,19 @@
   opacity: 1;
 }
 .travel-hero-caption {
-  position: absolute;
-  inset-inline-start: var(--metro-page-start);
-  inset-block-end: calc(3.75rem + var(--metro-bar-bottom-inset, 0px));
+  position: relative;
   z-index: 1;
   display: grid;
-  justify-items: start;
+  min-inline-size: 0;
   max-inline-size: min(36rem, calc(100% - 2 * var(--metro-page-start)));
+  margin-inline-start: var(--metro-page-start);
+  margin-block-end: calc(3.75rem + var(--metro-bar-bottom-inset, 0px));
   padding: 1rem 1.25rem 1.125rem;
-  background: var(--metro-scrim);
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--metro-canvas) 80%, transparent);
+}
+.travel-hero-caption:has(.travel-hero-rotation) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .travel-hero-kicker {
   margin: 0;
@@ -179,24 +197,33 @@
   text-decoration: underline;
 }
 .travel-hero-dots {
-  position: absolute;
-  inset-inline-end: var(--metro-page-start);
-  inset-block-end: calc(3.75rem + var(--metro-bar-bottom-inset, 0px));
-  z-index: 1;
+  grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--metro-target-gap);
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
+.travel-hero-rotation,
 .travel-hero-dot {
   display: grid;
   place-items: center;
-  inline-size: 1.75rem;
-  block-size: 3rem;
+  inline-size: var(--metro-target);
+  block-size: var(--metro-target);
   padding: 0;
   border: 0;
+  color: inherit;
   background: none;
   cursor: pointer;
+}
+.travel-hero-rotation {
+  margin-inline-start: var(--metro-target-gap);
+}
+.travel-hero-rotation:hover,
+.travel-hero-dot:hover {
+  background: var(--metro-hover);
 }
 .travel-hero-dot::before {
   content: "";
@@ -207,63 +234,80 @@
 .travel-hero-dot[aria-pressed="true"]::before {
   background: var(--metro-text);
 }
+@media (prefers-reduced-motion: reduce) {
+  .travel-hero-photo {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .travel-hero-caption {
+    background: Canvas;
+  }
+  .travel-hero-dot[aria-pressed="true"]::before {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+}
 
 /* Wide: the hub pans sideways; the hero fills the window's height from its start edge. */
-@container metro (width >= 80em) {
-  /* Three rows fill a hero hub between the content top and the page's bottom margin. */
-  .travel-hero-hub {
-    --travel-row: calc((100dvh - 8.75rem - 3.625rem - 3.75rem - 1.25rem) / 3);
-  }
-  .travel-hero-hub > .metro-hub-sections > .travel-section:last-child {
-    padding-inline-end: var(--metro-page-start);
-  }
-  .travel-hero-caption {
-    inset-inline-start: var(--metro-page-start);
-  }
+@media (height >= 48rem) {
+  @container metro (width >= 80em) {
+    /* Three rows fill a hero hub between the content top and the page's bottom margin. */
+    .travel-hero-hub {
+      --travel-row: calc((100dvh - 8.75rem - 3.625rem - 3.75rem - 1.25rem) / 3);
+    }
+    .travel-hero-hub > .metro-hub-sections > .travel-section:last-child {
+      padding-inline-end: var(--metro-page-start);
+    }
+    .travel-hero {
+      min-block-size: 0;
+    }
 
-  .travel-tile-grid {
-    grid-auto-flow: column;
-    grid-template-rows: repeat(3, var(--travel-row));
-    grid-template-columns: none;
-    grid-auto-columns: 15.625rem;
-  }
-  .travel-featured-grid > .travel-tile--large {
-    grid-row: span 2;
-    grid-column: span 2;
-  }
-  .travel-panorama-grid {
-    grid-auto-columns: calc(2 * var(--travel-row));
-  }
-  .travel-panorama-grid--all {
-    grid-auto-columns: calc(2 * var(--travel-row));
-  }
-  .travel-place-grid {
-    grid-auto-columns: 19.375rem;
-  }
-  .travel-photo-mosaic {
-    grid-auto-columns: calc(1.5 * var(--travel-row));
-  }
-  .travel-photo-mosaic > :first-child {
-    grid-row: span 2;
-    grid-column: span 2;
-  }
-  .travel-photo-wall {
-    grid-auto-columns: calc(1.5 * var(--travel-row));
-  }
-  .travel-photo-wall > :nth-child(5n + 1) {
-    grid-row: span 2;
-    grid-column: span 2;
-  }
-  .travel-panoramas .metro-pan,
-  .travel-photos-page .metro-pan,
-  .travel-places-page .metro-pan,
-  .travel-guide-page .metro-pan {
-    block-size: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
-  }
-  .travel-panoramas .travel-tile-grid,
-  .travel-photos-page .travel-tile-grid,
-  .travel-places-page .travel-tile-grid {
-    grid-template-rows: repeat(3, calc((100dvh - var(--metro-content-top) - var(--metro-page-bottom) - 2.5rem) / 3));
+    .travel-tile-grid {
+      grid-auto-flow: column;
+      grid-template-rows: repeat(3, var(--travel-row));
+      grid-template-columns: none;
+      grid-auto-columns: 15.625rem;
+    }
+    .travel-featured-grid > .travel-tile--large {
+      grid-row: span 2;
+      grid-column: span 2;
+    }
+    .travel-panorama-grid {
+      grid-auto-columns: calc(2 * var(--travel-row));
+    }
+    .travel-panorama-grid--all {
+      grid-auto-columns: calc(2 * var(--travel-row));
+    }
+    .travel-place-grid {
+      grid-auto-columns: 19.375rem;
+    }
+    .travel-photo-mosaic {
+      grid-auto-columns: calc(1.5 * var(--travel-row));
+    }
+    .travel-photo-mosaic > :first-child {
+      grid-row: span 2;
+      grid-column: span 2;
+    }
+    .travel-photo-wall {
+      grid-auto-columns: calc(1.5 * var(--travel-row));
+    }
+    .travel-photo-wall > :nth-child(5n + 1) {
+      grid-row: span 2;
+      grid-column: span 2;
+    }
+    .travel-panoramas .metro-pan,
+    .travel-photos-page .metro-pan,
+    .travel-places-page .metro-pan,
+    .travel-guide-page .metro-pan {
+      block-size: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
+    }
+    .travel-panoramas .travel-tile-grid,
+    .travel-photos-page .travel-tile-grid,
+    .travel-places-page .travel-tile-grid {
+      grid-template-rows: repeat(3, calc((100dvh - var(--metro-content-top) - var(--metro-page-bottom) - 2.5rem) / 3));
+    }
   }
 }
 
@@ -311,27 +355,29 @@
   font-size: var(--metro-caption-size);
   line-height: var(--metro-caption-leading);
 }
-@container metro (width >= 80em) {
-  .travel-magazine {
-    grid-template-columns: 30rem 25rem;
-    align-items: start;
-  }
-  .travel-magazine-lead {
-    block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap));
-  }
-  /* The articles spread down the lead's height and never run past it. */
-  .travel-magazine-list {
-    block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap));
-    align-content: space-between;
-    gap: var(--travel-gap);
-  }
-  /* The links run down two columns so the section stays within the hub's height. */
-  .travel-web-list {
-    grid-template-rows: repeat(4, auto);
-    grid-auto-flow: column;
-    grid-auto-columns: 22.5rem;
-    column-gap: var(--metro-list-gap);
-    inline-size: max-content;
+@media (height >= 48rem) {
+  @container metro (width >= 80em) {
+    .travel-magazine {
+      grid-template-columns: 30rem 25rem;
+      align-items: start;
+    }
+    .travel-magazine-lead {
+      block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap));
+    }
+    /* The articles spread down the lead's height and never run past it. */
+    .travel-magazine-list {
+      block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap));
+      align-content: space-between;
+      gap: var(--travel-gap);
+    }
+    /* The links run down two columns so the section stays within the hub's height. */
+    .travel-section .travel-web-list {
+      grid-template-rows: repeat(4, auto);
+      grid-auto-flow: column;
+      grid-auto-columns: 22.5rem;
+      column-gap: var(--metro-list-gap);
+      inline-size: max-content;
+    }
   }
 }
 
@@ -460,6 +506,9 @@
   inline-size: 100%;
   block-size: 100%;
 }
+.travel-map-art:dir(rtl) {
+  scale: -1 1;
+}
 .travel-map-land {
   fill: color-mix(in srgb, var(--metro-chrome) 80%, var(--metro-canvas));
 }
@@ -497,12 +546,21 @@
 }
 .travel-map-pins li {
   position: absolute;
+  inset-inline-start: clamp(1.625rem, var(--travel-pin-x), 100% - 1.625rem);
+  inset-block-start: clamp(1.625rem, var(--travel-pin-y), 100% - 1.625rem);
   translate: -50% -50%;
 }
 .travel-map-pins li:dir(rtl) {
   translate: 50% -50%;
 }
 .travel-map-pin {
+  display: grid;
+  place-items: center;
+  inline-size: var(--metro-target);
+  block-size: var(--metro-target);
+  text-decoration: none;
+}
+.travel-map-pin-glyph {
   display: grid;
   place-items: center;
   min-inline-size: 2rem;
@@ -515,20 +573,24 @@
   text-decoration: none;
   outline: 2px solid var(--metro-canvas);
 }
-.travel-map-pin[data-kind="hotels"],
+.travel-map-pins [data-kind="hotels"] .travel-map-pin-glyph,
 .travel-map-legend [data-kind="hotels"]::before {
   color: var(--metro-canvas);
   background: var(--metro-text);
 }
-.travel-map-pin[data-kind="restaurants"],
+.travel-map-pins [data-kind="restaurants"] .travel-map-pin-glyph,
 .travel-map-legend [data-kind="restaurants"]::before {
   color: var(--metro-canvas);
   background: var(--metro-muted);
 }
-.travel-map-pin:hover,
-.travel-map-pin:focus-visible {
-  outline: 3px solid var(--metro-focus);
+.travel-map-pin:hover .travel-map-pin-glyph {
+  outline-color: var(--metro-focus);
+}
+.travel-map-pins li:focus-within {
   z-index: 1;
+}
+.travel-map-pin:focus-visible {
+  outline-offset: -2px;
 }
 .travel-map-legend {
   display: flex;
@@ -548,10 +610,12 @@
   block-size: 0.75rem;
   background: var(--metro-accent);
 }
-@container metro (width >= 80em) {
-  .travel-map-section .travel-map {
-    inline-size: auto;
-    block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap) - 2.5rem);
+@media (height >= 48rem) {
+  @container metro (width >= 80em) {
+    .travel-map-section .travel-map {
+      inline-size: auto;
+      block-size: calc(3 * var(--travel-row) + 2 * var(--travel-gap) - 2.5rem);
+    }
   }
 }
 
@@ -594,31 +658,33 @@
   }
 }
 /* Wide: two rows of short topics, with the weather chart filling the full height beside them. */
-@container metro (width >= 80em) {
-  .travel-guide-page .travel-guide-row {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-auto-columns: 25rem;
-    grid-auto-flow: column;
-    gap: var(--metro-row-gap) var(--metro-list-gap);
-    block-size: 100%;
-    align-items: start;
-  }
-  #overview {
-    grid-area: 1 / 1;
-  }
-  #history {
-    grid-area: 2 / 1;
-  }
-  #getting-around {
-    grid-area: 2 / 2;
-  }
-  #currency {
-    grid-area: 1 / 2;
-  }
-  #weather {
-    grid-area: 1 / 3 / span 2;
-    inline-size: 32rem;
+@media (height >= 48rem) {
+  @container metro (width >= 80em) {
+    .travel-guide-page .travel-guide-row {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-auto-columns: 25rem;
+      grid-auto-flow: column;
+      gap: var(--metro-row-gap) var(--metro-list-gap);
+      block-size: 100%;
+      align-items: start;
+    }
+    #overview {
+      grid-area: 1 / 1;
+    }
+    #history {
+      grid-area: 2 / 1;
+    }
+    #getting-around {
+      grid-area: 2 / 2;
+    }
+    #currency {
+      grid-area: 1 / 2;
+    }
+    #weather {
+      grid-area: 1 / 3 / span 2;
+      inline-size: 32rem;
+    }
   }
 }
 
@@ -720,9 +786,37 @@
   font-size: var(--metro-caption-size);
 }
 
+/* The wide columns need enough height for their content. Keep short windows vertically scrollable. */
+@media (height < 48rem) {
+  @container metro (width >= 80em) {
+    .travel-app .metro-pan--responsive {
+      display: block;
+      block-size: auto;
+      overflow: visible;
+      padding-block: 0;
+    }
+    .travel-app .metro-pan--responsive > .metro-pan-content {
+      display: grid;
+      gap: var(--metro-list-gap);
+      min-inline-size: 0;
+      inline-size: auto;
+    }
+    .travel-app .metro-page[data-hero]:has(.travel-hero-hub) {
+      padding-block-end: var(--metro-page-bottom);
+    }
+    .travel-app .metro-page[data-hero] .travel-hero-hub > .metro-hub-sections > .travel-section {
+      padding-block: var(--metro-row-gap) 0;
+    }
+    .travel-hero-hub > .metro-hub-sections > .travel-hero {
+      inline-size: auto;
+      margin-inline: calc(-1 * var(--metro-page-start));
+    }
+  }
+}
+
 /* Destinations: the grouped grid fills the content area and pans sideways. */
 @container metro (width >= 48em) {
-  .travel-destinations-zoom {
+  .travel-destinations-zoom.metro-semantic-zoom--responsive {
     block-size: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
   }
 }
@@ -790,7 +884,8 @@
 
 /* Magazine article: columns that pan sideways on wide screens. */
 .travel-article {
-  outline-offset: -2px;
+  display: grid;
+  gap: var(--metro-list-gap);
 }
 .travel-article-lead {
   display: grid;
@@ -819,30 +914,35 @@
   margin: 0 0 1rem;
   break-inside: avoid-column;
 }
-.travel-article-page .travel-article {
-  display: grid;
-  gap: var(--metro-list-gap);
-  padding-inline: var(--metro-page-start);
+.travel-article-body {
+  max-inline-size: 65ch;
 }
-@container metro (width >= 80em) {
-  .travel-article-page .travel-article {
-    display: flex;
-    block-size: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .travel-article-lead {
-    flex: none;
-    inline-size: 30rem;
-  }
-  .travel-article-body {
-    flex: none;
-    block-size: 100%;
-    column-width: 22.5rem;
-    column-gap: var(--metro-list-gap);
-    column-fill: auto;
-    inline-size: max-content;
-    padding-inline-end: var(--metro-page-start);
+@media (height >= 48rem) {
+  @container metro (width >= 80em) {
+    .travel-article-pan {
+      block-size: calc(100dvh - var(--metro-content-top) - var(--metro-page-bottom));
+    }
+    .travel-article-pan > .metro-pan-content,
+    .travel-article {
+      block-size: 100%;
+    }
+    .travel-article {
+      display: flex;
+    }
+    .travel-article-lead {
+      flex: none;
+      inline-size: 30rem;
+    }
+    .travel-article-body {
+      flex: none;
+      block-size: 100%;
+      max-inline-size: none;
+      column-width: 22.5rem;
+      column-gap: var(--metro-list-gap);
+      column-fill: auto;
+      inline-size: max-content;
+      padding-inline-end: var(--metro-page-start);
+    }
   }
 }
 
@@ -869,15 +969,6 @@
 .travel-airport-code {
   color: var(--metro-muted);
   font-size: var(--metro-caption-size);
-}
-.travel-results-status {
-  display: grid;
-  gap: var(--travel-gap);
-  margin-block-start: var(--metro-list-gap);
-  max-inline-size: 30rem;
-}
-.travel-results-status p {
-  margin: 0;
 }
 .travel-results {
   margin-block-start: var(--metro-list-gap);
@@ -1077,11 +1168,18 @@
 }
 .travel-viewer-back {
   position: absolute;
-  inset-block-start: 3.75rem;
+  inset-block-start: calc(3.75rem + var(--metro-bar-top-inset, 0px));
   inset-inline-start: 3.25rem;
   z-index: 3;
 }
-.travel-viewer-main,
+.travel-viewer-directory {
+  padding-inline: 0.75rem;
+  color: var(--metro-text);
+}
+.travel-viewer-main {
+  position: relative;
+  block-size: calc(100% - var(--metro-bar-bottom-inset, 0px));
+}
 .travel-viewer-flip {
   block-size: 100%;
 }
@@ -1096,7 +1194,6 @@
   z-index: 2;
   max-inline-size: calc(100% - 15rem);
   padding: 0.5rem 0.875rem 0.625rem;
-  background: var(--metro-scrim);
   pointer-events: none;
 }
 .travel-viewer-caption p {
@@ -1113,18 +1210,23 @@
 
 .travel-pano-header {
   position: absolute;
-  inset-block-start: 0;
+  inset-block-start: var(--metro-bar-top-inset, 0px);
   inset-inline: 0;
   z-index: 3;
   display: flex;
   align-items: start;
   gap: var(--metro-row-gap);
   padding: 3.75rem 1.25rem 1.25rem 3.25rem;
-  background: linear-gradient(var(--metro-scrim), transparent);
   pointer-events: none;
 }
 .travel-pano-header > * {
   pointer-events: auto;
+  background: var(--metro-media-scrim);
+}
+.travel-pano-details {
+  min-inline-size: 0;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
 }
 .travel-pano-title {
   margin: 0;
@@ -1141,24 +1243,17 @@
 .travel-pano {
   position: absolute;
   inset: 0;
+  inset-block-end: var(--metro-bar-bottom-inset, 0px);
+  min-block-size: 0;
 }
 
 /* Narrow and snapped (below 48em): one column, 20 px margins. */
 @container metro (width < 48em) {
-  .travel-hero {
-    block-size: clamp(17.5rem, 55vh, 26rem);
-  }
   .travel-hero-caption {
-    inset-inline: 0;
-    inset-block-end: 3rem;
+    justify-self: stretch;
     max-inline-size: none;
+    margin: 0;
     padding-inline: var(--metro-page-start);
-  }
-  .travel-hero-dots {
-    inset-inline: 0;
-    inset-block-end: 0;
-    padding-inline: calc(var(--metro-page-start) - 0.5625rem);
-    background: var(--metro-scrim);
   }
   .travel-tile-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1169,7 +1264,7 @@
     max-inline-size: none;
   }
   .travel-viewer-back {
-    inset-block-start: 1rem;
+    inset-block-start: calc(1rem + var(--metro-bar-top-inset, 0px));
     inset-inline-start: 1rem;
   }
   .travel-pano-header {
@@ -1187,4 +1282,7 @@
 /* Phone: the header stays in flow above the hero. */
 .metro-page--phone .travel-hero::before {
   content: none;
+}
+.metro-page--phone .travel-hero-cycle {
+  padding-block-start: 0;
 }

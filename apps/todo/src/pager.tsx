@@ -31,22 +31,24 @@ export function Pager({
   children,
 }: PagerProps): ReactElement {
   const content = useRef<HTMLDivElement>(null);
-  const firstKey = useRef(periodKey);
+  const previousKey = useRef(periodKey);
   const wheel = useRef({ total: 0, last: 0, locked: 0 });
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useLayoutEffect(() => {
     const element = content.current;
-    if (!element || firstKey.current === periodKey) return;
-    firstKey.current = "";
+    if (!element || previousKey.current === periodKey) return;
+    previousKey.current = periodKey;
     const controller = new AbortController();
-    void enterContent([element], { offset: 120 * (direction < 0 ? -1 : 1), signal: controller.signal });
+    const rtl = getComputedStyle(element).direction === "rtl";
+    void enterContent([element], { offset: 120 * Math.sign(direction) * (rtl ? -1 : 1), signal: controller.signal });
     return () => controller.abort();
   }, [periodKey, direction]);
 
   function onWheel(event: WheelEvent<HTMLDivElement>): void {
+    if (event.ctrlKey) return;
     const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-    if (!horizontal && (!verticalWheel || event.ctrlKey)) return;
+    if (!horizontal && !verticalWheel) return;
     const delta = horizontal ? event.deltaX : event.deltaY;
     const state = wheel.current;
     const time = event.timeStamp;
@@ -95,7 +97,6 @@ export function Pager({
         className="cal-pager-arrow"
         data-side="previous"
         aria-label={previousLabel}
-        tabIndex={-1}
         onClick={() => onPage(-1)}
       >
         <Icon name="previous" />
@@ -105,7 +106,6 @@ export function Pager({
         className="cal-pager-arrow"
         data-side="next"
         aria-label={nextLabel}
-        tabIndex={-1}
         onClick={() => onPage(1)}
       >
         <Icon name="next" />

@@ -48,10 +48,11 @@
   .metro-page-title {
     grid-area: 1 / 1;
     margin: 0;
+    margin-inline-start: var(--metro-page-title-inset, 0px);
     /* Room below a title that wraps; a one-line title ends above the content top on every breakpoint. */
     padding-block-end: 0.5rem;
     inline-size: fit-content;
-    max-inline-size: 100%;
+    max-inline-size: min(calc(100% - var(--metro-page-title-inset, 0px)), var(--metro-page-title-max, 100%));
     font: 300 var(--metro-page-title-size) / var(--metro-page-title-leading) var(--metro-font-light);
     font-feature-settings: "ss20" 1;
     overflow-wrap: anywhere;
@@ -59,8 +60,8 @@
   .metro-page-title:focus-visible {
     outline-offset: -2px;
   }
-  .metro-page-header:has(.metro-page-back) .metro-page-title {
-    margin-inline-start: calc(var(--metro-target) + var(--metro-target-gap));
+  .metro-page-header:has(> .metro-page-back:not(:empty)) {
+    --metro-page-title-inset: calc(var(--metro-target) + var(--metro-target-gap));
   }
   .metro-page-back {
     grid-area: 1 / 1;
@@ -119,20 +120,14 @@
       --metro-page-title-leading: var(--metro-header-leading);
     }
     /* Desktop: the Back button sits in the margin, 20 px before the title guide at x = 120. */
-    .metro-page-header:has(.metro-page-back) .metro-page-title {
-      margin-inline-start: 0;
+    .metro-page-header:has(> .metro-page-back:not(:empty)) {
+      --metro-page-title-inset: 0px;
     }
     .metro-page-back {
       position: relative;
       inset-inline-start: calc(-1 * (var(--metro-target) + var(--metro-row-gap)));
     }
   }
-  @container metro (width < 36em) {
-    .metro-page-header:has(.metro-page-back) .metro-page-title {
-      max-inline-size: calc(100% - var(--metro-target) - var(--metro-target-gap));
-    }
-  }
-
   /*
    * A page whose hub starts with a HubHero: the header lies over the hero, and the hub's sections keep the
    * content top below it. The title turns light while it lies over the photo.
@@ -141,6 +136,7 @@
     position: relative;
   }
   .metro-page[data-hero]:not(.metro-page--phone) > .metro-page-header {
+    --metro-page-title-max: 40rem;
     position: absolute;
     inset-block-start: var(--metro-bar-top-inset, 0px);
     inset-inline: 0;
@@ -153,9 +149,6 @@
   .metro-page[data-over-hero]:not(.metro-page--phone) > .metro-page-header {
     color: light-dark(var(--metro-canvas), var(--metro-text));
   }
-  .metro-page[data-over-hero]:not(.metro-page--phone) > .metro-page-header .metro-page-title {
-    max-inline-size: min(100%, 40rem);
-  }
   .metro-page[data-hero]:not(.metro-page--phone) .metro-hub > .metro-hub-sections > .metro-hub-section {
     padding-block-start: var(--metro-row-gap);
   }
@@ -163,8 +156,12 @@
     padding-block-end: 0;
   }
   .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--horizontal {
-    block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
+    display: flex;
+    min-block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
     padding-block: 0;
+  }
+  .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--horizontal > .metro-hub-sections {
+    flex: none;
   }
   .metro-page[data-hero]:not(.metro-page--phone)
     .metro-hub.metro-pan--horizontal
@@ -183,8 +180,12 @@
       padding-block-end: 0;
     }
     .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--responsive {
-      block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
+      display: flex;
+      min-block-size: calc(100dvh - var(--metro-bar-top-inset, 0px));
       padding-block: 0;
+    }
+    .metro-page[data-hero]:not(.metro-page--phone) .metro-hub.metro-pan--responsive > .metro-hub-sections {
+      flex: none;
     }
     .metro-page[data-hero]:not(.metro-page--phone)
       .metro-hub.metro-pan--responsive

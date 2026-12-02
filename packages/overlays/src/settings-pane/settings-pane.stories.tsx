@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, fn, spyOn, userEvent, waitFor } from "storybook/test";
 
+import { Dialog } from "../dialog/dialog.js";
 import { Flyout } from "../flyout/flyout.js";
 import { SettingsPane } from "./settings-pane.js";
 
@@ -225,6 +226,41 @@ export const NestedFlyout: Story = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(pane).not.toBeVisible());
     expect(settings).toHaveFocus();
+  },
+};
+
+const onPaneClose = fn();
+const onConfirmationClose = fn();
+
+export const NestedDialog: Story = {
+  args: {
+    onClose: onPaneClose,
+    children: (
+      <Dialog
+        title="Reset preferences?"
+        onClose={onConfirmationClose}
+        trigger={(props) => <Button {...props}>Reset preferences</Button>}
+      >
+        The original preferences will be restored.
+      </Dialog>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Settings" });
+    await userEvent.click(trigger);
+    const pane = await canvas.findByRole("dialog", { name: "Options" });
+    await waitFor(() => expect(pane.getAnimations()).toHaveLength(0));
+    const reset = canvas.getByRole("button", { name: "Reset preferences" });
+    await userEvent.click(reset);
+    await canvas.findByRole("dialog", { name: "Reset preferences?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(onConfirmationClose).toHaveBeenCalledOnce());
+    await expect(onPaneClose).not.toHaveBeenCalled();
+    await expect(pane).toBeVisible();
+    await expect(reset).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(onPaneClose).toHaveBeenCalledOnce());
+    await expect(trigger).toHaveFocus();
   },
 };
 

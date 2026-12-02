@@ -19,8 +19,8 @@ The theme follows the system by default. You can also pick it under Settings →
 
 ## Layouts
 
-- 80em and wider: the Home hub pans sideways on the wide grid. The title baseline is at 100 px, content starts at 140 px and the start margin is 120 px.
-- Narrower windows, including the 320 px snapped view: the hub stacks into one column that scrolls down, the days become rows and the Places tiles become a list.
+- The Home hub pans sideways on the wide grid when the window is at least 80em wide and 46.25em high. The title baseline is at 100 px, content starts at 140 px and the start margin is 120 px.
+- In narrower or shorter windows, including the 320 px snapped view, the hub stacks into one column that scrolls down and the days become rows. Places tiles become a list below 40em.
 - Phone (coarse pointer, narrower than 40em): the same single column with the phone app bar. Its menu holds navigation and settings.
 
 ## Run

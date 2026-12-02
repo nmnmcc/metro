@@ -61,6 +61,8 @@ export interface RichTextExtension<Commands extends object = object, State = unk
   readonly commands?: (context: RichTextCommandContext) => Commands;
   /** The extension's state at a text selection, or `null` for none. Keep it to plain JSON values. */
   readonly $readState?: (selection: RangeSelection) => State | null;
+  /** The extension's state at any selection, including a set of nodes or table cells. */
+  readonly $readSelectionState?: (selection: BaseSelection) => State | null;
 }
 
 /** Any extension, whatever its commands and state. */

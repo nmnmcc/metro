@@ -34,6 +34,11 @@ const spans: Readonly<Record<Exclude<TileSize, "small">, readonly [number, numbe
   large: [2, 2],
 };
 
+/** Rounds a grid-track count to a positive integer and substitutes a default for nonfinite input. */
+export function normalizeStartTracks(value: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback;
+}
+
 /**
  * Lay a group of tiles in order, row by row, in a band `bandColumns` medium cells wide. Up to four small tiles in
  * a row share a medium cell in a 2 × 2 block. If a wide or large tile is wider than the band, it fills the band.
@@ -41,8 +46,8 @@ const spans: Readonly<Record<Exclude<TileSize, "small">, readonly [number, numbe
  * `rows`, the band grows down, as on Windows Phone.
  */
 export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: TileLayoutOptions): StartLayout {
-  const width = Math.max(1, Math.floor(bandColumns));
-  const height = rows === undefined ? Number.POSITIVE_INFINITY : Math.max(1, Math.floor(rows));
+  const width = normalizeStartTracks(bandColumns, 1);
+  const height = normalizeStartTracks(rows ?? Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
   const bands: boolean[][][] = [[]];
   const occupied = (band: number, row: number, column: number): boolean => bands[band]?.[row]?.[column] ?? false;
   const occupy = (band: number, row: number, column: number): void => {
@@ -61,7 +66,7 @@ export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: T
 
   const place = (columnSpan: number, rowSpan: number): { band: number; row: number; column: number } => {
     const spanColumns = Math.min(columnSpan, width);
-    const spanRows = Math.min(rowSpan, Number.isFinite(height) ? height : rowSpan);
+    const spanRows = Math.min(rowSpan, height);
     for (;;) {
       for (let index = cursor; index < (Number.isFinite(height) ? width * height : Number.MAX_SAFE_INTEGER); index++) {
         const row = Math.floor(index / width);
@@ -106,7 +111,7 @@ export function layoutTiles(sizes: readonly TileSize[], { bandColumns, rows }: T
         column: (cell.band * width + cell.column) * 2,
         row: cell.row * 2,
         columnSpan: Math.min(columnSpan, width) * 2,
-        rowSpan: Math.min(rowSpan, Number.isFinite(height) ? height : rowSpan) * 2,
+        rowSpan: Math.min(rowSpan, height) * 2,
       };
     }
     placements.push(placement);
@@ -187,8 +192,8 @@ export interface StartGroup<T extends { readonly id: string }> {
 }
 
 /**
- * Moves tile `id` to the position of tile `targetId` (in that tile's group), shifting the others; returns new
- * groups, or the same groups when either tile is missing.
+ * Moves tile `id` to the position of tile `targetId` (in that tile's group), shifting the others. A group left
+ * with no tiles is removed. Returns the same groups when either tile is missing.
  */
 export function moveTile<T extends { readonly id: string }>(
   groups: readonly StartGroup<T>[],
@@ -209,13 +214,16 @@ export function moveTile<T extends { readonly id: string }>(
       position === from ? { ...group, tiles: moveItem(group.tiles, index, target) } : group,
     );
   }
-  return groups.map((group, position) => {
-    if (position === from) return { ...group, tiles: group.tiles.filter((entry) => entry.id !== id) };
-    if (position !== to) return group;
+  return groups.flatMap((group, position) => {
+    if (position === from) {
+      const tiles = group.tiles.filter((entry) => entry.id !== id);
+      return tiles.length > 0 ? [{ ...group, tiles }] : [];
+    }
+    if (position !== to) return [group];
     const target = group.tiles.findIndex((entry) => entry.id === targetId);
     const tiles = [...group.tiles];
     tiles.splice(target, 0, tile);
-    return { ...group, tiles };
+    return [{ ...group, tiles }];
   });
 }
 

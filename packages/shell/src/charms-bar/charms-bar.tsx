@@ -10,13 +10,13 @@ import {
   useOpenMotion,
 } from "@nmnmcc/metro-motion";
 import { useSlidingDialog } from "@nmnmcc/metro-overlays";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 
 import { useEdgeSwipe, useLightDismiss, useShellShortcut } from "../internal/hooks.js";
 import { BatteryGlyph, WifiGlyph } from "../status-bar/indicators.js";
 import { formatStatusTime, useBattery, useClock, useNetwork } from "../status-bar/status.js";
-import { nextCharmsState } from "./charms-pointer.js";
+import { CHARMS_WIDTH, nextCharmsState } from "./charms-pointer.js";
 import { DevicesPane, PermissionsPane, SearchPane, SettingsPane, SharePane } from "./panes.js";
 import { charmNames, invokeCharm, rememberCharmsFocus, showCharms, useShell } from "./shell-provider.js";
 import type { CharmName, ShellContextValue, ShellPane } from "./shell-provider.js";
@@ -49,7 +49,18 @@ export interface CharmsBarProps {
 }
 
 function viewport(): { left: number; top: number; width: number; height: number } {
-  return { left: 0, top: 0, width: document.documentElement.clientWidth, height: window.innerHeight };
+  const { clientWidth, clientHeight } = document.documentElement;
+  return { left: 0, top: 0, width: clientWidth, height: clientHeight };
+}
+
+function supportedLocale(locale: string | undefined): string | undefined {
+  if (!locale) return undefined;
+  try {
+    return Intl.getCanonicalLocales(locale)[0];
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return undefined;
+  }
 }
 
 function onBarKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -68,9 +79,19 @@ function onBarKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
 }
 
 /** The date and time panel shown with the charms, at the bottom of the start edge. */
-function Clock({ time, locale, label }: { time: Date; locale: string | undefined; label: string }): ReactElement {
-  const network = useNetwork();
-  const battery = useBattery();
+function Clock({
+  time,
+  locale,
+  label,
+  open,
+}: {
+  time: Date;
+  locale: string | undefined;
+  label: string;
+  open: boolean;
+}): ReactElement {
+  const network = useNetwork(open);
+  const battery = useBattery(open);
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(time);
   const date = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(time);
   return (
@@ -117,10 +138,14 @@ export function CharmsBar({
   const [displayedPane, setDisplayedPane] = useState(state.pane);
   const [focusedCharm, setFocusedCharm] = useState<CharmName>("search");
   const focusedPane = useRef<ShellPane | null>(null);
+  const afterPaneExit = useRef<(() => void) | null>(null);
   const titleId = useId();
-  const clockTime = useClock(time);
-  const language = locale ?? (typeof document === "undefined" ? undefined : document.documentElement.lang || undefined);
+  const requestedLocale = locale ?? (typeof document === "undefined" ? undefined : document.documentElement.lang);
+  const language = useMemo(() => supportedLocale(requestedLocale), [requestedLocale]);
   const mode = displayedPane ? "hidden" : state.bar.mode;
+  const clockTime = useClock(time, mode === "open");
+  const validClock = !Number.isNaN(clockTime.getTime());
+  const clockOpen = mode === "open" && validClock;
   const explicit = mode === "open" && state.bar.mode === "open" && !state.bar.pointer;
   const hasStart = shell.handlers().start !== undefined;
   const tabStop = focusedCharm === "start" && !hasStart ? "search" : focusedCharm;
@@ -137,6 +162,10 @@ export function CharmsBar({
   const openBar = (): void => showCharms(shell);
   const closeShell = (): void => {
     setState(() => ({ bar: { mode: "hidden" }, pane: null }));
+  };
+  const closeThen = (action: () => void): void => {
+    afterPaneExit.current = action;
+    closeShell();
   };
   const run = (charm: CharmName): void => invokeCharm(shell, charm);
   if (state.pane && state.pane !== displayedPane) setDisplayedPane(state.pane);
@@ -158,22 +187,31 @@ export function CharmsBar({
 
   // Hot corners: follow the mouse along the end edge.
   useEffect(() => {
-    if (!hotCorners) return;
+    const hidePointerBar = (): void => {
+      setState((current) =>
+        current.bar.mode === "hint" || (current.bar.mode === "open" && current.bar.pointer)
+          ? { ...current, bar: { mode: "hidden" } }
+          : current,
+      );
+    };
+    if (!hotCorners) {
+      hidePointerBar();
+      return;
+    }
     const move = (event: PointerEvent): void => {
       if (event.pointerType !== "mouse") return;
       const point = { x: event.clientX, y: event.clientY };
+      const bounds = viewport();
+      const width = bar.current?.offsetWidth ?? 0;
       setState((current) => {
         if (current.pane) return current;
-        const next = nextCharmsState(current.bar, point, viewport(), dir);
+        const next = nextCharmsState(current.bar, point, bounds, dir, width > 0 ? width : CHARMS_WIDTH);
         return next === current.bar ? current : { ...current, bar: next };
       });
     };
     const leave = (event: PointerEvent): void => {
       if (event.pointerType !== "mouse" || event.relatedTarget) return;
-      // The pointer left the window, possibly through the corner: keep a hint only if it was there.
-      setState((current) =>
-        current.bar.mode === "open" && current.bar.pointer ? { ...current, bar: { mode: "hidden" } } : current,
-      );
+      hidePointerBar();
     };
     document.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
@@ -183,7 +221,14 @@ export function CharmsBar({
     };
   }, [hotCorners, dir, setState]);
 
-  useOpenMotion(clock, mode === "open", (element, opening) => startPopoverMotion(element, opening));
+  useOpenMotion(
+    clock,
+    clockOpen,
+    (element, opening) => startPopoverMotion(element, opening, { exitDuration: durations.quick }),
+    (open) => {
+      if (!open && clock.current) clearMotion(clock.current);
+    },
+  );
 
   // Bar and clock are manual popovers in the top layer.
   useLayoutEffect(() => {
@@ -195,15 +240,15 @@ export function CharmsBar({
     const panel = clock.current;
     if (panel) {
       const clockShown = panel.matches(":popover-open");
-      if (mode === "open" && !clockShown) panel.showPopover();
-      if (mode !== "open" && clockShown) panel.hidePopover();
+      if (clockOpen && !clockShown) panel.showPopover();
+      if (!clockOpen && clockShown) panel.hidePopover();
     }
     if (explicit && !element.contains(document.activeElement)) {
       element.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
     } else if (mode === "open" && !explicit) {
       rememberPointerFocus();
     }
-  }, [displayedPane, explicit, mode, rememberPointerFocus, restoreFocus]);
+  }, [clockOpen, displayedPane, explicit, mode, rememberPointerFocus, restoreFocus]);
 
   useMotionChange(
     bar,
@@ -249,10 +294,14 @@ export function CharmsBar({
     onExited() {
       setDisplayedPane(null);
       if (pane && state.bar.mode !== "open") restoreFocus(pane);
+      const action = afterPaneExit.current;
+      afterPaneExit.current = null;
+      action?.();
     },
   });
 
   useLayoutEffect(() => {
+    if (state.pane || state.bar.mode === "open") afterPaneExit.current = null;
     if (!state.pane) {
       focusedPane.current = null;
       return;
@@ -265,7 +314,7 @@ export function CharmsBar({
       : pane.querySelector<HTMLElement>("[data-metro-charms-primary], .metro-charms-entry");
     if (!returningToSettings) pane.scrollTo({ top: 0, behavior: "instant" });
     (target ?? pane.querySelector<HTMLElement>("h2"))?.focus({ preventScroll: !returningToSettings });
-  }, [pane, state.pane]);
+  }, [pane, state.bar.mode, state.pane]);
 
   return (
     <Surface dir={dir} className="metro-shell-surfaces">
@@ -279,8 +328,24 @@ export function CharmsBar({
         tabIndex={-1}
         data-mode={mode}
         inert={mode !== "open"}
-        className="metro-charms"
+        className="metro-charms metro-theme--dark"
         onKeyDown={onBarKeyDown}
+        onFocus={() => {
+          if (state.bar.mode !== "open" || !state.bar.pointer) return;
+          setState((current) =>
+            current.bar.mode === "open" && current.bar.pointer
+              ? { ...current, bar: { mode: "open", pointer: false } }
+              : current,
+          );
+        }}
+        onBlur={(event) => {
+          const target = event.relatedTarget;
+          if (!explicit || !target || event.currentTarget.contains(target)) return;
+          returnFocusRef.current = null;
+          setState((current) =>
+            current.bar.mode === "open" && current.pane === null ? { ...current, bar: { mode: "hidden" } } : current,
+          );
+        }}
       >
         {charmNames.map((charm) => (
           <button
@@ -301,16 +366,24 @@ export function CharmsBar({
       </div>
       <div
         ref={clock}
-        aria-hidden={mode !== "open"}
-        inert={mode !== "open"}
+        aria-hidden={!clockOpen}
+        inert={!clockOpen}
         popover="manual"
-        className="metro-charms-clock"
+        className="metro-charms-clock metro-theme--dark"
       >
-        <Clock time={clockTime} locale={language} label={labels.dateTime} />
+        {validClock && <Clock time={clockTime} locale={language} label={labels.dateTime} open={clockOpen} />}
       </div>
       {/* No `inert` prop: the panel binding owns `inert` during the exit, and a React-owned value would come back on reopen. */}
       <dialog {...dialog} ref={setPane} aria-labelledby={titleId} className="metro-charms-pane">
-        <PaneContent pane={state.pane ?? displayedPane} shell={shell} close={closeShell} titleId={titleId} now={now} />
+        <PaneContent
+          pane={state.pane ?? displayedPane}
+          shell={shell}
+          close={closeShell}
+          closeThen={closeThen}
+          titleId={titleId}
+          now={now}
+          locale={language}
+        />
       </dialog>
     </Surface>
   );
@@ -320,14 +393,18 @@ function PaneContent({
   pane,
   shell,
   close,
+  closeThen,
   titleId,
   now,
+  locale,
 }: {
   pane: ShellPane | null;
   shell: ShellContextValue;
   close: () => void;
+  closeThen: (action: () => void) => void;
   titleId: string;
   now: () => number;
+  locale: string | undefined;
 }): ReactElement | null {
   const setPane = (next: "settings" | "permissions"): void => shell.setState((current) => ({ ...current, pane: next }));
   switch (pane) {
@@ -336,14 +413,16 @@ function PaneContent({
     case "share":
       return <SharePane shell={shell} close={close} titleId={titleId} />;
     case "devices":
-      return <DevicesPane shell={shell} close={close} titleId={titleId} />;
+      return <DevicesPane shell={shell} close={close} closeThen={closeThen} titleId={titleId} />;
     case "settings":
       return (
         <SettingsPane
           shell={shell}
           close={close}
+          closeThen={closeThen}
           titleId={titleId}
           now={now}
+          locale={locale}
           openPermissions={() => setPane("permissions")}
         />
       );

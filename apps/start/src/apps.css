@@ -16,6 +16,7 @@
   flex: 1;
   flex-direction: column;
   min-block-size: 0;
+  margin-block-end: var(--metro-bar-bottom-inset, 0px);
 }
 .start-apps-header {
   display: flex;
@@ -23,7 +24,7 @@
   align-items: baseline;
   column-gap: 1.5rem;
   padding-block: 2.5rem 1.25rem;
-  padding-inline: 7.5rem 2.5rem;
+  padding-inline: 1.25rem;
 }
 .start-apps-title {
   margin: 0;
@@ -40,6 +41,9 @@
   background: none;
   cursor: pointer;
 }
+.start-apps-sort svg {
+  flex: none;
+}
 .start-apps-sort:hover {
   background: var(--metro-hover);
 }
@@ -52,30 +56,25 @@
   flex: 1;
   min-block-size: 0;
 }
-.start-apps-pan {
+.start-apps-zoom .metro-pan {
   block-size: 100%;
+  overflow: hidden auto;
+  overscroll-behavior-block: contain;
 }
-/* Group headers and items flow down columns together, so short groups share a column as on Windows 8.1. */
 .start-apps-groups {
   box-sizing: border-box;
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(auto-fill, 3.125rem);
-  grid-auto-columns: 15rem;
-  gap: 0.625rem 2.5rem;
-  block-size: 100%;
-  padding-inline: 7.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.625rem;
+  padding-inline: 1.25rem;
   padding-block-end: 5rem;
-}
-.start-apps-group,
-.start-apps-list,
-.start-apps-list > li {
-  display: contents;
 }
 .start-apps-group-name {
   display: flex;
   align-items: end;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .start-apps-letter {
   padding: 0;
@@ -83,6 +82,8 @@
   border-radius: 0;
   color: inherit;
   font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
   background: none;
   cursor: pointer;
 }
@@ -90,6 +91,8 @@
   color: var(--metro-accent-text);
 }
 .start-apps-list {
+  display: grid;
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: "";
@@ -99,7 +102,6 @@
   align-items: center;
   gap: 0.625rem;
   inline-size: 100%;
-  block-size: 100%;
   padding: 0.3125rem;
   border: var(--metro-border-width) solid transparent;
   border-radius: 0;
@@ -108,6 +110,7 @@
   text-align: start;
   background: none;
   cursor: pointer;
+  user-select: none;
 }
 .start-apps-item:hover {
   background: var(--metro-hover);
@@ -129,39 +132,94 @@
   block-size: 1.5rem;
 }
 .start-apps-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.start-apps-check {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--metro-accent-text);
+}
+.start-apps-empty {
+  margin: 0;
+}
+
+/* Wide, tall canvases pan across columns. The short layout keeps enough space to scroll both zoom views. */
+@media (height >= 28em) {
+  @container metro (width >= 80em) {
+    .start-apps-header {
+      padding-inline: 7.5rem 2.5rem;
+    }
+    .start-apps-zoom .metro-pan {
+      overflow: auto hidden;
+      overscroll-behavior-block: auto;
+    }
+    .start-apps-groups {
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      grid-template-rows: repeat(auto-fill, minmax(4rem, 1fr));
+      grid-auto-columns: 15rem;
+      gap: 0.625rem 2.5rem;
+      block-size: 100%;
+      padding-inline: 7.5rem;
+    }
+    .start-apps-group,
+    .start-apps-list,
+    .start-apps-list > li {
+      display: contents;
+    }
+  }
+}
+@media (height < 28em) {
+  .start-apps-header {
+    padding-block: 0.625rem;
+  }
+  .start-apps-zoom .metro-pan-content {
+    display: grid;
+    inline-size: auto;
+  }
+  .start-apps-zoom .metro-semantic-zoom-groups {
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+  }
 }
 
 /* Narrow windows and phones: one column that scrolls down. */
 @container metro (width < 48em) {
   .start-apps-header {
-    padding-inline: 1.25rem;
+    column-gap: 0.625rem;
     padding-block-start: 1.25rem;
   }
   .start-apps-search {
     inline-size: 100%;
     margin-block-start: 0.625rem;
   }
-  .start-apps-groups {
-    padding-inline: 1.25rem;
-  }
   .start-apps-button {
     inset-inline-start: 1rem;
   }
 }
-.start-shell[data-platform="phone"] .start-apps-groups {
-  grid-auto-flow: row;
-  grid-template-rows: none;
-  grid-auto-rows: 3.5rem;
-  grid-template-columns: minmax(0, 1fr);
-  block-size: auto;
-  padding-inline: calc(24 * var(--metro-wp));
-}
+.start-shell[data-platform="phone"] .start-apps-groups,
 .start-shell[data-platform="phone"] .start-apps-header {
   padding-inline: calc(24 * var(--metro-wp));
 }
 .start-shell[data-platform="phone"] .start-apps-button--up {
-  display: none;
+  position: static;
+  align-self: center;
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .start-apps-item[data-selected] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    color: HighlightText;
+    background: Highlight;
+  }
+  .start-apps-check {
+    color: inherit;
+  }
+  .start-apps-icon {
+    forced-color-adjust: auto;
+  }
 }

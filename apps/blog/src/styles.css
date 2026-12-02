@@ -16,6 +16,7 @@ body {
 }
 
 .rl-app {
+  position: relative;
   display: flex;
   block-size: 100%;
   min-inline-size: 0;
@@ -35,7 +36,12 @@ body {
 .rl-app[data-layout="split"] .rl-pane--browse {
   flex-grow: 0;
   flex-shrink: 0;
-  min-inline-size: 20rem;
+}
+.rl-app[data-layout="article"] .rl-pane--browse {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  visibility: hidden;
 }
 .rl-app[data-layout="reader"] .rl-pane--browse {
   display: none;
@@ -59,6 +65,8 @@ body {
   min-block-size: 0;
 }
 .rl-article-page {
+  flex: 1 1 100%;
+  min-inline-size: 0;
   overflow-y: auto;
 }
 .rl-article-page > .metro-page-content {
@@ -262,6 +270,7 @@ body {
   display: -webkit-box;
   overflow: hidden;
   font: 400 1.25rem / 1.625rem var(--metro-font-semilight);
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -271,6 +280,7 @@ body {
   flex-wrap: wrap;
   column-gap: var(--metro-block-gap);
   font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  overflow-wrap: anywhere;
 }
 .rl-item-source {
   color: var(--metro-accent-text);
@@ -326,6 +336,7 @@ body {
   flex-direction: column;
   justify-content: end;
   gap: 0.25rem;
+  inline-size: 100%;
   min-block-size: 7.5rem;
   padding: var(--metro-block-gap) var(--metro-block-gap) 0.5rem;
   border: 0;
@@ -341,8 +352,8 @@ body {
   background: var(--metro-accent-pressed);
 }
 .rl-overview-group:focus-visible {
-  outline: 2px solid var(--metro-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--metro-on-accent);
+  outline-offset: -4px;
 }
 .rl-overview-label {
   font: 300 1.625rem / 2.125rem var(--metro-font-light);
@@ -405,6 +416,7 @@ body {
 .rl-article {
   max-inline-size: 40rem;
   margin-inline: auto;
+  overflow-wrap: anywhere;
 }
 .rl-article-page .rl-article {
   margin-inline: 0;

@@ -71,8 +71,8 @@ export function createTextMap(root: Node): TextMap {
     } else if (isAtom(node, root)) {
       chunks.push(OBJECT_REPLACEMENT);
       cursor.offset += 1;
-    } else if (node instanceof Element) {
-      if (!SKIPPED.has(node.tagName)) for (const child of node.childNodes) visit(child);
+    } else if (node instanceof Element && !SKIPPED.has(node.tagName)) {
+      for (const child of node.childNodes) visit(child);
     } else {
       return;
     }

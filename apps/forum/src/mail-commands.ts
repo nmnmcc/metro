@@ -25,26 +25,27 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /** Keyboard commands of the mail view: Ctrl+N, Ctrl+R, Ctrl+Shift+R, Ctrl+F, Ctrl+Q, Ctrl+U, Ctrl+J, Insert, Delete, F5. */
-export function useMailKeys(keys: MailKeys): void {
+export function useMailKeys(keys: MailKeys, moving: boolean): void {
   const onKeyDown = useEvent((event: KeyboardEvent): void => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]:modal")) return;
     const run = (action: () => void): void => {
       event.preventDefault();
       action();
     };
-    if (event.key === "F5") {
-      run(keys.sync);
-      return;
-    }
     if (event.key === "Escape" && keys.cancel()) {
       event.preventDefault();
       return;
     }
-    if (isEditable(event.target) || document.querySelector("dialog[open]:modal")) return;
+    if (moving || event.repeat) return;
+    if (event.key === "F5") {
+      run(keys.sync);
+      return;
+    }
+    if (isEditable(event.target)) return;
     const control = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
+    if (event.altKey || (event.shiftKey && (!control || key !== "r"))) return;
     if (control && key === "r") run(() => keys.reply(event.shiftKey));
-    else if (control && event.shiftKey) event.stopPropagation();
     else if (control && key === "n") run(keys.compose);
     else if (control && key === "f") run(keys.forward);
     else if (control && key === "q") run(() => keys.markRead(true));

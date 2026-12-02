@@ -182,24 +182,37 @@ export interface HomePageProps {
   readonly showBack: boolean;
   readonly route: Route;
   readonly now: number;
+  readonly view: ForecastView;
+  readonly onViewChange: (view: ForecastView) => void;
 }
 
+export interface ForecastView {
+  readonly day: number | null;
+  readonly hourView: "list" | "chart";
+  readonly month: number | null;
+}
+
+export const defaultForecastView: ForecastView = { day: null, hourView: "list", month: null };
+
 /** The forecast hub for one place: current conditions over a photo, then hourly, details, maps and history. */
-export function HomePage({ city, isHome, showBack, route, now }: HomePageProps): ReactElement {
+export function HomePage({ city, isHome, showBack, route, now, view, onViewChange }: HomePageProps): ReactElement {
   const { unit } = usePreferences();
   const phone = useMetroPlatform() === "phone";
-  const wide = useMediaQuery("(min-width: 40em)") && !phone;
+  const wide = useMediaQuery("(min-width: 80em) and (min-height: 46.25em)") && !phone;
   const reduced = usePrefersReducedMotion();
   const observation = observe(city, now);
   const days = dailyForecast(city, observation.time.day, 10);
-  const [selected, setSelected] = useState(0);
-  const [hourView, setHourView] = useState<"list" | "chart">("list");
-  const [month, setMonth] = useState(observation.time.date.getUTCMonth());
+  const { hourView } = view;
+  const month = view.month ?? observation.time.date.getUTCMonth();
   const [locationOpen, setLocationOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLImageElement>(null);
   const details = useRef<HTMLElement>(null);
 
+  const selected = Math.max(
+    0,
+    days.findIndex((forecast) => forecast.day === view.day),
+  );
   const day = days[selected] ?? observation.today;
   const hours =
     selected === 0
@@ -223,25 +236,29 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
       frame = 0;
       const range = Math.max(1, element.scrollWidth - element.clientWidth);
       const travel = image.offsetWidth - element.clientWidth;
-      const progress = Math.abs(element.scrollLeft) / range;
+      const progress = Math.min(1, Math.abs(element.scrollLeft) / range);
       const direction = getComputedStyle(element).direction === "rtl" ? 1 : -1;
       image.style.translate = `${direction * progress * travel}px 0`;
     };
     const onScroll = (): void => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const resize = new ResizeObserver(onScroll);
+    resize.observe(element);
     element.addEventListener("scroll", onScroll, { passive: true });
     update();
     return () => {
+      resize.disconnect();
       element.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
   }, [reduced, wide]);
 
-  const selectDay = (index: number): void => {
-    setSelected(index);
+  const selectDay = (forecast: DayForecast): void => {
+    onViewChange({ ...view, day: forecast.day });
     details.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest", inline: "nearest" });
   };
+  const setMonth = (value: number): void => onViewChange({ ...view, month: value });
 
   const condition = conditionName(observation.condition, observation.night);
   const facts: readonly [string, string, string?][] = [
@@ -262,9 +279,9 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
       <div className={`wx-home${wide ? " wx-home--wide" : ""}`}>
         <title>{`${name} - Weather`}</title>
         <div className="wx-backdrop" aria-hidden="true">
-          <img ref={backdrop} key={scene} src={scenePhoto(scene)} alt="" decoding="async" />
+          <img ref={backdrop} src={scenePhoto(scene)} alt="" decoding="async" />
         </div>
-        <div className="wx-home-stage">
+        <main className="wx-home-stage">
           <Hub
             label={`Forecast for ${name}`}
             orientation={wide ? "horizontal" : "vertical"}
@@ -279,7 +296,7 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
                     <IconButton icon="back" label="Back" title="Back" onClick={() => goBack(route)} />
                   </span>
                 )}
-                <h1 className="wx-location" id="wx-location" tabIndex={-1}>
+                <h1 className="wx-location" id="wx-location" tabIndex={-1} data-metro-page-heading="">
                   <Flyout
                     title="Find a place"
                     placement="bottom"
@@ -350,7 +367,7 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
                     index={index}
                     unit={unit}
                     selected={index === selected}
-                    onSelect={() => selectDay(index)}
+                    onSelect={() => selectDay(forecast)}
                   />
                 ))}
               </ol>
@@ -427,10 +444,18 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
               viewAll={
                 <fieldset className="wx-segments">
                   <legend className="metro-visually-hidden">Hourly view</legend>
-                  <SegmentButton pressed={hourView === "list"} label="List" onPress={() => setHourView("list")}>
+                  <SegmentButton
+                    pressed={hourView === "list"}
+                    label="List"
+                    onPress={() => onViewChange({ ...view, hourView: "list" })}
+                  >
                     <RiListView aria-hidden="true" focusable="false" />
                   </SegmentButton>
-                  <SegmentButton pressed={hourView === "chart"} label="Chart" onPress={() => setHourView("chart")}>
+                  <SegmentButton
+                    pressed={hourView === "chart"}
+                    label="Chart"
+                    onPress={() => onViewChange({ ...view, hourView: "chart" })}
+                  >
                     <RiLineChartLine aria-hidden="true" focusable="false" />
                   </SegmentButton>
                 </fieldset>
@@ -448,12 +473,18 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
               value="maps"
               header="Maps"
               className="wx-maps"
-              headerLink={<RouteLink to={{ name: "maps", id: city.id, layer: "temperature" }} />}
+              headerLink={
+                <RouteLink data-metro-focus="maps" to={{ name: "maps", id: city.id, layer: "temperature" }} />
+              }
             >
               <ul className="wx-map-cards">
                 {mapLayers.map((layer) => (
                   <li key={layer.id}>
-                    <RouteLink className="wx-map-card metro-press" to={{ name: "maps", id: city.id, layer: layer.id }}>
+                    <RouteLink
+                      className="wx-map-card metro-press"
+                      data-metro-focus={layer.id}
+                      to={{ name: "maps", id: city.id, layer: layer.id }}
+                    >
                       <WeatherMap
                         layer={layer.id}
                         bounds={boundsAround(city, 40)}
@@ -473,7 +504,7 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
               value="history"
               header="Historical Weather"
               className="wx-history"
-              headerLink={<RouteLink to={{ name: "history", id: city.id }} />}
+              headerLink={<RouteLink data-metro-focus="history" to={{ name: "history", id: city.id }} />}
             >
               <Select
                 className="wx-month"
@@ -528,7 +559,7 @@ export function HomePage({ city, isHome, showBack, route, now }: HomePageProps):
               />
             </HubSection>
           </Hub>
-        </div>
+        </main>
       </div>
     </MetroProvider>
   );

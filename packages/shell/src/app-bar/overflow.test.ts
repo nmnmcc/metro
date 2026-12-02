@@ -43,6 +43,19 @@ describe("fitCommands", () => {
     ).toEqual({ start: 0, end: 1, more: true });
   });
 
+  it("fits the full groups when only their trailing separators would overflow", () => {
+    const separator = { width: 60, separator: true };
+    expect(
+      fitCommands({
+        available: 210,
+        start: [{ width: 100 }, separator],
+        end: [{ width: 100 }, separator],
+        more: 40,
+        gap: 10,
+      }),
+    ).toEqual({ start: 1, end: 1, more: false });
+  });
+
   it("limits phone bars to four buttons and always shows the ellipsis", () => {
     expect(
       fitCommands({ available: 1000, end: commands(80, 80, 80, 80, 80), more: 60, maxVisible: 4, moreAlways: true }),

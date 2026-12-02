@@ -172,7 +172,7 @@ function ReflowTiles(): ReactElement {
       orientation="horizontal"
       cellWidth={70}
       cellHeight={70}
-      style={{ inlineSize: expanded ? 310 : 150, maxInlineSize: "100%" }}
+      style={{ inlineSize: expanded ? 358 : 245, maxInlineSize: "100%", columnGap: 24 }}
     >
       <TileGridItem colSpan={4}>
         <Button
@@ -200,13 +200,39 @@ export const Reflow: Story = {
     await userEvent.keyboard(" ");
     await expect(button).toHaveAttribute("aria-pressed", "false");
     await expect(button).toHaveFocus();
-    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(150));
+    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(164));
     await expect(tile?.getBoundingClientRect().right).toBe(grid.getBoundingClientRect().right);
     await expect(grid.scrollWidth).toBe(grid.clientWidth);
     await userEvent.keyboard("{Enter}");
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(button).toHaveFocus();
-    const columns = Math.max(1, Math.floor((grid.clientWidth + 10) / 80));
-    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(columns * 80 - 10));
+    const columns = Math.max(1, Math.floor((grid.clientWidth + 24) / 94));
+    await waitFor(() => expect(tile?.getBoundingClientRect().width).toBe(columns * 94 - 24));
+  },
+};
+
+export const DenseReadingFlow: Story = {
+  render: () => (
+    <TileGrid data-testid="tile-grid" dir="rtl" orientation="horizontal" lanes={3} cellWidth={70} cellHeight={70}>
+      <TileGridItem colSpan={2}>
+        <Button>Mail</Button>
+      </TileGridItem>
+      <TileGridItem colSpan={2}>
+        <Button>Photos</Button>
+      </TileGridItem>
+      <TileGridItem>
+        <Button>Maps</Button>
+      </TileGridItem>
+    </TileGrid>
+  ),
+  play: async ({ canvas }) => {
+    const grid = canvas.getByTestId("tile-grid");
+    const mail = canvas.getByRole("button", { name: "Mail" });
+    const maps = canvas.getByRole("button", { name: "Maps" });
+    await expect(maps.getBoundingClientRect().top).toBe(mail.getBoundingClientRect().top);
+    await expect(maps.getBoundingClientRect().right).toBeLessThan(mail.getBoundingClientRect().left);
+    if (CSS.supports("reading-flow", "grid-rows")) {
+      await expect(getComputedStyle(grid).getPropertyValue("reading-flow")).toBe("grid-rows");
+    }
   },
 };

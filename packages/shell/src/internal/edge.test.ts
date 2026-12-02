@@ -22,6 +22,8 @@ describe("edge gestures", () => {
     expect(edgeAt({ x: 999, y: 400 }, ["top", "bottom", "end"], viewport, "ltr")).toBe("end");
     expect(edgeAt({ x: 1, y: 400 }, ["end"], viewport, "rtl")).toBe("end");
     expect(edgeAt({ x: 500, y: 400 }, ["top", "bottom", "end"], viewport, "ltr")).toBeUndefined();
+    expect(edgeAt({ x: -1, y: 5 }, ["top"], viewport, "ltr")).toBeUndefined();
+    expect(edgeAt({ x: 999, y: 801 }, ["end"], viewport, "ltr")).toBeUndefined();
   });
 
   it("accepts inward swipes that travel far enough and mostly across the edge", () => {

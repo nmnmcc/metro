@@ -1,7 +1,7 @@
 @layer metro.overlays {
   /*
-   * Radial menu: a 48 px round button that opens into a 300 px ring of wedges around the same center. The ring
-   * keeps CSS px so pointer angles and drawn wedges line up at any text size.
+   * Radial menu: a 48 px round button that opens into a 300 px ring. Scale the face and its targets together
+   * when the viewport cannot fit the standard diameter.
    */
   .metro-radial-menu {
     --metro-radial-size: 48px;
@@ -11,6 +11,7 @@
     inset-inline-start: calc(var(--metro-radial-x) - var(--metro-radial-size) / 2);
     inline-size: var(--metro-radial-size);
     block-size: var(--metro-radial-size);
+    pointer-events: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -18,6 +19,21 @@
 
   .metro-radial-menu[data-open] {
     --metro-radial-size: 300px;
+    scale: var(--metro-radial-scale, 1);
+  }
+
+  .metro-radial-menu[data-open]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+
+  .metro-radial-menu-center,
+  .metro-radial-menu-item,
+  button.metro-radial-menu-more {
+    pointer-events: auto;
   }
 
   .metro-radial-menu-center {
@@ -26,10 +42,10 @@
     inset-inline-start: 50%;
     display: grid;
     place-items: center;
-    inline-size: 44px;
-    block-size: 44px;
-    margin-block-start: -22px;
-    margin-inline-start: -22px;
+    inline-size: 48px;
+    block-size: 48px;
+    margin-block-start: -24px;
+    margin-inline-start: -24px;
     padding: 0;
     border: var(--metro-border-width) solid var(--metro-accent);
     border-radius: 50%;
@@ -101,6 +117,8 @@
 
   [data-checked] > .metro-radial-menu-wedge {
     fill: color-mix(in srgb, var(--metro-accent) 14%, var(--metro-canvas));
+    stroke: var(--metro-accent-text);
+    stroke-width: 2;
   }
 
   [data-hot] > .metro-radial-menu-wedge {
@@ -213,28 +231,64 @@
   }
 
   .metro-radial-menu-more:dir(rtl) svg {
-    transform: scaleX(-1);
+    rotate: calc(-1 * var(--turn));
   }
 
   .metro-radial-menu-hint {
     position: absolute;
     inset-block-start: calc(100% + 8px);
-    inset-inline: -64px;
+    inset-inline: 0;
     margin: 0;
     color: var(--metro-text);
     font: 600 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    overflow-wrap: anywhere;
     text-align: center;
     pointer-events: none;
   }
 
+  .metro-radial-menu-hint[data-hint-above] {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 8px);
+  }
+
   @media (forced-colors: active) {
+    .metro-radial-menu-face,
+    .metro-radial-menu-swatch,
+    .metro-radial-menu-item,
+    .metro-radial-menu-more {
+      forced-color-adjust: none;
+    }
+
     .metro-radial-menu-disc,
+    .metro-radial-menu-divider,
     .metro-radial-menu-rim[data-more] {
       stroke: CanvasText;
     }
 
+    .metro-radial-menu-rim,
+    [data-checked] > .metro-radial-menu-wedge {
+      fill: Canvas;
+    }
+
+    [data-checked] > .metro-radial-menu-wedge {
+      stroke: Highlight;
+    }
+
+    .metro-radial-menu-rim[data-more],
     [data-hot] > .metro-radial-menu-wedge {
       fill: Highlight;
+    }
+
+    [data-checked][data-hot] > .metro-radial-menu-wedge {
+      stroke: HighlightText;
+    }
+
+    .metro-radial-menu-item[data-hot]:not([aria-disabled="true"]) {
+      color: HighlightText;
+    }
+
+    .metro-radial-menu-item[data-hot]:focus-visible {
+      outline-color: HighlightText;
     }
   }
 }

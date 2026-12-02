@@ -7,7 +7,7 @@ import {
   useMetroPlatform,
   usePressAndHold,
 } from "@nmnmcc/metro-core";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
   ComponentPropsWithRef,
@@ -95,14 +95,14 @@ export function Tooltip({
   const triggerHovered = useRef(false);
   const tooltipHovered = useRef(false);
   const focused = useRef(false);
-  const touchOpen = useRef(false);
+  const touchPointer = useRef<number | null>(null);
   const popover = usePopoverState({
     open,
     defaultOpen,
     onOpenChange,
     onBeforeHide: () => {
       tooltipHovered.current = false;
-      touchOpen.current = false;
+      touchPointer.current = null;
     },
   });
   const { setOpen } = popover;
@@ -139,12 +139,13 @@ export function Tooltip({
   });
   const hide = useEvent((wait: number): void => {
     clear();
-    touchOpen.current = false;
+    touchPointer.current = null;
     if (wait === 0) setOpen(false);
     else timer.current = setTimeout(() => setOpen(false), wait);
   });
   const hideIfIdle = useEvent((wait: number): void => {
-    if (!triggerHovered.current && !tooltipHovered.current && !focused.current && !touchOpen.current) hide(wait);
+    if (!triggerHovered.current && !tooltipHovered.current && !focused.current && touchPointer.current === null)
+      hide(wait);
   });
   const enterHint = useEvent((event: PointerEvent<HTMLDivElement>): void => {
     if (event.pointerType === "touch") return;
@@ -164,23 +165,28 @@ export function Tooltip({
   const hold = usePressAndHold({
     disabled,
     delay,
-    onHold: () => {
+    onHold: ({ pointerId }) => {
       clear();
-      touchOpen.current = true;
+      touchPointer.current = pointerId;
       setInput("touch");
       setOpen(true);
     },
   });
-  const releaseTouch = useEvent((): void => {
-    if (touchOpen.current) hide(0);
+  const releaseTouch = useEvent((event: PointerEvent<HTMLElement>): void => {
+    if (touchPointer.current === event.pointerId) hide(0);
   });
   const enterTrigger = useEvent((event: PointerEvent<HTMLElement>): void => {
     if (event.pointerType === "touch") return;
     triggerHovered.current = true;
     show("mouse", event.currentTarget.ownerDocument);
   });
+  const pressTrigger = useEvent((event: PointerEvent<HTMLElement>): void => {
+    if (touchPointer.current !== null && touchPointer.current !== event.pointerId) return;
+    if (event.isPrimary || event.pointerType === "mouse") hide(0);
+    hold.onPointerDown(event);
+  });
   const leaveTrigger = useEvent((event: PointerEvent<HTMLElement>): void => {
-    hold.onPointerLeave();
+    hold.onPointerLeave(event);
     if (event.pointerType === "touch") return;
     triggerHovered.current = false;
     hideIfIdle(hideGrace);
@@ -195,20 +201,21 @@ export function Tooltip({
     hideIfIdle(0);
   });
   const blockTouchMenu = useEvent((event: { preventDefault: () => void }): void => {
-    if (touchOpen.current) event.preventDefault();
+    if (touchPointer.current !== null) event.preventDefault();
   });
   const escape = useEvent((event: KeyboardEvent<HTMLElement> | globalThis.KeyboardEvent): void => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    hold.onPointerCancel();
+    hold.onPointerLeave();
     if (!visible()) return;
     event.preventDefault();
     event.stopPropagation();
     hide(0);
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = popover.element;
-    if (!popover.open || element?.popover !== "manual") return;
+    if (!popover.open || !element) return;
     const owner = element.ownerDocument;
+    // A containing flyout or menu can handle Escape before the browser dismisses a hovered hint.
     owner.addEventListener("keydown", escape, true);
     return () => owner.removeEventListener("keydown", escape, true);
   }, [escape, popover.element, popover.open]);
@@ -220,18 +227,15 @@ export function Tooltip({
         style: { anchorName: anchor },
         onPointerEnter: enterTrigger,
         onPointerLeave: leaveTrigger,
-        onPointerDown: (event) => {
-          hold.onPointerDown(event);
-          if (event.pointerType !== "touch" && event.pointerType !== "pen") hide(0);
-        },
+        onPointerDown: pressTrigger,
         onPointerMove: hold.onPointerMove,
-        onPointerUp: () => {
-          hold.onPointerUp();
-          releaseTouch();
+        onPointerUp: (event) => {
+          hold.onPointerUp(event);
+          releaseTouch(event);
         },
-        onPointerCancel: () => {
-          hold.onPointerCancel();
-          releaseTouch();
+        onPointerCancel: (event) => {
+          hold.onPointerCancel(event);
+          releaseTouch(event);
         },
         onFocus: focusTrigger,
         onBlur: blurTrigger,

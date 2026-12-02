@@ -2,31 +2,49 @@ import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
 
+type FormControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLFieldSetElement;
+
 /** Calls `onReset` after the element's form is reset, once the browser has restored the default values. */
-export function useFormReset(
-  ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>,
-  onReset: (element: HTMLInputElement | HTMLTextAreaElement) => void,
-): void {
+export function useFormReset<T extends FormControl>(ref: RefObject<T | null>, onReset: (element: T) => void): void {
   const handler = useEvent(onReset);
   useEffect(() => {
     const root = ref.current?.getRootNode();
     if (!root) return;
-    let frame = 0;
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const attempts = new Map<Event, T>();
     const reset = (event: Event): void => {
       const field = ref.current;
       if (!field || field.form !== event.target) return;
-      cancelAnimationFrame(frame);
-      // The reset event fires before the browser restores the fields, and may be canceled.
-      frame = requestAnimationFrame(() => {
-        if (!event.defaultPrevented && ref.current === field) handler(field);
+      attempts.set(event, field);
+      if (pending !== undefined) return;
+      // The browser finishes the reset and any listeners that cancel it before the next task.
+      pending = setTimeout(() => {
+        pending = undefined;
+        const current = ref.current;
+        const accepted = Array.from(attempts).some(
+          ([attempt, owner]) => current === owner && attempt.target === owner.form && !attempt.defaultPrevented,
+        );
+        attempts.clear();
+        if (current && accepted) handler(current);
       });
     };
     root.addEventListener("reset", reset, true);
     return () => {
-      cancelAnimationFrame(frame);
+      clearTimeout(pending);
       root.removeEventListener("reset", reset, true);
     };
   }, [handler, ref]);
+}
+
+/** Check form order, including controls associated from outside the form. */
+export function isFirstInvalidControl(element: FormControl): boolean {
+  const form = element.form;
+  return (
+    !form ||
+    Array.from(form.elements).find(
+      (control) => "willValidate" in control && control.willValidate && control.matches(":invalid"),
+    ) === element
+  );
 }
 
 /**
@@ -51,23 +69,23 @@ export function useConstraintError(
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || (element.localName === "textarea") !== multiline) return;
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const invalid = (event: Event): void => {
       event.preventDefault();
       setMessage(element.validationMessage);
-      // The collection follows form order and includes associated controls outside the form.
-      const form = element.form;
-      const first =
-        form &&
-        Array.from(form.elements).find(
-          (control) => "willValidate" in control && control.willValidate && control.matches(":invalid"),
-        );
-      if (!form || first === element) element.focus();
+      if (isFirstInvalidControl(element)) element.focus();
+    };
+    const input = (): void => {
+      // React's change handler must see the native value before a validation render writes the controlled value.
+      clearTimeout(pending);
+      pending = setTimeout(refresh, 0);
     };
     element.addEventListener("invalid", invalid);
-    element.addEventListener("input", refresh);
+    element.addEventListener("input", input);
     return () => {
+      clearTimeout(pending);
       element.removeEventListener("invalid", invalid);
-      element.removeEventListener("input", refresh);
+      element.removeEventListener("input", input);
     };
   }, [multiline, ref, refresh]);
   return message;

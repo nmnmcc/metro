@@ -67,7 +67,15 @@ export function useFadePresence<T extends HTMLElement>(
     const element = ref.current;
     const changed = open !== previous.current;
     previous.current = open;
-    if (!element || !changed) return;
+    if (!changed) return;
+    if (!element) {
+      if (!open) {
+        hidden.current = true;
+        // oxlint-disable-next-line react/set-state-in-effect -- The host ref is cleared during the DOM commit.
+        setPresent(false);
+      }
+      return;
+    }
     if (open) {
       const entering = hidden.current;
       hidden.current = false;

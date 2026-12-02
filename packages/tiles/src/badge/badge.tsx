@@ -5,7 +5,7 @@ import { useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
 import { badgeDisplay, badgeGlyphLabels } from "./badge-content.js";
-import type { BadgeContent, BadgeGlyph } from "./badge-content.js";
+import type { BadgeContent, BadgeDisplay, BadgeGlyph } from "./badge-content.js";
 
 /** Accessible descriptions for each status icon and for counts. */
 export interface BadgeLabels extends Partial<Record<BadgeGlyph, string>> {
@@ -88,7 +88,10 @@ export function badgeLabel(
   locale?: string,
 ): string {
   const display = badgeDisplay(badge, formFactor, locale);
-  if (!display) return "";
+  return display ? labelForDisplay(display, labels) : "";
+}
+
+function labelForDisplay(display: BadgeDisplay, labels: BadgeLabels = {}): string {
   if (display.kind === "number") return labels.count ? labels.count(display.count, display.text) : display.text;
   return labels[display.glyph] ?? badgeGlyphLabels[display.glyph];
 }
@@ -135,12 +138,14 @@ export function Badge({
       ref={refs}
       {...(decorative
         ? { "aria-hidden": true }
-        : { role: "img", "aria-label": ariaLabel ?? badgeLabel(badge, formFactor, labels, lang) })}
+        : { role: "img", "aria-label": ariaLabel ?? labelForDisplay(display, labels) })}
       data-kind={display.kind}
       className={classes("metro-badge", className)}
     >
       {display.kind === "number" ? (
-        <span className="metro-badge-count">{display.text}</span>
+        <bdi dir="ltr" className="metro-badge-count">
+          {display.text}
+        </bdi>
       ) : (
         <BadgeIcon glyph={display.glyph} />
       )}

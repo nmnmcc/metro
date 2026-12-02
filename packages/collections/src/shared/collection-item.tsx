@@ -84,7 +84,7 @@ export function CollectionItem<T>({
   const { key } = entry;
   const selected = view.selected.has(key);
   const dragging = view.drag?.key === key;
-  const [hint, setHint] = useState(false);
+  const [hintPointer, setHintPointer] = useState<number | null>(null);
   const [exposed, setExposed] = useState(false);
   const [edgeHover, setEdgeHover] = useState(false);
   const item = useRef<HTMLElement>(null);
@@ -95,9 +95,10 @@ export function CollectionItem<T>({
   const pending = useRef<(() => void) | null>(null);
   useEffect(() => () => pending.current?.(), []);
 
+  const crossSlideEnabled = platform === "desktop" && (selectable || reorderable);
   const crossSlide = useCrossSlide({
     axis,
-    disabled: platform === "phone" || (!selectable && !reorderable),
+    disabled: !crossSlideEnabled,
     onSelect: () => {
       if (selectable) view.toggle(entry);
     },
@@ -108,19 +109,16 @@ export function CollectionItem<T>({
         }
       : undefined,
   });
-  const press = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const hold = usePressAndHold({
     // Phone lifts the item for reordering on press-and-hold; desktop reveals the selection hint.
     delay: platform === "phone" ? 800 : 500,
     disabled: platform === "phone" ? !reorderable : !selectable,
     onHold: (point) => {
-      const start = press.current;
       if (platform === "phone") {
-        if (!start) return;
         consumed.current = true;
-        view.beginDrag(entry, { pointerId: start.pointerId, clientX: point.x, clientY: point.y }, point);
+        view.beginDrag(entry, { pointerId: point.pointerId, clientX: point.x, clientY: point.y }, point);
       } else {
-        setHint(true);
+        setHintPointer(point.pointerId);
       }
     },
   });
@@ -171,17 +169,24 @@ export function CollectionItem<T>({
   const itemRef = useMemo(() => mergeRefs(item, ref), [ref]);
   const click = (event: MouseEvent<HTMLElement>): void => {
     if (event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest(".metro-selection-edge")) {
+      event.preventDefault();
+      return;
+    }
     const modifiers = { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey };
     if (href !== undefined) {
       // While items select, a click selects; otherwise a modified click opens the link in a new tab or window.
-      if (view.itemClick === "select") event.preventDefault();
+      const action = view.itemClick(entry);
+      if (action === "select") event.preventDefault();
       else if (modifiers.toggle || modifiers.range || event.altKey) return;
-      else if (view.itemClick === "callback") event.preventDefault();
+      else if (action === "callback") event.preventDefault();
     }
     view.activate(entry, modifiers);
   };
   const bodyRef = useMemo(() => mergeRefs(body, tiltRef), [tiltRef]);
-  const releaseHint = (): void => setHint(false);
+  const releaseHint = (pointerId: number): void => {
+    setHintPointer((pointer) => (pointer === pointerId ? null : pointer));
+  };
 
   // A link item is an `<a href>` with the option role, which ARIA allows, so the browser's link features work.
   const Root = href === undefined ? "div" : "a";
@@ -205,18 +210,20 @@ export function CollectionItem<T>({
       data-metro-motion-item={key}
       data-index={measureIndex}
       data-dragging={dragging || undefined}
+      data-pan-axis={crossSlideEnabled ? axis : undefined}
       data-cross-slide={crossSlide.state === "idle" ? undefined : crossSlide.state}
-      data-hint={hint && !selected ? "reveal" : undefined}
+      data-hint={hintPointer !== null && !selected ? "reveal" : undefined}
       data-exposed={exposed || undefined}
       onFocus={(event) => {
         if (event.target === event.currentTarget) view.onItemFocus(key);
       }}
       onPointerDown={(event) => {
+        if (!event.isPrimary || (event.target instanceof Element && event.target.closest(".metro-selection-edge")))
+          return;
+        consumed.current = false;
         crossSlide.handlers.onPointerDown(event);
         hold.onPointerDown(event);
-        consumed.current = false;
-        press.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-        if (!reorderable || event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
+        if (!reorderable || event.pointerType !== "mouse" || event.button !== 0) return;
         // Mouse drag starts once the pointer passes the system drag threshold.
         const origin = { x: event.clientX, y: event.clientY };
         const pointerId = event.pointerId;
@@ -229,15 +236,18 @@ export function CollectionItem<T>({
         };
         const stop = (): void => {
           window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", stop);
-          window.removeEventListener("pointercancel", stop);
+          window.removeEventListener("pointerup", end);
+          window.removeEventListener("pointercancel", end);
           pending.current = null;
+        };
+        const end = (next: PointerEvent): void => {
+          if (next.pointerId === pointerId) stop();
         };
         pending.current?.();
         pending.current = stop;
         window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", stop);
-        window.addEventListener("pointercancel", stop);
+        window.addEventListener("pointerup", end);
+        window.addEventListener("pointercancel", end);
       }}
       onPointerMove={(event) => {
         crossSlide.handlers.onPointerMove(event);
@@ -245,17 +255,21 @@ export function CollectionItem<T>({
       }}
       onPointerUp={(event) => {
         crossSlide.handlers.onPointerUp(event);
-        hold.onPointerUp();
-        releaseHint();
+        hold.onPointerUp(event);
+        releaseHint(event.pointerId);
       }}
       onPointerCancel={(event) => {
         crossSlide.handlers.onPointerCancel(event);
-        hold.onPointerCancel();
-        releaseHint();
+        hold.onPointerCancel(event);
+        releaseHint(event.pointerId);
       }}
-      onPointerLeave={hold.onPointerLeave}
+      onPointerLeave={(event) => {
+        hold.onPointerLeave(event);
+        releaseHint(event.pointerId);
+      }}
       onLostPointerCapture={crossSlide.handlers.onLostPointerCapture}
       onClickCapture={(event) => {
+        if (event.detail === 0) return;
         hold.onClickCapture(event);
         const slid = crossSlide.consumeClick();
         if (slid || consumed.current) {
@@ -284,6 +298,7 @@ export function CollectionItem<T>({
           onPointerEnter={(event) => setEdgeHover(event.pointerType === "mouse")}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button > 0) return;
+            consumed.current = true;
             edge.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
             setExposed(true);
           }}
@@ -296,19 +311,19 @@ export function CollectionItem<T>({
             }
           }}
           onPointerUp={(event) => {
-            const start = edge.current;
+            if (edge.current?.pointerId !== event.pointerId) return;
             edge.current = null;
             setExposed(false);
-            if (!start || start.pointerId !== event.pointerId) return;
-            consumed.current = true;
             view.toggle(entry);
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(event) => {
+            if (edge.current?.pointerId !== event.pointerId) return;
             edge.current = null;
             setExposed(false);
           }}
-          onPointerLeave={() => {
-            setEdgeHover(false);
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setEdgeHover(false);
+            if (edge.current?.pointerId !== event.pointerId) return;
             edge.current = null;
             setExposed(false);
           }}

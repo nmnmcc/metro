@@ -1,6 +1,6 @@
 import { useEvent, useToasts } from "@nmnmcc/metro";
 import type { MotionPlayback } from "@nmnmcc/metro";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 
@@ -25,6 +25,7 @@ export interface Session {
   readonly toggle: () => void;
   readonly refs: {
     readonly start: RefObject<HTMLDivElement | null>;
+    readonly apps: RefObject<HTMLElement | null>;
     readonly splash: RefObject<HTMLDivElement | null>;
     readonly front: RefObject<HTMLDivElement | null>;
     readonly layer: (id: string, element: HTMLElement | null) => void;
@@ -34,6 +35,17 @@ export interface Session {
 }
 
 const loadTimeout = 12_000;
+
+interface PendingLoad {
+  readonly id: string;
+  readonly finish: (ready: boolean) => void;
+}
+
+interface HiddenTile {
+  readonly element: HTMLElement;
+  readonly visibility: string;
+  readonly priority: string;
+}
 
 /** Running apps and the motion between Start and them. */
 export function useSession(onFrameReady: (frame: HTMLIFrameElement) => void): Session {
@@ -45,42 +57,77 @@ export function useSession(onFrameReady: (frame: HTMLIFrameElement) => void): Se
   const [splash, setSplash] = useState<string | null>(null);
   const [covered, setCovered] = useState(false);
   const start = useRef<HTMLDivElement>(null);
+  const apps = useRef<HTMLElement>(null);
   const splashRef = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const layers = useRef(new Map<string, HTMLElement>());
   const frames = useRef(new Map<string, HTMLIFrameElement>());
+  const appFocus = useRef(new Map<string, HTMLElement | SVGElement>());
   const loaded = useRef(new Set<string>());
-  const waiting = useRef(new Map<string, () => void>());
+  const waiting = useRef<PendingLoad | null>(null);
+  const hiddenTile = useRef<HiddenTile | null>(null);
   const motion = useRef<MotionPlayback | null>(null);
-  const launchedFrom = useRef<string | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const generation = useRef(0);
 
-  const waitForLoad = (id: string): Promise<void> =>
+  const waitForLoad = (id: string): Promise<boolean> =>
     loaded.current.has(id)
-      ? Promise.resolve()
+      ? Promise.resolve(true)
       : new Promise((resolve) => {
-          const timer = window.setTimeout(resolve, loadTimeout);
-          waiting.current.set(id, () => {
+          const finish = (ready: boolean): void => {
             window.clearTimeout(timer);
-            resolve();
-          });
+            waiting.current = null;
+            resolve(ready);
+          };
+          const timer = window.setTimeout(() => finish(false), loadTimeout);
+          waiting.current = { id, finish };
         });
 
   const onFrameLoad = useEvent((id: string, frame: HTMLIFrameElement) => {
+    if (frames.current.get(id) !== frame) return;
+    if (appFocus.current.get(id)?.ownerDocument !== frame.contentDocument) appFocus.current.delete(id);
     loaded.current.add(id);
-    waiting.current.get(id)?.();
-    waiting.current.delete(id);
+    if (waiting.current?.id === id) waiting.current.finish(true);
     onFrameReady(frame);
   });
 
+  const clearSplash = useEvent(() => {
+    waiting.current?.finish(false);
+    front.current?.replaceChildren();
+    const tile = hiddenTile.current;
+    tile?.element.style.setProperty("visibility", tile.visibility, tile.priority);
+    hiddenTile.current = null;
+  });
+
+  useEffect(
+    () => () => {
+      generation.current++;
+      motion.current?.cancel();
+      clearSplash();
+    },
+    [clearSplash],
+  );
+
   const focusApp = (id: string): void => {
     const frame = frames.current.get(id);
-    frame?.focus();
+    frame?.focus({ preventScroll: true });
     try {
       frame?.contentWindow?.focus();
     } catch {
       // A cross-origin frame still takes focus through the element.
     }
+    const target = appFocus.current.get(id);
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  };
+
+  const rememberAppFocus = (id: string | null): void => {
+    if (!id) return;
+    const doc = frames.current.get(id)?.contentDocument;
+    const realm = doc?.defaultView;
+    if (!realm) return;
+    const target = doc.activeElement;
+    if (target === doc.body || target === doc.documentElement) return;
+    if (target instanceof realm.HTMLElement || target instanceof realm.SVGElement) appFocus.current.set(id, target);
   };
 
   const remember = (id: string): void => {
@@ -89,42 +136,98 @@ export function useSession(onFrameReady: (frame: HTMLIFrameElement) => void): Se
 
   const resume = (id: string): void => {
     const run = ++generation.current;
-    motion.current?.cancel();
+    const previous = motion.current;
+    clearSplash();
     flushSync(() => {
       remember(id);
       setCurrent(id);
       setLeaving(null);
+      setSplash(null);
     });
     const layer = layers.current.get(id);
     focusApp(id);
-    if (!layer) return;
-    const zoom = zoomIn(layer);
+    const zoom = layer ? zoomIn(layer) : null;
+    previous?.cancel();
     motion.current = zoom;
+    if (!zoom) {
+      setCovered(true);
+      return;
+    }
     void (async () => {
       if ((await zoom.finished) && run === generation.current) setCovered(true);
     })();
   };
 
+  const goStart = useEvent(() => {
+    const id = current;
+    if (!id) {
+      setView("start");
+      return;
+    }
+    const run = ++generation.current;
+    const visible = splash && !covered ? leaving : id;
+    rememberAppFocus(visible);
+    const previous = motion.current;
+    clearSplash();
+    flushSync(() => {
+      setSplash(null);
+      setCovered(false);
+      setCurrent(null);
+      setLeaving(visible);
+    });
+    const root = view === "start" ? start.current : apps.current;
+    if (root) enterTiles(root);
+    const target = returnFocus.current;
+    if (root?.contains(target)) target?.focus({ preventScroll: true });
+    if (target !== root?.ownerDocument.activeElement) {
+      const fallback = view === "start" ? "[data-start-tile][tabindex='0'], .start-apps-button" : "h1";
+      root?.querySelector<HTMLElement>(fallback)?.focus({ preventScroll: true });
+    }
+    returnFocus.current = null;
+    const layer = visible ? layers.current.get(visible) : undefined;
+    const zoom = layer ? zoomOut(layer) : null;
+    previous?.cancel();
+    motion.current = zoom;
+    if (!zoom) {
+      setLeaving(null);
+      return;
+    }
+    void (async () => {
+      await zoom.finished;
+      if (run !== generation.current) return;
+      flushSync(() => setLeaving(null));
+      zoom.cancel();
+    })();
+  });
+
   const launch = useEvent((id: string, from?: HTMLElement | null) => {
+    if (id === current) return;
     const entry = entryOf(id);
     if (!appUrl(entry)) {
       toasts.show({ title: entry.name, body: "This isn’t available in this demo. Try one of the app tiles." });
       return;
     }
-    if (splash) return;
+    const visible = splash && !covered ? leaving : current;
+    rememberAppFocus(visible);
     countLaunch(id);
-    launchedFrom.current = id;
+    if (!current) {
+      const root = view === "start" ? start.current : apps.current;
+      const source = from?.closest<HTMLElement>("button, a[href], [tabindex]") ?? root?.ownerDocument.activeElement;
+      returnFocus.current = source instanceof HTMLElement && root?.contains(source) ? source : null;
+    }
     if (loaded.current.has(id)) {
       resume(id);
       return;
     }
     const run = ++generation.current;
     motion.current?.cancel();
+    clearSplash();
     flushSync(() => {
       remember(id);
       setSplash(id);
       setCurrent(id);
-      setLeaving(null);
+      setLeaving(visible);
+      setCovered(false);
     });
     const page = splashRef.current;
     const host = front.current;
@@ -134,63 +237,46 @@ export function useSession(onFrameReady: (frame: HTMLIFrameElement) => void): Se
     let face: HTMLElement = page;
     if (copy instanceof HTMLElement && from) {
       copy.removeAttribute("id");
+      for (const child of copy.querySelectorAll("[id]")) child.removeAttribute("id");
+      copy.inert = true;
       delete copy.dataset["startTile"];
       const rtl = getComputedStyle(host).direction === "rtl";
       const edge = rtl ? host.ownerDocument.documentElement.clientWidth - box.right : box.left;
       copy.style.cssText += `position:fixed;inset-inline-start:${edge}px;inset-block-start:${box.top}px;inline-size:${box.width}px;block-size:${box.height}px;margin:0;scale:none;translate:none;`;
       host.replaceChildren(copy);
+      hiddenTile.current = {
+        element: from,
+        visibility: from.style.getPropertyValue("visibility"),
+        priority: from.style.getPropertyPriority("visibility"),
+      };
       from.style.visibility = "hidden";
       face = copy;
     }
     const flip = flipToSplash(face, page, box);
     motion.current = flip;
     void (async () => {
-      await Promise.all([flip.finished, waitForLoad(id)]);
+      const [, ready] = await Promise.all([flip.finished, waitForLoad(id)]);
       if (run !== generation.current) return;
-      host.replaceChildren();
-      if (from) from.style.removeProperty("visibility");
-      setCovered(true);
-      focusApp(id);
+      if (!ready && !loaded.current.has(id)) {
+        setRunning((list) => list.filter((app) => app !== id));
+        if (visible && loaded.current.has(visible)) resume(visible);
+        else goStart();
+        toasts.show({ title: entry.name, body: "The app took too long to start. Try opening it again." });
+        return;
+      }
+      clearSplash();
+      flip.cancel();
+      flushSync(() => {
+        setCovered(true);
+        setLeaving(null);
+      });
       const fade = fadeSplash(page);
       motion.current = fade;
       await fade.finished;
       if (run !== generation.current) return;
+      flushSync(() => setSplash(null));
       fade.cancel();
-      setSplash(null);
-    })();
-  });
-
-  const goStart = useEvent(() => {
-    const id = current;
-    if (!id) {
-      setView("start");
-      return;
-    }
-    generation.current++;
-    motion.current?.cancel();
-    front.current?.replaceChildren();
-    for (const tile of start.current?.querySelectorAll<HTMLElement>("[style*='visibility']") ?? []) {
-      tile.style.removeProperty("visibility");
-    }
-    flushSync(() => {
-      setSplash(null);
-      setCovered(false);
-      setCurrent(null);
-      setLeaving(id);
-    });
-    const run = generation.current;
-    const root = start.current;
-    if (root) enterTiles(root);
-    const layer = layers.current.get(id);
-    const back = launchedFrom.current;
-    const tile = back ? root?.querySelector<HTMLElement>(`[data-start-tile="${CSS.escape(back)}"]`) : null;
-    (tile ?? root)?.focus({ preventScroll: true });
-    if (!layer) return;
-    const zoom = zoomOut(layer);
-    motion.current = zoom;
-    void (async () => {
-      await zoom.finished;
-      if (run === generation.current) setLeaving(null);
+      focusApp(id);
     })();
   });
 
@@ -212,6 +298,7 @@ export function useSession(onFrameReady: (frame: HTMLIFrameElement) => void): Se
     toggle,
     refs: {
       start,
+      apps,
       splash: splashRef,
       front,
       layer: (id, element) => {

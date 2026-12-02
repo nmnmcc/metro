@@ -1,7 +1,7 @@
 import { Button, TextField } from "@nmnmcc/metro-controls";
 import { Icon } from "@nmnmcc/metro-core";
 import { ContextMenu, MenuItem } from "@nmnmcc/metro-overlays";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SubmitEvent, ReactElement } from "react";
 
 import type { Category } from "./library.js";
@@ -35,6 +35,7 @@ export function CategoryForm({
       onSubmit={submit}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        event.preventDefault();
         event.stopPropagation();
         onDone(null);
       }}
@@ -51,17 +52,22 @@ export function CategoryForm({
       <Button type="submit" disabled={!trimmed}>
         {submitLabel}
       </Button>
+      <Button type="button" onClick={() => onDone(null)}>
+        Cancel
+      </Button>
     </form>
   );
 }
 
 function CategoryLink({
+  id,
   label,
   count,
   current,
   onSelect,
   icon,
 }: {
+  id: string;
   label: string;
   count: number;
   current: boolean;
@@ -72,6 +78,7 @@ function CategoryLink({
     <button
       type="button"
       className="rl-category metro-target"
+      data-category={id}
       aria-current={current ? "page" : undefined}
       onClick={onSelect}
     >
@@ -98,11 +105,20 @@ export function CategoriesPane({
 }): ReactElement {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const navigation = useRef<HTMLElement>(null);
+  const focusCategory = (id: string): void => {
+    requestAnimationFrame(() => {
+      navigation.current
+        ?.querySelector<HTMLButtonElement>(`[data-category="${CSS.escape(id)}"]`)
+        ?.focus({ preventScroll: true });
+    });
+  };
   return (
-    <nav className="rl-categories" aria-label="Categories">
+    <nav ref={navigation} className="rl-categories" aria-label="Categories">
       <ul className="rl-category-list">
         <li>
           <CategoryLink
+            id={allItems}
             label="All items"
             count={counts.all}
             current={view === allItems}
@@ -119,6 +135,7 @@ export function CategoriesPane({
                 onDone={(name) => {
                   if (name) renameCategory(category.id, name);
                   setRenaming(null);
+                  focusCategory(category.id);
                 }}
               />
             ) : (
@@ -131,6 +148,7 @@ export function CategoriesPane({
                       onClick={() => {
                         if (view === category.id) onSelect(allItems);
                         deleteCategory(category.id);
+                        focusCategory(allItems);
                       }}
                     >
                       Delete category
@@ -139,6 +157,7 @@ export function CategoriesPane({
                 }
               >
                 <CategoryLink
+                  id={category.id}
                   label={category.name}
                   count={counts.byCategory.get(category.id) ?? 0}
                   current={view === category.id}
@@ -156,10 +175,16 @@ export function CategoriesPane({
               onDone={(name) => {
                 if (name) createCategory(name);
                 setAdding(false);
+                focusCategory("new");
               }}
             />
           ) : (
-            <button type="button" className="rl-category rl-category--add metro-target" onClick={() => setAdding(true)}>
+            <button
+              type="button"
+              className="rl-category rl-category--add metro-target"
+              data-category="new"
+              onClick={() => setAdding(true)}
+            >
               <Icon name="add" />
               <span className="rl-category-name">new category</span>
             </button>
@@ -167,6 +192,7 @@ export function CategoriesPane({
         </li>
       </ul>
       <CategoryLink
+        id={recentlyDeleted}
         label="Recently deleted"
         count={counts.deleted}
         current={view === recentlyDeleted}

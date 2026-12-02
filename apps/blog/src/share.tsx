@@ -6,7 +6,7 @@ import type { SubmitEvent, ReactElement } from "react";
 import { sourceInitial } from "./item-row.js";
 import { thumbnailUrl } from "./library.js";
 import type { Category, SavedItem, Thumbnail } from "./library.js";
-import { hostName } from "./reader.js";
+import { webAddress } from "./location.js";
 import { addItem } from "./store.js";
 
 interface SharedPage {
@@ -65,21 +65,26 @@ function ShareForm({
 }): ReactElement {
   const [title, setTitle] = useState(page.title);
   const [url, setUrl] = useState(page.url);
-  const [source, setSource] = useState(page.source);
+  const [source, setSource] = useState<string | null>(null);
   const [picture, setPicture] = useState<string>(page.pictures[0] ?? noPicture);
   const [category, setCategory] = useState<string>(defaultCategory ?? noCategory);
   const image = page.pictures.find((name) => name === picture) ?? null;
+  const address = webAddress(url);
+  const example = address?.href === page.url;
+  const sourceValue = source ?? (example ? page.source : "");
+  const pageSource = sourceValue.trim() || (address?.hostname ?? "");
+  const categoryId = categories.find((entry) => entry.id === category)?.id ?? null;
   const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (!event.currentTarget.reportValidity()) return;
+    if (!title.trim() || !address) return;
     onShared(
       addItem({
         title,
-        url,
-        source: source.trim() || hostName(url),
-        description: page.description,
+        url: address.href,
+        source: pageSource,
+        description: example ? page.description : "",
         image,
-        category: category === noCategory ? null : category,
+        category: categoryId,
       }),
     );
   };
@@ -90,16 +95,38 @@ function ShareForm({
         {image ? (
           <img className="rl-thumb" src={thumbnailUrl(image)} alt="" />
         ) : (
-          <span className="rl-thumb rl-thumb--initial">{sourceInitial(source || hostName(url))}</span>
+          <span className="rl-thumb rl-thumb--initial">{sourceInitial(pageSource)}</span>
         )}
         <span className="rl-share-preview-text">
-          <span className="rl-item-title">{title || "Untitled page"}</span>
-          <span className="rl-item-source">{source || hostName(url)}</span>
+          <span className="rl-item-title">{title.trim() || "Untitled page"}</span>
+          <span className="rl-item-source">{pageSource}</span>
         </span>
       </div>
-      <TextField label="Title" value={title} onValueChange={setTitle} required maxLength={140} />
-      <TextField label="Web address" type="url" value={url} onValueChange={setUrl} required />
-      <TextField label="Source" value={source} onValueChange={setSource} maxLength={60} />
+      <TextField
+        label="Title"
+        value={title}
+        onValueChange={setTitle}
+        onChange={({ currentTarget }) => {
+          const { value } = currentTarget;
+          currentTarget.setCustomValidity(value && !value.trim() ? "Enter a title." : "");
+        }}
+        required
+        maxLength={140}
+      />
+      <TextField
+        label="Web address"
+        type="url"
+        value={url}
+        onValueChange={setUrl}
+        onChange={({ currentTarget }) => {
+          const { value } = currentTarget;
+          currentTarget.setCustomValidity(
+            value && !webAddress(value) ? "Enter a web address beginning with https:// or http://." : "",
+          );
+        }}
+        required
+      />
+      <TextField label="Source" value={sourceValue} onValueChange={setSource} maxLength={60} />
       <RadioGroup label="Thumbnail" orientation="horizontal" value={picture} onValueChange={setPicture}>
         {page.pictures.map((name, index) => (
           <Radio key={name} value={name}>
@@ -113,7 +140,7 @@ function ShareForm({
       </RadioGroup>
       <Select
         label="Category"
-        value={category}
+        value={categoryId ?? noCategory}
         onValueChange={(value) => setCategory(value ?? noCategory)}
         options={[
           { value: noCategory, label: "No category" },
@@ -153,24 +180,21 @@ export function SharePane({
       title="Share"
       width="wide"
       open={open}
-      onOpenChange={(next) => {
-        if (!next) setRound((value) => value + 1);
-        onOpenChange(next);
+      onOpenChange={onOpenChange}
+      onClose={(event) => {
+        if (event.target === event.currentTarget && !event.currentTarget.open) setRound((value) => value + 1);
       }}
       backLabel="Close Share"
       className="rl-share-pane"
     >
       <h3 className="rl-share-target">Reading List</h3>
-      {page && open && (
+      {page && (
         <ShareForm
           key={round}
           page={page}
           categories={categories}
           defaultCategory={defaultCategory}
-          onShared={(item) => {
-            setRound((value) => value + 1);
-            onShared(item);
-          }}
+          onShared={onShared}
         />
       )}
     </SettingsPane>

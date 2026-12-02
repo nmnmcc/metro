@@ -54,6 +54,7 @@ export function HubHero({ label, value, className, children, ref, ...props }: Hu
     measure();
     const resize = new ResizeObserver(schedule);
     resize.observe(hero);
+    resize.observe(title);
     pan?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("scroll", schedule, { passive: true });
     return () => {

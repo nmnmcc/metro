@@ -5,6 +5,7 @@
     display: grid;
     gap: var(--metro-tile-grid-gap);
     grid-auto-flow: column dense;
+    reading-flow: grid-columns;
     justify-content: start;
     align-content: start;
   }
@@ -15,13 +16,15 @@
   }
   .metro-tile-grid[data-orientation="horizontal"] {
     grid-auto-flow: row dense;
+    reading-flow: grid-rows;
   }
   .metro-tile-grid-item {
     min-inline-size: 0;
     min-block-size: 0;
     overflow: hidden;
   }
-  /* A tile-filling button or link needs its keyboard outline inside the clipped tile. */
+  /* Keep keyboard outlines visible at the edge of a clipped tile or scroll surface. */
+  .metro-tile-grid-item:focus-visible,
   .metro-tile-grid-item :focus-visible {
     outline-offset: calc(-2 * var(--metro-border-width));
   }

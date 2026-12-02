@@ -97,9 +97,11 @@
     inline-size: var(--metro-switch-thumb-inline);
     background: var(--metro-text);
   }
+  .metro-switch:has(.metro-switch-input:is(:disabled, [readonly])) .metro-switch-control {
+    cursor: default;
+  }
   .metro-switch:has(.metro-switch-input:disabled) .metro-switch-control {
     color: var(--metro-disabled);
-    cursor: default;
   }
   .metro-switch:has(.metro-switch-input:disabled) .metro-switch-track {
     border-color: var(--metro-disabled);

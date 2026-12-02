@@ -1,4 +1,4 @@
-import { IconButton } from "@nmnmcc/metro-controls";
+import { IconButton, Link } from "@nmnmcc/metro-controls";
 import { enterContent } from "@nmnmcc/metro-motion";
 import type { ReactElement, ReactNode } from "react";
 
@@ -6,6 +6,7 @@ import { savedTime } from "./dates.js";
 import { sourceInitial } from "./item-row.js";
 import { thumbnailUrl } from "./library.js";
 import type { SavedItem } from "./library.js";
+import { webAddress } from "./location.js";
 
 const longDate = new Intl.DateTimeFormat("en", { dateStyle: "long", timeStyle: "short" });
 
@@ -15,6 +16,10 @@ export function hostName(url: string): string {
   } catch {
     return url;
   }
+}
+
+function focusArticleHeading(element: HTMLHeadingElement | null): void {
+  element?.focus({ preventScroll: true });
 }
 
 /** The saved page in a clean reading layout: source, title, picture, then the text in one readable column. */
@@ -31,6 +36,8 @@ export function Article({
 }): ReactElement {
   const Heading = headingLevel === 1 ? "h1" : "h2";
   const Section = headingLevel === 1 ? "h2" : "h3";
+  const address = webAddress(item.url);
+  const sourceLink = address && !address.hostname.replace(/\.$/u, "").endsWith(".example") ? address.href : null;
   return (
     <article className="rl-article" aria-labelledby={`article-${item.id}`}>
       <header className="rl-article-header">
@@ -43,7 +50,7 @@ export function Article({
             <span className="rl-article-host">{hostName(item.url)}</span>
           </span>
         </p>
-        <Heading id={`article-${item.id}`} className="rl-article-title" tabIndex={-1} data-reader-heading="">
+        <Heading ref={focusArticleHeading} id={`article-${item.id}`} className="rl-article-title" tabIndex={-1}>
           {item.title}
         </Heading>
         <p className="rl-article-saved">
@@ -58,22 +65,23 @@ export function Article({
         <img className="rl-article-image" src={thumbnailUrl(item.image)} alt="" decoding="async" />
       )}
       <div className="rl-article-body">
-        <p className="rl-article-lead">{item.description}</p>
-        {item.sections.length === 0 ? (
-          <p>
-            Reading List saved a link to this page. It keeps the title, the summary and the picture you chose when you
-            shared it, so you can find your place again. The full page lives at {hostName(item.url)}.
-          </p>
-        ) : (
-          item.sections.map((section) => (
-            <section key={section.heading ?? section.paragraphs[0]}>
-              {section.heading && <Section className="rl-article-section">{section.heading}</Section>}
-              {section.paragraphs.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-            </section>
-          ))
-        )}
+        {item.description && <p className="rl-article-lead">{item.description}</p>}
+        {item.sections.length === 0
+          ? sourceLink && (
+              <p>
+                <Link href={sourceLink} target="_blank" externalLabel="(opens in a new tab)">
+                  Open original page on {hostName(item.url)}
+                </Link>
+              </p>
+            )
+          : item.sections.map((section) => (
+              <section key={section.heading ?? section.paragraphs[0]}>
+                {section.heading && <Section className="rl-article-section">{section.heading}</Section>}
+                {section.paragraphs.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </section>
+            ))}
       </div>
     </article>
   );

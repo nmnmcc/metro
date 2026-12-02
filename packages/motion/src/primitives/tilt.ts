@@ -24,24 +24,31 @@ export function attachTilt(
   const view = element.ownerDocument.defaultView;
   if (!view) return () => {};
   const preference = motionPreference(view);
-  let pointer: number | null = null;
+  let press: { id: number; bounds: DOMRect; transform: string; restoreTransform: () => void } | undefined;
   let returning: MotionPlayback | null = null;
-  const originalTransition = element.style.transition;
-  const originalTransform = element.style.transform;
+  let restoreTransition: (() => void) | undefined;
+  const preserveStyle = (property: string): (() => void) => {
+    const value = element.style.getPropertyValue(property);
+    const priority = element.style.getPropertyPriority(property);
+    return () => element.style.setProperty(property, value, priority);
+  };
 
   const reset = (): void => {
-    if (pointer === null && !returning) return;
-    pointer = null;
+    if (!press && !returning) return;
     returning?.cancel();
     returning = null;
-    element.style.transform = originalTransform;
+    press?.restoreTransform();
+    press = undefined;
     // Apply the reset while transitions are still disabled.
     void view.getComputedStyle(element).getPropertyValue("transform");
-    element.style.transition = originalTransition;
+    restoreTransition?.();
+    restoreTransition = undefined;
   };
 
   const apply = (clientX: number, clientY: number): void => {
-    const rect = element.getBoundingClientRect();
+    if (!press) return;
+    // Use the original press bounds so the tilt itself cannot move the pointer's frame of reference.
+    const rect = press.bounds;
     const halfW = rect.width / 2 || 1;
     const halfH = rect.height / 2 || 1;
     // Normalized offset from center, clamped to the element.
@@ -53,15 +60,15 @@ export function attachTilt(
     const rotateX = -ny * maxAngle;
     const depth = (1 - distance) * maxDepression;
     const perspective = Math.max(rect.width, rect.height) * 2;
-    element.style.transition = "none";
-    element.style.transform = `perspective(${perspective}px) rotateX(${rotateX}rad) rotateY(${rotateY}rad) translateZ(${-depth}px)`;
+    const tilt = `perspective(${perspective}px) rotateX(${rotateX}rad) rotateY(${rotateY}rad) translateZ(${-depth}px)`;
+    element.style.transform = press.transform === "none" ? tilt : `${press.transform} ${tilt}`;
   };
 
   const release = (): void => {
-    if (pointer === null) return;
-    pointer = null;
+    if (!press) return;
     const from = element.style.transform;
-    element.style.transform = originalTransform;
+    press.restoreTransform();
+    press = undefined;
     const to = view.getComputedStyle(element).transform;
     const playback = startMotion(element, [{ transform: from }, { transform: to }], {
       duration: returnDuration,
@@ -72,23 +79,30 @@ export function attachTilt(
       await playback.finished;
       if (returning !== playback) return;
       returning = null;
-      element.style.transition = originalTransition;
+      restoreTransition?.();
+      restoreTransition = undefined;
     })();
   };
 
   const down = (event: PointerEvent): void => {
-    if (preference?.matches || pointer !== null || !event.isPrimary || event.button !== 0) return;
-    if (element.matches(":disabled, [aria-disabled='true'], [data-disabled]")) return;
-    returning?.cancel();
-    returning = null;
-    pointer = event.pointerId;
+    if (preference?.matches || press || !event.isPrimary || event.button !== 0) return;
+    if (element.closest(":disabled, [aria-disabled='true'], [data-disabled]")) return;
+    reset();
+    press = {
+      id: event.pointerId,
+      bounds: element.getBoundingClientRect(),
+      transform: view.getComputedStyle(element).transform,
+      restoreTransform: preserveStyle("transform"),
+    };
+    restoreTransition = preserveStyle("transition-property");
+    element.style.transitionProperty = "none";
     apply(event.clientX, event.clientY);
   };
   const move = (event: PointerEvent): void => {
-    if (event.pointerId === pointer) apply(event.clientX, event.clientY);
+    if (event.pointerId === press?.id) apply(event.clientX, event.clientY);
   };
   const up = (event: PointerEvent): void => {
-    if (event.pointerId === pointer) release();
+    if (event.pointerId === press?.id) release();
   };
   const reduce = (event: MediaQueryListEvent): void => {
     if (event.matches) reset();
@@ -96,16 +110,16 @@ export function attachTilt(
 
   element.addEventListener("pointerdown", down);
   view.addEventListener("pointermove", move, { passive: true });
-  view.addEventListener("pointerup", up);
-  view.addEventListener("pointercancel", up);
+  view.addEventListener("pointerup", up, true);
+  view.addEventListener("pointercancel", up, true);
   view.addEventListener("blur", reset);
   element.addEventListener("lostpointercapture", up);
   preference?.addEventListener("change", reduce);
   return () => {
     element.removeEventListener("pointerdown", down);
     view.removeEventListener("pointermove", move);
-    view.removeEventListener("pointerup", up);
-    view.removeEventListener("pointercancel", up);
+    view.removeEventListener("pointerup", up, true);
+    view.removeEventListener("pointercancel", up, true);
     view.removeEventListener("blur", reset);
     element.removeEventListener("lostpointercapture", up);
     preference?.removeEventListener("change", reduce);

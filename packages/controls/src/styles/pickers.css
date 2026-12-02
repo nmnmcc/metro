@@ -122,7 +122,7 @@
     inset: auto;
     inset-block-start: calc(anchor(start) + var(--metro-select-offset, 0px));
     inset-inline-start: anchor(start);
-    min-inline-size: anchor-size(inline);
+    inline-size: anchor-size(inline);
     max-inline-size: 100vw;
     block-size: var(--metro-select-height, auto);
     max-block-size: 100dvh;
@@ -264,8 +264,7 @@
     block-size: var(--metro-select-closed-height, auto);
     overflow: clip;
   }
-  /* Keep the row height for the expansion without painting the first row under an empty field's placeholder. */
-  .metro-select-inline[inert]:has(+ .metro-select-placeholder) {
+  .metro-select-inline[inert]:has(+ .metro-select-inline-summary) {
     visibility: hidden;
   }
   .metro-select-field[data-open] .metro-select-inline {
@@ -290,12 +289,14 @@
     outline: 2px dotted currentColor;
     outline-offset: -4px;
   }
-  .metro-select--inline .metro-select-placeholder {
+  .metro-select-inline-summary {
     grid-area: 1 / 1;
     padding: calc(6 * var(--metro-wp)) calc(8 * var(--metro-wp));
-    color: var(--metro-muted);
     overflow-wrap: anywhere;
     pointer-events: none;
+  }
+  .metro-select--inline .metro-select-placeholder {
+    color: var(--metro-muted);
   }
 
   /* Phone picker page */
@@ -433,7 +434,7 @@
     block-size: 100%;
     min-block-size: calc(var(--metro-wheel-picker-cell) * 3);
     overflow: clip;
-    touch-action: pan-x;
+    touch-action: pan-x pinch-zoom;
     user-select: none;
     -webkit-user-select: none;
     cursor: default;
@@ -472,6 +473,7 @@
   }
   .metro-wheel-picker[data-disabled] {
     opacity: 0.5;
+    touch-action: auto;
   }
   .metro-wheel-picker-label {
     max-inline-size: 100%;

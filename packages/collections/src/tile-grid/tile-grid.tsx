@@ -30,7 +30,7 @@ export interface TileGridItemProps extends ComponentPropsWithRef<"div"> {
   colSpan?: number | undefined;
 }
 
-const cssLengths = ["--metro-tile-grid-gap", "--metro-wp"] as const;
+const cssLengths = ["row-gap", "column-gap", "--metro-wp"] as const;
 
 const LanesContext = createContext<{ lanes: number; orientation: "vertical" | "horizontal" }>({
   lanes: Number.POSITIVE_INFINITY,
@@ -66,8 +66,8 @@ export function TileGrid({
   const size = useSize(element);
   const lengths = useCssLengths(element, cssLengths);
   const wp = lengths.get("--metro-wp") ?? 1;
-  const gap = lengths.get("--metro-tile-grid-gap") ?? 0;
   const vertical = orientation === "vertical";
+  const gap = lengths.get(vertical ? "row-gap" : "column-gap") ?? 10 * wp;
   const available = vertical ? size.height : size.width;
   const lanes =
     lanesProp !== undefined && Number.isFinite(lanesProp) && lanesProp > 0

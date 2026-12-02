@@ -108,6 +108,7 @@ export const InterruptedPreview: Story = {
     await userEvent.keyboard("{Tab}");
     await expect(args.onValueChange).toHaveBeenCalledOnce();
     await expect(args.onValueChange).toHaveBeenLastCalledWith(3);
+    await expect(args.onCancel).toHaveBeenCalledOnce();
 
     stars.dispatchEvent(new PointerEvent("pointerdown", init));
     await waitFor(() => expect(rating).toHaveAttribute("aria-valuenow", "5"));
@@ -120,6 +121,11 @@ export const InterruptedPreview: Story = {
     await waitFor(() => expect(rating).toHaveAttribute("aria-valuenow", "5"));
     await userEvent.keyboard("{Tab}");
     await expect(args.onValueChange).toHaveBeenCalledOnce();
+
+    stars.dispatchEvent(new PointerEvent("pointermove", { ...init, buttons: 0 }));
+    stars.dispatchEvent(new PointerEvent("pointerout", { ...init, buttons: 0, relatedTarget: canvasElement }));
+    await waitFor(() => expect(args.onCancel).toHaveBeenCalledTimes(4));
+    await expect(rating).toHaveAttribute("aria-valuenow", "3");
   },
 };
 
@@ -213,10 +219,12 @@ export const NativeForm: Story = {
       </form>
       <Rating {...args} />
       <Rating {...args} aria-label="Disabled rating" disabled defaultValue={4} name="disabled" />
+      <Rating aria-label="Unnamed form field" form="review-form" defaultValue={2} />
     </>
   ),
   play: async ({ canvas, userEvent }) => {
     const rating = canvas.getByRole("slider", { name: "Your rating" });
+    const unnamed = canvas.getByRole("slider", { name: "Unnamed form field" });
     const form = canvas.getByRole<HTMLFormElement>("form", { name: "Review" });
     await expect(rating).toHaveAttribute("aria-valuemin", "1");
     await expect(rating).toHaveAttribute("aria-valuenow", "1");
@@ -228,9 +236,14 @@ export const NativeForm: Story = {
     await expect(new FormData(form).get("rating")).toBe("0");
     await userEvent.keyboard("{Enter}");
     await expect(new FormData(form).get("rating")).toBe("5");
+
+    unnamed.focus();
+    await userEvent.keyboard("{End}{Enter}");
+    await expect(unnamed).toHaveAttribute("aria-valuenow", "5");
     form.reset();
     await waitFor(() => expect(new FormData(form).get("rating")).toBe("0"));
     await expect(rating).toHaveAttribute("aria-valuetext", "No rating");
+    await expect(unnamed).toHaveAttribute("aria-valuenow", "2");
   },
 };
 
@@ -242,7 +255,13 @@ export const Display: Story = {
         <RatingDisplay value={4.5} count="1,204 reviews" />
       </li>
       <li>
-        <RatingDisplay value={3} max={4} getLabel={(value, max) => `${value} of ${max} stars`} />
+        <RatingDisplay
+          value={3}
+          max={4}
+          getLabel={(value, max) => `${value} of ${max} stars`}
+          count="2,381 reviews"
+          style={{ inlineSize: "7rem" }}
+        />
       </li>
     </ul>
   ),
@@ -251,7 +270,11 @@ export const Display: Story = {
     await expect(stars.querySelectorAll(".metro-rating-star")).toHaveLength(5);
     await expect(stars.querySelector("[data-fill='partial']")).not.toBeNull();
     await expect(canvas.getByText("1,204 reviews")).toBeVisible();
-    await expect(canvas.getByRole("img", { name: "3 of 4 stars" })).toBeVisible();
+    const narrowStars = canvas.getByRole("img", { name: "3 of 4 stars" });
+    const narrowCount = canvas.getByText("2,381 reviews");
+    await expect(narrowCount.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      narrowStars.getBoundingClientRect().bottom,
+    );
     await expect(canvas.queryByRole("slider")).toBeNull();
   },
 };

@@ -1,16 +1,13 @@
 /** How the picture closes into a 360° ring. */
 export type PanoramaSeam = "mirror" | "wrap";
 
-/** Share of the speed kept each frame while a flick glides to a stop. */
-export const friction = 0.94;
-/** Speed, in CSS px per frame, below which a glide stops. */
-export const restingSpeed = 0.2;
-/** A finger that rests this long, in ms, before lifting releases without momentum. */
-export const restBeforeRelease = 80;
+const friction = 0.94;
+const restingSpeed = 0.2;
+const frameDuration = 16;
 
 /** `value` wrapped into `[0, period)`. */
 export function wrap(value: number, period: number): number {
-  if (period <= 0) return 0;
+  if (period <= 0 || !Number.isFinite(value)) return 0;
   return ((value % period) + period) % period;
 }
 
@@ -42,18 +39,20 @@ export function turnsFor(width: number, period: number): number {
   return 2 + Math.ceil(width / period);
 }
 
-/** Speed, in CSS px per 16 ms frame, of a drag that moved `delta` px in `elapsed` ms. */
-export function frameSpeed(delta: number, elapsed: number): number {
-  return (delta / Math.max(1, elapsed)) * 16;
+interface Glide {
+  distance: number;
+  duration: number;
+  ease: (progress: number) => number;
 }
 
-/** The distance a glide that starts at `speed` covers before it stops. */
-export function glideDistance(speed: number): number {
-  let distance = 0;
-  let current = speed;
-  while (Math.abs(current) > restingSpeed) {
-    current *= friction;
-    distance += current;
-  }
-  return distance;
+/** Project a release in px/ms using a fixed decay rate across display refresh rates. */
+export function glideOf(velocity: number): Glide | null {
+  const speed = velocity * frameDuration;
+  if (Math.abs(speed) <= restingSpeed) return null;
+  const cutoff = restingSpeed / Math.abs(speed);
+  return {
+    distance: (speed * friction * (1 - cutoff)) / (1 - friction),
+    duration: (Math.log(cutoff) / Math.log(friction)) * frameDuration,
+    ease: (progress) => (1 - cutoff ** progress) / (1 - cutoff),
+  };
 }

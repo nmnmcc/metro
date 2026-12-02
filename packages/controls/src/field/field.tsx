@@ -12,9 +12,9 @@ export interface FieldProps {
   error?: ReactNode;
 }
 
-/** `node`, or `undefined` when it renders nothing (`null`, `false`, `""`): for optional texts such as errors. */
+/** `node`, or `undefined` for empty optional text. */
 export function present(node: ReactNode): ReactNode {
-  return node === null || node === false || node === "" ? undefined : node;
+  return node === null || typeof node === "boolean" || node === "" ? undefined : node;
 }
 
 export interface FieldIds {
@@ -34,11 +34,11 @@ export function useFieldIds(
 ): FieldIds {
   const fallback = useId();
   const control = id ?? fallback;
-  const descriptionId = description ? `${control}-description` : undefined;
-  const errorId = error ? `${control}-error` : undefined;
+  const descriptionId = present(description) === undefined ? undefined : `${control}-description`;
+  const errorId = present(error) === undefined ? undefined : `${control}-error`;
   return {
     control,
-    label: label ? `${control}-label` : undefined,
+    label: present(label) === undefined ? undefined : `${control}-label`,
     description: descriptionId,
     error: errorId,
     describedBy: classes(extra, descriptionId, errorId) || undefined,
@@ -69,7 +69,7 @@ export function FieldFrame({
 }: FieldFrameProps): ReactElement {
   return (
     <div {...data} className={classes("metro-field", className)} data-disabled={disabled ? true : undefined}>
-      {label &&
+      {ids.label !== undefined &&
         (labelAs === "label" ? (
           <label id={ids.label} htmlFor={ids.control} className="metro-field-label">
             {label}
@@ -80,13 +80,13 @@ export function FieldFrame({
           </div>
         ))}
       {children}
-      {description && (
+      {ids.description !== undefined && (
         <span id={ids.description} className="metro-field-description">
           {description}
         </span>
       )}
       <span className="metro-field-error" aria-live="polite">
-        {error && (
+        {ids.error !== undefined && (
           <span id={ids.error} className="metro-field-error-text">
             <Icon name="warning" />
             <span>{error}</span>

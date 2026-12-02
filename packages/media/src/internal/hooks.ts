@@ -21,6 +21,7 @@ export function useStableValue<T>(value: T): T {
  */
 export function useDelayedFlag(active: boolean, episode: string | number, delay = 500): boolean {
   const [shownFor, setShownFor] = useState<string | number | null>(null);
+  if (!active && shownFor !== null) setShownFor(null);
   useEffect(() => {
     if (!active) return;
     const timer = setTimeout(() => setShownFor(episode), delay);

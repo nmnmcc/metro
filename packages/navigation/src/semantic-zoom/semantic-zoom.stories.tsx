@@ -171,7 +171,7 @@ export const KeyboardWithoutSwitch: Story = {
     await userEvent.keyboard("{Control>}-{/Control}");
     await waitFor(() => expect(canvas.getByRole("button", { name: /January 2026/u })).toHaveFocus());
     await userEvent.keyboard("{Control>}={/Control}");
-    await waitFor(() => expect(collection).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "January 2026" })).toHaveFocus());
     await animationsDone();
   },
 };
@@ -437,6 +437,31 @@ export const SiblingHeaders: Story = {
     await userEvent.keyboard("{Control>}-{/Control}");
     await expect(args.onZoomedOutChange).toHaveBeenLastCalledWith(true);
     await waitFor(() => expect(canvas.getByRole("button", { name: /March 2026/u })).toHaveFocus());
+    await animationsDone();
+  },
+};
+
+export const AnchorsInScrolledPane: Story = {
+  args: { children: flatItems },
+  render: (args) => (
+    <div data-scroll-pane="" style={{ marginBlockStart: 240, blockSize: 160, overflow: "auto" }}>
+      <SemanticZoom {...args} />
+    </div>
+  ),
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    const pane = canvasElement.querySelector<HTMLElement>("[data-scroll-pane]");
+    if (!pane) throw new Error("Expected a scroll pane");
+    const march = canvas.getByRole("heading", { name: "March 2026" });
+    const toggle = canvas.getByRole("button", { name: "Show groups" });
+    toggle.focus({ preventScroll: true });
+    pane.scrollTop += march.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+
+    await userEvent.keyboard("{Control>}-{/Control}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: /March 2026/u })).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(march).toHaveFocus());
+    await userEvent.tab();
+    await expect(canvas.getByRole("link", { name: "March 2026 photo a" })).toHaveFocus();
     await animationsDone();
   },
 };

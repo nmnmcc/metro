@@ -1,6 +1,6 @@
 import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { expect, fn, isMockFunction, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
 
@@ -150,6 +150,7 @@ export const Phone: Story = {
     const dialog = await within(document.body).findByRole("dialog", {
       name: "CHOOSE DATE",
     });
+    await expect(field).toHaveAttribute("aria-controls", dialog.id);
     const wheels = within(dialog).getAllByRole("listbox");
     await expect(wheels.map((wheel) => wheel.getAttribute("aria-label"))).toEqual(["month", "day", "year"]);
     const month = at(wheels, 0);
@@ -281,6 +282,7 @@ export const RequiredCorrection: Story = {
   ),
   play: async ({ canvas }) => {
     const month = within(canvas.getByRole("group", { name: "Birthday" })).getByRole("combobox", { name: "month" });
+    await expect(month).toHaveAttribute("aria-required", "true");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(month).toHaveFocus();
     await expect(month).toHaveAttribute("aria-invalid", "true");
@@ -339,5 +341,56 @@ export const PhoneLandscape: Story = {
     );
     await userEvent.click(done);
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Reset closes the edit and leaves a controlled date with no explicit default in the caller's state. */
+export const PhoneControlledReset: Story = {
+  args: { id: "controlled-birthday", name: "birthday", defaultValue: undefined, value: date("2024-01-31") },
+  parameters: { platform: "phone" },
+  render: (args) => (
+    <form aria-label="Profile">
+      <DatePicker {...args} />
+    </form>
+  ),
+  play: async ({ args, canvas }) => {
+    const field = canvas.getByRole("combobox", { name: "Date of birth" });
+    await userEvent.click(canvas.getByText("Date of birth"));
+    const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
+    await userEvent.keyboard("{ArrowDown}");
+    const form = canvas.getByRole("form", { name: "Profile" });
+    if (!(form instanceof HTMLFormElement)) throw new TypeError("Expected the profile form.");
+    form.reset();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveTextContent("1/31/2024");
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+/** A live change to the limits keeps the open draft within the allowed dates. */
+export const PhoneChangingBounds: Story = {
+  parameters: { platform: "phone" },
+  render: function Render(args) {
+    const [max, setMax] = useState(args.max);
+    return (
+      <DatePicker
+        {...args}
+        max={max}
+        onKeyDown={(event) => {
+          if (event.key === "F2") setMax(date("2024-01-15"));
+        }}
+      />
+    );
+  },
+  play: async ({ args, canvas }) => {
+    const field = canvas.getByRole("combobox", { name: "Date of birth" });
+    await userEvent.click(field);
+    const dialog = await within(document.body).findByRole("dialog", { name: "CHOOSE DATE" });
+    await userEvent.keyboard("{F2}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "done" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(field).toHaveTextContent("1/15/2024");
+    await expect(lastValue(args.onValueChange)).toBe("2024-01-15");
   },
 };

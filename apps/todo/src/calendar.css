@@ -119,6 +119,7 @@
   color: var(--metro-text);
   background: var(--metro-chrome);
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--metro-quick) linear;
   cursor: pointer;
 }
@@ -144,9 +145,15 @@
   background: var(--metro-pressed);
 }
 
+.cal-pager-arrow:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .cal-pager:hover > .cal-pager-arrow {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -436,8 +443,12 @@ td[data-today] .cal-mini-day {
 .cal-time {
   --cal-columns: var(--cal-gutter) repeat(var(--cal-days), minmax(0, 1fr));
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   block-size: 100%;
+}
+
+.cal-time[data-all-day] {
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .cal-app[data-narrow] .cal-time {
@@ -537,6 +548,11 @@ td[data-today] .cal-mini-day {
 .cal-time-all-day {
   overflow-y: hidden;
   scrollbar-gutter: stable;
+}
+
+.cal-time-all-day {
+  max-block-size: min(16rem, 35dvb);
+  overflow-y: auto;
 }
 
 .cal-time-body {

@@ -60,6 +60,8 @@ export type MediumTileLayout =
   | { readonly layout: "image"; readonly image: TileImage }
   /** An image that slides away to reveal text (desktop) or flips over to it (phone). */
   | { readonly layout: "peek-image"; readonly image: TileImage; readonly back: TileText }
+  /** Phone: a three-by-three mosaic. */
+  | { readonly layout: "image-collection"; readonly images: readonly TileImage[] }
   /** Phone: an icon with the badge beside it. */
   | { readonly layout: "icon"; readonly icon: TileImage };
 
@@ -247,7 +249,8 @@ function assertString(value: unknown, path: string, { optional = false } = {}): 
   if (typeof value !== "string") throw tileContentError("Expected text", path);
 }
 
-function assertImage(value: unknown, path: string): void {
+/** Checks the image and its optional accessible description in incoming tile data. */
+export function assertTileImage(value: unknown, path: string): void {
   if (!isRecord(value)) throw tileContentError("Expected an image { src, alt? }", path);
   const { src } = value;
   if (typeof src !== "string" || src.trim() === "") throw tileContentError("An image needs a src", `${path}.src`);
@@ -271,7 +274,7 @@ function assertStrings(value: unknown, path: string, max: number): void {
 
 function assertImages(value: unknown, path: string, max: number): void {
   assertList(value, path, max, 1).forEach((image, index) => {
-    assertImage(image, `${path}[${index}]`);
+    assertTileImage(image, `${path}[${index}]`);
   });
 }
 
@@ -321,13 +324,16 @@ const captionLimits: Limits = { "heading-lines": 0, "heading-body": 0, lines: 2,
 type LayoutCheck = (layout: Fields, path: string) => void;
 
 const imageLayout: LayoutCheck = (layout, path) => {
-  assertImage(layout["image"], `${path}.image`);
+  assertTileImage(layout["image"], `${path}.image`);
 };
 const iconLayout: LayoutCheck = (layout, path) => {
-  assertImage(layout["icon"], `${path}.icon`);
+  assertTileImage(layout["icon"], `${path}.icon`);
+};
+const collection: LayoutCheck = (layout, path) => {
+  assertImages(layout["images"], `${path}.images`, 5);
 };
 const banner: LayoutCheck = (layout, path) => {
-  assertImage(layout["image"], `${path}.image`);
+  assertTileImage(layout["image"], `${path}.image`);
   assertText(layout["caption"], `${path}.caption`, captionLimits, caption);
 };
 const block = (layout: Fields, path: string): void => {
@@ -338,7 +344,7 @@ const widePeek: LayoutCheck = (layout, path) => {
   if (layout["thumbnail"] === undefined) {
     assertText(layout["back"], `${path}.back`, textLimits["peek-wide"]);
   } else {
-    assertImage(layout["thumbnail"], `${path}.thumbnail`);
+    assertTileImage(layout["thumbnail"], `${path}.thumbnail`);
     assertText(layout["back"], `${path}.back`, textLimits.wide, ["heading-body", "large-body"]);
   }
 };
@@ -354,9 +360,10 @@ const layoutChecks: Readonly<Record<TileSize, Readonly<Record<string, LayoutChec
     block,
     image: imageLayout,
     "peek-image": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertText(layout["back"], `${path}.back`, textLimits.medium);
     },
+    "image-collection": collection,
     icon: iconLayout,
   },
   wide: {
@@ -375,21 +382,19 @@ const layoutChecks: Readonly<Record<TileSize, Readonly<Record<string, LayoutChec
       block(layout, path);
     },
     image: imageLayout,
-    "image-collection": (layout, path) => {
-      assertImages(layout["images"], `${path}.images`, 5);
-    },
+    "image-collection": collection,
     banner,
     thumbnail: (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertText(layout["text"], `${path}.text`, textLimits.wide);
     },
     "thumbnail-portrait": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertString(layout["heading"], `${path}.heading`);
       assertString(layout["body"], `${path}.body`);
     },
     "peek-image": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       widePeek(layout, path);
     },
     "peek-collection": (layout, path) => {
@@ -397,7 +402,7 @@ const layoutChecks: Readonly<Record<TileSize, Readonly<Record<string, LayoutChec
       widePeek(layout, path);
     },
     "peek-banner": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertText(layout["back"], `${path}.back`, { ...captionLimits, lines: 5, body: 5 }, caption);
     },
     "icon-text": (layout, path) => {
@@ -427,19 +432,19 @@ const layoutChecks: Readonly<Record<TileSize, Readonly<Record<string, LayoutChec
       block(layout, path);
     },
     "block-image": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertString(layout["block"], `${path}.block`);
       assertStrings(layout["headings"], `${path}.headings`, 2);
       assertStrings(layout["details"], `${path}.details`, 4);
     },
     image: imageLayout,
     "image-collection": (layout, path) => {
-      assertImages(layout["images"], `${path}.images`, 5);
+      collection(layout, path);
       if (layout["caption"] !== undefined) assertText(layout["caption"], `${path}.caption`, captionLimits, caption);
     },
     banner,
     overlay: (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertString(layout["heading"], `${path}.heading`, { optional: true });
       if (layout["text"] !== undefined)
         assertText(layout["text"], `${path}.text`, { ...captionLimits, lines: 3, body: 3 }, caption);
@@ -453,12 +458,12 @@ const layoutChecks: Readonly<Record<TileSize, Readonly<Record<string, LayoutChec
       }
       assertList(layout["items"], `${path}.items`, 3, 1).forEach((item, index) => {
         const entry = isRecord(item) ? item : {};
-        assertImage(entry["image"], `${path}.items[${index}].image`);
+        assertTileImage(entry["image"], `${path}.items[${index}].image`);
         assertText(entry["text"], `${path}.items[${index}].text`, textLimits["thumbnail-list"]);
       });
     },
     "thumbnail-summary": (layout, path) => {
-      assertImage(layout["image"], `${path}.image`);
+      assertTileImage(layout["image"], `${path}.image`);
       assertString(layout["heading"], `${path}.heading`);
       assertString(layout["body"], `${path}.body`);
       assertString(layout["line"], `${path}.line`, { optional: true });
@@ -503,14 +508,15 @@ export function validateTileContent(value: unknown): TileContent {
 
 /**
  * The layout a tile of `size` shows on a form factor, or `undefined` (the tile keeps its previous or default
- * face): the desktop small tile shows no content and the desktop has no phone icon layouts; the phone has no
- * large tile and no column layouts.
+ * face): the desktop small tile shows no content and the desktop has no phone icon layouts or medium mosaic;
+ * the phone has no large tile and no column layouts.
  */
 export function layoutForSize(content: TileContent, size: TileSize, formFactor: FormFactor): TileLayout | undefined {
   const layout = content[size];
   if (!layout) return undefined;
   if (formFactor === "desktop") {
-    if (size === "small" || phoneOnly.has(layout.layout)) return undefined;
+    if (size === "small" || phoneOnly.has(layout.layout) || (size === "medium" && layout.layout === "image-collection"))
+      return undefined;
   } else if (size === "large" || desktopOnly.has(layout.layout)) {
     return undefined;
   }
@@ -525,9 +531,18 @@ export function resolveBranding(content: TileContent, size: TileSize, formFactor
   const layout = content[size];
   if (size === "small" || !layout) return "none";
   const requested = content.branding ?? "logo";
-  const captioned = logoOnly.has(layout.layout) && (layout.layout !== "image-collection" || "caption" in layout);
+  const captioned =
+    logoOnly.has(layout.layout) &&
+    (layout.layout !== "image-collection" || imageCollectionCaption(layout) !== undefined);
   if (formFactor === "phone") return requested === "none" || captioned ? "none" : "name";
   return requested === "name" && captioned ? "logo" : requested;
+}
+
+/** The caption accompanying a collection where the layout supports one. */
+export function imageCollectionCaption(
+  layout: Extract<TileLayout, { layout: "image-collection" }>,
+): Text<"body"> | Text<"lines"> | undefined {
+  return "caption" in layout ? layout.caption : undefined;
 }
 
 /** `true` for layouts that alternate between a front and a back face. */
@@ -614,10 +629,12 @@ export function layoutSummary(
     case "image":
       images.push(layout.image);
       break;
-    case "image-collection":
-      if ("caption" in layout) parts.push(...textSummary(layout.caption));
+    case "image-collection": {
+      const text = imageCollectionCaption(layout);
+      if (text) parts.push(...textSummary(text));
       images.push(...layout.images);
       break;
+    }
     case "banner":
       parts.push(...textSummary(layout.caption));
       images.push(layout.image);

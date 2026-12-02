@@ -2,6 +2,7 @@ import { byMarker, classes, mergeRefs, visibleAnchor } from "@nmnmcc/metro-core"
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, RefObject } from "react";
 
+import { isRtl, nestedScrollCanTake } from "../gesture/scroller.js";
 import { wheelPixels } from "../gesture/wheel.js";
 
 /** Scroll axis of a pan region. `responsive` pans sideways in wide views (≥ 80em) and scrolls down otherwise. */
@@ -63,8 +64,8 @@ function focusInView(item: HTMLElement, region: HTMLElement, horizontal: boolean
 /**
  * Pan wide pages sideways. The vertical wheel pans except during Shift, Ctrl, or Alt input or over a nested native
  * scroll area. When the region has focus, Left, Right, Page Up, Page Down, Home, and End pan it. After an axis
- * change, bring the focused or first visible `data-metro-anchor` back into view. When the axis stays the same,
- * keep the visible focused item in view.
+ * change, bring the previously visible focused item or first visible `data-metro-anchor` back into view.
+ * When the axis stays the same, keep the visible focused item in view.
  */
 export function PanRegion({
   label,
@@ -81,6 +82,7 @@ export function PanRegion({
   const regionRef = useMemo(() => mergeRefs(localRef, ref, scrollRef), [ref, scrollRef]);
   const [horizontal, setHorizontal] = useState(false);
   const axis = useRef<boolean | null>(null);
+  const visibleFocus = useRef<HTMLElement | null>(null);
   const savedAnchor = useRef<string | null>(null);
 
   useLayoutEffect(() => {
@@ -89,21 +91,20 @@ export function PanRegion({
     const container = orientation === "responsive" ? responsiveContainer(region) : null;
     let width = region.clientWidth;
     let containerWidth = container?.clientWidth;
-    let visibleFocus: HTMLElement | null = null;
     const pans = (): boolean => orientation !== "vertical" && getComputedStyle(region).overflowX === "auto";
-    const focused = (): { item: HTMLElement; anchor: HTMLElement } | null => {
+    const focused = (): HTMLElement | null => {
       const item = region.ownerDocument.activeElement;
-      const anchor = item?.closest<HTMLElement>("[data-metro-anchor]");
-      return item instanceof HTMLElement && anchor && region.contains(anchor) ? { item, anchor } : null;
+      return item instanceof HTMLElement && item !== region && region.contains(item) ? item : null;
     };
 
     const remember = (): void => {
       // Browsers can report a scroll caused by the new layout before the resize observer runs.
       if (pans() !== axis.current || region.clientWidth !== width || container?.clientWidth !== containerWidth) return;
       const active = focused();
-      visibleFocus = active && focusInView(active.item, region, axis.current) ? active.item : null;
-      if (active) {
-        savedAnchor.current = active.anchor.dataset["metroAnchor"] ?? null;
+      visibleFocus.current = active && focusInView(active, region, axis.current) ? active : null;
+      const anchor = visibleFocus.current?.closest<HTMLElement>("[data-metro-anchor]");
+      if (anchor && region.contains(anchor)) {
+        savedAnchor.current = anchor.dataset["metroAnchor"] ?? null;
         return;
       }
       const rect = axis.current ? region.getBoundingClientRect() : verticalViewport(region);
@@ -123,15 +124,16 @@ export function PanRegion({
       const resized = width !== currentWidth || containerWidth !== currentContainerWidth;
       width = currentWidth;
       containerWidth = currentContainerWidth;
-      const item = focused()?.item;
+      const item = focused();
       if (previous !== next) {
         axis.current = next;
         setHorizontal(next);
         if (previous !== null) {
-          const target = item ?? byMarker(region, "anchor", savedAnchor.current);
+          const target =
+            item && item === visibleFocus.current ? item : (byMarker(region, "anchor", savedAnchor.current) ?? item);
           target?.scrollIntoView({ block: "nearest", inline: "start", behavior: "instant" });
         }
-      } else if (resized && item && item === visibleFocus && !focusInView(item, region, next)) {
+      } else if (resized && item && item === visibleFocus.current && !focusInView(item, region, next)) {
         item.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       }
       remember();
@@ -140,17 +142,21 @@ export function PanRegion({
     const wheel = (event: WheelEvent): void => {
       if (
         !axis.current ||
+        !event.cancelable ||
         event.defaultPrevented ||
         event.ctrlKey ||
         event.altKey ||
+        event.metaKey ||
         event.shiftKey ||
         Math.abs(event.deltaX) >= Math.abs(event.deltaY)
       )
         return;
       if (event.target instanceof Element && event.target.closest("textarea,select,[data-metro-native-scroll]")) return;
-      const direction = getComputedStyle(region).direction === "rtl" ? -1 : 1;
+      if (nestedScrollCanTake(event.target, region, event.deltaY)) return;
+      const direction = isRtl(region) ? -1 : 1;
       const from = region.scrollLeft;
-      region.scrollLeft += wheelPixels(event.deltaY, event.deltaMode, region.clientWidth) * direction;
+      const left = from + wheelPixels(event.deltaY, event.deltaMode, region.clientWidth) * direction;
+      region.scrollTo({ left, behavior: "instant" });
       if (region.scrollLeft !== from) event.preventDefault();
     };
 
@@ -173,9 +179,18 @@ export function PanRegion({
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     onKeyDown?.(event);
-    if (!horizontal || event.defaultPrevented || event.target !== event.currentTarget) return;
+    if (
+      !horizontal ||
+      event.defaultPrevented ||
+      event.target !== event.currentTarget ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
     const region = event.currentTarget;
-    const direction = getComputedStyle(region).direction === "rtl" ? -1 : 1;
+    const direction = isRtl(region) ? -1 : 1;
     const range = region.scrollWidth - region.clientWidth;
     const places: Record<string, number> = {
       ArrowLeft: region.scrollLeft - arrowStep,
@@ -188,7 +203,7 @@ export function PanRegion({
     const left = Object.hasOwn(places, event.key) ? places[event.key] : undefined;
     if (left === undefined) return;
     event.preventDefault();
-    region.scrollLeft = left;
+    region.scrollTo({ left, behavior: "instant" });
   };
 
   return (

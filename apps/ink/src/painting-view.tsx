@@ -15,10 +15,18 @@ import type { ReactElement } from "react";
 import { PaintEngine, brushRadius } from "./engine/engine.js";
 import type { EngineStatus, InputPoint, ToolId } from "./engine/engine.js";
 import { ClearIcon, PaperIcon } from "./icons.js";
-import { copyPicture, pictureName, pngBlob, prepareSurface, savePicture, thumbnailBlob } from "./painting-io.js";
+import {
+  copyPicture,
+  pictureName,
+  pngBlob,
+  prepareSurface,
+  savePicture,
+  saveSnapshot,
+  waitForSnapshot,
+} from "./painting-io.js";
 import { dryingSeconds, usePreferences } from "./preferences.js";
 import { PaperFields } from "./settings.js";
-import { createPainting, getPainting, putPainting } from "./store.js";
+import { COMPACT_WIDTH, createPainting, getPainting } from "./store.js";
 import type { Painting, PaintingFiles } from "./store.js";
 import { ToolPalette, initialPalette, toolForKey, toolSizes, withMix } from "./tool-palette.js";
 import type { PaletteState } from "./tool-palette.js";
@@ -28,7 +36,22 @@ type Rgb = PaletteState["color"];
 type Dab = PaletteState["dabs"][number];
 
 const idle: EngineStatus = { canUndo: false, canRedo: false, wet: 0, drying: false, revision: 0 };
-const COMPACT_WIDTH = 900;
+type Failure = "unsupported" | "lost" | "load";
+
+const failureMessages: Record<Failure, { title: string; body: string }> = {
+  unsupported: {
+    title: "This device can’t run the paint simulation.",
+    body: "Paint needs WebGL 2 with floating-point render targets. Try another browser or turn on hardware acceleration.",
+  },
+  lost: {
+    title: "The paint simulation stopped.",
+    body: "Reload the page to open the last saved version of this painting.",
+  },
+  load: {
+    title: "Paint couldn’t open this painting.",
+    body: "Try opening it again from My paintings.",
+  },
+};
 
 function PaperPicker({ paper, onPaper }: { paper: Paper; onPaper: (paper: Paper) => void }): ReactElement {
   return (
@@ -65,17 +88,20 @@ function Studio({
 }): ReactElement {
   const preferences = usePreferences();
   const toasts = useToasts();
+  const heading = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const engineRef = useRef<PaintEngine | null>(null);
-  const painting = useRef(initial);
   const picture = useRef<Blob | null>(files?.picture ?? null);
   const saved = useRef(0);
-  const saving = useRef<Promise<void> | null>(null);
+  const requested = useRef(0);
+  const saving = useRef<Promise<boolean> | null>(null);
+  const navigating = useRef(false);
   const [status, setStatus] = useState<EngineStatus>(idle);
   const statusRef = useRef(idle);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [hasPicture, setHasPicture] = useState(Boolean(files?.picture));
   const [ready, setReady] = useState(false);
   const [paper, setPaper] = useState(initial.paper);
   const [compact, setCompact] = useState(false);
@@ -85,35 +111,37 @@ function Studio({
   const pressureOn = useEvent(() => preferences.pressure);
   const dryingTime = useEvent(() => dryingSeconds(preferences.drying));
 
-  const save = useEvent(async (): Promise<void> => {
+  const save = useEvent((): Promise<boolean> => {
     const engine = engineRef.current;
-    if (!engine) return;
     const revision = statusRef.current.revision;
-    if (revision === saved.current) return;
-    saved.current = revision;
-    const data = engine.serialize();
-    const pixels = engine.pixels();
-    const next: Painting = { ...painting.current, paper: engine.paper, modified: Date.now(), touched: true };
-    painting.current = next;
-    const work = (async () => {
-      const image = await pixels;
-      const [blob, thumbnail, full] = await Promise.all([data, thumbnailBlob(image), pngBlob(image)]);
-      picture.current = full;
-      painting.current = { ...painting.current, thumbnail };
-      await putPainting(painting.current, { data: blob, picture: full });
-    })();
+    if (!engine || revision === requested.current) return saving.current ?? Promise.resolve(true);
+    requested.current = revision;
+    const next: Painting = { ...initial, paper: engine.paper, modified: Date.now(), touched: true };
+    const work = saveSnapshot(next, engine).then(
+      (full) => {
+        picture.current = full;
+        saved.current = revision;
+        setHasPicture(true);
+        return true;
+      },
+      () => {
+        if (requested.current === revision) requested.current = saved.current;
+        toasts.show({ title: "Paint couldn’t save", body: "Try saving a picture or check this browser’s storage." });
+        return false;
+      },
+    );
     saving.current = work;
-    try {
-      await work;
-    } catch {
-      toasts.show({ title: "Paint couldn’t save", body: "This browser’s storage is full or unavailable." });
-    }
+    return work;
   });
 
-  // Create the surface once per painting.
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let active = true;
     const engine = PaintEngine.create({
       canvas,
       width: initial.width,
@@ -121,25 +149,36 @@ function Studio({
       paper: initial.paper,
       onStatus: (next) => {
         statusRef.current = next;
-        setStatus(next);
+        if (active) setStatus(next);
+      },
+      onContextLost: () => {
+        active = false;
+        engineRef.current = null;
+        setFailure("lost");
       },
     });
     if (!engine) {
-      setFailed(true);
+      setFailure("unsupported");
       return;
     }
     engineRef.current = engine;
     engine.setDryingTime(dryingTime());
-    let active = true;
     const prepare = async (): Promise<void> => {
-      await prepareSurface(engine, initial, files, () => active);
-      if (active) setReady(true);
+      try {
+        await prepareSurface(engine, initial, files, () => active);
+        if (active) setReady(true);
+      } catch {
+        if (active) setFailure("load");
+      }
     };
     void prepare();
     return () => {
       active = false;
+      if (engineRef.current === engine) {
+        engine.end();
+        void save();
+      }
       engineRef.current = null;
-      if (statusRef.current.revision !== saved.current) void save();
       engine.dispose();
     };
   }, [initial, files, save, dryingTime]);
@@ -154,7 +193,7 @@ function Studio({
 
   // Autosave a moment after each change.
   useEffect(() => {
-    if (status.revision === saved.current) return;
+    if (status.revision === requested.current) return;
     const timer = setTimeout(() => void save(), 1500);
     return () => clearTimeout(timer);
   }, [status.revision, save]);
@@ -183,11 +222,11 @@ function Studio({
 
   // Pointer input: pen, touch and mouse, with every coalesced sample.
   useEffect(() => {
+    if (!ready || failure) return;
     const canvas = canvasRef.current;
     const ring = cursor.current;
     if (!canvas || !ring) return;
     let active: number | null = null;
-    let penSeen = false;
     const showCursor = (event: PointerEvent): void => {
       const engine = engineRef.current;
       if (!engine || event.pointerType === "touch") {
@@ -196,7 +235,7 @@ function Studio({
       }
       const box = canvas.getBoundingClientRect();
       const stageBox = canvas.parentElement?.getBoundingClientRect() ?? box;
-      const predicted = event.getPredictedEvents().at(-1) ?? event;
+      const predicted = (event as Partial<PointerEvent>).getPredictedEvents?.().at(-1) ?? event;
       const diameter = Math.max(4, (brushRadius(brushSize()) * 2 * box.width) / engine.width);
       ring.hidden = false;
       ring.style.inlineSize = `${diameter}px`;
@@ -205,10 +244,7 @@ function Studio({
     };
     const down = (event: PointerEvent): void => {
       const engine = engineRef.current;
-      if (!engine || active !== null) return;
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      if (event.pointerType === "pen") penSeen = true;
-      if (event.pointerType === "touch" && penSeen) return;
+      if (!engine || active !== null || event.button !== 0) return;
       event.preventDefault();
       active = event.pointerId;
       try {
@@ -220,10 +256,11 @@ function Studio({
       showCursor(event);
     };
     const move = (event: PointerEvent): void => {
+      if (active !== null && event.pointerId !== active) return;
       showCursor(event);
       const engine = engineRef.current;
       if (!engine || event.pointerId !== active) return;
-      const samples = event.getCoalescedEvents();
+      const samples = (event as Partial<PointerEvent>).getCoalescedEvents?.() ?? [];
       const events = samples.length > 0 ? samples : [event];
       engine.extend(events.map((sample) => pointFrom(sample, canvas, engine, pressureOn())));
     };
@@ -231,6 +268,7 @@ function Studio({
       if (event.pointerId !== active) return;
       active = null;
       engineRef.current?.end();
+      if (event.type !== "pointerup") ring.hidden = true;
     };
     const leave = (event: PointerEvent): void => {
       if (event.pointerId !== active) ring.hidden = true;
@@ -239,15 +277,17 @@ function Studio({
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("lostpointercapture", up);
     canvas.addEventListener("pointerleave", leave);
     return () => {
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
+      canvas.removeEventListener("lostpointercapture", up);
       canvas.removeEventListener("pointerleave", leave);
     };
-  }, [brushSize, pressureOn]);
+  }, [brushSize, pressureOn, ready, failure]);
 
   const chooseTool = (tool: ToolId): void => {
     setPalette((current) => ({ ...current, tool, size: sizes.current[tool] }));
@@ -280,13 +320,17 @@ function Studio({
 
   const currentPicture = async (): Promise<Blob | null> => {
     const engine = engineRef.current;
-    if (!engine) return picture.current;
+    if (!engine || !ready || failure) return picture.current;
     return pngBlob(await engine.pixels());
   };
 
   const exportPicture = async (): Promise<void> => {
-    const blob = await currentPicture();
-    if (blob && (await savePicture(blob, pictureName()))) toasts.show({ title: "Picture saved" });
+    try {
+      const blob = await currentPicture();
+      if (blob && (await savePicture(blob, pictureName()))) toasts.show({ title: "Picture saved" });
+    } catch {
+      toasts.show({ title: "Paint couldn’t export this picture" });
+    }
   };
 
   const charms = useCharms({
@@ -305,8 +349,20 @@ function Studio({
           id: "copy",
           label: "Copy the picture",
           onShare: async () => {
-            const blob = await currentPicture();
-            if (blob && (await copyPicture(blob))) toasts.show({ title: "Picture copied" });
+            try {
+              const painting = currentPicture().then((blob) => {
+                if (!blob) throw new Error("Paint couldn’t create a picture.");
+                return blob;
+              });
+              const [, copied] = await Promise.all([painting, copyPicture(painting)]);
+              if (copied) {
+                toasts.show({ title: "Picture copied" });
+                return;
+              }
+            } catch {
+              // A canvas or clipboard failure uses the same recovery action.
+            }
+            toasts.show({ title: "Paint couldn’t copy this picture", body: "Use Save as a picture to keep a copy." });
           },
         },
       ],
@@ -314,39 +370,46 @@ function Studio({
   });
 
   const share = async (invoker: HTMLElement): Promise<void> => {
-    const blob = await currentPicture();
-    if (blob) {
-      picture.current = blob;
-      const file = new File([blob], pictureName(), { type: "image/png" });
-      const data = { title: "My painting", files: [file] };
-      if ("share" in navigator && navigator.canShare(data)) {
-        try {
-          await navigator.share(data);
-          return;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === "AbortError") return;
-        }
-      }
+    try {
+      picture.current = await currentPicture();
+      charms.invoke("share", invoker);
+    } catch {
+      toasts.show({ title: "Paint couldn’t share this picture" });
     }
-    charms.invoke("share", invoker);
   };
 
-  const goHome = async (): Promise<void> => {
-    await save();
-    await saving.current;
-    onHome();
+  const navigateAfterSave = async (navigate: () => void | Promise<void>): Promise<void> => {
+    if (navigating.current) return;
+    navigating.current = true;
+    try {
+      engineRef.current?.end();
+      if (await save()) await navigate();
+    } catch {
+      toasts.show({
+        title: "Paint couldn’t start a painting",
+        body: "Check that this browser’s storage is available.",
+      });
+    } finally {
+      navigating.current = false;
+    }
   };
 
-  const startNew = async (): Promise<void> => {
-    await save();
-    onOpen(await createPainting({ kind: "blank" }, preferences.paper));
-  };
+  const goHome = (): Promise<void> => navigateAfterSave(onHome);
+
+  const startNew = (): Promise<void> =>
+    navigateAfterSave(async () => onOpen(await createPainting({ kind: "blank" }, preferences.paper)));
 
   // Keyboard shortcuts for the canvas.
   useEffect(() => {
+    if (!ready || failure) return;
     const keys = (event: KeyboardEvent): void => {
       const target = event.target instanceof Element ? event.target : null;
-      if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable], dialog")) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        target?.closest("input, textarea, select, [contenteditable], dialog, [role='dialog']")
+      )
+        return;
       const command = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (command && (key === "z" || key === "y")) {
@@ -374,31 +437,19 @@ function Studio({
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, []);
+  }, [ready, failure]);
 
-  if (failed) {
-    return (
-      <div className="paint-failed" role="alert">
-        <p className="metro-type--subheader">This device can’t run the paint simulation.</p>
-        <p>
-          Paint needs WebGL 2 with floating-point render targets. Try another browser or turn on hardware acceleration.
-        </p>
-        <button type="button" className="paint-text-button" onClick={onHome}>
-          Go back to your paintings
-        </button>
-      </div>
-    );
-  }
+  if (failure)
+    return <PaintingFailure failure={failure} onHome={onHome} onExport={hasPicture ? exportPicture : undefined} />;
 
   return (
     <MetroProvider className="paint-studio" data-compact={compact || undefined}>
       <title>Painting – Paint</title>
-      <h1 className="paint-visually-hidden">Painting</h1>
-      <section
-        className="paint-stage"
-        ref={stage}
-        aria-label="Painting canvas. Draw with a pen, a finger or the mouse."
-      >
+      <main className="paint-stage" ref={stage} aria-label="Painting canvas" aria-busy={!ready || undefined}>
+        <h1 ref={heading} className="paint-visually-hidden" tabIndex={-1}>
+          Painting
+        </h1>
+        {!ready && <output className="paint-loading">Opening painting…</output>}
         <canvas ref={canvasRef} className="paint-canvas" data-ready={ready || undefined} />
         <div ref={cursor} className="paint-cursor" hidden aria-hidden="true" />
         <IconButton className="paint-back" icon="back" label="Home" onClick={() => void goHome()} />
@@ -414,22 +465,27 @@ function Studio({
                 <Flyout
                   title="Paper"
                   className="paint-flyout"
-                  trigger={<AppBarButton icon={<PaperIcon />} label="Paper" keepOpen />}
+                  trigger={<AppBarButton icon={<PaperIcon />} label="Paper" disabled={!ready} keepOpen />}
                 >
                   <PaperPicker paper={paper} onPaper={changePaper} />
                 </Flyout>
-                <AppBarButton icon={<ClearIcon />} label="Clear" onClick={clear} />
+                <AppBarButton icon={<ClearIcon />} label="Clear" disabled={!ready} onClick={clear} />
               </>
             }
             create={<AppBarButton icon="add" label="New" onClick={() => void startNew()} />}
           >
             <AppBarButton icon="undo" label="Undo" disabled={!status.canUndo} keepOpen onClick={undo} />
             <AppBarButton icon="redo" label="Redo" disabled={!status.canRedo} keepOpen onClick={redo} />
-            <AppBarButton icon="save" label="Save picture" onClick={() => void exportPicture()} />
-            <AppBarButton icon="share" label="Share" onClick={(event) => void share(event.currentTarget)} />
+            <AppBarButton icon="save" label="Save picture" disabled={!ready} onClick={() => void exportPicture()} />
+            <AppBarButton
+              icon="share"
+              label="Share"
+              disabled={!ready}
+              onClick={(event) => void share(event.currentTarget)}
+            />
           </AppBar>
         </AppBarGroup>
-      </section>
+      </main>
       <ToolPalette
         state={palette}
         status={status}
@@ -445,6 +501,35 @@ function Studio({
   );
 }
 
+function PaintingFailure({
+  failure,
+  onHome,
+  onExport,
+}: {
+  failure: Failure;
+  onHome: () => void;
+  onExport?: (() => Promise<void>) | undefined;
+}): ReactElement {
+  const { title, body } = failureMessages[failure];
+  return (
+    <main className="paint-failed">
+      <title>Painting – Paint</title>
+      <div role="alert">
+        <h1 className="metro-type--subheader">{title}</h1>
+        <p>{body}</p>
+      </div>
+      {onExport && (
+        <button type="button" className="paint-text-button" onClick={() => void onExport()}>
+          Save last picture
+        </button>
+      )}
+      <button type="button" className="paint-text-button" onClick={onHome}>
+        Go back to your paintings
+      </button>
+    </main>
+  );
+}
+
 export function PaintingView({
   id,
   onHome,
@@ -455,19 +540,27 @@ export function PaintingView({
   onOpen: (id: string) => void;
 }): ReactElement {
   const [record, setRecord] = useState<{ painting: Painting; files: PaintingFiles | null } | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     const load = async (): Promise<void> => {
+      await waitForSnapshot(id);
       const found = await getPainting(id).catch(() => null);
       if (!active) return;
       if (found) setRecord(found);
-      else onHome();
+      else setFailed(true);
     };
     void load();
     return () => {
       active = false;
     };
-  }, [id, onHome]);
-  if (!record) return <div className="paint-studio paint-studio--loading" aria-busy="true" />;
+  }, [id]);
+  if (failed) return <PaintingFailure failure="load" onHome={onHome} />;
+  if (!record)
+    return (
+      <div className="paint-studio paint-studio--loading">
+        <output>Opening painting…</output>
+      </div>
+    );
   return <Studio painting={record.painting} files={record.files} onHome={onHome} onOpen={onOpen} />;
 }

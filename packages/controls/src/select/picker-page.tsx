@@ -201,12 +201,14 @@ export function PickerPage({
 
 export interface PickerFieldProps {
   id: string;
+  pageId: string;
   label?: ReactNode;
   /** The chosen value as text, or `""` when nothing is chosen. */
   text: string;
   placeholder?: string | undefined;
   open: boolean;
   disabled: boolean;
+  required: boolean;
   invalid: boolean;
   ariaLabel?: string | undefined;
   ariaLabelledBy?: string | undefined;
@@ -221,11 +223,13 @@ export interface PickerFieldProps {
  */
 export function PickerField({
   id,
+  pageId,
   label,
   text,
   placeholder,
   open,
   disabled,
+  required,
   invalid,
   ariaLabel,
   ariaLabelledBy,
@@ -234,23 +238,26 @@ export function PickerField({
   onOpen,
 }: PickerFieldProps): ReactElement {
   const labelId = `${id}-label`;
+  const fieldId = `${id}-value`;
   const labelledBy = ariaLabelledBy ?? (label ? labelId : undefined);
   return (
     <>
       {label && (
-        <span id={labelId} className="metro-picker-field-label">
+        <label id={labelId} htmlFor={fieldId} className="metro-picker-field-label">
           {label}
-        </span>
+        </label>
       )}
       <button
         ref={buttonRef}
-        id={`${id}-value`}
+        id={fieldId}
         type="button"
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the popup is the full-screen picker page, which a native select cannot open
         role="combobox"
         className={classes("metro-target", "metro-picker-field", !text && "metro-picker-field--empty")}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-controls={open ? pageId : undefined}
+        aria-required={required || undefined}
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : ariaLabel}
         aria-describedby={ariaDescribedBy}

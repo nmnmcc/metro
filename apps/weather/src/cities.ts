@@ -162,18 +162,26 @@ export function cityOrDefault(id: string): City {
   return city;
 }
 
-/** Cities ordered for search: names that start with the query first, then names that contain it. */
+function searchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[,\s]+/gu, " ")
+    .trim();
+}
+
+/** Cities ordered for search: name and area prefixes first, then partial matches. */
 export function searchCities(query: string, limit = 8): City[] {
-  const text = query.trim().toLocaleLowerCase();
+  const text = searchText(query);
   if (!text) return [];
   const starts: City[] = [];
   const contains: City[] = [];
   for (const city of cities) {
-    const name = city.name.toLocaleLowerCase();
-    const folded = name.normalize("NFD").replaceAll(/\p{M}/gu, "");
-    const area = city.area.toLocaleLowerCase();
-    if (name.startsWith(text) || folded.startsWith(text)) starts.push(city);
-    else if (name.includes(text) || folded.includes(text) || area.includes(text)) contains.push(city);
+    const name = searchText(city.name);
+    const location = `${name} ${searchText(city.area)}`;
+    if (location.startsWith(text)) starts.push(city);
+    else if (location.includes(text)) contains.push(city);
   }
   return [...starts, ...contains].slice(0, limit);
 }

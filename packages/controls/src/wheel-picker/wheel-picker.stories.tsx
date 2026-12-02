@@ -109,6 +109,9 @@ export const Looping: Story = {
     await expect(args.onValueChange).toHaveBeenLastCalledWith("December");
     await waitFor(() => expect(wheel.querySelector("[data-selected]")).toHaveAccessibleName("December"));
     await expect(active(wheel)).toHaveAttribute("aria-selected", "true");
+    canvas.getByRole("option", { name: "January" }).click();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("January");
+    await expect(active(wheel)).toHaveAccessibleName("January");
   },
 };
 
@@ -131,6 +134,18 @@ export const Bounded: Story = {
     await userEvent.keyboard("{End}");
     await expect(args.onValueChange).toHaveBeenLastCalledWith(2030);
     await waitFor(() => expect(wheel.getAnimations()).toHaveLength(0));
+  },
+};
+
+export const SingleValue: Story = {
+  args: { items: ["March"], defaultExpanded: true },
+  play: async ({ args, canvas }) => {
+    const wheel = canvas.getByRole("listbox", { name: "Month" });
+    await expect(wheel.querySelectorAll(".metro-wheel-picker-cell")).toHaveLength(1);
+    wheel.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowUp}");
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+    await expect(active(wheel)).toHaveAccessibleName("March");
   },
 };
 
@@ -260,6 +275,10 @@ export const InterruptedInput: Story = {
     await waitFor(() => expect(wheel).not.toHaveAttribute("data-expanded"));
     await expect(wheel.querySelector("[data-selected]")).toHaveAccessibleName("January");
     await expect(active(wheel)).toHaveAccessibleName("January");
+
+    sendTouch(wheel, "pointerdown", 4, y);
+    sendTouch(wheel, "pointerup", 4, bounds.top - 1);
+    await expect(wheel).not.toHaveAttribute("data-expanded");
   },
 };
 
@@ -286,7 +305,14 @@ export const Controlled: Story = {
     await expect(active(wheel)).toHaveAccessibleName("March");
     await waitFor(() => expect(wheel.querySelector("[data-selected]")).toHaveAccessibleName("March"));
 
+    const bounds = wheel.getBoundingClientRect();
+    const y = bounds.top + bounds.height / 2;
+    const dragEnd = y - cellSize(wheel) * 2;
+    const now = performance.now();
+    sendTouch(wheel, "pointerdown", 1, y, now);
+    sendTouch(wheel, "pointermove", 1, dragEnd, now + 40);
     await userEvent.click(canvas.getByRole("button", { name: "Set August" }));
+    sendTouch(wheel, "pointerup", 1, dragEnd, now + 250);
     await waitFor(() => expect(wheel.querySelector("[data-selected]")).toHaveAccessibleName("August"));
     await expect(active(wheel)).toHaveAccessibleName("August");
     await expect(args.onValueChange).toHaveBeenCalledTimes(2);

@@ -10,6 +10,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .metro-text--truncate[hidden]:not([hidden="until-found"]) {
+    display: none;
+  }
   .metro-text--truncate:is(:hover, :focus-within) {
     overflow: visible;
     white-space: normal;
@@ -95,9 +98,8 @@
     text-align: center;
     overflow-wrap: anywhere;
   }
-  .metro-icon-button:active:not(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph,
-  .metro-icon-button[aria-pressed="true"] .metro-icon-button-glyph,
-  .metro-icon-button[data-state="open"] .metro-icon-button-glyph {
+  .metro-icon-button:is(:active, [aria-pressed="true"], [data-state="open"]):not(:disabled, [aria-disabled="true"])
+    .metro-icon-button-glyph {
     color: var(--metro-on-pressed);
     background: var(--metro-pressed);
     border-color: var(--metro-pressed);
@@ -107,6 +109,12 @@
   .metro-icon-button[aria-disabled="true"] {
     color: var(--metro-disabled);
     cursor: default;
+  }
+  .metro-icon-button[aria-pressed="true"]:is(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph {
+    color: var(--metro-canvas);
+    background: var(--metro-disabled);
+    border-color: var(--metro-disabled);
+    forced-color-adjust: none;
   }
 
   /* Link: borderless accent text. */
@@ -119,16 +127,16 @@
     overflow-wrap: anywhere;
     cursor: pointer;
   }
-  .metro-link:hover {
+  .metro-link:hover:not([aria-disabled="true"]) {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  .metro-link:active {
+  .metro-link:active:not([aria-disabled="true"]) {
     color: var(--metro-muted);
   }
   .metro-link[aria-disabled="true"] {
     color: var(--metro-disabled);
-    pointer-events: none;
+    cursor: default;
   }
 
   /* Choice controls (checkbox, radio and switch rows). */
@@ -136,7 +144,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--metro-block-gap);
-    min-inline-size: 0;
     padding-block: 0.25rem;
     cursor: pointer;
     overflow-wrap: anywhere;
@@ -229,6 +236,13 @@
       color: GrayText;
       background: ButtonFace;
       border-color: GrayText;
+    }
+    .metro-icon-button:is(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph,
+    .metro-link[aria-disabled="true"] {
+      forced-color-adjust: none;
+    }
+    .metro-icon-button:is(:disabled, [aria-disabled="true"]) .metro-icon-button-glyph {
+      border-color: var(--metro-disabled);
     }
     .metro-button--accent:not(:disabled, [aria-disabled="true"]),
     .metro-button:active:not(:disabled, [aria-disabled="true"], [data-metro-press="managed"]),

@@ -1,4 +1,5 @@
 import { Button } from "@nmnmcc/metro-controls";
+import { Icon } from "@nmnmcc/metro-core";
 import { Flyout, Menu, MenuItem } from "@nmnmcc/metro-overlays";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 import { AppBar } from "./app-bar.js";
 import type { AppBarProps } from "./app-bar.js";
 import { AppBarButton, AppBarMenuItem, AppBarToggleButton } from "./commands.js";
+import { AppBarNavItem } from "./nav-item.js";
 
 function PhotoCommands(args: AppBarProps): ReactElement {
   const canvas = useRef<HTMLDivElement>(null);
@@ -104,6 +106,27 @@ export const KeepTaskFocus: Story = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(bar.matches(":popover-open")).toBe(false));
     await expect(trigger).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const task = canvas.getByRole("button", { name: "View photos" });
+    task.focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(bar.matches(":popover-open")).toBe(false));
+    await expect(task).toHaveFocus();
+  },
+};
+
+export const OppositeEdgeSwipe: Story = {
+  args: { defaultOpen: true },
+  play: async ({ canvas, canvasElement }) => {
+    const trigger = canvas.getByRole("button", { name: "Show photo commands" });
+    const page = canvas.getByRole("heading", { name: "Photo library" });
+    const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: canvasElement.clientWidth / 2 };
+    fireEvent.pointerDown(page, { ...touch, clientY: 1 });
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+    fireEvent.pointerMove(page, { ...touch, clientY: 64 });
+    fireEvent.pointerUp(page, { ...touch, clientY: 64 });
+    await waitFor(() => expect(canvas.queryByRole("dialog", { name: "Photo commands" })).toBeNull());
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
   },
 };
 
@@ -131,6 +154,7 @@ export const Snapped: Story = {
     await expect(items.getByRole("menuitem", { name: "Settings" })).toHaveFocus();
     const disabled = items.getByRole("menuitem", { name: "Export archive" });
     await expect(disabled).toHaveAttribute("aria-disabled", "true");
+    await expect(disabled).not.toHaveAttribute("href");
     await expect(fireEvent.click(disabled)).toBe(false);
     await userEvent.keyboard("{Escape}");
     await expect(more).toHaveFocus();
@@ -270,7 +294,7 @@ function RouterNavigation(): ReactElement {
       <p id="albums-hint">Albums grouped by month</p>
       <AppBar edge="top" label="Photo navigation" triggerLabel="Show navigation">
         <AppBarButton
-          icon="folder"
+          icon={<Icon name="folder" label="Folder" />}
           label="Albums"
           href="#albums"
           data-route="albums"
@@ -299,6 +323,30 @@ export const RouterLinks: Story = {
     await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Albums");
     await expect(window.location.hash).not.toBe("#albums");
     await waitFor(() => expect(bar.matches(":popover-open")).toBe(false));
+  },
+};
+
+export const PhoneNavigation: Story = {
+  parameters: { platform: "phone" },
+  render: () => (
+    <AppBar edge="top" label="Views" style={{ inlineSize: 320 }}>
+      <AppBarNavItem label="Day" href="#day" current />
+      <AppBarNavItem label="Week" href="#week" />
+      <AppBarNavItem label="Month" href="#month" aria-disabled="true" />
+    </AppBar>
+  ),
+  play: async ({ canvas }) => {
+    const toolbar = await canvas.findByRole("toolbar", { name: "Views" });
+    const commands = within(toolbar);
+    await expect(commands.getByRole("link", { name: /^day$/iu })).toHaveAttribute("aria-current", "page");
+    await expect(commands.getByRole("link", { name: /^week$/iu })).toHaveAttribute("href", "#week");
+    await userEvent.click(commands.getByRole("button", { name: "More options" }));
+    const more = await canvas.findByRole("group", { name: "More options" });
+    const month = within(more).getByRole("link", { name: /^month$/iu });
+    await expect(month).toHaveAttribute("aria-disabled", "true");
+    await expect(month).not.toHaveAttribute("href");
+    await expect(month).toHaveAttribute("tabindex", "0");
+    await expect(fireEvent.click(month)).toBe(false);
   },
 };
 
@@ -385,6 +433,67 @@ export const CommandPopups: Story = {
   },
 };
 
+export const OverflowCommandPopups: Story = {
+  ...CommandPopups,
+  args: { style: { inlineSize: 160 } },
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole("dialog", { name: "Photo commands" });
+    const more = await within(bar).findByRole("button", { name: "More options", expanded: false });
+    more.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const overflow = await within(bar).findByRole("menu", { name: "More options" });
+    const sort = within(overflow).getByRole("menuitem", { name: "Sort" });
+    await waitFor(() => expect(sort).toHaveFocus());
+    await waitFor(() => expect(more).toHaveAttribute("aria-expanded", "true"));
+    await userEvent.keyboard("{Enter}");
+    const flyout = await canvas.findByRole("dialog", { name: "Sort by" });
+    await waitFor(() => expect(within(flyout).getByRole("button", { name: "Date taken" })).toHaveFocus());
+    await expect(overflow.matches(":popover-open")).toBe(true);
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(sort).toHaveFocus());
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const viewMenu = await canvas.findByRole("menu", { name: "View" });
+    await waitFor(() => expect(within(viewMenu).getByRole("menuitem", { name: "Details" })).toHaveFocus());
+    await expect(overflow.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(overflow).getByRole("menuitem", { name: "View" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await expect(more).toHaveFocus();
+    await waitFor(() => expect(more).toHaveAttribute("aria-expanded", "false"));
+  },
+};
+
+export const OverflowNavigationFocus: Story = {
+  render: () => (
+    <>
+      <h1>Photo library</h1>
+      <AppBar label="Library navigation" edge="top" defaultOpen sticky style={{ inlineSize: 320 }}>
+        <AppBarNavItem label="Photos" href="#photos" current />
+        <AppBarNavItem label="Albums" href="#albums" onClick={(event) => event.preventDefault()} />
+        <AppBarNavItem label="Places" href="#places" />
+      </AppBar>
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const browser = await import("vitest/browser").catch(() => null);
+    const click = (element: HTMLElement): Promise<void> =>
+      browser?.userEvent.click(element) ?? userEvent.click(element);
+    const bar = await canvas.findByRole("dialog", { name: "Library navigation" });
+    const commands = within(bar);
+    const more = await commands.findByRole("button", { name: "More options" });
+    await click(more);
+    const albums = await commands.findByRole("menuitem", { name: "Albums" });
+    await waitFor(() => expect(albums).toHaveFocus());
+    await click(albums);
+    await waitFor(() => expect(more).toHaveFocus());
+
+    bar.style.inlineSize = "600px";
+    await waitFor(() => expect(more).not.toBeInTheDocument());
+    await expect(commands.getByRole("link", { name: "Photos" })).toHaveFocus();
+  },
+};
+
 function animationOf(element: Element): Animation {
   const animation = element
     .getAnimations()
@@ -451,5 +560,22 @@ export const InterruptedPhone: Story = {
     fireEvent.click(more);
     await waitFor(() => expect(menu).not.toBeVisible());
     await expect(more).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+export const MinimizedPhoneFocus: Story = {
+  parameters: { platform: "phone" },
+  args: { minimized: true },
+  play: async ({ canvas }) => {
+    const toolbar = await canvas.findByRole("toolbar", { name: "Photo commands" });
+    const commands = within(toolbar);
+    const more = commands.getByRole("button", { name: "More options" });
+    more.focus();
+    await userEvent.keyboard("{Enter}");
+    const add = await commands.findByRole("button", { name: "Add" });
+    add.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(more).toHaveFocus();
+    await waitFor(() => expect(add).not.toBeVisible());
   },
 };

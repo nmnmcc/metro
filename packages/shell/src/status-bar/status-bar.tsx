@@ -116,9 +116,8 @@ export function StatusBar({
   const labels = { ...statusBarLabels, ...labelOverrides };
   const network = useNetwork(visible && (signal === undefined || wifi === undefined || dataConnection === undefined));
   const liveBattery = useBattery(visible && battery === undefined);
-  const clock = useClock(time === false ? 0 : time);
+  const clock = useClock(time === false ? undefined : time, visible && time !== false);
   const [reveal, setReveal] = useState(0);
-  const revealed = reveal > 0;
   const [element, setElement] = useState<HTMLElement | null>(null);
   const setRef = useMemo(() => mergeRefs(ref, setElement), [ref]);
   const kind = connectionKind(network);
@@ -126,11 +125,14 @@ export function StatusBar({
   const wifiBars = wifi ?? (kind === "wifi" ? signalBars(network) : false);
   const data = dataConnection ?? (kind === "cellular" ? (dataConnectionLabel(network) ?? false) : false);
   const power = battery ?? liveBattery;
+  const showWifi = wifiBars !== false && wifiBars > 0;
   const showProgress = progress !== undefined && progress.visible !== false;
-  const showAll = !collapsed || revealed;
+  const canReveal = collapsed && (bars !== false || data !== false || roaming || showWifi || bluetooth || !!power);
+  const showAll = !collapsed || (canReveal && reveal > 0);
   const reserveSpace = opacity >= 1;
   const indicatorsId = useId();
   const indicators = useRef<HTMLSpanElement>(null);
+  if (reveal && (!visible || !canReveal)) setReveal(0);
   useOpenMotion(indicators, showAll, (node, showing) => {
     const shown = { translate: "0 0" };
     const hidden = { translate: "0 var(--metro-status-bar-offscreen)" };
@@ -174,7 +176,7 @@ export function StatusBar({
       <section
         {...props}
         ref={setRef}
-        aria-label={labels.bar}
+        aria-label={props["aria-label"] ?? labels.bar}
         data-collapsible={collapsed || undefined}
         data-reserves-space={reserveSpace || undefined}
         data-revealed={showAll || undefined}
@@ -182,14 +184,14 @@ export function StatusBar({
         className={classes("metro-status-bar", className)}
       >
         {showProgress && <ProgressIndicator {...progress} className="metro-status-bar-progress" />}
-        {collapsed && (
+        {canReveal && (
           <button
             type="button"
             className="metro-status-bar-reveal"
             aria-label={labels.reveal}
             aria-controls={indicatorsId}
             aria-expanded={showAll}
-            onClick={() => setReveal(performance.now() || 1)}
+            onClick={() => setReveal((previous) => previous + 1)}
           />
         )}
         <span
@@ -204,14 +206,14 @@ export function StatusBar({
               <span className="metro-visually-hidden">{bars === 0 ? labels.noSignal : labels.signal(bars, 5)}</span>
             </span>
           )}
-          {data !== false && <span className="metro-status-bar-item metro-status-bar-data">{data}</span>}
+          {data !== false && <bdi className="metro-status-bar-item metro-status-bar-data">{data}</bdi>}
           {roaming && (
             <span className="metro-status-bar-item metro-status-bar-data">
               <span aria-hidden="true">R</span>
               <span className="metro-visually-hidden">{labels.roaming}</span>
             </span>
           )}
-          {wifiBars !== false && wifiBars > 0 && (
+          {showWifi && (
             <span className="metro-status-bar-item">
               <WifiGlyph />
               <span className="metro-visually-hidden">{labels.wifi(wifiBars, 5)}</span>
@@ -232,7 +234,7 @@ export function StatusBar({
             </span>
           )}
         </span>
-        {time !== false && (
+        {time !== false && !Number.isNaN(clock.getTime()) && (
           <time dateTime={clock.toISOString()} className="metro-status-bar-clock">
             {formatStatusTime(clock, language)}
           </time>

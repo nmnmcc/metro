@@ -97,6 +97,21 @@ export const Selected: Story = {
   },
 };
 
+export const DisabledSelected: Story = {
+  args: { icon: "favorite", label: "Favorite", "aria-pressed": true, "aria-disabled": true },
+  play: async ({ args, canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Favorite", pressed: true });
+    const glyph = button.querySelector(".metro-icon-button-glyph");
+    if (!glyph) throw new Error("Missing the IconButton glyph");
+    const disabled = getComputedStyle(button).color;
+    await expect(getComputedStyle(glyph).backgroundColor).toBe(disabled);
+    await userEvent.tab();
+    await expect(button).toHaveFocus();
+    await userEvent.keyboard("{Enter} ");
+    await expect(args.onClick).not.toHaveBeenCalled();
+  },
+};
+
 /** Long translations wrap inside their control, even on a narrow phone. */
 export const LongLabel: Story = {
   args: { icon: "share", label: "Gemeinschaftsfotoarchivverwaltungsberechtigungen", showLabel: true },

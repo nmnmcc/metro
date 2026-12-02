@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
 
+import { Flyout } from "../flyout/flyout.js";
 import { Tooltip } from "./tooltip.js";
 import type { TooltipProps } from "./tooltip.js";
 
@@ -57,6 +58,36 @@ export const Keyboard: Story = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(tooltip).not.toBeVisible());
     await expect(button).toHaveFocus();
+  },
+};
+
+/** Escape dismisses a hovered hint before it closes the flyout that contains it. */
+export const InFlyout: Story = {
+  args: { delay: 0 },
+  render: (args) => (
+    <Flyout title="Album options" trigger={<Button>Open options</Button>}>
+      <Button>Rename</Button>
+      <Tooltip {...args} />
+    </Flyout>
+  ),
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Open options" });
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    const flyout = await canvas.findByRole("dialog", { name: "Album options" });
+    const rename = canvas.getByRole("button", { name: "Rename" });
+    await waitFor(() => expect(rename).toHaveFocus());
+    await userEvent.hover(canvas.getByRole("button", { name: "Favorite" }));
+    const tooltip = await canvas.findByRole("tooltip");
+    expect(tooltip.matches(":popover-open")).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(false));
+    expect(flyout.matches(":popover-open")).toBe(true);
+    expect(rename).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(flyout.matches(":popover-open")).toBe(false));
+    await waitFor(() => expect(flyout).not.toBeVisible());
+    expect(trigger).toHaveFocus();
   },
 };
 
@@ -145,10 +176,32 @@ export const PressAndHold: Story = {
     fireEvent.pointerDown(button, at);
     await waitFor(() => expect(tooltip).toBeVisible());
     await waitFor(() => expect(box.top - tooltip.getBoundingClientRect().bottom).toBeCloseTo(45, 0));
+    fireEvent.pointerUp(button, { ...at, pointerId: 8, pointerType: "pen" });
+    expect(tooltip.matches(":popover-open")).toBe(true);
     fireEvent.pointerUp(button, at);
-    fireEvent.click(button);
+    fireEvent.click(button, { detail: 1 });
     await waitFor(() => expect(tooltip).not.toBeVisible());
     await expect(onFavorite).not.toHaveBeenCalled();
+  },
+};
+
+/** A pen press closes the hover hint before a hold opens it further from the trigger. */
+export const PenHoverToHold: Story = {
+  args: { delay: testDelay },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Favorite" });
+    const tooltip = canvas.getByRole("tooltip", { hidden: true });
+    const pen = { pointerType: "pen", isPrimary: true, pointerId: 8 };
+    fireEvent.pointerOver(button, pen);
+    await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true));
+    expect(tooltip).toHaveAttribute("data-input", "mouse");
+
+    fireEvent.pointerDown(button, pen);
+    expect(tooltip.matches(":popover-open")).toBe(false);
+    await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true));
+    expect(tooltip).toHaveAttribute("data-input", "touch");
+    fireEvent.pointerUp(button, pen);
+    await waitFor(() => expect(tooltip).not.toBeVisible());
   },
 };
 

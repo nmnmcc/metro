@@ -3,9 +3,13 @@
   .metro-image {
     position: relative;
     display: inline-block;
+    max-inline-size: 100%;
     overflow: hidden;
     vertical-align: top;
     background: var(--metro-chrome);
+  }
+  .metro-image[hidden]:not([hidden="until-found"]) {
+    display: none;
   }
   .metro-image[data-state="loaded"] {
     background: transparent;
@@ -46,8 +50,7 @@
     --metro-icon-size: 2rem;
   }
   .metro-image[data-state="failed"]:has(.metro-image-fallback) {
-    min-inline-size: 3rem;
-    max-inline-size: 100%;
+    min-inline-size: min(3rem, 100%);
     min-block-size: min-content;
   }
 }

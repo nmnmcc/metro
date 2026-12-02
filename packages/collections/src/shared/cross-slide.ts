@@ -97,7 +97,7 @@ export function useCrossSlide({ axis, onSelect, onRearrange, disabled = false }:
             // The pointer may already be gone (synthetic events); the gesture still works without capture.
           }
         }
-        if (across >= CROSS_SLIDE_REARRANGE && onRearrange) {
+        if (across >= CROSS_SLIDE_REARRANGE && across > along && onRearrange) {
           const origin = { x: start.x, y: start.y };
           clear();
           consumed.current = true;

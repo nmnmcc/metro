@@ -79,9 +79,19 @@ export interface LinkDialogProps {
   readonly onOpenChange: (open: boolean) => void;
 }
 
+function linkUrl(address: string): string | null {
+  if (address === "" || /\s/u.test(address)) return null;
+  const candidate = /^[a-z][a-z0-9+.-]*:/iu.test(address) ? address : `https://${address}`;
+  try {
+    const url = new URL(candidate);
+    return ["https:", "http:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Asks for an address and inserts a link at the caret in the current note. */
 export function LinkDialog({ open, initialText, onOpenChange }: LinkDialogProps): ReactElement {
-  const onSubmit = insertLink;
   const [address, setAddress] = useState("");
   const [text, setText] = useState(initialText);
   const [shown, setShown] = useState(open);
@@ -93,6 +103,11 @@ export function LinkDialog({ open, initialText, onOpenChange }: LinkDialogProps)
     }
   }
   const input = useFocusOnOpen(open);
+  const trimmed = address.trim();
+  const url = linkUrl(trimmed);
+  function submit(): void {
+    if (url) insertLink(url, text, trimmed);
+  }
   return (
     <Dialog
       title="Link"
@@ -100,29 +115,30 @@ export function LinkDialog({ open, initialText, onOpenChange }: LinkDialogProps)
       onOpenChange={onOpenChange}
       defaultAction={0}
       cancelAction={1}
-      actions={[
-        { label: "Insert", disabled: !address.trim(), onAction: () => onSubmit(address.trim(), text) },
-        { label: "Cancel" },
-      ]}
+      actions={[{ label: "Insert", disabled: url === null, onAction: submit }, { label: "Cancel" }]}
     >
       <form
         className="dialog-fields"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!address.trim()) return;
-          onSubmit(address.trim(), text);
+          if (!url) return;
+          submit();
           onOpenChange(false);
         }}
       >
         <TextField
           ref={input}
-          type="url"
+          inputMode="url"
           label="Address"
           placeholder="example.com"
           value={address}
+          error={trimmed && !url ? "Enter a valid link address." : undefined}
           onValueChange={setAddress}
         />
         <TextField label="Text to display" value={text} onValueChange={setText} />
+        <button type="submit" hidden>
+          Insert
+        </button>
       </form>
     </Dialog>
   );

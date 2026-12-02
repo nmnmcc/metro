@@ -9,7 +9,7 @@
   /* The closed app bar's strip (and the phone bar) stay clear of the pages. */
   inset: 0 0 var(--metro-bar-bottom-inset, 0px);
   display: grid;
-  grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: "find" auto "main" minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
   color: var(--metro-text);
 }
@@ -53,8 +53,10 @@
 }
 
 .reader-scroller:focus-visible,
-.reader-flip:focus-visible {
-  outline: none;
+.reader-flip .metro-flip-view-scroller:focus-visible,
+.reader-page:focus-visible {
+  outline: 2px solid var(--metro-focus);
+  outline-offset: -2px;
 }
 
 .reader-track {
@@ -70,10 +72,7 @@
   position: relative;
   flex: none;
   contain: layout style;
-}
-
-.reader-page:focus {
-  outline: none;
+  overflow: clip;
 }
 
 .reader-sheet {
@@ -89,7 +88,7 @@
   translate: 100% 0;
 }
 
-.reader[data-shadows] .reader-page .paper {
+.reader[data-shadows] .reader-page {
   box-shadow: 0 2px 14px rgb(0 0 0 / 0.45);
 }
 
@@ -157,14 +156,20 @@
   color: var(--metro-on-accent);
 }
 
-.reader-note-marker {
+.reader-note-markers {
   position: absolute;
+  display: inline-flex;
+  gap: 4px;
+  margin-block-start: -18px;
+  margin-inline-start: -11px;
+}
+
+.reader-note-marker {
+  position: relative;
   display: inline-grid;
   place-items: center;
   inline-size: 22px;
   block-size: 22px;
-  margin-block-start: -18px;
-  margin-inline-start: -11px;
   padding: 0;
   border: 0;
   background: var(--metro-accent);
@@ -293,14 +298,12 @@
 
 /* Find band across the top. */
 .reader-find {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 3;
+  grid-area: find;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 40px 16px 120px;
+  padding-block: 16px;
+  padding-inline: 120px 40px;
   background: var(--metro-canvas);
 }
 

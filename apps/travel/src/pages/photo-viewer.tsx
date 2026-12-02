@@ -1,10 +1,12 @@
 import {
   AppBarButton,
   AppBarToggleButton,
-  BackButton,
   FlipView,
+  IconButton,
   MetroProvider,
-  usePrefersReducedMotion,
+  RouterLink,
+  useBackAction,
+  useMetroPlatform,
 } from "@nmnmcc/metro";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -12,15 +14,17 @@ import type { ReactElement } from "react";
 
 import { PageBar } from "../bars.js";
 import { Photo } from "../components/tiles.js";
-import { findDestination, photoCaptions } from "../data/destinations.js";
+import { findDestination } from "../data/destinations.js";
+import { photoCaption } from "../data/photos.js";
 import type { Picture } from "../data/photos.js";
 import { NotFoundPage } from "./common.js";
 
 const slideInterval = 5000;
 
 export function validatePhotoSearch(search: Record<string, unknown>): { photo: number } {
-  const photo = Number(search["photo"]);
-  return { photo: Number.isInteger(photo) && photo >= 0 ? photo : 0 };
+  const raw = search["photo"];
+  const photo = typeof raw === "string" && /^\d+$/u.test(raw) ? Number(raw) : raw;
+  return { photo: typeof photo === "number" && Number.isSafeInteger(photo) && photo >= 0 ? photo : 0 };
 }
 
 /** Full-screen photo viewer: one photo at a time on black, with its caption and position. */
@@ -29,9 +33,10 @@ export function PhotoViewerPage(): ReactElement {
   const { photo } = useSearch({ from: "/destination/$id/viewer" });
   const destination = findDestination(id);
   const navigate = useNavigate();
+  const back = useBackAction();
+  const platform = useMetroPlatform();
   const [captions, setCaptions] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const reduced = usePrefersReducedMotion();
   const count = destination?.gallery.length ?? 0;
   const current = Math.min(Math.max(0, photo), Math.max(0, count - 1));
 
@@ -58,16 +63,22 @@ export function PhotoViewerPage(): ReactElement {
   }, [playing, current, count, id, navigate]);
 
   if (!destination) return <NotFoundPage />;
-  const caption = photoCaptions[current % photoCaptions.length] ?? "";
+  const currentPicture = destination.gallery[current];
   return (
-    <MetroProvider theme="dark" className="travel-viewer">
+    <MetroProvider theme="dark" platform={platform} className="travel-viewer">
       <title>{`${destination.name} photos – Travel`}</title>
       <main className="travel-viewer-main">
         <h1 className="metro-visually-hidden" tabIndex={-1} data-metro-page-heading="">
           {`${destination.name} photos`}
         </h1>
-        <div className="travel-viewer-back">
-          <BackButton />
+        <div className="metro-on-media metro-on-media--scrim travel-viewer-back">
+          {back ? (
+            <IconButton icon="back" label={back.label} title={back.label} onClick={back.onBack} />
+          ) : (
+            <RouterLink to="/destination/$id/photos" params={{ id }} className="metro-target travel-viewer-directory">
+              All photos
+            </RouterLink>
+          )}
         </div>
         <FlipView<Picture>
           label={`Photos of ${destination.name}`}
@@ -75,21 +86,19 @@ export function PhotoViewerPage(): ReactElement {
           items={destination.gallery}
           value={current}
           onValueChange={show}
-          transition={reduced ? "slide" : "fade"}
           getKey={(picture, position) => `${picture.key}-${String(position)}`}
-          positionLabel={(position, total) => `${position} of ${total}`}
           renderItem={(picture, position) => (
             <Photo
               picture={{ key: picture.key }}
               className="travel-viewer-photo"
-              alt={photoCaptions[position % photoCaptions.length] ?? ""}
+              alt={photoCaption(picture.key)}
               eager={position === current}
             />
           )}
         />
-        {captions && (
-          <div className="travel-viewer-caption">
-            <p className="travel-viewer-caption-title">{caption}</p>
+        {captions && currentPicture && (
+          <div className="metro-on-media metro-on-media--scrim travel-viewer-caption">
+            <p className="travel-viewer-caption-title">{photoCaption(currentPicture.key)}</p>
             <p className="travel-viewer-caption-meta">{`${destination.name}, ${destination.country} · ${current + 1}/${count}`}</p>
           </div>
         )}
@@ -99,7 +108,7 @@ export function PhotoViewerPage(): ReactElement {
         <AppBarButton
           icon={playing ? "pause" : "play"}
           label={playing ? "Stop slide show" : "Slide show"}
-          onClick={() => setPlaying(!playing)}
+          onClick={() => setPlaying((previous) => !previous)}
         />
       </PageBar>
     </MetroProvider>

@@ -2,7 +2,7 @@ import { Icon, classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { curves, durations, startMotion } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, PointerEvent, ReactElement } from "react";
 
 import { ShellContext, useToasts } from "../charms-bar/shell-provider.js";
@@ -50,6 +50,7 @@ interface Announced {
 interface Swipe {
   id: number;
   x: number;
+  y: number;
   dx: number;
   origin: number;
   top: number;
@@ -117,15 +118,23 @@ function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateE
   }, [animateEnter, dragging, phase, phone, queue, sign, swiped, toast]);
 
   const down = (event: PointerEvent<HTMLDivElement>): void => {
-    if (!event.isPrimary || event.button !== 0 || phase === "leaving") return;
+    if (!event.isPrimary || event.button !== 0 || phase === "leaving" || drag.current) return;
     suppressClick.current = false;
-    drag.current = { id: event.pointerId, x: event.clientX, dx: 0, origin: 0, top: 0, swiping: false };
+    drag.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      dx: 0,
+      origin: 0,
+      top: 0,
+      swiping: false,
+    };
   };
   const move = (event: PointerEvent<HTMLDivElement>): void => {
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
     current.dx = Math.max(0, (event.clientX - current.x) * sign);
-    if (!current.swiping && current.dx > SWIPE_SLOP) {
+    if (!current.swiping && current.dx > Math.max(SWIPE_SLOP, Math.abs(event.clientY - current.y))) {
       current.swiping = true;
       const moving = event.currentTarget.getBoundingClientRect();
       animation.current?.cancel();
@@ -146,7 +155,7 @@ function ToastView({ entry, queue, phone, closeLabel, appName, appIcon, animateE
     suppressClick.current = true;
     restOffset.current = swipeOffset(current);
     setOffset(null);
-    if (commit && current.dx >= SWIPE_DISMISS) {
+    if (commit && (event.clientX - current.x) * sign >= SWIPE_DISMISS) {
       setSwiped(true);
       queue.dismiss(toast);
     } else updateTimeout();
@@ -280,7 +289,7 @@ export function ToastRegion({
     announcement: [],
   }));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     queue.configure({
       capacity: phone ? 1 : 3,
       durations: phone ? { short: phoneToastDuration, long: phoneToastDuration } : toastDurations,

@@ -1,6 +1,5 @@
-import { Icon, Menu, MenuCheckboxItem, MenuSeparator, Page, PanRegion } from "@nmnmcc/metro";
+import { Icon, Menu, MenuCheckboxItem, MenuSeparator, Page, PanRegion, useMediaQuery } from "@nmnmcc/metro";
 import type { PopoverTriggerProps } from "@nmnmcc/metro";
-import { useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
 import type { NetworkId, Post } from "./data.js";
@@ -20,12 +19,11 @@ function filterTrigger(name: string): (props: PopoverTriggerProps) => ReactEleme
   );
 }
 
-export function Feed({ items, label }: { items: readonly Post[]; label: string }): ReactElement {
-  const narrow = useNarrow();
+function Feed({ items, vertical }: { items: readonly Post[]; vertical: boolean }): ReactElement {
   return (
     <PanRegion
-      label={label}
-      orientation={narrow ? "vertical" : "horizontal"}
+      label="Updates from your contacts"
+      orientation={vertical ? "vertical" : "horizontal"}
       className="people-feed-pan"
       contentClassName="people-feed-row"
     >
@@ -38,43 +36,53 @@ export function Feed({ items, label }: { items: readonly Post[]; label: string }
   );
 }
 
-export function WhatsNewPage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }): ReactElement {
+export function WhatsNewPage({
+  pageRef,
+  network,
+  onNetworkChange,
+}: {
+  pageRef: RefObject<HTMLElement | null>;
+  network: NetworkId | null;
+  onNetworkChange: (network: NetworkId | null) => void;
+}): ReactElement {
   const people = usePeople();
   const navigation = useNavigation();
   const narrow = useNarrow();
-  const [filter, setFilter] = useState<NetworkId | "all">("all");
-  const connected = networks.filter((network) => people.settings.connected.includes(network.id));
+  const short = useMediaQuery("(height < 30rem)");
+  const vertical = narrow || short;
+  const connected = networks.filter((entry) => people.settings.connected.includes(entry.id));
+  const selected = connected.find((entry) => entry.id === network);
   const visible = posts.filter(
     (item) =>
       people.settings.connected.includes(item.network) &&
       people.contacts.some((contact) => contact.id === item.author) &&
-      (filter === "all" || item.network === filter),
+      (!selected || item.network === selected.id),
   );
-  const filterName = filter === "all" ? "All" : (networks.find((network) => network.id === filter)?.name ?? "All");
+  const filterName = selected?.name ?? "All";
 
   return (
     <Page
       ref={pageRef}
-      className={narrow ? "people-page people-whats-new people-page--narrow" : "people-page people-whats-new"}
+      className={vertical ? "people-page people-whats-new people-page--narrow" : "people-page people-whats-new"}
       title="What's new"
       appTitle="People"
       animate={false}
-      axis={narrow ? "vertical" : "responsive"}
+      axis={vertical ? "vertical" : "responsive"}
       back={navigation.canGoBack ? { label: "Back", onBack: navigation.back } : undefined}
       utilities={
         <>
           <Menu placement="bottom" trigger={filterTrigger(filterName)}>
-            <MenuCheckboxItem checked={filter === "all"} onCheckedChange={() => setFilter("all")}>
+            <MenuCheckboxItem checked={!selected} onCheckedChange={() => onNetworkChange(null)}>
               All
             </MenuCheckboxItem>
             <MenuSeparator />
-            {connected.map((network) => (
+            {connected.map((entry) => (
               <MenuCheckboxItem
-                key={network.id}
-                checked={filter === network.id}
-                onCheckedChange={() => setFilter(network.id)}
+                key={entry.id}
+                checked={selected?.id === entry.id}
+                onCheckedChange={() => onNetworkChange(entry.id)}
               >
-                {network.name}
+                {entry.name}
               </MenuCheckboxItem>
             ))}
           </Menu>
@@ -84,13 +92,13 @@ export function WhatsNewPage({ pageRef }: { pageRef: RefObject<HTMLElement | nul
     >
       <title>What&apos;s new - People</title>
       {visible.length > 0 ? (
-        <Feed items={visible} label="Updates from your contacts" />
+        <Feed key={selected?.id} items={visible} vertical={vertical} />
       ) : (
         <div className="people-empty">
           <p>
             {connected.length === 0
               ? "Connect to a network to see what your contacts are up to."
-              : `There's nothing new from ${filter === "all" ? "your networks" : filterName} right now.`}
+              : `There's nothing new from ${selected?.name ?? "your networks"} right now.`}
           </p>
         </div>
       )}

@@ -49,10 +49,12 @@ export function DestinationTile({
   destination,
   className,
   size = "normal",
+  focusKey = `destination-${destination.id}`,
 }: {
   destination: Destination;
   className?: string;
   size?: "normal" | "large";
+  focusKey?: string;
 }): ReactElement {
   return (
     <RouterLink
@@ -60,8 +62,8 @@ export function DestinationTile({
       params={{ id: destination.id }}
       className={classes("travel-tile", "travel-destination-tile", size === "large" && "travel-tile--large", className)}
       tilt
-      data-metro-focus={`destination-${destination.id}`}
-      data-metro-anchor={`destination-${destination.id}`}
+      data-metro-focus={focusKey}
+      data-metro-anchor={focusKey}
     >
       <Photo picture={destination.picture} />
       <TileLabel title={destination.name} subtitle={destination.country} />

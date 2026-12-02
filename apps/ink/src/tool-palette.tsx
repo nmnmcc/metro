@@ -138,7 +138,6 @@ interface DragState {
   readonly color: Rgb;
   readonly x: number;
   readonly y: number;
-  readonly moved: boolean;
 }
 
 function Wells({
@@ -153,8 +152,13 @@ function Wells({
   onAddDab: (color: Rgb) => void;
 }): ReactElement {
   const [drag, setDrag] = useState<DragState | null>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const start = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const dropped = useRef(false);
+  const cancel = (pointerId: number): void => {
+    if (start.current?.id !== pointerId) return;
+    start.current = null;
+    setDrag(null);
+  };
   const overMixer = (x: number, y: number): boolean => {
     const box = mixer.current?.getBoundingClientRect();
     return box !== undefined && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
@@ -172,29 +176,28 @@ function Wells({
               title={entry.name}
               style={wellStyle(entry.color)}
               onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => {
-                if (event.button !== 0) return;
-                start.current = { x: event.clientX, y: event.clientY };
+                if (event.button !== 0 || !event.isPrimary || start.current) return;
+                dropped.current = false;
+                start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
                 event.currentTarget.setPointerCapture(event.pointerId);
               }}
               onPointerMove={(event) => {
                 const origin = start.current;
-                if (!origin) return;
-                const moved = drag?.moved ?? Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8;
-                if (moved) setDrag({ color: entry.color, x: event.clientX, y: event.clientY, moved });
+                if (!origin || origin.id !== event.pointerId) return;
+                origin.moved ||= Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8;
+                if (origin.moved) setDrag({ color: entry.color, x: event.clientX, y: event.clientY });
               }}
               onPointerUp={(event) => {
-                const dragged = drag?.moved ?? false;
-                start.current = null;
-                setDrag(null);
-                dropped.current = dragged;
-                if (dragged && overMixer(event.clientX, event.clientY)) onAddDab(entry.color);
+                const origin = start.current;
+                if (!origin || origin.id !== event.pointerId) return;
+                dropped.current = origin.moved;
+                cancel(event.pointerId);
+                if (origin.moved && overMixer(event.clientX, event.clientY)) onAddDab(entry.color);
               }}
-              onPointerCancel={() => {
-                start.current = null;
-                setDrag(null);
-              }}
-              onClick={() => {
-                if (dropped.current) {
+              onPointerCancel={(event) => cancel(event.pointerId)}
+              onLostPointerCapture={(event) => cancel(event.pointerId)}
+              onClick={(event) => {
+                if (event.detail > 0 && dropped.current) {
                   dropped.current = false;
                   return;
                 }
@@ -209,7 +212,7 @@ function Wells({
           className="paint-drag-dab"
           aria-hidden="true"
           data-over={overMixer(drag.x, drag.y) || undefined}
-          style={{ ...wellStyle(drag.color), insetInlineStart: `${drag.x}px`, insetBlockStart: `${drag.y}px` }}
+          style={{ ...wellStyle(drag.color), translate: `${drag.x}px ${drag.y}px` }}
         />
       )}
     </>
@@ -220,11 +223,13 @@ function Mixer({
   state,
   mixer,
   onColor,
+  onAddDab,
   onMix,
 }: {
   state: PaletteState;
   mixer: RefObject<HTMLDivElement | null>;
   onColor: (color: Rgb, source: string) => void;
+  onAddDab: (color: Rgb) => void;
   onMix: (dabs: readonly Dab[]) => void;
 }): ReactElement {
   const mixed = mixPaint(state.dabs);
@@ -236,6 +241,7 @@ function Mixer({
         className="paint-mix"
         aria-label={mixed ? "Use the mixed color" : "Mixing palette. Drag paint here or add the current color to mix."}
         aria-pressed={state.source === "mix"}
+        disabled={!mixed}
         onClick={() => {
           if (mixed) onColor(mixed, "mix");
         }}
@@ -265,7 +271,7 @@ function Mixer({
           icon="add"
           label="Add the current color to the mix"
           title="Add to mix"
-          onClick={() => onMix([...state.dabs, { id: crypto.randomUUID(), color: state.color, amount: 1 }])}
+          onClick={() => onAddDab(state.color)}
         />
         <IconButton
           icon="refresh"
@@ -281,15 +287,13 @@ function Mixer({
 
 function ColorPicker({ state, onColor, onMix }: Pick<PaletteProps, "state" | "onColor" | "onMix">): ReactElement {
   const mixer = useRef<HTMLDivElement>(null);
+  const addDab = (color: Rgb): void => {
+    onMix([...state.dabs, { id: String(state.dabs.length), color, amount: 1 }]);
+  };
   return (
     <div className="paint-colors">
-      <Wells
-        state={state}
-        mixer={mixer}
-        onColor={onColor}
-        onAddDab={(color) => onMix([...state.dabs, { id: crypto.randomUUID(), color, amount: 1 }])}
-      />
-      <Mixer state={state} mixer={mixer} onColor={onColor} onMix={onMix} />
+      <Wells state={state} mixer={mixer} onColor={onColor} onAddDab={addDab} />
+      <Mixer state={state} mixer={mixer} onColor={onColor} onAddDab={addDab} onMix={onMix} />
     </div>
   );
 }
@@ -327,7 +331,11 @@ export function ToolPalette(props: PaletteProps): ReactElement {
           className="paint-flyout"
           placement="top"
           trigger={
-            <button type="button" className="paint-compact-button metro-press" aria-label="Colors">
+            <button
+              type="button"
+              className="paint-compact-button metro-press"
+              aria-label={`Colors: ${colorName(state)}`}
+            >
               <span className="paint-compact-color" style={wellStyle(state.color)} />
             </button>
           }
@@ -410,5 +418,6 @@ export function toolForKey(key: string): ToolId | undefined {
 export function withMix(current: PaletteState, dabs: readonly Dab[]): PaletteState {
   const mixed = mixPaint(dabs);
   const follow = current.source === "mix" || dabs.length > current.dabs.length;
-  return mixed && follow ? { ...current, dabs, color: mixed, source: "mix" } : { ...current, dabs };
+  if (mixed && follow) return { ...current, dabs, color: mixed, source: "mix" };
+  return { ...current, dabs, source: current.source === "mix" ? null : current.source };
 }

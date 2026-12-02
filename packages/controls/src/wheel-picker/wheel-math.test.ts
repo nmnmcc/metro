@@ -6,6 +6,7 @@ import {
   flick,
   flickProgress,
   indexAt,
+  numberRange,
   positionFor,
   releaseVelocity,
   restingPosition,
@@ -14,6 +15,19 @@ import {
   wheelMetrics,
   wrap,
 } from "./wheel-math.js";
+
+describe("numberRange", () => {
+  it("includes the upper bound even when the supplied step is negative", () => {
+    expect(numberRange(0, 15, -5)).toEqual([0, 5, 10, 15]);
+  });
+
+  it("rejects invalid bounds and steps and stops when the next number rounds to the same value", () => {
+    expect(numberRange(0, Infinity)).toEqual([]);
+    expect(numberRange(2, 5, 0)).toEqual([]);
+    expect(numberRange(2, 5, Infinity)).toEqual([]);
+    expect(numberRange(2, 5, Number.EPSILON)).toEqual([2]);
+  });
+});
 
 describe("wrap", () => {
   it("wraps negative and large indices", () => {

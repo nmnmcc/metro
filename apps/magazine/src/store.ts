@@ -56,14 +56,18 @@ export interface ReaderData {
 }
 
 const storageKey = "metro-reader";
-const day = 86_400_000;
+const dateLimit = 8_640_000_000_000_000;
 
 export const emptyDoc: DocState = { page: 0, view: null, rotation: 0, bookmarks: [], highlights: [], notes: [] };
 
 function seed(): ReaderData {
   const now = Date.now();
   return {
-    recents: seedRecents.map(([id, days], index) => ({ id, opened: now - days * day - (index + 1) * 2_400_000 })),
+    recents: seedRecents.map(([id, days]) => {
+      const opened = new Date(now);
+      opened.setDate(opened.getDate() - days);
+      return { id, opened: opened.getTime() };
+    }),
     docs: {},
     options: { theme: "system", defaultView: "continuous", shadows: true, highlight: "yellow" },
     open: [],
@@ -78,6 +82,7 @@ const isColor = (value: unknown): value is HighlightColor =>
 const count = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+const sessionOnly = (id: string): boolean => id.startsWith("local-");
 
 function span(value: Record<string, unknown>): TextSpan | null {
   const { page, start, end } = value;
@@ -101,7 +106,7 @@ function readDoc(value: unknown): DocState | null {
       if (!isRecord(entry) || typeof entry["id"] !== "string" || typeof entry["text"] !== "string") return [];
       const range = span(entry);
       const created = count(entry["created"]) ? entry["created"] : 0;
-      return range ? [{ ...range, id: entry["id"], text: entry["text"], created }] : [];
+      return range ? [{ ...range, id: entry["id"], text: entry["text"], created: Math.min(created, dateLimit) }] : [];
     }),
   };
 }
@@ -115,7 +120,7 @@ function parse(raw: string | null): ReaderData {
   const docs = isRecord(value["docs"]) ? value["docs"] : {};
   return {
     recents: list(value["recents"]).flatMap((entry) =>
-      isRecord(entry) && typeof entry["id"] === "string" && count(entry["opened"])
+      isRecord(entry) && typeof entry["id"] === "string" && count(entry["opened"]) && entry["opened"] <= dateLimit
         ? [{ id: entry["id"], opened: entry["opened"] }]
         : [],
     ),
@@ -135,11 +140,30 @@ function parse(raw: string | null): ReaderData {
   };
 }
 
+function splitData(data: ReaderData, filter: (id: string) => boolean): ReaderData {
+  return {
+    ...data,
+    recents: data.recents.filter((entry) => filter(entry.id)),
+    docs: Object.fromEntries(Object.entries(data.docs).filter(([id]) => filter(id))),
+    open: data.open.filter(filter),
+  };
+}
+
+function persistentData(data: ReaderData): ReaderData {
+  return splitData(data, (id) => !sessionOnly(id));
+}
+
 function load(): { data: ReaderData; permanent: boolean } {
+  let raw: string | null;
   try {
-    return { data: parse(localStorage.getItem(storageKey)), permanent: true };
+    raw = localStorage.getItem(storageKey);
   } catch {
     return { data: seed(), permanent: false };
+  }
+  try {
+    return { data: persistentData(parse(raw)), permanent: true };
+  } catch {
+    return { data: seed(), permanent: true };
   }
 }
 
@@ -151,8 +175,19 @@ function emit(): void {
 }
 
 function sync(event: StorageEvent): void {
+  if (event.storageArea !== localStorage) return;
   if (event.key !== storageKey && event.key !== null) return;
-  state = load();
+  const saved = load();
+  const session = splitData(state.data, sessionOnly);
+  state = {
+    permanent: saved.permanent,
+    data: {
+      ...saved.data,
+      recents: [...session.recents, ...saved.data.recents].toSorted((a, b) => b.opened - a.opened),
+      open: [...saved.data.open, ...session.open],
+      docs: { ...saved.data.docs, ...session.docs },
+    },
+  };
   emit();
 }
 
@@ -171,10 +206,7 @@ export function update(change: (data: ReaderData) => ReaderData): void {
   if (data === state.data) return;
   let permanent = state.permanent;
   try {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({ ...data, open: data.open.filter((id) => !id.startsWith("local-")) }),
-    );
+    localStorage.setItem(storageKey, JSON.stringify(persistentData(data)));
     permanent = true;
   } catch {
     permanent = false;

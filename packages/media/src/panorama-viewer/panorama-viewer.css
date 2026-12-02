@@ -14,11 +14,14 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-    cursor: grab;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
-  .metro-panorama-viewer-viewport:active {
+  .metro-panorama-viewer-viewport[data-ready] {
+    cursor: grab;
+  }
+
+  .metro-panorama-viewer-viewport[data-ready]:active {
     cursor: grabbing;
   }
 
@@ -27,6 +30,10 @@
     inline-size: max-content;
     block-size: 100%;
     will-change: translate;
+  }
+
+  .metro-panorama-viewer-viewport:not([data-ready]) .metro-panorama-viewer-strip {
+    visibility: hidden;
   }
 
   .metro-panorama-viewer-turn {
@@ -49,6 +56,8 @@
 
   .metro-panorama-viewer-heading {
     position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
     inline-size: 1px;
     block-size: 1px;
     margin: 0;
@@ -59,6 +68,17 @@
   .metro-panorama-viewer:has(.metro-panorama-viewer-heading:focus-visible) .metro-panorama-viewer-viewport {
     outline: 2px dotted var(--metro-focus);
     outline-offset: -4px;
+  }
+
+  .metro-panorama-viewer-status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-inline: 4rem;
+    color: var(--metro-text);
+    text-align: center;
+    pointer-events: none;
   }
 
   .metro-panorama-viewer-look {

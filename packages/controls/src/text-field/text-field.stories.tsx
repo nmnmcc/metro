@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { Button } from "../button/button.js";
+import { setNativeValue } from "../field/native-value.js";
 import { TextField } from "./text-field.js";
 
 const meta = {
@@ -40,7 +41,9 @@ export const Default: Story = {
       await expect(height).toBeGreaterThanOrEqual(48);
     });
     await step("Clear empties the field and keeps focus", async () => {
-      await userEvent.click(canvas.getByRole("button", { name: "Clear text" }));
+      await userEvent.tab();
+      await expect(canvas.getByRole("button", { name: "Clear text" })).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
       await expect(field).toHaveValue("");
       await expect(field).toHaveFocus();
       await expect(args.onValueChange).toHaveBeenLastCalledWith("");
@@ -48,6 +51,7 @@ export const Default: Story = {
     });
     await step("Leaving the field hides the clear button", async () => {
       await userEvent.type(field, "Hills");
+      await userEvent.tab();
       await userEvent.tab();
       await expect(canvas.queryByRole("button", { name: "Clear text" })).toBeNull();
     });
@@ -76,11 +80,11 @@ export const Controlled: Story = {
 
 /** Inline error text says how to fix the value and is tied to the field. */
 export const WithError: Story = {
-  args: { defaultValue: "a", error: "Use at least 3 characters." },
+  args: { defaultValue: "a", description: 0, error: "Use at least 3 characters." },
   play: async ({ canvas }) => {
     const field = canvas.getByRole("textbox", { name: "Album name" });
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAccessibleDescription("Use at least 3 characters.");
+    await expect(field).toHaveAccessibleDescription("0 Use at least 3 characters.");
   },
 };
 
@@ -100,6 +104,32 @@ export const Required: Story = {
     await expect(field).toHaveFocus();
     await expect(field.getAttribute("aria-describedby")).toBeTruthy();
     await userEvent.type(field, "Coast");
+    await waitFor(() => expect(field).not.toHaveAttribute("aria-invalid"));
+  },
+};
+
+/** Replacing an invalid address in one edit commits the new value and clears the error. */
+export const ReplaceInvalidEmail: Story = {
+  render: function Render() {
+    const [value, setValue] = useState("");
+    return (
+      <form className="sb-metro-stack" onSubmit={(event) => event.preventDefault()}>
+        <TextField label="Email address" type="email" value={value} onValueChange={setValue} />
+        <Button type="submit">Check email</Button>
+        <output data-testid="email-value">{value}</output>
+      </form>
+    );
+  },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Email address" });
+    await userEvent.type(field, "invalid");
+    await userEvent.click(canvas.getByRole("button", { name: "Check email" }));
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    const browser = await import("vitest/browser").catch(() => null);
+    if (browser) await browser.page.getByRole("textbox", { name: "Email address" }).fill("valid@example.com");
+    else if (field instanceof HTMLInputElement) setNativeValue(field, "valid@example.com");
+    await expect(field).toHaveValue("valid@example.com");
+    await expect(canvas.getByTestId("email-value")).toHaveTextContent("valid@example.com");
     await waitFor(() => expect(field).not.toHaveAttribute("aria-invalid"));
   },
 };
@@ -184,6 +214,38 @@ export const Counter: Story = {
   },
 };
 
+/** An over-limit value explains the error, and disabling the field never leaves an obsolete validation error. */
+export const CounterConstraint: Story = {
+  render: function Render() {
+    const [value, setValue] = useState("Too long");
+    const [disabled, setDisabled] = useState(false);
+    return (
+      <>
+        <TextField
+          label="Code"
+          value={value}
+          disabled={disabled}
+          counter={{ limit: 5, threshold: 10 }}
+          onValueChange={setValue}
+        />
+        <Button onClick={() => setDisabled(!disabled)}>{disabled ? "Enable field" : "Disable field"}</Button>
+        <Button onClick={() => setValue("123")}>Use short code</Button>
+      </>
+    );
+  },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Code" });
+    await expect(field).toBeInvalid();
+    await expect(field).toHaveAccessibleDescription("8 of 5 characters");
+    await userEvent.click(canvas.getByRole("button", { name: "Disable field" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Use short code" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Enable field" }));
+    await expect(field).toHaveValue("123");
+    await expect(field).toBeValid();
+    await expect(field).not.toHaveAccessibleDescription();
+  },
+};
+
 const send = fn();
 
 /** An action icon button inside the field (hidden while empty). */
@@ -228,9 +290,14 @@ export const FormReset: Story = {
     const field = canvas.getByRole("textbox", { name: "Caption" });
     await userEvent.type(field, " over the bay");
     await expect(canvas.getByText("19/20")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+    const form = field.closest("form");
+    form?.reset();
+    form?.addEventListener("reset", (event) => event.preventDefault(), { once: true });
+    form?.reset();
     await expect(field).toHaveValue("Sunset");
     await waitFor(() => expect(canvas.getByText("6/20")).toBeVisible());
+    if (field instanceof HTMLInputElement) setNativeValue(field, "Sunset over the bay");
+    await waitFor(() => expect(canvas.getByText("19/20")).toBeVisible());
   },
 };
 

@@ -54,7 +54,7 @@ function Options(): ReactElement {
           label: `${currency.name} (${currency.code})`,
         }))}
       />
-      <p className="travel-settings-note">Flight and hotel prices are estimates converted at recent exchange rates.</p>
+      <p className="travel-settings-note">Flight and hotel prices are estimates converted at sample exchange rates.</p>
     </div>
   );
 }

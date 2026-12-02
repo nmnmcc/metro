@@ -1,6 +1,6 @@
 import { photo } from "@metro-demo/photos";
 import { Link, RichText } from "@nmnmcc/metro-controls";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import type { Block, Inline } from "./model.js";
 
@@ -35,7 +35,8 @@ function blockKey(block: Block): string {
   }
 }
 
-function autoLink(text: string): ReactNode[] {
+function autoLink(text: string, blocked: boolean): ReactNode {
+  if (blocked) return text;
   const parts = text.split(urlPattern).map((part) => ({ part, url: /^https?:\/\//u.test(part) }));
   return keyed(parts, ({ part }) => part).map(([key, { part, url }]) =>
     url ? (
@@ -48,32 +49,35 @@ function autoLink(text: string): ReactNode[] {
   );
 }
 
-function renderInline([key, part]: [string, string | Inline]): ReactNode {
-  if (typeof part === "string") return <span key={key}>{autoLink(part)}</span>;
-  let node: ReactNode = part.href ? (
-    <Link href={part.href} target="_blank" rel="noreferrer">
-      {part.text}
-    </Link>
-  ) : (
-    keyed(part.text.split("\n"), (line) => line).map(([lineKey, line], position) => (
-      <span key={lineKey}>
-        {position > 0 && <br />}
-        {autoLink(line)}
-      </span>
-    ))
-  );
+function renderInline([key, part]: [string, string | Inline], blocked: boolean): ReactNode {
+  if (typeof part === "string") return <span key={key}>{autoLink(part, blocked)}</span>;
+  let node: ReactNode =
+    part.href && !blocked ? (
+      <Link href={part.href} target="_blank" rel="noreferrer">
+        {part.text}
+      </Link>
+    ) : (
+      keyed(part.text.split("\n"), (line) => line).map(([lineKey, line], position) => (
+        <span key={lineKey}>
+          {position > 0 && <br />}
+          {autoLink(line, blocked)}
+        </span>
+      ))
+    );
   if (part.underline) node = <u>{node}</u>;
   if (part.italic) node = <em>{node}</em>;
   if (part.bold) node = <strong>{node}</strong>;
   return <span key={key}>{node}</span>;
 }
 
-function renderBlock([index, block]: [string, Block], imagesShown: boolean): ReactNode {
+function renderBlock([index, block]: [string, Block], imagesShown: boolean, blocked: boolean): ReactNode {
   switch (block.type) {
     case "p":
       return (
         <p key={index}>
-          {keyed(block.content, (part) => (typeof part === "string" ? part : part.text)).map(renderInline)}
+          {keyed(block.content, (part) => (typeof part === "string" ? part : part.text)).map((entry) =>
+            renderInline(entry, blocked),
+          )}
         </p>
       );
     case "heading":
@@ -83,7 +87,7 @@ function renderBlock([index, block]: [string, Block], imagesShown: boolean): Rea
         </h3>
       );
     case "image":
-      return block.remote && !imagesShown ? (
+      return blocked || (block.remote && !imagesShown) ? (
         <figure key={index} className="mail-body-blocked">
           <figcaption>{block.alt}</figcaption>
         </figure>
@@ -93,16 +97,20 @@ function renderBlock([index, block]: [string, Block], imagesShown: boolean): Rea
     case "action":
       return (
         <p key={index}>
-          <a className="mail-body-action" href={block.href} target="_blank" rel="noreferrer">
-            {block.text}
-          </a>
+          {blocked ? (
+            <span>{block.text}</span>
+          ) : (
+            <a className="mail-body-action" href={block.href} target="_blank" rel="noreferrer">
+              {block.text}
+            </a>
+          )}
         </p>
       );
     case "quote":
       return (
         <blockquote key={index} className="mail-body-quote">
           <p className="mail-body-quote-header">{block.header}</p>
-          {keyed(block.blocks, blockKey).map((entry) => renderBlock(entry, imagesShown))}
+          {keyed(block.blocks, blockKey).map((entry) => renderBlock(entry, imagesShown, blocked))}
         </blockquote>
       );
     case "rule":
@@ -116,15 +124,17 @@ function renderBlock([index, block]: [string, Block], imagesShown: boolean): Rea
 export function MessageBody({
   blocks,
   imagesShown,
+  blocked = false,
   style,
 }: {
   blocks: readonly Block[];
   imagesShown: boolean;
-  style?: { fontFamily?: string; fontSize?: string; color?: string };
+  blocked?: boolean;
+  style?: CSSProperties | undefined;
 }): ReactElement {
   return (
     <RichText className="mail-body" style={style}>
-      {keyed(blocks, blockKey).map((entry) => renderBlock(entry, imagesShown))}
+      {keyed(blocks, blockKey).map((entry) => renderBlock(entry, imagesShown, blocked))}
     </RichText>
   );
 }

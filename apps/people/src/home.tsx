@@ -52,31 +52,39 @@ function suggestion(contact: Contact): SearchResultSuggestion {
   return contact.portrait ? patch(result, { image: contact.portrait }) : result;
 }
 
-export function contactSuggestions(contacts: readonly Contact[], query: string): SearchSuggestion[] {
-  const text = query.trim().toLowerCase();
+function searchText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replaceAll(/\p{Mark}/gu, "")
+    .toLowerCase();
+}
+
+export function matchingContacts(contacts: readonly Contact[], query: string): Contact[] {
+  const text = searchText(query.trim());
   if (!text) return [];
-  return contacts
-    .filter((contact) =>
-      [displayName(contact), contact.company, contact.nickname, ...contact.emails.map((email) => email.value)].some(
-        (value) =>
-          value
-            .toLowerCase()
-            .split(/[\s@.]+/u)
-            .some((word) => word.startsWith(text)) || value.toLowerCase().startsWith(text),
-      ),
-    )
-    .slice(0, 6)
-    .map(suggestion);
+  return contacts.filter((contact) =>
+    [
+      displayName(contact),
+      contact.company,
+      contact.jobTitle,
+      contact.nickname,
+      ...contact.emails.map((email) => email.value),
+    ].some((value) => searchText(value).includes(text)),
+  );
 }
 
 export function PeopleSearch(): ReactElement {
   const people = usePeople();
   const navigation = useNavigation();
   const [query, setQuery] = useState(navigation.route.name === "search" ? navigation.route.query : "");
-  const suggestions = useMemo(() => contactSuggestions(people.contacts, query), [people.contacts, query]);
+  const suggestions = useMemo<SearchSuggestion[]>(
+    () => matchingContacts(visibleContacts(people), query).slice(0, 6).map(suggestion),
+    [people, query],
+  );
   return (
     <SearchField
       className="people-search"
+      id="people-search"
       aria-label="Search people"
       placeholder="Search"
       value={query}
@@ -119,6 +127,7 @@ export function ContactTile({ contact }: { contact: Contact }): ReactElement {
       className="people-tile"
       href={href.contact(contact.id)}
       data-people-cell=""
+      data-metro-anchor={`contact-${contact.id}`}
       data-metro-focus={`contact-${contact.id}`}
     >
       <Portrait contact={contact} size={80} />
@@ -140,6 +149,7 @@ function FavoriteTile({ contact }: { contact: Contact }): ReactElement {
       ref={tilt}
       className="people-favorite"
       href={href.contact(contact.id)}
+      data-metro-anchor={`favorite-${contact.id}`}
       data-metro-focus={`favorite-${contact.id}`}
     >
       <Portrait contact={contact} size={250} />
@@ -247,20 +257,35 @@ function WideContacts({ groups, favorites }: { groups: ItemGroup<Contact>[]; fav
   );
 }
 
+interface ContactRow {
+  readonly key: string;
+  readonly contact: Contact;
+}
+
 function NarrowContacts({ groups, favorites }: { groups: ItemGroup<Contact>[]; favorites: Contact[] }): ReactElement {
-  const navigation = useNavigation();
-  const all = useMemo<ItemGroup<Contact>[]>(
-    () => [{ key: "favorites", label: "Favorites", items: favorites }, ...groups],
+  const { restoredFocus } = useNavigation();
+  const all = useMemo<ItemGroup<ContactRow>[]>(
+    () =>
+      [{ key: "favorites", label: "Favorites", items: favorites }, ...groups].map((group) => ({
+        key: group.key,
+        label: group.label ?? group.key,
+        items: group.items.map((contact) => ({
+          key: `${group.key === "favorites" ? "favorite" : "contact"}-${contact.id}`,
+          contact,
+        })),
+      })),
     [favorites, groups],
   );
   return (
-    <GroupedList<Contact>
+    <GroupedList<ContactRow>
       className="people-narrow-list"
       aria-label="All contacts"
       groups={all}
-      getKey={(contact) => contact.id}
-      getLabel={displayName}
+      getKey={(row) => row.key}
+      getLabel={({ contact }) => displayName(contact)}
       selectionMode="none"
+      hideEmptyGroups
+      initialItemKey={restoredFocus}
       jumpListLayout="grid"
       groupMessages={{ jumpList: "Jump to a letter", header: (label) => `${label}, show letters` }}
       renderGroupHeader={(group) =>
@@ -269,8 +294,8 @@ function NarrowContacts({ groups, favorites }: { groups: ItemGroup<Contact>[]; f
       renderJumpListItem={(group) =>
         group.key === "favorites" ? <Icon name="favorite" label="Favorites" /> : group.label
       }
-      onItemClick={(contact) => navigation.navigate(href.contact(contact.id))}
-      renderItem={(contact) => (
+      getItemHref={({ contact }) => href.contact(contact.id)}
+      renderItem={({ contact }) => (
         <span className="people-row">
           <Portrait contact={contact} size={60} />
           <span className="people-tile-text">
@@ -289,7 +314,6 @@ function NarrowContacts({ groups, favorites }: { groups: ItemGroup<Contact>[]; f
 export function HomePage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }): ReactElement {
   const narrow = useNarrow();
   const people = usePeople();
-  const navigation = useNavigation();
   const openSettings = useOpenSettings();
   const { groups, favorites, all } = useContactGroups();
   const { onlineOnly } = people.settings;
@@ -321,7 +345,8 @@ export function HomePage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }
       <AppBar
         label="People commands"
         triggerLabel="Show commands"
-        create={<AppBarButton icon="add" label="New contact" onClick={() => navigation.navigate(href.create)} />}
+        triggerPlacement="corner"
+        create={<AppBarButton icon="add" label="New contact" href={href.create} />}
       >
         <AppBarToggleButton
           icon="filter"

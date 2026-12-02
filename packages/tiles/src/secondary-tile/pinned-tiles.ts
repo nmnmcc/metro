@@ -97,6 +97,8 @@ const browserStorage = (): StorageLike | undefined => {
   }
 };
 
+const storageListeners = new WeakMap<StorageLike, Set<(key: string) => void>>();
+
 /**
  * A persistent list of pinned tiles, validated on load, synchronized across tabs through `storage` events and
  * observable with `useSyncExternalStore`. `storage: null` keeps the tiles in memory.
@@ -117,48 +119,69 @@ export function createPinnedTileStore(
   const key = options.key ?? "metro-pinned-tiles";
   const now = options.now ?? Date.now;
   const listeners = new Set<() => void>();
-  const runtime = { tiles: [] as readonly PinnedTile[], loaded: false };
+  const runtime: { tiles: readonly PinnedTile[]; raw?: string | null } = { tiles: [] };
 
-  const load = (): readonly PinnedTile[] => {
-    if (!storage) return [];
+  const load = (raw: string): readonly PinnedTile[] => {
     try {
-      const raw = storage.getItem(key);
-      if (!raw) return [];
       const data: unknown = JSON.parse(raw);
       const tiles = isRecord(data) && data["version"] === 1 ? data["tiles"] : undefined;
       if (!Array.isArray(tiles)) throw new TypeError("Unsupported pinned tile storage format");
       const seen = new Set<string>();
-      return tiles.flatMap((entry: unknown) => {
-        try {
-          const tile = validatePinnedTile(entry, now());
-          if (seen.has(tile.id)) return [];
-          seen.add(tile.id);
-          return [tile];
-        } catch (error) {
-          options.onError?.(error);
-          return [];
-        }
-      });
+      return tiles
+        .flatMap((entry: unknown) => {
+          try {
+            const tile = validatePinnedTile(entry, now());
+            if (seen.has(tile.id)) return [];
+            seen.add(tile.id);
+            return [tile];
+          } catch (error) {
+            options.onError?.(error);
+            return [];
+          }
+        })
+        .toSorted((first, second) => first.pinnedAt - second.pinnedAt);
     } catch (error) {
       options.onError?.(error);
       return [];
     }
   };
   const list = (): readonly PinnedTile[] => {
-    if (!runtime.loaded) {
-      runtime.loaded = true;
-      runtime.tiles = load();
-    }
-    return runtime.tiles;
-  };
-  const write = (tiles: readonly PinnedTile[]): void => {
-    runtime.tiles = tiles;
     try {
-      storage?.setItem(key, JSON.stringify({ version: 1, tiles }));
+      const raw = storage?.getItem(key);
+      if (raw !== undefined && raw !== runtime.raw) {
+        runtime.raw = raw;
+        runtime.tiles = raw ? load(raw) : [];
+      }
     } catch (error) {
       options.onError?.(error);
     }
+    return runtime.tiles;
+  };
+  const notify = (): void => {
     for (const listener of listeners) listener();
+  };
+  const syncWrite = (changedKey: string): void => {
+    if (changedKey === key) notify();
+  };
+  const syncStorage = (event: StorageEvent): void => {
+    if (event.storageArea === storage && (event.key === key || event.key === null)) notify();
+  };
+  const write = (tiles: readonly PinnedTile[]): void => {
+    runtime.tiles = tiles;
+    if (!storage) {
+      notify();
+      return;
+    }
+    try {
+      const raw = JSON.stringify({ version: 1, tiles });
+      storage.setItem(key, raw);
+      runtime.raw = raw;
+    } catch (error) {
+      options.onError?.(error);
+      notify();
+      return;
+    }
+    for (const sync of storageListeners.get(storage) ?? []) sync(key);
   };
   const get = (id: string): PinnedTile | undefined => list().find((tile) => tile.id === id);
 
@@ -167,26 +190,36 @@ export function createPinnedTileStore(
     get,
     has: (id) => get(id) !== undefined,
     pin: (input) => {
-      const tile = validatePinnedTile({ ...input, pinnedAt: get(input.id)?.pinnedAt ?? now() });
-      write([...list().filter((entry) => entry.id !== tile.id), tile]);
+      const tiles = list();
+      const index = tiles.findIndex((entry) => entry.id === input.id);
+      const tile = validatePinnedTile({ ...input, pinnedAt: tiles[index]?.pinnedAt ?? now() });
+      write(
+        index === -1
+          ? [...tiles, tile].toSorted((first, second) => first.pinnedAt - second.pinnedAt)
+          : tiles.with(index, tile),
+      );
       return tile;
     },
     unpin: (id) => {
-      if (!get(id)) return false;
-      write(list().filter((tile) => tile.id !== id));
+      const tiles = list();
+      if (!tiles.some((tile) => tile.id === id)) return false;
+      write(tiles.filter((tile) => tile.id !== id));
       return true;
     },
     subscribe: (listener) => {
       listeners.add(listener);
-      const sync = (event: StorageEvent): void => {
-        if (event.key !== key) return;
-        runtime.loaded = false;
-        listener();
-      };
-      if (storage && typeof window !== "undefined") window.addEventListener("storage", sync);
+      if (storage && listeners.size === 1) {
+        const sharedListeners = storageListeners.get(storage) ?? new Set();
+        sharedListeners.add(syncWrite);
+        storageListeners.set(storage, sharedListeners);
+        if (typeof window !== "undefined") window.addEventListener("storage", syncStorage);
+      }
       return () => {
         listeners.delete(listener);
-        if (typeof window !== "undefined") window.removeEventListener("storage", sync);
+        if (storage && listeners.size === 0) {
+          storageListeners.get(storage)?.delete(syncWrite);
+          if (typeof window !== "undefined") window.removeEventListener("storage", syncStorage);
+        }
       };
     },
   };
@@ -210,7 +243,8 @@ export function isTilePinned(id: string, store: PinnedTileStore = pinnedTiles): 
   return store.has(id);
 }
 
-const noTiles: () => readonly PinnedTile[] = () => [];
+const emptyTiles: readonly PinnedTile[] = [];
+const noTiles: () => readonly PinnedTile[] = () => emptyTiles;
 
 /** The pinned tiles, re-rendering when they change (in this tab or another). */
 export function usePinnedTiles(store: PinnedTileStore = pinnedTiles): readonly PinnedTile[] {

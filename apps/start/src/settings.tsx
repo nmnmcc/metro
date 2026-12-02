@@ -2,7 +2,7 @@ import { Button, Radio, RadioGroup, SettingsPane, Switch, useToasts } from "@nmn
 import type { ReactElement, ReactNode } from "react";
 
 import { Glyph } from "./glyphs.js";
-import { PatternArt, accents, backgrounds, patterns } from "./patterns.js";
+import { PatternArt, accents, backgrounds, patterns, readablePatternAccent } from "./patterns.js";
 import { updateStart, useStart } from "./store.js";
 import type { Personalization, ThemeSetting } from "./store.js";
 
@@ -65,10 +65,11 @@ function Swatches({
 function Personalize(): ReactElement {
   const { personalization } = useStart();
   const { background, accent, pattern } = personalization;
+  const patternAccent = readablePatternAccent(accent);
   return (
     <div className="start-settings">
       <div className="start-personalize-preview" aria-hidden="true" style={{ backgroundColor: background }}>
-        <PatternArt id={pattern} accent={accent} className="start-pattern-art" />
+        <PatternArt id={pattern} accent={patternAccent} className="start-pattern-art" />
         <span style={{ background: accent }} />
         <span style={{ background: accent }} />
         <span style={{ background: accent }} />
@@ -81,14 +82,14 @@ function Personalize(): ReactElement {
         onPick={(value) => personalize({ pattern: value })}
         render={(value) => (
           <span className="start-swatch-face start-swatch-face--pattern" style={{ backgroundColor: background }}>
-            <PatternArt id={value} accent={accent} className="start-pattern-art" />
+            <PatternArt id={value} accent={patternAccent} className="start-pattern-art" />
           </span>
         )}
       />
       <Swatches
         legend="Background colour"
         name="background"
-        values={backgrounds.map((value, index) => ({ value, label: `Background ${index + 1}` }))}
+        values={backgrounds}
         current={background}
         onPick={(value) => personalize({ background: value })}
         render={(value) => <span className="start-swatch-face" style={{ background: value }} />}
@@ -96,7 +97,7 @@ function Personalize(): ReactElement {
       <Swatches
         legend="Accent colour"
         name="accent"
-        values={accents.map((value, index) => ({ value, label: `Accent ${index + 1}` }))}
+        values={accents}
         current={accent}
         onPick={(value) => personalize({ accent: value })}
         render={(value) => <span className="start-swatch-face" style={{ background: value }} />}
@@ -117,7 +118,7 @@ function Tiles(): ReactElement {
         checked={moreTiles}
         onCheckedChange={(next) => updateStart((state) => ({ ...state, moreTiles: next }))}
       />
-      <p className="start-settings-note">Smaller tiles let Start show more of them on one screen.</p>
+      <p className="start-settings-note">When there’s room, smaller tiles let Start show more apps at once.</p>
       <h3 className="start-settings-heading">Clear personal info from my tiles</h3>
       <Button
         onClick={() => {
@@ -200,10 +201,12 @@ export function SettingsPanes({
   page,
   onPageChange,
   onBack,
+  onPageClose,
 }: {
   page: SettingsPage | null;
   onPageChange: (page: SettingsPage | null) => void;
-  onBack: () => void;
+  onBack: (page: SettingsPage) => void;
+  onPageClose: (page: SettingsPage) => void;
 }): ReactElement {
   const { personalization } = useStart();
   return (
@@ -216,7 +219,10 @@ export function SettingsPanes({
             title={label}
             open={page === id}
             onOpenChange={(open) => onPageChange(open ? id : null)}
-            onBack={onBack}
+            onBack={() => onBack(id)}
+            onClose={(event) => {
+              if (event.target === event.currentTarget && !event.currentTarget.open) onPageClose(id);
+            }}
             backLabel="Back to Settings"
             headerBackground={personalization.background}
             headerForeground="#ffffff"

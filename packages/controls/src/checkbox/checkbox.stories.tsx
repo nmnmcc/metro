@@ -38,6 +38,17 @@ export const Checked: Story = {
   },
 };
 
+export const ShortPhoneLabel: Story = {
+  args: { label: "I" },
+  parameters: { platform: "phone" },
+  play: async ({ canvas }) => {
+    const target = canvas.getByRole("checkbox", { name: "I" }).closest("label");
+    const bounds = target?.getBoundingClientRect();
+    await expect(bounds?.width).toBeGreaterThanOrEqual(48);
+    await expect(bounds?.height).toBeGreaterThanOrEqual(48);
+  },
+};
+
 /** The mixed state of a parent whose items are only partly selected. */
 export const Indeterminate: Story = {
   args: { label: "All photos", defaultChecked: "indeterminate" },

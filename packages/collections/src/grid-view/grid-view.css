@@ -88,12 +88,17 @@
   }
 
   /* Phone GridView: vertical scrolling rows of cells, 9.5 px apart. */
-  .metro-grid-view--phone {
+  .metro-grid-view--phone[data-platform="phone"] {
     --metro-list-view-grid-gap: calc(9.5 * var(--metro-wp));
   }
-  .metro-grid-view--phone .metro-list-view-header > .metro-grid-view-header,
-  .metro-list-view-sticky .metro-grid-view-header {
+  .metro-grid-view--phone .metro-list-view-header > .metro-grid-view-header {
     position: relative;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .metro-grid-view--phone button.metro-grid-view-header {
+    min-block-size: var(--metro-target);
   }
 
   /* Off-screen measurement of the first item if you leave out the cell size. */

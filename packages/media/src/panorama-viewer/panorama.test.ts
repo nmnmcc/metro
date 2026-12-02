@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
-import { frameSpeed, friction, glideDistance, headingOf, offsetOf, periodOf, turnsFor, wrap } from "./panorama.js";
+import { glideOf, headingOf, offsetOf, periodOf, turnsFor, wrap } from "./panorama.js";
 
 describe("panorama math", () => {
   it("wraps offsets into one turn in both directions", () => {
@@ -28,12 +28,14 @@ describe("panorama math", () => {
     expect(turnsFor(2000, 600)).toBe(6);
   });
 
-  it("measures release speed per frame and glides a finite distance", () => {
-    expect(frameSpeed(32, 16)).toBe(32);
-    expect(frameSpeed(10, 0)).toBe(160);
-    const distance = glideDistance(20);
-    expect(distance).toBeGreaterThan(0);
-    expect(distance).toBeLessThan((20 * friction) / (1 - friction));
-    expect(glideDistance(-20)).toBeCloseTo(-distance);
+  it("slows a release to rest over a finite distance", () => {
+    const glide = glideOf(1);
+    assert(glide);
+    expect(glideOf(0.01)).toBeNull();
+    expect(glideOf(2)?.distance).toBeGreaterThan(glide.distance);
+    expect(glideOf(-1)?.distance).toBeCloseTo(-glide.distance);
+    expect(glide.ease(0)).toBe(0);
+    expect(glide.ease(0.5)).toBeGreaterThan(0.5);
+    expect(glide.ease(1)).toBe(1);
   });
 });

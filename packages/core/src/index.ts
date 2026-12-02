@@ -47,5 +47,14 @@ export type { TaskContext, TaskController, TaskState } from "./hooks/use-task.js
 export { classes } from "./utils/classes.js";
 export { composeHandlers } from "./utils/events.js";
 export { mergeRefs } from "./utils/refs.js";
-export { activePan, byMarker, focusFirst, readView, restoreView, savedView, visibleAnchor } from "./utils/view.js";
+export {
+  activePan,
+  byMarker,
+  focusFirst,
+  focusViewTarget,
+  readView,
+  restoreView,
+  savedView,
+  visibleAnchor,
+} from "./utils/view.js";
 export type { Axis, ViewSnapshot } from "./utils/view.js";

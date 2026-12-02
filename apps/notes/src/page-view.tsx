@@ -1,5 +1,5 @@
 import { Notice } from "@nmnmcc/metro-controls";
-import { useMetroDirection } from "@nmnmcc/metro-core";
+import { useMetroDirection, useSize } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { enterContent, enterPage } from "@nmnmcc/metro-motion";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -58,17 +58,18 @@ const statusText: Record<SaveStatus, string> = {
 };
 
 function surfaceSize(page: NotePage, flow: boolean): { width: number; height: number } {
-  if (flow) return { width: 0, height: 0 };
   let width = 1200;
-  let height = 900;
-  for (const item of page.items) {
-    width = Math.max(width, item.x + item.width + 400);
-    height = Math.max(height, item.y + 600);
+  let height = flow ? 0 : 900;
+  if (!flow) {
+    for (const item of page.items) {
+      width = Math.max(width, item.x + item.width + 400);
+      height = Math.max(height, item.y + 600);
+    }
   }
   for (const stroke of page.ink) {
     for (let index = 0; index + 1 < stroke.points.length; index += 2) {
-      width = Math.max(width, (stroke.points[index] ?? 0) + 200);
-      height = Math.max(height, (stroke.points[index + 1] ?? 0) + 200);
+      width = Math.max(width, (stroke.points[index] ?? 0) + (flow ? 0 : 200));
+      height = Math.max(height, (stroke.points[index + 1] ?? 0) + (flow ? stroke.width / 2 : 200));
     }
   }
   return { width, height };
@@ -131,6 +132,7 @@ export function PageView({
   redo,
 }: PageViewProps): ReactElement {
   const rtl = useMetroDirection() === "rtl";
+  const surfaceWidth = useSize(surfaceRef).width;
   const [focusItem, setFocusItem] = useState<string | null>(null);
   const [live, setLive] = useState<Stroke | null>(null);
   const drawing = useRef<{ id: number; erasing: boolean; stroke: Stroke } | null>(null);
@@ -148,10 +150,15 @@ export function PageView({
   const drawMode = ink.tool !== "type";
   const sectionStyle: MetroStyle = { "--section": sectionColor };
 
-  function point(event: PointerEvent<HTMLElement>): { x: number; y: number } {
+  function point(event: PointerEvent<HTMLElement>): { x: number; y: number; scale: number } {
     const box = event.currentTarget.getBoundingClientRect();
     const x = rtl ? box.right - event.clientX : event.clientX - box.left;
-    return { x: Math.round(x), y: Math.round(event.clientY - box.top) };
+    const scale = flow && box.width > 0 ? size.width / box.width : 1;
+    return {
+      x: Math.min(size.width, Math.max(0, Math.round(x * scale))),
+      y: Math.max(0, Math.round((event.clientY - box.top) * scale)),
+      scale,
+    };
   }
 
   function addNote(x: number, y: number): void {
@@ -160,10 +167,10 @@ export function PageView({
     setFocusItem(item.id);
   }
 
-  function erase(x: number, y: number): void {
+  function erase(x: number, y: number, radius: number): void {
     change(
       (current) => {
-        const kept = current.ink.filter((stroke) => !hitsStroke(stroke, x, y, 8));
+        const kept = current.ink.filter((stroke) => !hitsStroke(stroke, x, y, radius));
         return kept.length === current.ink.length ? current : { ...current, ink: kept };
       },
       { coalesce: "erase" },
@@ -172,12 +179,12 @@ export function PageView({
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>): void {
     const pen = event.pointerType === "pen" && ink.penDraws;
-    if (flow || event.button !== 0 || (!drawMode && !pen)) return;
+    const eraserButton = event.pointerType === "pen" && (event.buttons & 32) !== 0;
+    if (drawing.current || (event.button !== 0 && !eraserButton) || (!drawMode && !pen)) return;
     if (!drawMode && event.target instanceof Element && event.target.closest(".note-grip, .note-resize")) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    const { x, y } = point(event);
-    const eraserButton = event.pointerType === "pen" && (event.buttons & 32) !== 0;
+    const { x, y, scale } = point(event);
     const tool = drawMode ? ink.tool : "pen";
     if (tool === "eraser" || eraserButton) {
       drawing.current = {
@@ -185,14 +192,14 @@ export function PageView({
         erasing: true,
         stroke: { id: "", color: "", width: 0, highlighter: false, points: [] },
       };
-      erase(x, y);
+      erase(x, y, 8 * scale);
       return;
     }
     const highlighter = tool === "highlighter";
     const stroke: Stroke = {
       id: newId("ink"),
       color: highlighter ? ink.highlighterColor : ink.penColor,
-      width: highlighter ? Math.max(10, ink.width * 4) : ink.width,
+      width: (highlighter ? Math.max(10, ink.width * 4) : ink.width) * scale,
       highlighter,
       points: [x, y],
     };
@@ -203,9 +210,9 @@ export function PageView({
   function handlePointerMove(event: PointerEvent<HTMLDivElement>): void {
     const state = drawing.current;
     if (state?.id !== event.pointerId) return;
-    const { x, y } = point(event);
+    const { x, y, scale } = point(event);
     if (state.erasing) {
-      erase(x, y);
+      erase(x, y, 8 * scale);
       return;
     }
     const stroke = { ...state.stroke, points: [...state.stroke.points, x, y] };
@@ -293,12 +300,17 @@ export function PageView({
           ref={surfaceRef}
           className="page-surface"
           data-tool={ink.tool}
-          style={flow ? undefined : { inlineSize: `${size.width}px`, blockSize: `${size.height}px` }}
+          style={
+            flow
+              ? { minBlockSize: `max(50dvb, ${(size.height * surfaceWidth) / size.width}px)` }
+              : { inlineSize: `${size.width}px`, blockSize: `${size.height}px` }
+          }
           onClick={handleClick}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerCancel={() => {
+          onLostPointerCapture={(event) => {
+            if (drawing.current?.id !== event.pointerId) return;
             drawing.current = null;
             setLive(null);
           }}
@@ -338,7 +350,13 @@ export function PageView({
               />
             ),
           )}
-          {!flow && <InkLayer strokes={page.ink} live={live} width={size.width} height={size.height} />}
+          <InkLayer
+            strokes={page.ink}
+            live={live}
+            width={size.width}
+            height={flow ? Math.max(size.height, 1) : size.height}
+            fit={flow}
+          />
           {page.items.length === 0 && page.ink.length === 0 && (
             <p className="page-empty" aria-hidden="true">
               Click anywhere to start typing.

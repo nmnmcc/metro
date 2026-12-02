@@ -101,6 +101,21 @@ export const Narrow: Story = {
   },
 };
 
+export const Compact: Story = {
+  args: { title: "A", description: 0, media: 0 },
+  render: (args) => (
+    <div style={{ display: "flex" }}>
+      <ContentTile {...args} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const tile = canvas.getByRole("link", { name: "0 A 0" });
+    await expect(tile.getBoundingClientRect().width).toBeGreaterThanOrEqual(48);
+    await expect(tile.querySelector(".metro-content-tile-media")).toHaveTextContent("0");
+    await expect(tile.querySelector(".metro-content-tile-caption .metro-type--caption")).toHaveTextContent("0");
+  },
+};
+
 export const DarkSelection: Story = {
   args: { selected: true },
   globals: { accent: "yellow", theme: "dark" },

@@ -1,6 +1,8 @@
 import { Page, RouterLink, useBackAction } from "@nmnmcc/metro";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
+import { PageBar } from "../bars.js";
+
 type PageProps = ComponentProps<typeof Page>;
 
 /** A Travel page: Back follows history and the router's Frame runs the page motion. */
@@ -35,6 +37,7 @@ export function NotFoundPage(): ReactElement {
         <p>This page isn&apos;t available. The destination may have been removed from the guide.</p>
         <RouterLink to="/destinations">Browse destinations</RouterLink>
       </EmptyState>
+      <PageBar />
     </TravelPage>
   );
 }

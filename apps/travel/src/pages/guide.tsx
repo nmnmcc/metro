@@ -54,7 +54,7 @@ export function GuidePage(): ReactElement {
           <h2 className="travel-guide-heading" tabIndex={-1}>
             Currency
           </h2>
-          <CurrencyConverter local={destination.currency} home={preferences.currency} />
+          <CurrencyConverter key={destination.id} local={destination.currency} home={preferences.currency} />
         </section>
       </PanRegion>
       <PageBar />

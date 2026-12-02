@@ -1,7 +1,7 @@
 import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { canvasStream } from "../internal/story-media.js";
 import { CameraPreview } from "./camera-preview.js";
@@ -169,7 +169,7 @@ export const ChangeCamera: Story = {
       await userEvent.keyboard("{Enter}");
       await expect(args.onDeviceIdChange).toHaveBeenLastCalledWith("back");
       await waitFor(() => expect(region).toHaveAttribute("data-status", "requesting"));
-      await expect(canvas.getByRole("status")).toHaveTextContent("Allow camera access");
+      await expect(canvas.getByRole("status")).toHaveTextContent("Starting the camera");
       await expect(region).not.toHaveAttribute("aria-busy");
       await expect(canvasElement.querySelector("video")?.srcObject).toBeNull();
       await expect(switchCamera).toHaveFocus();
@@ -253,6 +253,30 @@ export const Busy: Story = {
   beforeEach: () => installCameras({ fail: "NotReadableError" }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("alert")).toHaveTextContent("The camera is in use");
+  },
+};
+
+/** If video playback fails, the preview releases its camera and allows a retry. */
+export const PlaybackError: Story = {
+  beforeEach: () => {
+    const play = spyOn(HTMLMediaElement.prototype, "play").mockRejectedValueOnce(
+      new DOMException("Preview playback is blocked.", "NotAllowedError"),
+    );
+    return () => {
+      play.mockRestore();
+    };
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    const preview = canvas.getByRole("region", { name: "Camera preview" });
+    const video = canvasElement.querySelector("video");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The camera couldn't start");
+    await expect(args.onError).toHaveBeenCalled();
+    await expect(args.onStatusChange).not.toHaveBeenCalledWith("active");
+    await expect(video?.srcObject).toBeNull();
+    await expect(opened.at(-1)?.getVideoTracks()[0]?.readyState).toBe("ended");
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(preview).toHaveAttribute("data-status", "active"));
+    await waitFor(() => expect(video?.videoWidth).toBe(320));
   },
 };
 

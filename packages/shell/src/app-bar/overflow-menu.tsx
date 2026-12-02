@@ -1,7 +1,7 @@
 import { Icon, focusMenuEdge, useMenuKeyboard } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion } from "@nmnmcc/metro-motion";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { CommandContext } from "./command-context.js";
@@ -26,6 +26,7 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const focusEdge = useRef<"first" | "last">("first");
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const element = menu.current;
@@ -49,6 +50,7 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
         return startPopoverMotion(element, open, { from: edge === "top" ? "0 -3.125rem" : "0 3.125rem" });
       },
       onToggle(open) {
+        setExpanded(open);
         if (open) focusOpeningItem?.();
       },
     });
@@ -67,6 +69,7 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
       button.current?.focus({ preventScroll: true });
     },
     () => button.current,
+    menu,
   );
 
   const style: MetroStyle = { "--metro-anchor": anchor };
@@ -77,6 +80,8 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
         type="button"
         popoverTarget={`${id}-menu`}
         aria-haspopup="menu"
+        aria-expanded={expanded}
+        aria-controls={`${id}-menu`}
         aria-label={label}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -117,9 +122,11 @@ export function OverflowMenu({ label, edge, compact, invoked, children }: Overfl
             mode: "menu",
             compact: false,
             invoked: (keepOpen) => {
+              const element = menu.current;
+              const hadFocus = element?.contains(element.ownerDocument.activeElement);
               close();
-              if (keepOpen) button.current?.focus();
-              else invoked(false);
+              if (hadFocus) button.current?.focus({ preventScroll: true });
+              if (!keepOpen) invoked(false);
             },
           }}
         >

@@ -3,17 +3,24 @@
  * between marks as a fraction of the track; marks that would sit closer are dropped by thinning to every n-th one.
  */
 export function tickValues(min: number, max: number, interval: number, minFraction = 0): number[] {
-  if (!(interval > 0) || !(max > min)) return [];
   const span = max - min;
-  const stride = minFraction > 0 ? Math.max(1, Math.ceil((minFraction * span) / interval - 1e-9)) : 1;
+  if (!(interval > 0) || !Number.isFinite(interval) || !(span > 0) || !Number.isFinite(span)) return [];
+  const stride = Math.max(1, Math.ceil(span / interval / 1000), Math.ceil((minFraction * span) / interval - 1e-9));
   const spacing = interval * stride;
   const count = Math.min(Math.floor(span / spacing + 1e-9), 1000);
-  const values = Array.from({ length: count + 1 }, (_, index) => Number((min + index * spacing).toPrecision(12)));
-  const last = values.at(-1);
-  if (last !== undefined && last !== max) {
-    // Keep the end mark; drop the one before it if the two would crowd each other.
-    if ((max - last) / span < minFraction) values.pop();
-    values.push(max);
+  const values = [min];
+  let last = min;
+  for (let index = 1; index <= count; index += 1) {
+    const value = min + index * spacing;
+    const rounded = Number(value.toPrecision(15));
+    // Remove floating-point drift only when rounding preserves the distance between ticks.
+    const tick = Math.abs(rounded - value) <= spacing * 1e-9 ? rounded : value;
+    if (tick > last && tick < max) {
+      values.push(tick);
+      last = tick;
+    }
   }
+  if ((max - last) / span < minFraction) values.pop();
+  values.push(max);
   return values;
 }

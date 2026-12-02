@@ -1,4 +1,4 @@
-import { Button, Text } from "@nmnmcc/metro-controls";
+import { Button, Text, TextField } from "@nmnmcc/metro-controls";
 import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
@@ -89,6 +89,36 @@ export const Keyboard: Story = {
     await waitFor(() => expect(menu).toBeVisible());
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await waitFor(() => expect(menu).not.toBeVisible());
+  },
+};
+
+export const TabLeavesMenu: Story = {
+  render: () => (
+    <MetroProvider platform="phone" style={{ inlineSize: "min(100%, 400px)", blockSize: 440 }}>
+      <TextField aria-label="Previous photo" />
+      <ContextMenu label="Photo actions" items={items}>
+        <button type="button">Coast at dawn</button>
+      </ContextMenu>
+      <TextField aria-label="Next photo" />
+    </MetroProvider>
+  ),
+  play: async ({ canvas }) => {
+    const browser = await import("vitest/browser").catch(() => null);
+    if (!browser) return;
+    const owner = canvas.getByRole("button", { name: "Coast at dawn" });
+    owner.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    const menu = await canvas.findByRole("menu", { name: "Photo actions" });
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Open" })).toHaveFocus());
+    await browser.userEvent.keyboard("{Tab}");
+    await waitFor(() => expect(menu).not.toBeVisible());
+    await expect(canvas.getByRole("textbox", { name: "Next photo" })).toHaveFocus();
+    owner.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Open" })).toHaveFocus());
+    await browser.userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await waitFor(() => expect(menu).not.toBeVisible());
+    await expect(canvas.getByRole("textbox", { name: "Previous photo" })).toHaveFocus();
   },
 };
 
@@ -259,6 +289,9 @@ export const Phone: Story = {
     });
     try {
       fireEvent.pointerDown(owner, at);
+      const other = { ...at, isPrimary: false, pointerId: 6 };
+      fireEvent.pointerDown(owner, other);
+      fireEvent.pointerUp(owner, other);
       await waitFor(() => expect(menu).toBeVisible(), { timeout: 2500 });
       await waitFor(() => expect(capture).toHaveBeenCalledWith(at.pointerId));
       fireEvent.pointerUp(menu, at);
@@ -426,7 +459,6 @@ export const CompactPhone: Story = {
     await expect(last).toHaveFocus();
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom + 1);
     Object.assign(viewport.style, { inlineSize: "280px", blockSize: "140px" });
-    window.dispatchEvent(new Event("resize"));
     await waitFor(() => expect(menu.getBoundingClientRect().width).toBeCloseTo(280, 0));
     await expect(menu.getAnimations({ subtree: true })).toHaveLength(0);
     await expect(last).toHaveFocus();

@@ -16,21 +16,27 @@ const heroInterval = 8000;
 function Hero(): ReactElement {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const reduced = usePrefersReducedMotion();
+  const playing = !paused && !reduced && !hovered;
   useEffect(() => {
-    if (paused || reduced) return;
+    if (!playing) return;
     const timer = window.setInterval(() => setIndex((current) => (current + 1) % heroes.length), heroInterval);
     return () => window.clearInterval(timer);
-  }, [paused, reduced]);
+  }, [playing]);
   const current = heroes[index] ?? heroes[0];
+  const rotationLabel = paused ? "Play featured destinations" : "Pause featured destinations";
   if (!current) throw new Error("Travel needs at least one hero destination.");
   return (
     <div
       className="metro-on-media travel-hero-cycle"
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(event) => {
+        if (!event.target.closest(".travel-hero-rotation")) setPaused(true);
+      }}
     >
       {heroes.map((destination, position) => (
         <Photo
@@ -41,36 +47,52 @@ function Hero(): ReactElement {
           active={position === index}
         />
       ))}
-      <div className="travel-hero-caption" aria-live="polite">
-        <p className="travel-hero-kicker">Featured destination</p>
-        <RouterLink
-          to="/destination/$id"
-          params={{ id: current.id }}
-          className="travel-hero-link"
-          data-metro-focus="hero"
-        >
-          <span className="travel-hero-name">{current.name}</span>
-          <span className="travel-hero-country">{current.country}</span>
-        </RouterLink>
-        <p className="travel-hero-tagline">{current.tagline}</p>
-        <RouterLink to="/destination/$id" params={{ id: current.id }} className="travel-hero-more" tabIndex={-1}>
-          Learn more
-          <Icon name="next" />
-        </RouterLink>
-      </div>
-      <fieldset className="travel-hero-dots">
-        <legend className="metro-visually-hidden">Featured destinations</legend>
-        {heroes.map((destination, position) => (
+      <div className="travel-hero-caption">
+        <div aria-live={playing ? "off" : "polite"} aria-atomic="true">
+          <p className="travel-hero-kicker">Featured destination</p>
+          <RouterLink
+            to="/destination/$id"
+            params={{ id: current.id }}
+            className="travel-hero-link"
+            data-metro-focus="hero"
+          >
+            <span className="travel-hero-name">{current.name}</span>
+            <span className="travel-hero-country">{current.country}</span>
+            <span className="travel-hero-tagline">{current.tagline}</span>
+            <span className="travel-hero-more">
+              Learn more
+              <Icon name="next" />
+            </span>
+          </RouterLink>
+        </div>
+        {!reduced && (
           <button
-            key={destination.id}
             type="button"
-            className="travel-hero-dot"
-            aria-label={destination.name}
-            aria-pressed={position === index}
-            onClick={() => setIndex(position)}
-          />
-        ))}
-      </fieldset>
+            className="metro-target travel-hero-rotation"
+            aria-label={rotationLabel}
+            title={rotationLabel}
+            onClick={() => setPaused((previous) => !previous)}
+          >
+            <Icon name={paused ? "play" : "pause"} />
+          </button>
+        )}
+        <fieldset className="travel-hero-dots">
+          <legend className="metro-visually-hidden">Featured destinations</legend>
+          {heroes.map((destination, position) => (
+            <button
+              key={destination.id}
+              type="button"
+              className="metro-target travel-hero-dot"
+              aria-label={destination.name}
+              aria-pressed={position === index}
+              onClick={() => {
+                setPaused(true);
+                setIndex(position);
+              }}
+            />
+          ))}
+        </fieldset>
+      </div>
     </div>
   );
 }
@@ -93,7 +115,11 @@ export function HomePage(): ReactElement {
           <HubSection header="Favorites" value="favorites" className="travel-section">
             <div className="travel-tile-grid travel-tile-grid--small">
               {favorites.map((destination) => (
-                <DestinationTile key={destination.id} destination={destination} />
+                <DestinationTile
+                  key={destination.id}
+                  destination={destination}
+                  focusKey={`favorite-${destination.id}`}
+                />
               ))}
             </div>
           </HubSection>

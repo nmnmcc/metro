@@ -60,6 +60,10 @@ test("writes a message, keeps the draft and sends it to Sent items", async ({ pa
   await expect(page.getByRole("option", { name: /Cider recipe/u })).toBeVisible();
   await page.goBack();
   await page.getByRole("button", { name: "Send" }).click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("metro-mail.v1") ?? ""))
+    .toContain('"folder":"outbox"');
+  await page.reload();
   await page.goto("./#/?source=sent");
   await expect(page.getByRole("option", { name: /Cider recipe/u })).toBeVisible({ timeout: 5000 });
 });
@@ -79,7 +83,9 @@ test("deletes, flags and moves messages", async ({ page }) => {
   await expect(page.getByText("Flagged", { exact: true }).last()).toBeVisible();
 
   await bar.getByRole("button", { name: "Move" }).click();
-  await page.getByRole("navigation", { name: "Move to folder" }).getByRole("button", { name: "Archive" }).click();
+  const move = page.getByRole("navigation", { name: "Move to folder" });
+  await expect(move).toBeFocused();
+  await move.getByRole("button", { name: "Archive" }).click();
   await expect(list.getByRole("option", { name: /Noor Haddad/u })).toHaveCount(0);
   await page.goto("./#/?source=archive");
   await expect(page.getByRole("option", { name: /Noor Haddad/u })).toBeVisible();
@@ -88,11 +94,23 @@ test("deletes, flags and moves messages", async ({ page }) => {
 test("narrow windows show folders, list and message one at a time", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await expect(page.getByRole("navigation", { name: "Folders" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search Inbox" });
+  await search.fill("Photos from the coast");
   await page.getByRole("option", { name: /Lars Lindqvist/u }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Photos from the coast" })).toBeVisible();
   await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show commands" }).click();
+  const commands = page.getByRole("dialog", { name: "Mail commands" });
+  await expect(commands).toBeVisible();
+  await expect(commands.getByRole("button", { name: "Select all" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Back" }).click();
+  await expect(search).toHaveValue("Photos from the coast");
   await expect(page.getByRole("option", { name: /Lars Lindqvist/u })).toBeVisible();
+  await page.getByRole("button", { name: "Folders" }).click();
+  await page.getByRole("button", { name: "Back to messages" }).click();
+  await expect(page.getByRole("listbox", { name: /^Inbox/u })).toBeVisible();
   await page.getByRole("button", { name: "Folders" }).click();
   await page
     .getByRole("navigation", { name: "Folders" })
@@ -100,6 +118,29 @@ test("narrow windows show folders, list and message one at a time", async ({ pag
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Flagged");
   await expectAccessible(page);
+});
+
+test("junk disables links and pictures while preserving the message text", async ({ page }) => {
+  await page.getByRole("option", { name: /Green Pantry/u }).click();
+  await expect(page.getByRole("link", { name: "Customize my box" })).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await page.goto("./#/?source=junk&message=l-pantry");
+  await expect(page.getByText("Customize my box", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Customize my box" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Fresh flowers on a table" })).toHaveCount(0);
+});
+
+test.describe("touch in a wide window", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1100, height: 768 } });
+
+  test("a hidden row action does not intercept a tap", async ({ page }) => {
+    const option = page.getByRole("option", { name: /Lars Lindqvist/u });
+    const action = await option.locator(".mail-item-action").last().boundingBox();
+    if (!action) throw new Error("The desktop row actions should have a layout box.");
+    await page.touchscreen.tap(action.x + action.width / 2, action.y + action.height / 2);
+    await expect(page.getByRole("heading", { level: 2, name: "Photos from the coast" })).toBeVisible();
+    await expect(option).toBeVisible();
+  });
 });
 
 test("settings charm lists Accounts, Options, About and Privacy", async ({ page }) => {

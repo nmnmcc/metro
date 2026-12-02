@@ -158,6 +158,47 @@ test("asks before closing a changed event and goes back with the browser", async
   await expect(page.getByRole("form", { name: "Event details" })).toBeHidden();
 });
 
+test("keeps entry fields when the event's end is before its start", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /^Lap swim/u }).click();
+  const form = page.getByRole("form", { name: "Event details" });
+  await form.getByRole("textbox", { name: "Title" }).fill("Morning practice");
+  await form.getByRole("textbox", { name: "Where" }).fill("Harbour Baths");
+  await form.getByRole("combobox", { name: "How long" }).click();
+  await page.getByRole("option", { name: "Custom" }).click();
+  await form.getByRole("group", { name: "End", exact: true }).getByRole("combobox", { name: "day" }).click();
+  await page.getByRole("option", { name: "17", exact: true }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toHaveText("The end has to be after the start.");
+  await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Morning practice");
+  await expect(form.getByRole("textbox", { name: "Where" })).toHaveValue("Harbour Baths");
+});
+
+test("closes a reloaded event without creating a duplicate calendar entry", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /^Lap swim/u }).click();
+  await expect(page).toHaveURL(/event=swim/u);
+  await page.reload();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page).not.toHaveURL(/event=swim/u);
+  await page.goForward();
+  await expect(page.getByRole("form", { name: "Event details" })).toBeVisible();
+});
+
+test("scrolls the full hour grid on a day without all-day events", async ({ page }) => {
+  await open(page, "?view=day&date=2026-11-18");
+  await page.locator('.cal-slot[data-column="1"]').first().focus();
+  await page.setViewportSize({ width: 390, height: 640 });
+  await expect(page.locator(".cal-time-all-day")).toHaveCount(0);
+  await expect(page.locator('.cal-slot[data-column="1"]')).toHaveCount(0);
+  await expect(page.locator('.cal-slot[tabindex="0"]')).toHaveCount(1);
+  const scrolls = await page.locator(".cal-time-scroll").evaluate((grid) => grid.scrollHeight > grid.clientHeight);
+  expect(scrolls).toBe(true);
+  await expect(page.getByRole("button", { name: /^Wednesday, November 18, 11:00 PM/u })).toBeAttached();
+  await page.getByRole("button", { name: /^Wednesday, November 18, 11:00 PM/u }).click();
+  await expect(page.getByRole("dialog", { name: "New event" })).toBeVisible();
+});
+
 test("moves through days with arrow keys and adds from the keyboard", async ({ page }) => {
   await open(page);
   await page.locator(".cal-month-day[tabindex='0']").focus();
@@ -216,6 +257,36 @@ test.describe("snapped", () => {
     await expect(page.getByRole("heading", { name: "Tomorrow" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Museum of Maps/u })).toHaveCount(0);
     await expectAccessible(page);
+  });
+});
+
+test.describe("daylight saving", () => {
+  test.use({ timezoneId: "America/New_York", viewport: { width: 390, height: 640 } });
+
+  test("keeps all-day events on their date across a clock change", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "metro-calendar:v1",
+        JSON.stringify({
+          calendars: [{ id: "personal", name: "Calendar", color: "#6b2fa0", visible: true }],
+          events: [
+            {
+              id: "maintenance",
+              calendarId: "personal",
+              title: "Maintenance",
+              start: "2026-03-08T00:00",
+              duration: 1440,
+              allDay: true,
+            },
+          ],
+        }),
+      );
+    });
+    await open(page, "?view=day&date=2026-03-08");
+    await expect(page.getByRole("button", { name: /Maintenance/u })).toBeVisible();
+    await page.keyboard.press("PageDown");
+    await expect(page).toHaveURL(/date=2026-03-09/u);
+    await expect(page.getByRole("button", { name: /Maintenance/u })).toHaveCount(0);
   });
 });
 

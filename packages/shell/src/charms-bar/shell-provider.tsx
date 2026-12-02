@@ -133,11 +133,13 @@ export interface ShellLabels {
   nothingToShare: string;
   copyLink: string;
   linkCopied: string;
+  /** Feedback when the browser refuses clipboard access. */
+  linkCopyFailed?: string;
   print: string;
   noDevices: string;
   permissions: string;
   back: string;
-  /** Kept for existing translations. Panes close by light dismiss (Escape, a tap outside) and show no Close button. */
+  /** Name of the Close button when a pane takes up most of the viewport. */
   close: string;
   allowed: string;
   blocked: string;
@@ -170,6 +172,7 @@ export const shellLabels: ShellLabels = {
   nothingToShare: "There's nothing to share right now.",
   copyLink: "Copy link",
   linkCopied: "Link copied",
+  linkCopyFailed: "Couldn't copy the link",
   print: "Print",
   noDevices: "There are no other devices to send to.",
   permissions: "Permissions",

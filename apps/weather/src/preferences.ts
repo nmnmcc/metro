@@ -38,15 +38,15 @@ function parse(raw: string | null): Preferences {
     if (!isRecord(value)) return defaults;
     const record = value;
     const home = typeof record["home"] === "string" && cityById(record["home"]) ? record["home"] : defaults.home;
-    const favorites = Array.isArray(record["favorites"])
-      ? record["favorites"].filter(
-          (id): id is string => typeof id === "string" && cityById(id) !== undefined && id !== home,
-        )
-      : defaults.favorites;
+    const favorites: readonly unknown[] = Array.isArray(record["favorites"]) ? record["favorites"] : defaults.favorites;
     return {
       unit: record["unit"] === "C" ? "C" : "F",
       home,
-      favorites: [...new Set(favorites)],
+      favorites: [
+        ...new Set(
+          favorites.filter((id): id is string => typeof id === "string" && cityById(id) !== undefined && id !== home),
+        ),
+      ],
       autoDetect: record["autoDetect"] === true,
       theme: record["theme"] === "light" || record["theme"] === "dark" ? record["theme"] : "system",
     };
@@ -71,8 +71,8 @@ function emit(): void {
 }
 
 function onStorage(event: StorageEvent): void {
-  if (event.key !== key) return;
-  current = parse(event.newValue);
+  if (event.key !== key && event.key !== null) return;
+  current = parse(event.key === null ? read() : event.newValue);
   emit();
 }
 
@@ -107,12 +107,16 @@ export function setUnit(unit: Unit): void {
   updatePreferences((value) => ({ ...value, unit }));
 }
 
-export function setHome(id: string): void {
-  updatePreferences((value) => ({
-    ...value,
-    home: id,
-    favorites: value.home === id ? value.favorites : [value.home, ...value.favorites.filter((f) => f !== id)],
-  }));
+export function setHome(id: string, { automatic = false }: { automatic?: boolean } = {}): void {
+  updatePreferences((value) => {
+    if (automatic && !value.autoDetect) return value;
+    return {
+      ...value,
+      home: id,
+      favorites: value.home === id ? value.favorites : [value.home, ...value.favorites.filter((f) => f !== id)],
+      autoDetect: automatic,
+    };
+  });
 }
 
 export function addFavorite(id: string): void {

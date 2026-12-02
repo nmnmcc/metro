@@ -26,7 +26,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { albums, artistOf, artists } from "./catalog.js";
-import { commandContext } from "./commands.js";
+import { commandContext, selectionSize } from "./commands.js";
 import type { CommandRegistry, PageSubject, Selection } from "./commands.js";
 import {
   addAlbums,
@@ -139,8 +139,10 @@ export function MusicShell({ children }: { children: ReactNode }): ReactElement 
   const player = usePlayer();
   const library = useLibrary();
   const navigate = useNavigate();
-  const phone = useMetroPlatform() === "phone";
+  const platform = useMetroPlatform();
+  const phone = platform === "phone";
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const playlistView = useRouterState({ select: (state) => state.location.search["view"] === "playlists" });
   // The full-screen now playing view stays dark; its commands use the same palette.
   const immersive = pathname === "/now-playing";
   const [subject, setSubject] = useState<PageSubject | null>(null);
@@ -427,6 +429,7 @@ export function MusicShell({ children }: { children: ReactNode }): ReactElement 
   }
 
   const lastPosition = player.position >= player.queue.length - 1;
+  const canPause = player.playing || player.pending;
   const transport: ReactNode[] = [
     ...(selection
       ? []
@@ -457,9 +460,10 @@ export function MusicShell({ children }: { children: ReactNode }): ReactElement 
     />,
     <AppBarButton
       key="play-pause"
-      icon={player.playing ? "pause" : "play"}
-      label={player.playing ? "Pause" : "Play"}
+      icon={canPause ? "pause" : "play"}
+      label={canPause ? "Pause" : "Play"}
       keepOpen
+      disabled={!player.current}
       onClick={player.toggle}
     />,
     <AppBarButton
@@ -472,17 +476,17 @@ export function MusicShell({ children }: { children: ReactNode }): ReactElement 
     />,
   ];
 
-  const count = selection ? selection.value.trackIds.length + (selection.value.playlistIds?.length ?? 0) : 0;
+  const count = selectionSize(selection?.value ?? null);
   const status = selection ? (count === 1 ? "1 selected" : `${count} selected`) : undefined;
 
   const nav: readonly { href: string; label: string; icon: IconName; current: boolean }[] = [
     { href: "#/", label: "Home", icon: "home", current: pathname === "/" },
-    { href: "#/collection", label: "My music", icon: "album", current: pathname === "/collection" },
+    { href: "#/collection", label: "My music", icon: "album", current: pathname === "/collection" && !playlistView },
     {
       href: "#/collection?view=playlists",
       label: "Playlists",
       icon: "playlist",
-      current: false,
+      current: pathname === "/collection" && playlistView,
     },
     { href: "#/now-playing", label: "Now playing", icon: "music", current: pathname === "/now-playing" },
   ];
@@ -515,6 +519,7 @@ export function MusicShell({ children }: { children: ReactNode }): ReactElement 
         <MetroProvider
           {...(immersive ? { theme: "dark" as const } : {})}
           accent={brandColor}
+          platform={platform}
           className="music-bar-scope"
         >
           <AppBar

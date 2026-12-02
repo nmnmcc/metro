@@ -54,7 +54,7 @@ export function WeatherChart({ climate, compact = false }: { climate: Climate; c
                 {formatTemperature(high, preferences)}
               </text>
               <text x={x} y={tempHeight + 20} className="travel-weather-month">
-                {month.slice(0, 1)}
+                {month}
               </text>
             </g>
           );

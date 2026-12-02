@@ -100,10 +100,13 @@ export function Hub({
 function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>, arrowNavigation: boolean): void {
   const pan = event.currentTarget;
   if (!(event.target instanceof HTMLElement) || event.target.closest(panSelector) !== pan) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const widget = event.target.closest(ownArrowsSelector);
+  if (widget && pan.contains(widget)) return;
   const header = event.target.closest<HTMLElement>(headerSelector);
   if (!header || !pan.contains(header)) {
     if (arrowNavigation && moveSpatially(event, pan)) return;
-    if ((event.key === "Home" || event.key === "End") && event.target !== pan && pans(pan) && !editable(event.target)) {
+    if ((event.key === "Home" || event.key === "End") && event.target !== pan && pans(pan)) {
       event.preventDefault();
       const rtl = getComputedStyle(pan).direction === "rtl";
       pan.scrollTo({ left: event.key === "Home" ? 0 : (rtl ? -1 : 1) * (pan.scrollWidth - pan.clientWidth) });
@@ -111,12 +114,7 @@ function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>, arrowNavigation:
     return;
   }
   const headers = Array.from(pan.querySelectorAll<HTMLElement>(headerSelector)).filter(
-    (element) =>
-      element.closest(panSelector) === pan &&
-      !element.closest("[hidden],[inert]") &&
-      !element.matches(":disabled,[aria-disabled='true']") &&
-      element.getClientRects().length > 0 &&
-      getComputedStyle(element).visibility === "visible",
+    (element) => element.closest(panSelector) === pan && availableStop(element),
   );
   const index = headers.indexOf(header);
   if (index < 0) return;
@@ -144,24 +142,23 @@ function handleHubKeyDown(event: KeyboardEvent<HTMLDivElement>, arrowNavigation:
   }
   event.preventDefault();
   target.focus({ preventScroll: true });
-  target.scrollIntoView({ block: "nearest", inline: align ? "start" : "nearest" });
+  target.scrollIntoView({
+    block: align && !horizontal ? "start" : "nearest",
+    inline: align && horizontal ? "start" : "nearest",
+  });
 }
 
 /** Moves focus to the nearest tab stop on screen in the arrow's direction. Returns whether it handled the key. */
 function moveSpatially(event: KeyboardEvent<HTMLDivElement>, pan: HTMLElement): boolean {
   const step = arrowSteps[event.key];
   const from = event.target;
-  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return false;
+  if (!step) return false;
   if (!(from instanceof HTMLElement) || from === pan || !from.matches(stopSelector)) return false;
-  const own = from.closest(ownArrowsSelector);
-  if (own && pan.contains(own)) return false;
   const stops = Array.from(pan.querySelectorAll<HTMLElement>(stopSelector)).filter(
     (element) =>
       element !== from &&
-      element.tabIndex >= 0 &&
       element.closest(panSelector) === pan &&
-      !element.closest("[hidden],[inert]") &&
-      !element.matches(":disabled") &&
+      availableStop(element) &&
       !(element instanceof HTMLInputElement && element.type === "radio" && !element.checked),
   );
   const index = nearestInDirection(
@@ -181,8 +178,14 @@ function pans(element: HTMLElement): boolean {
   return getComputedStyle(element).overflowX === "auto";
 }
 
-function editable(element: HTMLElement): boolean {
-  return element.matches("input,textarea,select,[contenteditable]:not([contenteditable='false'])");
+function availableStop(element: HTMLElement): boolean {
+  return (
+    element.tabIndex >= 0 &&
+    !element.closest("[hidden],[inert],[aria-disabled='true']") &&
+    !element.matches(":disabled") &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === "visible"
+  );
 }
 
 function headerContent(text: ReactNode): ReactElement {

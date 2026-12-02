@@ -1,5 +1,5 @@
-import { reducedMotion, run } from "./run.js";
-import type { MotionOptions } from "./run.js";
+import { motionPreference, startMotion } from "./run.js";
+import type { MotionOptions, MotionPlayback } from "./run.js";
 import { curves, durations } from "./timing.js";
 
 /** A captured element, ready to fly to its counterpart on the next page. */
@@ -12,7 +12,33 @@ export interface ContinuumSnapshot {
     letterSpacing: string;
     lineHeight: string;
     whiteSpace: string;
+    direction?: string;
+    textAlign?: string;
   }>;
+}
+
+const captures = new WeakMap<HTMLElement, () => void>();
+const landings = new WeakMap<HTMLElement, () => void>();
+const hidden = new WeakMap<HTMLElement, { value: string; priority: string; uses: number }>();
+
+function hide(element: HTMLElement): () => void {
+  const { style } = element;
+  const before = hidden.get(element) ?? {
+    value: style.getPropertyValue("visibility"),
+    priority: style.getPropertyPriority("visibility"),
+    uses: 0,
+  };
+  before.uses++;
+  hidden.set(element, before);
+  style.setProperty("visibility", "hidden", "important");
+  return () => {
+    before.uses--;
+    if (before.uses > 0) return;
+    hidden.delete(element);
+    if (style.visibility === "hidden" && style.getPropertyPriority("visibility") === "important") {
+      style.setProperty("visibility", before.value, before.priority);
+    }
+  };
 }
 
 /**
@@ -20,19 +46,24 @@ export interface ContinuumSnapshot {
  * for the rest of the exit so only its flying copy is seen.
  */
 export function captureContinuum(source: Element): ContinuumSnapshot {
-  const computed = getComputedStyle(source);
+  const view = source.ownerDocument.defaultView;
+  const computed = view?.getComputedStyle(source);
   const snapshot: ContinuumSnapshot = {
     rect: source.getBoundingClientRect(),
     html: source.innerHTML,
     style: {
-      font: computed.font,
-      color: computed.color,
-      letterSpacing: computed.letterSpacing,
-      lineHeight: computed.lineHeight,
-      whiteSpace: "nowrap",
+      font: computed?.font ?? "",
+      color: computed?.color ?? "",
+      letterSpacing: computed?.letterSpacing ?? "",
+      lineHeight: computed?.lineHeight ?? "",
+      whiteSpace: computed?.whiteSpace ?? "nowrap",
+      direction: computed?.direction ?? "",
+      textAlign: computed?.textAlign ?? "",
     },
   };
-  if (source instanceof HTMLElement) source.style.visibility = "hidden";
+  if (view && source instanceof view.HTMLElement && !captures.has(source) && !motionPreference(view)?.matches) {
+    captures.set(source, hide(source));
+  }
   return snapshot;
 }
 
@@ -45,19 +76,23 @@ export async function landContinuum(
   target: Element,
   options: MotionOptions = {},
 ): Promise<void> {
-  if (reducedMotion() || !(target instanceof HTMLElement)) return;
+  const view = target.ownerDocument.defaultView;
+  if (!view || !(target instanceof view.HTMLElement) || options.signal?.aborted || motionPreference(view)?.matches) {
+    return;
+  }
+  landings.get(target)?.();
   const to = target.getBoundingClientRect();
   const from = snapshot.rect;
   const flyer = target.ownerDocument.createElement("div");
   flyer.setAttribute("aria-hidden", "true");
+  flyer.inert = true;
   flyer.innerHTML = snapshot.html;
+  for (const child of flyer.querySelectorAll("[id]")) child.removeAttribute("id");
   Object.assign(flyer.style, {
     ...snapshot.style,
     position: "fixed",
-    insetBlockStart: "0",
-    insetInlineStart: "0",
-    left: "0",
-    top: "0",
+    inset: "0 auto auto 0",
+    width: `${from.width}px`,
     margin: "0",
     pointerEvents: "none",
     zIndex: "2147483647",
@@ -65,9 +100,18 @@ export async function landContinuum(
   });
   (target.closest(".metro-provider") ?? target.ownerDocument.body).append(flyer);
   const scale = to.height / Math.max(1, from.height);
-  target.style.visibility = "hidden";
+  const reveal = hide(target);
+  let playback: MotionPlayback | undefined;
+  const dispose = (): void => {
+    if (landings.get(target) !== dispose) return;
+    landings.delete(target);
+    playback?.cancel();
+    flyer.remove();
+    reveal();
+  };
+  landings.set(target, dispose);
   try {
-    await run(
+    playback = startMotion(
       flyer,
       [
         { transform: `translate(${from.left}px, ${from.top}px) scale(1)`, opacity: 1 },
@@ -78,16 +122,20 @@ export async function landContinuum(
         },
         { transform: `translate(${to.left}px, ${to.top}px) scale(${scale})`, opacity: 1 },
       ],
-      { duration: durations.turnstileIn + 100, easing: curves.exponentialOut },
+      { duration: durations.turnstileIn + 100, easing: curves.exponentialOut, fill: "backwards" },
       options,
     );
+    await playback.finished;
   } finally {
-    flyer.remove();
-    target.style.visibility = "";
+    dispose();
   }
 }
 
 /** Restores a source hidden by `captureContinuum` (for example, when navigation is canceled). */
 export function releaseContinuum(source: Element): void {
-  if (source instanceof HTMLElement) source.style.visibility = "";
+  const view = source.ownerDocument.defaultView;
+  if (view && source instanceof view.HTMLElement) {
+    captures.get(source)?.();
+    captures.delete(source);
+  }
 }

@@ -13,6 +13,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     scroll-padding-block: var(--metro-pin-gap);
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     justify-items: start;
     border: var(--metro-border-width) solid var(--metro-surface-border);
@@ -79,17 +80,22 @@
     display: flex;
     align-items: center;
     gap: var(--metro-block-gap);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
   .metro-pin-flyout-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     justify-items: start;
     inline-size: 100%;
   }
   .metro-pin-flyout-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--metro-subgrid);
     inline-size: 100%;
+    overflow-wrap: anywhere;
   }
   .metro-pin-flyout-input {
     inline-size: 100%;

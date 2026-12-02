@@ -22,30 +22,42 @@ export function isPhotoName(value: string): value is PhotoName {
 
 export function pngBlob(image: ImageData): Promise<Blob> {
   const canvas = new OffscreenCanvas(image.width, image.height);
-  canvas.getContext("2d")?.putImageData(image, 0, 0);
+  const context = canvas.getContext("2d");
+  if (!context) return Promise.reject(new Error("Paint couldn’t create a picture."));
+  context.putImageData(image, 0, 0);
   return canvas.convertToBlob({ type: "image/png" });
 }
 
 export async function thumbnailBlob(image: ImageData, width = 480): Promise<Blob> {
-  const height = Math.round((image.height / image.width) * width);
-  const bitmap = await createImageBitmap(image, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+  const height = Math.max(1, Math.round((image.height / image.width) * width));
   const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-  bitmap.close();
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Paint couldn’t create a thumbnail.");
+  const bitmap = await createImageBitmap(image, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+  try {
+    context.drawImage(bitmap, 0, 0);
+  } finally {
+    bitmap.close();
+  }
   return canvas.convertToBlob({ type: "image/webp", quality: 0.86 });
 }
 
 /** A photo scaled to cover the painting and cropped at the center. */
 export async function photoCanvas(name: PhotoName, width: number, height: number): Promise<OffscreenCanvas> {
-  const response = await fetch(photo(name));
-  const bitmap = await createImageBitmap(await response.blob());
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
-  const scale = Math.max(width / bitmap.width, height / bitmap.height);
-  const w = bitmap.width * scale;
-  const h = bitmap.height * scale;
-  context?.drawImage(bitmap, (width - w) / 2, (height - h) / 2, w, h);
-  bitmap.close();
+  if (!context) throw new Error("Paint couldn’t create a picture.");
+  const response = await fetch(photo(name));
+  if (!response.ok) throw new Error("Paint couldn’t load the photo.");
+  const bitmap = await createImageBitmap(await response.blob());
+  try {
+    const scale = Math.max(width / bitmap.width, height / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    context.drawImage(bitmap, (width - w) / 2, (height - h) / 2, w, h);
+  } finally {
+    bitmap.close();
+  }
   return canvas;
 }
 
@@ -69,10 +81,9 @@ declare global {
 
 /** Saves through the system file picker when the browser has one, otherwise downloads the file. */
 export async function savePicture(blob: Blob, name: string): Promise<boolean> {
-  const picker = window.showSaveFilePicker;
-  if (picker) {
+  if (window.showSaveFilePicker) {
     try {
-      const handle = await picker({
+      const handle = await window.showSaveFilePicker({
         suggestedName: name,
         types: [{ description: "PNG picture", accept: { "image/png": [".png"] } }],
       });
@@ -93,7 +104,7 @@ export async function savePicture(blob: Blob, name: string): Promise<boolean> {
   return true;
 }
 
-export async function copyPicture(blob: Blob): Promise<boolean> {
+export async function copyPicture(blob: Blob | Promise<Blob>): Promise<boolean> {
   if (typeof ClipboardItem === "undefined" || !("clipboard" in navigator)) return false;
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);

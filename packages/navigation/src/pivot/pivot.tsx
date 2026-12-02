@@ -1,4 +1,10 @@
-import { classes, useControllableState, useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
+import {
+  classes,
+  useControllableState,
+  useEvent,
+  useMetroDirection,
+  usePrefersReducedMotion,
+} from "@nmnmcc/metro-core";
 import { curves, enterContent, run } from "@nmnmcc/metro-motion";
 import {
   Children,
@@ -126,6 +132,7 @@ export function Pivot({
   onValueChange,
   lazy = false,
   className,
+  dir,
   ...props
 }: PivotProps): ReactElement {
   const { tabs, values } = useMemo(() => {
@@ -152,6 +159,8 @@ export function Pivot({
     },
     [base, values],
   );
+  const providerDirection = useMetroDirection();
+  const direction = dir ?? providerDirection;
   const reduced = usePrefersReducedMotion();
   const loop = count > 1;
   const lead = loop ? 1 : 0;
@@ -212,9 +221,10 @@ export function Pivot({
   });
 
   const finishScroll = useEvent((element: HTMLElement, position: number): void => {
+    if (viewport === 0 || viewport !== element.clientWidth) return;
     const slot = Math.round(position / viewport) - lead;
     const index = wrapIndex(slot, count);
-    if (slot !== index) alignPanel(element, index);
+    alignPanel(element, index);
     select({ index, focus: element.contains(element.ownerDocument.activeElement) });
   });
 
@@ -232,17 +242,21 @@ export function Pivot({
     const element = scroller.current;
     if (!element || viewport === 0 || tabs.length < 2) return;
     return bindWrapLayers(element);
-  }, [tabs, viewport]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- rebinding reads the changed writing direction
+  }, [direction, tabs, viewport]);
 
   // Realign before the browser draws when selection, controlled input or the scroller's measurements change.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || viewport === 0 || count === 0) return;
-    alignPanel(element, selectedIndex);
+    const focused = element.ownerDocument.activeElement;
+    const stripElement = strip.current;
+    const inactiveHeader = stripElement?.contains(focused) && focused?.matches('[role="tab"][aria-selected="false"]');
+    const inactivePanel = element.contains(focused) && focused?.closest(".metro-pivot-panel[inert]");
     const pending = request === handledRequest.current ? null : request;
     handledRequest.current = request;
-    if (pending?.focus) focusHeader(selectedIndex);
-    const stripElement = strip.current;
+    alignPanel(element, selectedIndex);
+    if (pending?.focus || inactiveHeader || inactivePanel) focusHeader(selectedIndex);
     if (pending?.headers && pending.index === selectedIndex && stripElement && !reduced) {
       const motion = new AbortController();
       directMotion.current = motion;
@@ -257,13 +271,24 @@ export function Pivot({
       stopDirectMotion();
       settling.current = false;
     };
-  }, [alignPanel, cancelSlide, count, focusHeader, reduced, request, selectedIndex, stopDirectMotion, viewport]);
+  }, [
+    alignPanel,
+    cancelSlide,
+    count,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- alignment reads the changed writing direction
+    direction,
+    focusHeader,
+    reduced,
+    request,
+    selectedIndex,
+    stopDirectMotion,
+    viewport,
+  ]);
 
   // Selection follows the snap target; resting on a copy jumps by one turn to the real panel.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || viewport === 0) return;
-    // The snap target is read from the resting position, so events from before the first layout are harmless.
     const scrollEnd = (event: Event): void => {
       if (event.target !== element) return;
       if (!settling.current && scrollTarget.current === null) finishScroll(element, forwardScroll(element, "x"));
@@ -284,27 +309,42 @@ export function Pivot({
     const element = scroller.current;
     const stripElement = strip.current;
     if (!element || !stripElement || viewport === 0 || reduced || count < 2) return;
-    const current = stripElement.querySelector<HTMLElement>("[aria-selected=true]");
-    const next = current?.offsetWidth ?? 0;
-    const previous = ghost.current?.offsetWidth ?? 0;
+    const current = element.ownerDocument.getElementById(ids(selected).tab);
+    const previousHeader = ghost.current;
     const center = slotPosition(selectedIndex, viewport);
-    const fn = (p: number): number =>
-      p >= center
-        ? (next * Math.min(p - center, viewport)) / viewport
-        : (-previous * Math.min(center - p, viewport)) / viewport;
     const max = (count + 2 * lead - 1) * viewport;
-    return linkToScroll(
-      stripElement,
-      element,
-      "x",
-      linearKeyframes(fn, [center - viewport, center, center + viewport], 0, max),
-    );
-  }, [selectedIndex, viewport, reduced, count, lead, slotPosition]);
+    let unlink: (() => void) | undefined;
+    const update = (): void => {
+      const next = current?.offsetWidth ?? 0;
+      const previous = previousHeader?.offsetWidth ?? 0;
+      const shift = (position: number): number =>
+        position >= center
+          ? (next * Math.min(position - center, viewport)) / viewport
+          : (-previous * Math.min(center - position, viewport)) / viewport;
+      unlink?.();
+      unlink = linkToScroll(
+        stripElement,
+        element,
+        "x",
+        linearKeyframes(shift, [center - viewport, center, center + viewport], 0, max),
+      );
+    };
+    const observer = new ResizeObserver(update);
+    if (current) observer.observe(current, { box: "border-box" });
+    if (previousHeader) observer.observe(previousHeader, { box: "border-box" });
+    update();
+    return () => {
+      observer.disconnect();
+      unlink?.();
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- rebinding reads the changed writing direction
+  }, [ids, selected, selectedIndex, viewport, reduced, count, direction, lead, slotPosition]);
 
   /** Starts a direct switch: remember the header positions for the strip slide. */
   const jumpTo = (index: number, keyboard = false): void => {
     const target = wrapIndex(index, count);
     const element = scroller.current;
+    settling.current = false;
     if (target === selectedIndex) {
       if (element) {
         cancelSlide();
@@ -324,24 +364,29 @@ export function Pivot({
     });
   };
 
-  const dragStart = useRef(0);
+  const dragStart = useRef({ position: 0, slot: 0 });
   useDrag(scroller, {
     axis: "x",
     disabled: count < 2,
     onStart: () => {
       const element = scroller.current;
-      if (!element) return false;
+      if (!element || viewport === 0) return false;
       cancelSlide(false);
       stopDirectMotion();
-      dragStart.current = forwardScroll(element, "x");
+      const position = forwardScroll(element, "x");
+      dragStart.current = { position, slot: Math.round(position / viewport) };
       element.dataset["metroSettling"] = "";
       settling.current = true;
       return true;
     },
     onMove: (delta) => {
       const element = scroller.current;
-      if (element && settling.current)
-        scrollToForward(element, "x", dragStart.current + (isRtl(element) ? delta : -delta));
+      if (!element || !settling.current) return;
+      const start = dragStart.current;
+      const position = start.position + (isRtl(element) ? delta : -delta);
+      const lower = (start.slot - 1) * viewport;
+      const upper = (start.slot + 1) * viewport;
+      scrollToForward(element, "x", Math.max(lower, Math.min(upper, position)));
     },
     onEnd: (delta, velocity) => {
       const element = scroller.current;
@@ -350,11 +395,11 @@ export function Pivot({
       if (!element || viewport === 0) return;
       const rtl = isRtl(element);
       // The edge copies are real snap slots. Using their indices keeps the exit direction with exactly two tabs.
-      const firstSlot = Math.round(dragStart.current / viewport);
+      const start = dragStart.current;
       const targetSlot = settlePage({
-        index: firstSlot,
+        index: start.slot,
         count: count + 2 * lead,
-        offset: dragStart.current - firstSlot * viewport + (rtl ? delta : -delta),
+        offset: start.position - start.slot * viewport + (rtl ? delta : -delta),
         velocity: rtl ? velocity : -velocity,
         size: viewport,
         loop: false,
@@ -364,7 +409,7 @@ export function Pivot({
   });
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const rtl = isRtl(event.currentTarget);
     let index: number;
     if (event.key === (rtl ? "ArrowLeft" : "ArrowRight")) index = selectedIndex + 1;
@@ -381,7 +426,7 @@ export function Pivot({
 
   return (
     <PivotContext value={context}>
-      <div {...props} className={classes("metro-pivot", className)}>
+      <div {...props} dir={dir} className={classes("metro-pivot", className)}>
         {title && (
           <div id={titleId} className="metro-pivot-title">
             {title}
@@ -398,7 +443,7 @@ export function Pivot({
             onKeyDown={keyDown}
           >
             {count > 1 && previousTab && (
-              <span ref={ghost} className="metro-pivot-header metro-pivot-header--ghost" aria-hidden="true">
+              <span ref={ghost} className="metro-pivot-header metro-pivot-header--ghost" aria-hidden="true" inert>
                 {previousTab.props.header}
               </span>
             )}

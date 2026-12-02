@@ -1,6 +1,6 @@
 /*
  * Weather. Desktop guides follow the wide grid: title baseline 100 px, content top 140 px, start margin 120 px,
- * 80 px between hub sections and 60 px below the content. Below 40em the hub stacks into one column.
+ * 80 px between hub sections and 60 px below the content. The hub stacks in windows too narrow or short to pan.
  */
 
 .wx {
@@ -27,24 +27,18 @@
 .wx-app {
   min-block-size: 100dvh;
 }
+.wx-main {
+  padding-block-end: var(--metro-bar-bottom-inset, 0px);
+}
+.wx-route {
+  overflow-x: clip;
+}
 
 .wx-refresh {
   position: fixed;
   inset-block-start: 0;
   inset-inline: 0;
   z-index: var(--metro-z-overlay);
-}
-
-/* The app bars' focusable entry point sits in the bottom end corner, clear of the content. */
-.wx-bar-trigger {
-  position: fixed;
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  z-index: var(--metro-z-bar);
-  opacity: 0.7;
-}
-.wx-bar-trigger:is(:hover, :focus-visible) {
-  opacity: 1;
 }
 
 /* Navigation bar: one tile per top-level page, search at the far end. */
@@ -62,7 +56,7 @@
   fill: currentColor;
 }
 .wx-nav-search {
-  inline-size: 18.75rem;
+  inline-size: min(18.75rem, 50vw);
   margin-block: 2.5rem 0;
   margin-inline-end: var(--metro-row-gap);
 }
@@ -132,7 +126,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--metro-scrim) 85%, transparent);
+  background: color-mix(in srgb, var(--metro-canvas-dark) 30%, var(--metro-scrim));
 }
 
 .wx-hub {
@@ -454,14 +448,19 @@
 .wx-hourly {
   min-inline-size: 40rem;
 }
-.wx-hourly-list {
+.wx-hourly-list,
+.wx-hourly-chart {
   position: relative;
   min-block-size: 0;
   max-block-size: 100%;
-  overflow-y: auto;
+  overflow: auto;
   scrollbar-color: var(--metro-muted) transparent;
 }
-.wx-hourly-list:focus-visible {
+.wx-home--wide .wx-hourly-chart {
+  inline-size: 40rem;
+}
+.wx-hourly-list:focus-visible,
+.wx-hourly-chart:focus-visible {
   outline: var(--metro-border-width) dashed var(--metro-focus);
 }
 .wx-hourly-list table {
@@ -661,7 +660,7 @@
 
 /* History */
 .wx-history {
-  inline-size: 28rem;
+  inline-size: 36rem;
 }
 .wx-month {
   inline-size: 12.5rem;
@@ -696,6 +695,13 @@
 .wx-climate-bar:focus-visible {
   outline: var(--metro-border-width) dashed var(--metro-focus);
   outline-offset: -2px;
+}
+.wx-climate-bar[aria-pressed="true"]::after {
+  position: absolute;
+  inset: 0;
+  border-block-end: var(--metro-border-width) solid var(--metro-focus);
+  content: "";
+  pointer-events: none;
 }
 .wx-climate-fill {
   position: absolute;
@@ -734,12 +740,17 @@
   min-inline-size: 0;
 }
 .wx-home:not(.wx-home--wide) .wx-now-header {
+  grid-template-columns: minmax(0, 1fr);
   block-size: auto;
   min-block-size: var(--wx-header);
   padding-block-end: var(--metro-row-gap);
 }
 .wx-home:not(.wx-home--wide) .wx-location {
   font: 300 var(--metro-subheader-size) / var(--metro-subheader-leading) var(--metro-font-light);
+}
+.wx-home:not(.wx-home--wide) .wx-location-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .wx-home:not(.wx-home--wide) .wx-location-chevron {
   inline-size: 1.5rem;
@@ -817,10 +828,6 @@
 }
 .wx-home:not(.wx-home--wide) .wx-hourly-list {
   max-block-size: 30rem;
-  overflow-x: auto;
-}
-.wx-home:not(.wx-home--wide) .wx-hourly-chart {
-  overflow-x: auto;
 }
 .wx-home:not(.wx-home--wide) .wx-map-cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.625rem), 1fr));
@@ -875,14 +882,17 @@
   display: grid;
   align-content: end;
   padding: 0.625rem 0.75rem;
-  background: color-mix(in srgb, var(--metro-scrim) 90%, transparent);
+  background: color-mix(in srgb, var(--metro-canvas-dark) 30%, var(--metro-scrim));
 }
 .wx-place-name {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  overflow: hidden;
+  min-inline-size: 0;
   font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+}
+.wx-place-label {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -926,30 +936,42 @@
 
 /* World Weather ----------------------------------------------------------------------------------------------- */
 
-.wx-world {
-  container-type: size;
-  block-size: calc(100dvh - 8.75rem - var(--wx-bottom));
-  min-block-size: 20rem;
-}
 .wx-world-map {
   overflow: visible;
+  inline-size: min(100%, max(20rem, (100dvh - var(--wx-header) - var(--wx-bottom) - 3rem) * var(--wx-ratio)));
 }
-.wx-world-map,
 .wx-map-large {
   inline-size: min(100cqi, 100cqb * var(--wx-ratio));
 }
 .wx-heat-legend {
-  position: absolute;
-  inset-block-end: calc(var(--wx-bottom) - 1.5rem);
-  inset-inline-end: var(--wx-start);
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  inline-size: fit-content;
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--metro-text);
+  background: var(--metro-canvas);
+  font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  list-style: none;
+}
+.wx-heat-legend > li {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 2.5rem;
+  text-align: center;
+}
+.wx-world > .wx-heat-legend {
+  margin-block-start: 0.5rem;
 }
 .wx-heat-swatch {
-  inline-size: 2rem;
+  inline-size: 100%;
   block-size: 0.5rem;
+  forced-color-adjust: none;
 }
 .wx-region-label {
   position: absolute;
+  z-index: 1;
   translate: -50% -50%;
   padding: 0 0.5rem;
   color: var(--metro-text);
@@ -977,20 +999,27 @@
 }
 .wx-marker:hover,
 .wx-marker:focus-visible {
-  z-index: 1;
   color: var(--metro-on-accent);
   background: var(--metro-accent);
 }
+.wx-marker:hover,
+.wx-region-label:hover {
+  z-index: 2;
+}
 .wx-marker:focus-visible,
 .wx-region-label:focus-visible {
+  z-index: 3;
   outline: var(--metro-border-width) dashed var(--metro-focus);
 }
 .wx-marker-glyph {
   inline-size: 1.125rem;
   block-size: 1.125rem;
 }
-.wx-marker--named {
+.wx-marker[data-align="east"] {
   translate: -0.75rem -50%;
+}
+.wx-marker[data-align="west"] {
+  translate: calc(0.75rem - 100%) -50%;
 }
 .wx-marker-name {
   margin-inline-start: 0.25rem;
@@ -1039,7 +1068,7 @@
   display: grid;
   grid-template-columns: 13.75rem minmax(0, 1fr);
   gap: var(--metro-group-gap);
-  block-size: calc(100dvh - 8.75rem - var(--wx-bottom));
+  block-size: calc(100dvh - var(--wx-header) - var(--wx-bottom));
   min-block-size: 20rem;
 }
 .wx-map-types ul {
@@ -1072,11 +1101,10 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--metro-row-gap);
-  container-type: size;
   min-block-size: 0;
 }
-.wx-map-view > .wx-map-large {
-  inline-size: min(100cqi, (100cqb - 4.5rem) * var(--wx-ratio));
+.wx-map-stage {
+  container-type: size;
 }
 .wx-map-timeline {
   display: flex;
@@ -1086,9 +1114,10 @@
 }
 .wx-map-range {
   flex: 1;
+  min-inline-size: 0;
 }
 .wx-map-time {
-  min-inline-size: 5rem;
+  min-inline-size: 4.5rem;
 }
 .wx-round {
   display: grid;
@@ -1126,9 +1155,17 @@
 }
 .wx-history-layout {
   display: grid;
-  grid-template-columns: auto minmax(0, 30rem);
+  grid-template-columns: minmax(0, 39rem) minmax(0, 30rem);
   gap: var(--metro-group-gap);
   align-items: start;
+}
+.wx-history-charts .wx-climate-chart,
+.wx-history-records {
+  overflow-x: auto;
+}
+.wx-history-records:focus-visible {
+  outline: var(--metro-border-width) dashed var(--metro-focus);
+  outline-offset: -2px;
 }
 .wx-history-month-name {
   margin: 0 0 var(--metro-row-gap);
@@ -1140,19 +1177,23 @@
 .wx-history-side {
   display: grid;
   gap: var(--metro-row-gap);
+  min-inline-size: 0;
 }
 .wx-history-table {
+  inline-size: 100%;
   border-collapse: collapse;
 }
 .wx-history-table th,
 .wx-history-table td {
-  padding: 0.25rem 1rem 0.25rem 0;
+  padding-block: 0.25rem;
+  padding-inline: 0.25rem;
   text-align: start;
   white-space: nowrap;
 }
 .wx-history-table thead th {
   color: var(--metro-muted);
   font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+  white-space: normal;
 }
 .wx-history-table tbody th {
   font-weight: 400;
@@ -1164,19 +1205,20 @@
 
 @container metro (width < 80em) {
   .wx-history-layout {
-    grid-template-columns: auto minmax(0, 1fr);
     column-gap: var(--metro-list-gap);
   }
 }
+@container metro (width < 72em) {
+  .wx-history-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--metro-row-gap);
+  }
+}
 @container metro (width < 48em) {
-  .wx-history-layout,
   .wx-maps-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--metro-row-gap);
     block-size: auto;
-  }
-  .wx-history-charts .wx-climate-chart {
-    overflow-x: auto;
   }
   .wx-map-types ul {
     display: flex;
@@ -1185,10 +1227,10 @@
   .wx-map-type {
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
   }
-  .wx-map-view {
+  .wx-map-stage {
     container-type: inline-size;
   }
-  .wx-map-view > .wx-map-large {
+  .wx-map-stage > .wx-map-large {
     inline-size: 100%;
   }
 }

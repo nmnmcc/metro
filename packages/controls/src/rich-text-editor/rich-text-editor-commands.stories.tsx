@@ -3,12 +3,13 @@ import type { IconName } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, fireEvent, userEvent, waitFor } from "storybook/test";
 
 import { ToggleButton } from "../toggle-button/toggle-button.js";
 import { RichTextEditor } from "./rich-text-editor.js";
 import type { RichTextEditorCommands, RichTextFormatState } from "./rich-text-editor.js";
 import { richTextFromHtml, richTextToHtml } from "./value.js";
+import type { RichTextValue } from "./value.js";
 
 const meta = {
   title: "Controls/Rich text/RichTextEditor commands",
@@ -83,7 +84,13 @@ const commandList: readonly Command[] = [
   { label: "Undo", icon: "undo", run: (c) => c.undo() },
 ];
 
-function OutsideToolbar({ refocus = false }: { refocus?: boolean }): ReactElement {
+function OutsideToolbar({
+  refocus = false,
+  defaultValue,
+}: {
+  refocus?: boolean;
+  defaultValue?: RichTextValue;
+}): ReactElement {
   const commands = useRef<RichTextEditorCommands>(null);
   const [formats, setFormats] = useState<RichTextFormatState | null>(null);
   return (
@@ -106,7 +113,12 @@ function OutsideToolbar({ refocus = false }: { refocus?: boolean }): ReactElemen
           </ToggleButton>
         ))}
       </div>
-      <RichTextEditor label="Message" commandsRef={commands} onFormatsChange={setFormats} />
+      <RichTextEditor
+        label="Message"
+        {...(defaultValue === undefined ? {} : { defaultValue })}
+        commandsRef={commands}
+        onFormatsChange={setFormats}
+      />
     </div>
   );
 }
@@ -117,6 +129,7 @@ function selectText(element: HTMLElement): void {
   const selection = element.ownerDocument.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+  fireEvent(element.ownerDocument, new Event("selectionchange"));
 }
 
 /** A toolbar outside the editor formats the selection, makes lists and links, and undoes. */
@@ -221,5 +234,58 @@ export const ListKeys: Story = {
     await waitFor(() => expect(editor.querySelectorAll("li")).toHaveLength(2));
     await expect(editor.querySelector("ul + p")).toHaveTextContent("Done");
     await expect(canvas.getByRole("button", { name: "Bulleted list" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/** Changing the list style affects only the selected items. Selecting the whole list can remove that style. */
+export const ListSelection: Story = {
+  render: () => <OutsideToolbar defaultValue={richTextFromHtml("<ul><li>Milk</li><li>Eggs</li><li>Bread</li></ul>")} />,
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Message" });
+    const bullets = canvas.getByRole("button", { name: "Bulleted list" });
+    const numbers = canvas.getByRole("button", { name: "Numbered list" });
+    await userEvent.click(canvas.getByText("Eggs"));
+    await userEvent.click(numbers);
+    await waitFor(() => expect(editor.querySelector("ul + ol + ul")).toHaveTextContent("Bread"));
+    await expect(editor.querySelector("ol")).toHaveTextContent(/^Eggs$/u);
+    await expect(editor.querySelector("ul")).toHaveTextContent(/^Milk$/u);
+
+    await userEvent.click(bullets);
+    await waitFor(() => expect(editor.querySelectorAll("ul")).toHaveLength(1));
+    await expect(editor.querySelectorAll("ul > li")).toHaveLength(3);
+    await userEvent.click(canvas.getByText("Eggs"));
+    selectText(editor);
+    await userEvent.click(bullets);
+    await waitFor(() => expect(editor.querySelectorAll("ul > li")).toHaveLength(0));
+    await expect(Array.from(editor.querySelectorAll("p"), (paragraph) => paragraph.textContent)).toEqual([
+      "Milk",
+      "Eggs",
+      "Bread",
+    ]);
+  },
+};
+
+/** Pasting preserves links, and copying part of a link keeps its address in the rich clipboard data. */
+export const ClipboardLinks: Story = {
+  render: () => <RichTextEditor label="Message" />,
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.click(editor);
+    const pasted = new DataTransfer();
+    pasted.setData("text/plain", "Read about Metro");
+    pasted.setData("text/html", '<p>Read about <a href="https://example.com/metro">Metro</a></p>');
+    fireEvent(editor, new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: pasted }));
+    const link = await canvas.findByRole("link", { name: "Metro" });
+    await expect(link).toHaveAttribute("href", "https://example.com/metro");
+
+    const text = link.querySelector("[data-lexical-text]")?.firstChild;
+    if (!text) throw new Error("Expected a text node inside the link.");
+    const document = editor.ownerDocument;
+    document.getSelection()?.setBaseAndExtent(text, 0, text, 3);
+    fireEvent(document, new Event("selectionchange"));
+    const copied = new DataTransfer();
+    fireEvent(editor, new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: copied }));
+    await waitFor(() => expect(copied.getData("text/plain")).toBe("Met"));
+    await expect(copied.getData("text/html")).toContain('href="https://example.com/metro"');
   },
 };

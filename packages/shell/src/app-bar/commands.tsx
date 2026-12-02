@@ -61,11 +61,28 @@ export interface RenderOptions {
 /** Global attributes a link command keeps from its props. Button-only attributes and handlers stay off the link. */
 const linkGlobals = new Set(["id", "title", "lang", "dir", "translate", "hidden", "style", "accessKey", "role"]);
 
-/** The `aria-*`, `data-*` and global attributes of a command's props, for a link command. */
-export function linkAttributes(rest: RenderOptions["rest"]): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(
+/** Whether a command is unavailable through its native or ARIA state. */
+export function commandUnavailable(rest: RenderOptions["rest"], disabled: boolean | undefined): boolean {
+  return disabled === true || rest["aria-disabled"] === true || rest["aria-disabled"] === "true";
+}
+
+/** The attributes of a link command. Disabled links keep their role but have no navigation target. */
+export function linkAttributes(
+  rest: RenderOptions["rest"],
+  href: string,
+  disabled: boolean | undefined,
+): Readonly<Record<string, unknown>> {
+  const globals = Object.fromEntries(
     Object.entries(rest).filter(([key]) => key.startsWith("aria-") || key.startsWith("data-") || linkGlobals.has(key)),
   );
+  const unavailable = commandUnavailable(rest, disabled);
+  return {
+    ...globals,
+    href: unavailable ? undefined : href,
+    role: rest.role ?? (unavailable ? "link" : undefined),
+    "aria-disabled": disabled ? true : rest["aria-disabled"],
+    tabIndex: disabled ? -1 : (rest.tabIndex ?? (unavailable ? 0 : undefined)),
+  };
 }
 
 /** Draws a command for its host: a bar button, a menu item, a phone item or a measuring copy. */
@@ -84,21 +101,18 @@ export function renderCommand({
 }: RenderOptions): ReactElement {
   const toggle = checked !== undefined;
   const onClick = (event: MouseEvent<HTMLElement>): void => {
-    if (disabled) {
+    if (commandUnavailable(rest, disabled)) {
       event.preventDefault();
       return;
     }
     activate(event);
+    // Native popover invokers need their visible trigger when the browser performs the click's default action.
+    if (href === undefined && rest.popoverTarget) return;
     // A button command can cancel closing with `preventDefault()`. A link command still ran when a client-side
     // router prevented the browser's navigation to handle it, so it always closes the bar.
     if (href !== undefined || !event.defaultPrevented) host.invoked(keepOpen);
   };
-  const linkAttrs = {
-    ...linkAttributes(rest),
-    href,
-    "aria-disabled": disabled ? true : undefined,
-    tabIndex: disabled ? -1 : rest.tabIndex,
-  };
+  const linkAttrs = href === undefined ? undefined : linkAttributes(rest, href, disabled);
   if (host.mode === "menu") {
     const shared = {
       className: classes("metro-target", "metro-app-bar-menu-item", className),
@@ -130,8 +144,16 @@ export function renderCommand({
       </a>
     );
   }
-  if (host.mode === "phone-menu" || (icon === undefined && host.mode !== "measure")) {
-    const shared = { className: classes("metro-target", "metro-app-bar-phone-item", className), onClick };
+  if (host.mode === "phone-menu" || icon === undefined) {
+    const itemClass = classes("metro-target", "metro-app-bar-phone-item", className);
+    if (host.mode === "measure") {
+      return (
+        <span className={itemClass} hidden={rest.hidden} style={{ ...rest.style, anchorName: "none" }}>
+          {label}
+        </span>
+      );
+    }
+    const shared = { className: itemClass, onClick };
     return href === undefined ? (
       <button {...rest} {...shared} type="button" aria-pressed={toggle ? checked : undefined} disabled={disabled}>
         {label}
@@ -145,7 +167,9 @@ export function renderCommand({
   const isCompact = host.mode === "phone" ? false : (compact ?? host.compact);
   const inner = (
     <>
-      <span className="metro-app-bar-button-glyph">{icon !== undefined && glyph(icon)}</span>
+      <span className="metro-app-bar-button-glyph" aria-hidden="true">
+        {glyph(icon)}
+      </span>
       <span className="metro-app-bar-button-label">{label}</span>
     </>
   );
@@ -153,7 +177,13 @@ export function renderCommand({
     "data-compact": isCompact || undefined,
     className: classes("metro-target", "metro-app-bar-button", className),
   };
-  if (host.mode === "measure") return <span {...shared}>{inner}</span>;
+  if (host.mode === "measure") {
+    return (
+      <span {...shared} hidden={rest.hidden} style={{ ...rest.style, anchorName: "none" }}>
+        {inner}
+      </span>
+    );
+  }
   if (href !== undefined) {
     return (
       <a {...shared} {...linkAttrs} onClick={onClick}>
@@ -249,7 +279,9 @@ export interface AppBarSeparatorProps extends ComponentPropsWithRef<"hr"> {}
 export function AppBarSeparator({ className, ...props }: AppBarSeparatorProps): ReactElement | null {
   const host = useContext(CommandContext);
   if (host.mode === "phone" || host.mode === "phone-menu") return null;
-  if (host.mode === "measure") return <span className={classes("metro-app-bar-separator", className)} />;
+  if (host.mode === "measure") {
+    return <span className={classes("metro-app-bar-separator", className)} hidden={props.hidden} style={props.style} />;
+  }
   return (
     <hr
       {...props}

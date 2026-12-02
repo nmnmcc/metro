@@ -186,6 +186,37 @@ export const ProgrammaticClick: Story = {
   },
 };
 
+/** A RepeatButton explicitly used as a form submitter activates the form once per key press. */
+export const Submit: Story = {
+  args: { type: "submit", delay: 10000 },
+  render: function Render(args) {
+    const [count, setCount] = useState(0);
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setCount((current) => current + 1);
+        }}
+      >
+        <RepeatButton {...args} />
+        <output>{count}</output>
+      </form>
+    );
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Zoom in" });
+    const count = canvas.getByRole("status");
+    button.focus();
+    await userEvent.keyboard("[Enter]");
+    await expect(count).toHaveTextContent("1");
+    await userEvent.keyboard("[Space>]");
+    await expect(count).toHaveTextContent("1");
+    await userEvent.keyboard("[/Space]");
+    await expect(count).toHaveTextContent("2");
+    await expect(args.onRepeat).toHaveBeenCalledTimes(2);
+  },
+};
+
 /** `usePressRepeat` adds the behavior to any button, such as an icon button stepper. */
 export const Hook: Story = {
   render: function Render() {

@@ -16,12 +16,14 @@ interface ExampleProps extends PinTileFlyoutProps {
   placement?: "center" | "edge";
   switchPlatform?: boolean;
   keepOpen?: boolean;
+  initialPinned?: PinTileFlyoutProps["tile"];
 }
 
 function Example({
   placement = "center",
   switchPlatform,
   keepOpen,
+  initialPinned,
   open: initialOpen,
   tile: item,
   action = "pin",
@@ -34,7 +36,7 @@ function Example({
   const [platform, setPlatform] = useState<Platform>("desktop");
   const [store] = useState(() => {
     const session = createPinnedTileStore({ storage: null });
-    if (action === "unpin") session.pin(item);
+    if (action === "unpin") session.pin(initialPinned ?? item);
     return session;
   });
   const first = usePinnedTiles(store).at(0);
@@ -178,7 +180,13 @@ export const Controlled: Story = {
 
 /** The widest tile preview still leaves its field and confirmation within the popup. */
 export const AtViewportEdge: Story = {
-  args: { tile: { ...tile, size: "large" }, style: { maxInlineSize: "17.5rem", maxBlockSize: "15rem" } },
+  args: {
+    tile: { ...tile, size: "large" },
+    style: { maxInlineSize: "17.5rem", maxBlockSize: "15rem" },
+    labels: {
+      sizes: { small: "Small", medium: "Medium", wide: "Wide", large: "Zusatzgrößenanzeigebezeichnung" },
+    },
+  },
   render: (args) => <Example {...args} placement="edge" />,
   play: async ({ canvas }) => {
     const trigger = canvas.getByRole("button", { name: "Pin this place" });
@@ -201,14 +209,19 @@ const onUnpin = fn<NonNullable<PinTileFlyoutProps["onPinnedChange"]>>();
 /** Opening and confirming an unpin never mutates the store before confirmation. */
 export const Unpin: Story = {
   args: { action: "unpin", onPinnedChange: onUnpin },
+  render: (args) => <Example {...args} initialPinned={{ ...tile, name: "Weekend walks", size: "wide" }} />,
   play: async ({ args, canvas }) => {
     const trigger = canvas.getByRole("button", { name: "Unpin this place" });
     await userEvent.click(trigger);
     const dialog = await canvas.findByRole("dialog", { name: "Unpin from Start" });
     const confirm = canvas.getByRole("button", { name: "Unpin from Start" });
     await expect(confirm).toHaveFocus();
+    await expect(dialog).toHaveAccessibleDescription("Weekend walks");
     await expect(canvas.queryByRole("textbox")).toBeNull();
-    await expect(canvas.getByText("Pinned: Lake district (medium)")).toBeVisible();
+    await expect(canvas.getByText("Pinned: Weekend walks (wide)")).toBeVisible();
+    const preview = dialog.querySelector(".metro-pin-flyout-tile");
+    expect(preview).toHaveAttribute("data-size", "wide");
+    expect(preview).toHaveTextContent("Weekend walks");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(dialog).not.toBeVisible());
     await expect(canvas.getByText("No pinned places")).toBeVisible();

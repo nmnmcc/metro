@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { phoneTileCount } from "../content/phone-tile.js";
+import { phoneFlipBack, phoneIconImage, phoneTileCount } from "../content/phone-tile.js";
 import type { PhoneTile } from "../content/phone-tile.js";
 import { slots, TileImg } from "./tile-face.js";
 
@@ -43,14 +43,7 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
         </span>
       );
     }
-    const back =
-      size === "wide"
-        ? {
-            title: tile.back?.title,
-            body: tile.wideBack?.body ?? tile.back?.body,
-            image: tile.wideBack?.image ?? tile.back?.image,
-          }
-        : tile.back;
+    const back = phoneFlipBack(tile, size);
     return (
       <span className="metro-tile-flip" data-style="flip">
         <span className="metro-tile-face metro-tile-face--front">
@@ -63,6 +56,7 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
         </span>
         <span className="metro-tile-face metro-tile-face--back">
           <TileImg image={back?.image} className="metro-tile-image--fill" />
+          <Count count={count} formatCount={formatCount} />
           {back?.body && <span className="metro-phone-tile-back">{back.body}</span>}
           {back?.title && <span className="metro-phone-tile-title">{back.title}</span>}
         </span>
@@ -98,7 +92,6 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
 
   const lines = tile.lines?.filter(Boolean) ?? [];
   const withLines = size === "wide" && lines.length > 0;
-  const icon = size === "small" || withLines ? (tile.smallIcon ?? tile.icon) : (tile.icon ?? tile.smallIcon);
   return (
     <span className="metro-tile-face" data-style="iconic" data-lines={withLines ? "" : undefined}>
       {withLines && (
@@ -111,7 +104,7 @@ export function PhoneFace({ tile, size, cycleIndex, formatCount }: PhoneFaceProp
         </span>
       )}
       <span className="metro-tile-icon-group" data-size={size}>
-        <TileImg image={icon} className="metro-tile-icon" />
+        <TileImg image={phoneIconImage(tile, size)} className="metro-tile-icon" />
         <Count count={count} formatCount={formatCount} className="metro-tile-icon-count" />
       </span>
       {title}

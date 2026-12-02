@@ -27,11 +27,16 @@ export function startPopoverMotion(
   { from, enterDuration = durations.popupMove, exitDuration = durations.popupFade }: PopoverMotionOptions = {},
 ): MotionPlayback {
   if (!open) {
-    return startMotion(element, [{ opacity: 1 }, { opacity: 0 }], {
+    const timing: KeyframeAnimationOptions = {
       duration: exitDuration,
       easing: curves.linear,
       fill: "forwards",
-    });
+    };
+    const fade = startMotion(element, [{ opacity: 1 }, { opacity: 0 }], timing);
+    if (from === undefined) return fade;
+    // Closing during the entrance keeps fading at the visible position. A quick reopen can continue from there.
+    const position = element.ownerDocument.defaultView?.getComputedStyle(element).translate ?? "none";
+    return groupMotion([fade, startMotion(element, [{ translate: position }, { translate: position }], timing)]);
   }
   const fade = startMotion(element, [{ opacity: 0 }, { opacity: 1 }], {
     duration: durations.popupFade,
@@ -61,9 +66,11 @@ export function bindPopoverMotion(
 ): () => void {
   const { play, onToggle } = typeof lifecycle === "function" ? { play: lifecycle, onToggle: undefined } : lifecycle;
   const controller = createMotionController();
+  const view = element.ownerDocument.defaultView;
+  const NativeToggleEvent = view?.ToggleEvent;
   const initialInert = element.inert;
   const initialHidden = element.getAttribute("aria-hidden");
-  let attached = true;
+  let pendingOpening: ToggleEvent | undefined;
   const setInteractive = (open: boolean): void => {
     element.inert = !open || initialInert;
     if (open && initialHidden !== null) element.setAttribute("aria-hidden", initialHidden);
@@ -73,7 +80,11 @@ export function bindPopoverMotion(
   setInteractive(element.matches(":popover-open"));
 
   const beforeToggle = (event: Event): void => {
-    if (!(event instanceof ToggleEvent) || event.target !== element || vetoed(event)) return;
+    if (!NativeToggleEvent || !(event instanceof NativeToggleEvent) || event.target !== element || vetoed(event))
+      return;
+    // Another native request can arrive before cleanup for a previously vetoed opening.
+    if (pendingOpening && vetoed(pendingOpening)) controller.cancel();
+    pendingOpening = undefined;
     const opening = event.newState === "open";
     const next = play(opening, event);
     if (vetoed(event)) {
@@ -82,16 +93,20 @@ export function bindPopoverMotion(
     }
     setInteractive(opening);
     controller.replace(next, controller.cancel);
-    // A later beforetoggle listener may veto the opening.
-    if (opening)
-      queueMicrotask(() => {
-        if (!attached || !vetoed(event) || element.matches(":popover-open")) return;
+    // A trusted event can flush microtasks between listeners. Check for a veto after dispatch finishes.
+    if (opening) {
+      pendingOpening = event;
+      view.setTimeout(() => {
+        if (pendingOpening !== event) return;
+        pendingOpening = undefined;
+        if (!vetoed(event) || element.matches(":popover-open")) return;
         setInteractive(false);
         controller.cancel();
-      });
+      }, 0);
+    }
   };
   const toggle = (event: Event): void => {
-    if (!(event instanceof ToggleEvent) || event.target !== element) return;
+    if (!NativeToggleEvent || !(event instanceof NativeToggleEvent) || event.target !== element) return;
     const open = event.newState === "open";
     if (open !== element.matches(":popover-open")) return;
     setInteractive(open);
@@ -100,7 +115,7 @@ export function bindPopoverMotion(
   element.addEventListener("beforetoggle", beforeToggle);
   element.addEventListener("toggle", toggle);
   return () => {
-    attached = false;
+    pendingOpening = undefined;
     element.removeEventListener("beforetoggle", beforeToggle);
     element.removeEventListener("toggle", toggle);
     controller.cancel();

@@ -1,4 +1,12 @@
-import { Icon, classes, composeHandlers, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
+import {
+  Icon,
+  classes,
+  composeHandlers,
+  useControllableState,
+  useEvent,
+  useMetroDirection,
+  useMetroPlatform,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import {
   createMotionController,
@@ -96,11 +104,14 @@ export function FlipView<T>({
   transition,
   positionLabel = positionText,
   className,
+  dir,
   onPointerDown,
   onPointerMove,
   ...props
 }: FlipViewProps<T>): ReactElement {
   const platform = useMetroPlatform();
+  const providerDirection = useMetroDirection();
+  const direction = dir ?? providerDirection;
   const mode = transition ?? (platform === "phone" ? "slide" : "fade");
   const count = items.length;
   const [current, setCurrent] = useControllableState({ value, defaultValue, onChange: onValueChange });
@@ -116,7 +127,7 @@ export function FlipView<T>({
   const [visibleRange, setVisibleRange] = useState<readonly [number, number]>([index, index]);
   const consumed = useRef<NavigationRequest | null>(null);
   const shown = useRef(index);
-  const geometry = useRef({ size, count, axis, mode });
+  const geometry = useRef({ size, count, axis, mode, direction });
   const settling = useRef(false);
   const focusedItem = useRef<HTMLElement | null>(null);
   const { target: scrollTarget, cancel: cancelSlide, play: playSlide } = useScrollMotion(scroller, axis);
@@ -126,17 +137,19 @@ export function FlipView<T>({
     setNavigationRequest({ index: next, kind });
     if (next !== index) setCurrent(next);
   });
-  const changePosition = useEvent((element: HTMLElement) => {
+  const announcePosition = useEvent(() => setAnnouncement(count > 0 ? positionLabel(index + 1, count) : ""));
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
     const focus = focusedItem.current;
+    if (!element || !focus) return;
     const { activeElement, body } = element.ownerDocument;
     if (
-      focus &&
       (!focus.isConnected || focus.closest(".metro-flip-view-item[inert]")) &&
       (activeElement === focus || activeElement === body)
     ) {
       element.focus({ preventScroll: true });
     }
-    setAnnouncement(count > 0 ? positionLabel(index + 1, count) : "");
   });
 
   useLayoutEffect(() => {
@@ -156,21 +169,31 @@ export function FlipView<T>({
   // Bring the current item into view: after a resize, a value from outside, or a fade switch.
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (!element || size === 0) return;
+    if (!element || size === 0 || size !== viewportSize(element, axis)) return;
     const previous = geometry.current;
-    if (previous.size !== size || previous.count !== count || previous.axis !== axis || previous.mode !== mode) {
+    const layoutChanged =
+      previous.size !== size ||
+      previous.count !== count ||
+      previous.axis !== axis ||
+      previous.mode !== mode ||
+      previous.direction !== direction;
+    const from = shown.current;
+    if (layoutChanged || (settling.current && from !== index)) {
       cancelSlide();
       settling.current = false;
-      geometry.current = { size, count, axis, mode };
+      geometry.current = { size, count, axis, mode, direction };
     }
     const target = index * size;
-    const from = shown.current;
     const request = navigationRequest === consumed.current ? null : navigationRequest;
     consumed.current = navigationRequest;
     shown.current = index;
-    if (from !== index) changePosition(element);
+    if (from !== index) announcePosition();
     // Even a controlled request the app declines must settle at the committed item.
-    const kind = request?.index === index ? request.kind : !request && from !== index ? mode : "native";
+    let kind: NavigationRequest["kind"] = "native";
+    if (!layoutChanged) {
+      if (request?.index === index) kind = request.kind;
+      else if (!request && from !== index) kind = mode;
+    }
     if (!settling.current) {
       const offset = forwardScroll(element, axis);
       if (kind === "slide" && Math.abs(offset - target) > 1) {
@@ -186,7 +209,7 @@ export function FlipView<T>({
       return;
     }
     // The outgoing item fades where it was while the new one enters against the reading direction.
-    const direction = index > from ? 1 : -1;
+    const step = index > from ? 1 : -1;
     const sign = axis === "x" && isRtl(element) ? -1 : 1;
     const incoming = element.querySelector<HTMLElement>(
       `:scope > [data-metro-slot="${index}"] > .metro-flip-view-content`,
@@ -194,8 +217,7 @@ export function FlipView<T>({
     const outgoing = element.querySelector<HTMLElement>(
       `:scope > [data-metro-slot="${from}"] > .metro-flip-view-content`,
     );
-    const enter =
-      axis === "x" ? `translateX(${direction * enterOffset * sign}px)` : `translateY(${direction * enterOffset}px)`;
+    const enter = axis === "x" ? `translateX(${step * enterOffset * sign}px)` : `translateY(${step * enterOffset}px)`;
     const animations: MotionPlayback[] = [];
     if (outgoing)
       animations.push(
@@ -221,7 +243,19 @@ export function FlipView<T>({
       );
     setLeaving(from);
     fadeController.replace(groupMotion(animations), () => setLeaving(null));
-  }, [index, size, count, axis, mode, navigationRequest, cancelSlide, playSlide, fadeController, changePosition]);
+  }, [
+    index,
+    size,
+    count,
+    axis,
+    mode,
+    direction,
+    navigationRequest,
+    cancelSlide,
+    playSlide,
+    fadeController,
+    announcePosition,
+  ]);
 
   useLayoutEffect(() => () => fadeController.cancel(), [fadeController]);
 
@@ -253,7 +287,7 @@ export function FlipView<T>({
   const go = (target: number): void => {
     const next = Math.min(Math.max(0, target), count - 1);
     if (count === 0 || next === index) return;
-    select(next, mode === "slide" && Math.abs(next - index) === 1 ? "slide" : "fade");
+    select(next, mode);
   };
 
   const dragStart = useRef(0);
@@ -262,7 +296,7 @@ export function FlipView<T>({
     disabled: count < 2,
     onStart: () => {
       const element = scroller.current;
-      if (!element) return false;
+      if (!element || size === 0) return false;
       cancelSlide(false);
       dragStart.current = forwardScroll(element, axis);
       element.dataset["metroSettling"] = "";
@@ -271,12 +305,13 @@ export function FlipView<T>({
     },
     onMove: (delta) => {
       const element = scroller.current;
-      if (!element) return;
+      if (!element || !settling.current) return;
       const forward = axis === "x" && !isRtl(element) ? -delta : axis === "x" ? delta : -delta;
       scrollToForward(element, axis, dragStart.current + forward);
     },
     onEnd: (delta, velocity) => {
       const element = scroller.current;
+      if (!settling.current) return;
       settling.current = false;
       if (!element || size === 0) return;
       const flip = axis === "x" && isRtl(element) ? 1 : -1;
@@ -349,6 +384,7 @@ export function FlipView<T>({
     <div
       {...props}
       className={classes("metro-flip-view", `metro-flip-view--${orientation}`, className)}
+      dir={dir}
       onPointerMove={(event) => {
         onPointerMove?.(event);
         if (navigation && !event.defaultPrevented) reveal(event);
@@ -413,6 +449,7 @@ export function FlipView<T>({
             className="metro-flip-view-button metro-flip-view-button--previous"
             data-state={showPrevious ? "visible" : "hidden"}
             hidden={!previousPresent}
+            inert={!showPrevious}
             onClick={() => click(index - 1)}
           >
             <Icon name={horizontal ? "previous" : "up"} />
@@ -425,6 +462,7 @@ export function FlipView<T>({
             className="metro-flip-view-button metro-flip-view-button--next"
             data-state={showNext ? "visible" : "hidden"}
             hidden={!nextPresent}
+            inert={!showNext}
             onClick={() => click(index + 1)}
           >
             <Icon name={horizontal ? "next" : "down"} />

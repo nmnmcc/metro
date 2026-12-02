@@ -94,10 +94,10 @@ export function SettingsPanes({
       <SettingsPane title="Privacy statement" {...common("privacy")}>
         <div className="reader-settings">
           <p>
-            Reader keeps your recent files, reading positions, highlights, notes, bookmarks and options in this
-            browser’s local storage. Nothing is sent anywhere.
+            Reader saves your options, recent sample files, reading positions, highlights, notes and bookmarks for
+            sample files in this browser’s local storage.
           </p>
-          <p>Files you open from your device stay in this tab and are gone when you close it.</p>
+          <p>Files you open from your device and their annotations stay in this tab until you close it.</p>
           <p>To remove what Reader has saved, clear this site’s data in your browser settings.</p>
         </div>
       </SettingsPane>

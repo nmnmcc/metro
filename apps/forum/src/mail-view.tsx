@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { FolderPane } from "./folder-pane.js";
@@ -9,7 +9,7 @@ import { ListColumn } from "./list-column.js";
 import { MailBar } from "./mail-bar.js";
 import { useMailKeys, useSync } from "./mail-commands.js";
 import type { AccountId, ComposeSearch, FolderId, MailSearch, Message, Source } from "./model.js";
-import { useMailNavigation } from "./navigation.js";
+import { readMailFilter, rememberMailFilter, useMailFilterKey, useMailNavigation } from "./navigation.js";
 import { ReadingPane } from "./reading-pane.js";
 import {
   messagesIn,
@@ -53,33 +53,51 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
   const canvas = useRef<HTMLElement>(null);
   const rightClick = useRef(false);
   const keptUnread = useRef<string | null>(null);
+  const currentScope = `${account}|${source}`;
+  const filterKey = useMailFilterKey(currentScope);
 
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState(() => readMailFilter(filterKey)?.query ?? "");
+  const [searching, setSearching] = useState(() => readMailFilter(filterKey)?.searching ?? false);
   const [explicit, setExplicit] = useState<readonly string[] | null>(null);
   const [moving, setMoving] = useState<readonly string[] | null>(null);
+  const moveWasOpen = useRef(false);
   const [barOpen, setBarOpen] = useState(false);
-  const [scope, setScope] = useState(`${account}|${source}`);
-  if (scope !== `${account}|${source}`) {
-    setScope(`${account}|${source}`);
+  const [scope, setScope] = useState(currentScope);
+  if (scope !== currentScope) {
+    setScope(currentScope);
     setExplicit(null);
     setMoving(null);
-    setQuery("");
-    setSearching(false);
+    const saved = readMailFilter(filterKey);
+    setQuery(saved?.query ?? "");
+    setSearching(saved?.searching ?? false);
   }
+  useLayoutEffect(() => {
+    if (pane === "list") rememberMailFilter(filterKey, { query, searching });
+  }, [filterKey, pane, query, searching]);
 
   const narrow = layout === "narrow";
+  const showFolders = layout === "wide" || pane === "folders" || moving !== null;
+  const showList = !narrow || (pane === "list" && !moving);
+  const showReader =
+    layout === "wide" || (layout === "medium" && pane !== "folders" && !moving) || (narrow && pane === "message");
   const needle = query.trim().toLowerCase();
   const all = messagesIn(mail, account, source);
   const list = needle ? all.filter((message) => matches(message, needle)) : all;
-  const opened = search.message === undefined ? undefined : mail.messages.find(({ id }) => id === search.message);
+  const opened = list.find(({ id }) => id === search.message);
   let current: Message | undefined;
   if (narrow) current = pane === "message" ? opened : undefined;
-  else current = opened && list.some(({ id }) => id === opened.id) ? opened : list[0];
-  const selectedKeys: readonly string[] = explicit ?? (current ? [current.id] : []);
-  const targets = narrow && pane === "message" ? (current ? [current.id] : []) : selectedKeys;
-  const targetMessages = mail.messages.filter(({ id }) => targets.includes(id));
-  const shown = explicit && explicit.length !== 1 ? undefined : current;
+  else if (showReader) current = opened ?? list[0];
+  const selected = explicit?.filter((id) => list.some((message) => message.id === id));
+  const selectedKeys: readonly string[] = selected ?? (current ? [current.id] : []);
+  const targets = moving ? [] : selectedKeys;
+  const targetMessages = list.filter(({ id }) => targets.includes(id));
+  const shown = showReader
+    ? selected === undefined
+      ? current
+      : selected.length === 1
+        ? targetMessages[0]
+        : undefined
+    : undefined;
   const accountName = mail.settings.accountNames[account];
   const title = sourceName(source);
   const inJunk = source === "junk";
@@ -88,10 +106,21 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
   const shownId = shown?.id;
   const shownUnread = shown ? !shown.read : false;
   useEffect(() => {
-    if (!shownId || !shownUnread || keptUnread.current === shownId) return;
+    if (moving || !shownId || !shownUnread || keptUnread.current === shownId) return;
     const timer = setTimeout(() => setRead([shownId], true), 700);
     return () => clearTimeout(timer);
-  }, [shownId, shownUnread]);
+  }, [moving, shownId, shownUnread]);
+
+  useLayoutEffect(() => {
+    if (moveWasOpen.current && !moving) {
+      const root = canvas.current;
+      const target =
+        root?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ??
+        root?.querySelector<HTMLElement>("[data-metro-page-heading]");
+      target?.focus();
+    }
+    moveWasOpen.current = moving !== null;
+  }, [moving]);
 
   const sync = useSync(account, (id) => nav.go({ account, source: "inbox", message: id }, narrow ? "/message" : "/"));
 
@@ -131,7 +160,7 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
       if (pane === "message") nav.back({ account, source });
       return;
     }
-    const next = neighbor(list, ids);
+    const next = current && !ids.includes(current.id) ? current.id : neighbor(list, ids);
     nav.go({ account, source, ...(next ? { message: next } : {}) }, "/", true);
   };
 
@@ -155,26 +184,29 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
   };
 
   const respond = (mode: RespondMode): void => {
-    if (current) nav.compose({ id: newId("draft"), reply: current.id, mode });
+    if (!moving && shown && shown.folder !== "drafts") nav.compose({ id: newId("draft"), reply: shown.id, mode });
   };
   const compose = (): void => nav.compose({ id: newId("draft"), account });
   const allFlagged = targetMessages.length > 0 && targetMessages.every((message) => message.flagged);
 
-  useMailKeys({
-    compose,
-    reply: (everyone) => respond(everyone ? "replyAll" : "reply"),
-    forward: () => respond("forward"),
-    markRead,
-    junk: () => moveMessages(targets, inJunk ? "inbox" : "junk"),
-    flag: () => setFlagged(targets, !allFlagged),
-    remove: () => deleteMessages(targets),
-    sync: sync.run,
-    cancel: () => {
-      if (!moving) return false;
-      setMoving(null);
-      return true;
+  useMailKeys(
+    {
+      compose,
+      reply: (everyone) => respond(everyone ? "replyAll" : "reply"),
+      forward: () => respond("forward"),
+      markRead,
+      junk: () => moveMessages(targets, inJunk ? "inbox" : "junk"),
+      flag: () => setFlagged(targets, !allFlagged),
+      remove: () => deleteMessages(targets),
+      sync: sync.run,
+      cancel: () => {
+        if (!moving) return false;
+        setMoving(null);
+        return true;
+      },
     },
-  });
+    moving !== null,
+  );
 
   const move: MoveMode | null = moving
     ? {
@@ -185,9 +217,6 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
       }
     : null;
 
-  const showFolders = layout === "wide" || pane === "folders" || moving !== null;
-  const showList = !narrow || (pane === "list" && !moving);
-  const showReader = layout === "wide" || (layout === "medium" && pane !== "folders") || (narrow && pane === "message");
   const unread = unreadIn(mail, account, "inbox");
   const pinKey = `${account}|${source}`;
   const pinned = mail.settings.pinned.includes(pinKey);
@@ -203,6 +232,7 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
       <title>{`${title}${unread > 0 ? ` (${unread})` : ""} - ${accountName} - Mail`}</title>
       {showFolders && (
         <FolderPane
+          onBack={pane === "folders" && layout !== "wide" ? () => nav.back(search) : undefined}
           account={account}
           source={source}
           move={move}
@@ -210,7 +240,7 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
           onSelectAccount={(next) => selectSource("inbox", next)}
         />
       )}
-      <main ref={canvas} className="mail-canvas">
+      <main ref={canvas} className="mail-canvas" inert={moving !== null}>
         {showList && (
           <ListColumn
             layout={layout}
@@ -220,11 +250,14 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
             listKey={scope}
             messages={list}
             query={query}
-            onQueryChange={setQuery}
+            onQueryChange={(next) => {
+              setQuery(next);
+              setExplicit(null);
+            }}
             searching={searching}
             onSearchingChange={setSearching}
             syncing={sync.syncing}
-            selectedKeys={narrow ? (explicit ?? []) : selectedKeys}
+            selectedKeys={narrow ? (selected ?? []) : selectedKeys}
             onSelectionChange={onSelectionChange}
             onOpen={narrow ? openMessage : undefined}
             onToggleFlag={(message) => setFlagged([message.id], !message.flagged)}
@@ -233,7 +266,7 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
               rightClick.current = button === 2;
             }}
             moving={moving ? moving.length : null}
-            onFolders={() => nav.go({ account, source }, "/folders")}
+            onFolders={pane === "folders" ? undefined : () => nav.go(search, "/folders")}
             onCompose={compose}
           />
         )}
@@ -244,7 +277,7 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
               selectedCount={selectedKeys.length}
               commands={{
                 onNew: compose,
-                onRespond: current && current.folder !== "drafts" ? respond : undefined,
+                onRespond: shown && shown.folder !== "drafts" ? respond : undefined,
                 onDelete: targets.length > 0 ? () => deleteMessages(targets) : undefined,
               }}
               onEditDraft={(message) => nav.compose({ id: message.id })}
@@ -253,36 +286,46 @@ export function MailView({ pane, search }: { pane: Pane; search: MailSearch }): 
           </div>
         )}
       </main>
-      <MailBar
-        open={barOpen}
-        onOpenChange={setBarOpen}
-        canvasRef={canvas}
-        sticky={explicit !== null && explicit.length > 1}
-        status={explicit && explicit.length > 1 ? `${explicit.length} selected` : undefined}
-        showSelection={!(narrow && pane === "folders")}
-        list={list}
-        targets={targetMessages}
-        inJunk={inJunk}
-        pinName={`${title} - ${accountName}`}
-        pinned={pinned}
-        syncing={sync.syncing}
-        onPin={() =>
-          updateSettings((settings) => ({
-            ...settings,
-            pinned: pinned ? settings.pinned.filter((item) => item !== pinKey) : [...settings.pinned, pinKey],
-          }))
-        }
-        onSync={sync.run}
-        onSelectAll={() => setExplicit(list.map(({ id }) => id))}
-        onMove={() => {
-          setMoving(targets);
-          setBarOpen(false);
-        }}
-        onDelete={deleteMessages}
-        onJunk={() => moveMessages(targets, inJunk ? "inbox" : "junk")}
-        onMarkRead={markRead}
-        onFlag={(flagged) => setFlagged(targets, flagged)}
-      />
+      {!moving && (
+        <MailBar
+          open={barOpen}
+          onOpenChange={setBarOpen}
+          canvasRef={canvas}
+          sticky={selected !== undefined && selected.length > 1}
+          status={selected && selected.length > 1 ? `${selected.length} selected` : undefined}
+          showSelection={pane !== "folders" || layout === "wide"}
+          list={list}
+          targets={targetMessages}
+          inJunk={inJunk}
+          pinName={`${title} - ${accountName}`}
+          pinned={pinned}
+          syncing={sync.syncing}
+          onPin={() =>
+            updateSettings((settings) => ({
+              ...settings,
+              pinned: pinned ? settings.pinned.filter((item) => item !== pinKey) : [...settings.pinned, pinKey],
+            }))
+          }
+          onSync={sync.run}
+          onSelectAll={showList ? () => setExplicit(list.map(({ id }) => id)) : undefined}
+          onClearSelection={
+            selected && selected.length > 0
+              ? () => {
+                  setExplicit(null);
+                  setBarOpen(false);
+                }
+              : undefined
+          }
+          onMove={() => {
+            setMoving(targets);
+            setBarOpen(false);
+          }}
+          onDelete={deleteMessages}
+          onJunk={() => moveMessages(targets, inJunk ? "inbox" : "junk")}
+          onMarkRead={markRead}
+          onFlag={(flagged) => setFlagged(targets, flagged)}
+        />
+      )}
     </div>
   );
 }

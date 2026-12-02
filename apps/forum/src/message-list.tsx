@@ -24,6 +24,10 @@ function stop(event: PointerEvent | MouseEvent): void {
   event.stopPropagation();
 }
 
+function rowName(message: Message, showRecipients: boolean): string {
+  return showRecipients ? message.to.map(({ name }) => name).join("; ") || "(No recipients)" : message.from.name;
+}
+
 function MessageRow({
   message,
   state,
@@ -43,7 +47,7 @@ function MessageRow({
   onToggleFlag: () => void;
   onDelete: () => void;
 }): ReactElement {
-  const title = showRecipients ? message.to.map(({ name }) => name).join("; ") || "(No recipients)" : message.from.name;
+  const title = rowName(message, showRecipients);
   const preview = plainText(message.body);
   return (
     <div
@@ -139,7 +143,18 @@ export function MessageList({
         aria-label={label}
         items={messages}
         getKey={(message) => message.id}
-        getLabel={(message) => `${message.from.name}, ${message.subject}`}
+        getLabel={(message) =>
+          [
+            rowName(message, showRecipients),
+            message.subject || "(No subject)",
+            !message.read && "Unread",
+            message.flagged && "Flagged",
+            message.attachments.length > 0 && "Has attachments",
+            message.priority === "high" && "High importance",
+          ]
+            .filter(Boolean)
+            .join(", ")
+        }
         selectionMode="extended"
         selectionEntry={platform === "phone" ? "edge" : "always"}
         selectedKeys={selectedKeys}

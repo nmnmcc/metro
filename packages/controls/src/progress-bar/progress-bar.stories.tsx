@@ -67,6 +67,20 @@ export const Paused: Story = {
   },
 };
 
+/** A paused wait keeps its unknown progress and rests the dots. */
+export const PausedIndeterminate: Story = {
+  args: { indeterminate: true, paused: true },
+  play: async ({ canvas, canvasElement }) => {
+    const bar = canvas.getByRole("progressbar", { name: "Uploading photos" });
+    await expect(bar).not.toHaveAttribute("value");
+    await expect(bar).toHaveAttribute("aria-valuetext", "Paused");
+    const dots = canvasElement.querySelector(".metro-progress-bar-dots");
+    if (!dots) throw new Error("Missing paused progress dots");
+    await expect(getComputedStyle(dots).opacity).toBe("0.5");
+    await expect(dots.getAnimations({ subtree: true })).toHaveLength(0);
+  },
+};
+
 /** Error: the fill is hidden; nearby text says what went wrong. */
 export const ErrorState: Story = {
   args: { error: true, "aria-describedby": "upload-error" },

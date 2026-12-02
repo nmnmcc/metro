@@ -1,4 +1,5 @@
 import { classes, useMetroPlatform } from "@nmnmcc/metro-core";
+import { matchRanges } from "@ui-sdk/core/text-match";
 import {
   Autocomplete,
   AutocompleteContent,
@@ -169,7 +170,7 @@ export function SuggestField({
         {...(readOnly !== undefined && { readOnly })}
         {...(disabled !== undefined && { disabled })}
       >
-        <div ref={setAnchor} className="metro-text-field-frame" data-invalid={error ? true : undefined}>
+        <div ref={setAnchor} className="metro-text-field-frame" data-invalid={ids.error ? true : undefined}>
           <AutocompleteInput
             {...input}
             {...(style !== undefined && { style })}
@@ -177,7 +178,7 @@ export function SuggestField({
             id={ids.control}
             type="search"
             enterKeyHint="search"
-            aria-invalid={error ? true : input["aria-invalid"]}
+            aria-invalid={ids.error ? true : input["aria-invalid"]}
             aria-describedby={ids.describedBy}
             aria-labelledby={ids.label ?? input["aria-labelledby"]}
             className={classes("metro-text-field-input", inputClass)}
@@ -262,16 +263,16 @@ function suggestItems(
   ));
 }
 
-/** Splits `text` around the first case-insensitive match of `query`, so the typed part stands out. */
+/** Highlights the first localized match in the original text. */
 export function highlightMatch(text: string, query: string): ReactNode {
-  const needle = query.trim().toLocaleLowerCase();
-  const at = needle ? text.toLocaleLowerCase().indexOf(needle) : -1;
-  if (at < 0) return text;
+  const [match] = matchRanges(text, query.trim(), "contains");
+  if (!match) return text;
+  const { start, end } = match;
   return (
     <>
-      {text.slice(0, at)}
-      <span className="metro-suggest-hit">{text.slice(at, at + needle.length)}</span>
-      {text.slice(at + needle.length)}
+      {text.slice(0, start)}
+      <span className="metro-suggest-hit">{text.slice(start, end)}</span>
+      {text.slice(end)}
     </>
   );
 }

@@ -14,6 +14,25 @@ export type NetworkId = "friendly" | "chirp" | "workline";
 export type AccountId = "mailbox" | NetworkId;
 export type PhotoName = Parameters<typeof photo>[0];
 
+export const photoDescriptions: Record<PhotoName, string> = {
+  architecture: "Close-up of modern steps",
+  city: "City skyline on a bright day",
+  coast: "Turquoise waves breaking against a rocky coastline",
+  concert: "Crowd gathered at a concert",
+  desert: "Sand dunes in a desert",
+  flowers: "Flowers seen up close",
+  forest: "Evergreen trees in a misty forest",
+  interior: "Room with modern furniture",
+  mountain: "Hiker overlooking a mountain landscape at sunset",
+  night: "Aerial view of the city at night",
+  ocean: "Deep blue waves on the ocean",
+  rain: "Lake seen through a rain-streaked window",
+  record: "Vinyl record spinning on a turntable",
+  storm: "Lightning across the sky",
+  studio: "Audio engineer working in a recording studio",
+  sunrise: "Golden sunrise over the ocean",
+};
+
 const loadedAt = Date.now();
 
 function ago(minutes: number): number {
@@ -542,7 +561,7 @@ export const myPosts: readonly Post[] = [
     likes: 34,
     comments: [
       { id: "m2c1", author: "sofiamoreno", text: "Gorgeous framing.", at: ago(2200) },
-      { id: "m2c2", author: "meitan", text: "Take me with you next time!", at: ago(2100) },
+      { id: "m2c2", author: "meitan", text: "Take me with you next time!", at: ago(30) },
     ],
   }),
   post("m3", "me", "workline", 9000, "Proud of the team: our redesign launched today. Thank you all.", { likes: 48 }),
@@ -563,7 +582,7 @@ export interface Notification {
 
 export const notifications: readonly Notification[] = [
   { id: "n1", actor: "meitan", text: "commented on your photo.", network: "friendly", at: ago(30), post: "m2" },
-  { id: "n2", actor: "marcusreed", text: "mentioned you in an update.", network: "chirp", at: ago(60), post: "p2" },
+  { id: "n2", actor: "marcusreed", text: "mentioned you in an update.", network: "chirp", at: ago(45), post: "p2" },
   { id: "n3", actor: "sofiamoreno", text: "likes your photo.", network: "friendly", at: ago(180), post: "m2" },
   {
     id: "n4",

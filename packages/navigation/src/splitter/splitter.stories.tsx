@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import type { CSSProperties } from "react";
 import { expect, fireEvent, fn } from "storybook/test";
 
 import { Splitter } from "./splitter.js";
@@ -7,10 +8,14 @@ import type { SplitterProps } from "./splitter.js";
 
 const paneStyle = { minInlineSize: 0, overflow: "auto", padding: 20 } as const;
 
-function TwoPanes({ dir, ...props }: Partial<SplitterProps> & { dir?: "ltr" | "rtl" }) {
+function TwoPanes({
+  dir,
+  containerStyle,
+  ...props
+}: Partial<SplitterProps> & { dir?: "ltr" | "rtl"; containerStyle?: CSSProperties }) {
   const [split, setSplit] = useState(props.defaultValue ?? 40);
   return (
-    <div dir={dir} style={{ display: "flex", inlineSize: 1000, blockSize: 300 }} data-container="">
+    <div dir={dir} style={{ display: "flex", inlineSize: 1000, blockSize: 300, ...containerStyle }}>
       <section id="list-pane" aria-label="Reading List" style={{ ...paneStyle, flex: `0 0 ${split}%` }}>
         Saved items
       </section>
@@ -76,6 +81,9 @@ export const Keyboard: Story = {
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
     await userEvent.keyboard("{Enter}");
     await expect(splitter).toHaveAttribute("aria-valuenow", "20");
+    fireEvent.keyDown(splitter, { key: "Enter", repeat: true });
+    await userEvent.keyboard("{Home}");
+    await expect(splitter).toHaveAttribute("aria-valuenow", "20");
     await userEvent.keyboard("{Enter}");
     await expect(splitter).toHaveAttribute("aria-valuenow", "30");
   },
@@ -92,10 +100,15 @@ export const RightToLeft: Story = {
   },
 };
 
-/** Dragging the bar follows the pointer: 100 px of a 1000 px container is 10%. */
+/** Dragging the bar by 100 px gives the pane another 10% of the container's 1000 px content width. */
 export const Drag: Story = {
   args: { onValueChange: fn() },
-  render: (args) => <TwoPanes {...(args.onValueChange ? { onValueChange: args.onValueChange } : {})} />,
+  render: (args) => (
+    <TwoPanes
+      {...(args.onValueChange ? { onValueChange: args.onValueChange } : {})}
+      containerStyle={{ boxSizing: "content-box", borderInline: "4px solid transparent", paddingInline: 24 }}
+    />
+  ),
   play: async ({ args, canvas }) => {
     const splitter = canvas.getByRole("separator");
     const box = splitter.getBoundingClientRect();
@@ -108,6 +121,16 @@ export const Drag: Story = {
     await expect(splitter).toHaveAttribute("aria-valuenow", "50");
     await expect(splitter).not.toHaveAttribute("data-dragging");
     await expect(args.onValueChange).toHaveBeenLastCalledWith(50);
+
+    const start = splitter.getBoundingClientRect().left + box.width / 2;
+    fireEvent.pointerDown(splitter, { pointerId: 2, button: 0, isPrimary: true, clientX: start, clientY: y });
+    fireEvent.pointerMove(splitter, { pointerId: 2, clientX: start - 100, clientY: y });
+    await expect(splitter).toHaveAttribute("aria-valuenow", "40");
+    fireEvent.lostPointerCapture(splitter, { pointerId: 2 });
+    await expect(splitter).not.toHaveAttribute("data-dragging");
+    await expect(splitter).toHaveAttribute("aria-valuenow", "50");
+    fireEvent.pointerMove(splitter, { pointerId: 2, clientX: start + 100, clientY: y });
+    await expect(splitter).toHaveAttribute("aria-valuenow", "50");
   },
 };
 

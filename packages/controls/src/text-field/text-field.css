@@ -14,7 +14,7 @@
   .metro-text-field-frame:hover {
     border-color: var(--metro-input-hover-border);
   }
-  /* A focused text box shows its caret on the focus surface and border; Metro draws no focus rectangle around it. */
+  /* A focused text box shows its caret on the focus surface and border. */
   .metro-text-field-frame:focus-within {
     border-color: var(--metro-input-hover-border);
     background: var(--metro-input-focus);
@@ -34,8 +34,10 @@
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
     appearance: none;
   }
-  .metro-text-field-input:focus-visible {
-    outline: none;
+  .metro-text-field-frame > .metro-text-field-input:focus-visible,
+  .metro-text-field-frame > .metro-text-field-button:focus-visible {
+    outline: 2px dotted currentColor;
+    outline-offset: -3px;
   }
   .metro-text-field-input::placeholder {
     color: var(--metro-input-placeholder);
@@ -62,7 +64,8 @@
     );
     overflow-wrap: anywhere;
   }
-  .metro-field[data-disabled] .metro-text-field-frame {
+  .metro-field[data-disabled] .metro-text-field-frame,
+  .metro-text-field-frame:has(> .metro-text-field-input:disabled) {
     border-color: var(--metro-disabled);
     color: var(--metro-disabled);
     background: transparent;
@@ -92,6 +95,10 @@
   .metro-text-field-button:disabled {
     color: var(--metro-disabled);
     cursor: default;
+  }
+  .metro-text-field-frame:not(:focus-within) > .metro-text-field-clear,
+  .metro-text-field-clear:disabled {
+    display: none;
   }
   @media (hover: hover) {
     .metro-text-field-button:hover:not(:active, :disabled, [aria-pressed="true"]) {
@@ -144,6 +151,9 @@
     }
     .metro-text-field-frame:focus-within {
       border-color: Highlight;
+    }
+    .metro-text-field-frame[data-invalid] {
+      border-style: dashed;
     }
   }
 }

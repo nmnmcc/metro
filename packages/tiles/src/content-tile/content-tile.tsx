@@ -56,14 +56,16 @@ export function ContentTile({
       {...(selected === undefined ? {} : { "data-selected": selected })}
       className={classes("metro-target", "metro-content-tile", className)}
     >
-      {media && <span className="metro-content-tile-media">{media}</span>}
+      {media || typeof media === "number" || typeof media === "bigint" ? (
+        <span className="metro-content-tile-media">{media}</span>
+      ) : null}
       <span className="metro-content-tile-caption">
         <Text textStyle="subtitle">{title}</Text>
-        {description && (
+        {description || typeof description === "number" || typeof description === "bigint" ? (
           <Text textStyle="caption" muted>
             {description}
           </Text>
-        )}
+        ) : null}
       </span>
       {children}
       {selected && (

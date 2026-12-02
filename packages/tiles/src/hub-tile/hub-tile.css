@@ -11,6 +11,7 @@
     display: inline-block;
     flex: none;
     inline-size: var(--metro-hub-tile-inline);
+    max-inline-size: 100%;
     block-size: var(--metro-hub-tile-block);
     margin: 0;
     padding: 0;
@@ -27,6 +28,9 @@
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  .metro-hub-tile[aria-disabled="true"] {
+    cursor: default;
   }
   .metro-hub-tile[data-size="small"] {
     --metro-hub-tile-inline: calc(99 * var(--metro-wp));
@@ -91,6 +95,19 @@
     block-size: 100%;
     object-fit: cover;
   }
+  .metro-hub-tile-front-label {
+    display: block;
+    align-content: safe end;
+    block-size: 100%;
+    padding: calc(10 * var(--metro-wp));
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
+  }
+  .metro-hub-tile[data-size="small"] .metro-hub-tile-front-label {
+    font-size: var(--metro-caption-size);
+    line-height: var(--metro-caption-leading);
+  }
   .metro-hub-tile-back {
     --metro-hub-tile-message-inset: calc(10 * var(--metro-wp));
     --metro-hub-tile-back-gap: calc(6 * var(--metro-wp));
@@ -104,7 +121,7 @@
   }
   .metro-hub-tile-notification {
     margin-block: calc(8 * var(--metro-wp)) var(--metro-hub-tile-back-gap);
-    margin-inline-start: calc(8 * var(--metro-wp));
+    margin-inline: calc(8 * var(--metro-wp));
     overflow: hidden;
     font: 400 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font);
     text-overflow: ellipsis;
@@ -126,7 +143,7 @@
   }
   .metro-hub-tile-back-title {
     margin-block: 0 var(--metro-hub-tile-back-gap);
-    margin-inline-start: calc(10 * var(--metro-wp));
+    margin-inline: calc(10 * var(--metro-wp));
     overflow: hidden;
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     text-overflow: ellipsis;

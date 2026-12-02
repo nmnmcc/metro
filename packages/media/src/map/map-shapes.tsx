@@ -5,6 +5,9 @@ import { useMapContext } from "./context.js";
 import { areaFeature, lineFeature } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
 import { layerSource, useGeoJsonLayers, useLayerId } from "./map-layers.js";
+import type { ShapeData } from "./map-layers.js";
+
+const EMPTY_SHAPE: ShapeData = { type: "FeatureCollection", features: [] };
 
 export interface MapLineProps {
   /** Points along the line. */
@@ -57,7 +60,7 @@ export function MapLine({
         line,
       ]
     : [line];
-  useGeoJsonLayers(context, layerId, lineFeature(path), layers);
+  useGeoJsonLayers(context, layerId, path.length < 2 ? EMPTY_SHAPE : lineFeature(path), layers);
   return label && context.status !== "loading" ? (
     <ShapeLabel text={label} unavailable={context.status !== "ready"} />
   ) : null;

@@ -165,12 +165,21 @@ function slug(text: string): string {
 export function addMyTopic(name: string): MyTopic | undefined {
   const trimmed = name.trim().replaceAll(/\s+/gu, " ").slice(0, 60);
   if (!trimmed) return undefined;
-  const known = topics.find((topic) => topic.name.toLocaleLowerCase("en") === trimmed.toLocaleLowerCase("en"));
+  const normalized = trimmed.toLocaleLowerCase("en");
+  const known = topics.find((topic) => topic.name.toLocaleLowerCase("en") === normalized);
+  const currentTopics = myTopics.get();
+  const existing = currentTopics.find((topic) =>
+    known ? topic.id === known.id : topic.name.toLocaleLowerCase("en") === normalized,
+  );
+  if (existing) return existing;
+  const base = `custom-${slug(trimmed)}`;
+  let id = base;
+  for (let suffix = 2; currentTopics.some((topic) => topic.id === id); suffix += 1) {
+    id = `${base}-${suffix}`;
+  }
   const topic: MyTopic = known
     ? { id: known.id, name: known.name, keywords: known.keywords }
-    : { id: `custom-${slug(trimmed)}`, name: trimmed, keywords: [] };
-  const existing = myTopics.get().find((item) => item.id === topic.id);
-  if (existing) return existing;
+    : { id, name: trimmed, keywords: [] };
   myTopics.set((current) => [...current, topic]);
   return topic;
 }
@@ -220,7 +229,9 @@ export interface Edition {
   readonly version: number;
 }
 
-const edition = createStore<Edition>({ loading: true, updatedAt: Date.now(), version: 0 });
+/** The sample articles have fixed publication times throughout the session. */
+export const editionPublishedAt = Date.now();
+const edition = createStore<Edition>({ loading: true, updatedAt: editionPublishedAt, version: 0 });
 let pending: ReturnType<typeof setTimeout> | undefined;
 
 /** Fetches the edition again. The sample content is local, so this only simulates the network wait. */

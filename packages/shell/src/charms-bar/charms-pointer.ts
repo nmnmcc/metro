@@ -27,20 +27,23 @@ export function nextCharmsState(
   point: Point,
   viewport: Viewport,
   dir: "ltr" | "rtl",
+  barWidth: number = CHARMS_WIDTH,
 ): CharmsPointerState {
   const fromEnd = distanceToEdge(point, "end", viewport, dir);
   const fromTop = distanceToEdge(point, "top", viewport, dir);
   const fromBottom = distanceToEdge(point, "bottom", viewport, dir);
-  const inCorner = fromEnd <= HOT_CORNER && (fromTop <= HOT_CORNER || fromBottom <= HOT_CORNER);
+  const inside = fromEnd >= 0 && fromEnd <= viewport.width && fromTop >= 0 && fromBottom >= 0;
+  const alongside = inside && fromEnd <= barWidth;
+  const inCorner = inside && fromEnd <= HOT_CORNER && (fromTop <= HOT_CORNER || fromBottom <= HOT_CORNER);
   switch (state.mode) {
     case "hidden":
       return inCorner ? { mode: "hint", corner: fromTop <= HOT_CORNER ? "top" : "bottom" } : state;
     case "hint": {
-      if (fromEnd > CHARMS_WIDTH) return { mode: "hidden" };
+      if (!alongside) return { mode: "hidden" };
       const travel = state.corner === "top" ? fromTop : fromBottom;
       return travel >= REVEAL_TRAVEL ? { mode: "open", pointer: true } : state;
     }
     case "open":
-      return state.pointer && fromEnd > CHARMS_WIDTH ? { mode: "hidden" } : state;
+      return state.pointer && !alongside ? { mode: "hidden" } : state;
   }
 }

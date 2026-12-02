@@ -5,24 +5,33 @@ import type { ReactElement } from "react";
 
 import { cityOrDefault } from "./cities.js";
 import { localTime } from "./forecast.js";
+import { usePreferences } from "./preferences.js";
 import { RouteLink } from "./route-link.js";
 import { goBack, mapLayers } from "./routes.js";
 import type { Route } from "./routes.js";
 import { clock } from "./units.js";
-import { WeatherMap, boundsAround, place } from "./weather-map.js";
+import { TemperatureLegend, WeatherMap, boundsAround, place } from "./weather-map.js";
 
 const frames = 6;
+const frameInterval = 30 * 60_000;
+
+function frameTime(now: number, frame: number): number {
+  return now - (frames - 1 - frame) * frameInterval;
+}
 
 /** One map layer at a time around a place, with an animation loop for the moving layers. */
 export function MapsPage({ now, route }: { now: number; route: Extract<Route, { name: "maps" }> }): ReactElement {
   const city = cityOrDefault(route.id);
+  const { unit } = usePreferences();
   const reduced = usePrefersReducedMotion();
   const animated = route.layer !== "temperature";
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState(frames - 1);
   const layer = mapLayers.find((entry) => entry.id === route.layer) ?? mapLayers[0];
   const bounds = boundsAround(city, 44);
-  const time = localTime(city, now - (frames - 1 - frame) * 30 * 60_000);
+  const displayedFrame = animated ? frame : frames - 1;
+  const displayedTime = frameTime(now, displayedFrame);
+  const time = localTime(city, displayedTime);
   const running = playing && animated && !reduced;
 
   useEffect(() => {
@@ -57,19 +66,21 @@ export function MapsPage({ now, route }: { now: number; route: Extract<Route, { 
           </ul>
         </nav>
         <div className="wx-map-view">
-          <WeatherMap
-            layer={route.layer}
-            bounds={bounds}
-            now={now}
-            frame={animated ? frame - (frames - 1) : 0}
-            className="wx-map-large"
-            label={`${layer?.name ?? "Weather"} map around ${city.name} at ${clock(time.date)}`}
-          >
-            <span className="wx-map-pin wx-map-pin--label" style={place(bounds, city.lon, city.lat)}>
-              <span>{city.name}</span>
-            </span>
-          </WeatherMap>
-          {animated && (
+          <div className="wx-map-stage">
+            <WeatherMap
+              layer={route.layer}
+              bounds={bounds}
+              now={displayedTime}
+              frame={displayedFrame - (frames - 1)}
+              className="wx-map-large"
+              label={`${layer?.name ?? "Weather"} map around ${city.name} at ${clock(time.date)}`}
+            >
+              <span className="wx-map-pin wx-map-pin--label" style={place(bounds, city.lon, city.lat)}>
+                <span>{city.name}</span>
+              </span>
+            </WeatherMap>
+          </div>
+          {animated ? (
             <div className="wx-map-timeline">
               <button
                 type="button"
@@ -77,7 +88,7 @@ export function MapsPage({ now, route }: { now: number; route: Extract<Route, { 
                 aria-label={running ? "Pause" : "Play"}
                 title={running ? "Pause" : "Play"}
                 disabled={reduced}
-                onClick={() => setPlaying(!playing)}
+                onClick={() => setPlaying((current) => !current)}
               >
                 {running ? <RiPauseFill aria-hidden="true" /> : <RiPlayFill aria-hidden="true" />}
               </button>
@@ -88,15 +99,19 @@ export function MapsPage({ now, route }: { now: number; route: Extract<Route, { 
                 max={frames - 1}
                 value={frame}
                 formatValue={(value) =>
-                  value === frames - 1 ? "Now" : clock(localTime(city, now - (frames - 1 - value) * 30 * 60_000).date)
+                  value === frames - 1 ? "Now" : clock(localTime(city, frameTime(now, value)).date)
                 }
                 onValueChange={(value) => {
                   setPlaying(false);
                   setFrame(value);
                 }}
               />
-              <output className="wx-map-time">{frame === frames - 1 ? "Now" : clock(time.date)}</output>
+              <span className="wx-map-time" aria-hidden="true">
+                {frame === frames - 1 ? "Now" : clock(time.date)}
+              </span>
             </div>
+          ) : (
+            <TemperatureLegend unit={unit} />
           )}
         </div>
       </div>

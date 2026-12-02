@@ -6,7 +6,7 @@ import { useEvent } from "./use-event.js";
 /** Options for `usePressAndHold`. */
 export interface PressAndHoldOptions {
   /** Runs once the pointer has been held without moving. */
-  onHold: (point: { x: number; y: number; pointerType: string }) => void;
+  onHold: (point: { x: number; y: number; pointerType: string; pointerId: number }) => void;
   /** Hold duration in ms (Metro press-and-hold engages after roughly 0.5–1 s). */
   delay?: number;
   /** Movement (CSS px) that cancels the hold, matching the 2.7 mm tap/pan threshold. */
@@ -18,11 +18,16 @@ export interface PressAndHoldOptions {
 export interface PressAndHold {
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerUp: () => void;
-  onPointerCancel: () => void;
-  onPointerLeave: () => void;
+  onPointerUp: (event?: { pointerId: number }) => void;
+  onPointerCancel: (event?: { pointerId: number }) => void;
+  onPointerLeave: (event?: { pointerId: number }) => void;
   /** Blocks the click that follows a completed hold. */
-  onClickCapture: (event: { preventDefault: () => void; stopPropagation: () => void }) => void;
+  onClickCapture: (event: {
+    detail?: number;
+    nativeEvent?: Event;
+    preventDefault: () => void;
+    stopPropagation: () => void;
+  }) => void;
 }
 
 /**
@@ -37,39 +42,62 @@ export function usePressAndHold({
   disabled = false,
 }: PressAndHoldOptions): PressAndHold {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const origin = useRef<{ x: number; y: number } | null>(null);
-  const held = useRef(false);
+  const origin = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const held = useRef<number | null>(null);
+  const tracking = useRef<AbortController | null>(null);
   const notifyHold = useEvent(onHold);
-  const cancel = useCallback((): void => {
+  const cancel = useCallback((event?: { pointerId: number }): void => {
+    if (event && origin.current?.pointerId !== event.pointerId) return;
     clearTimeout(timer.current);
     origin.current = null;
+    tracking.current?.abort();
+    tracking.current = null;
   }, []);
   // Drop a pending hold when the target becomes disabled or unmounts.
   useLayoutEffect(() => (disabled ? undefined : cancel), [cancel, disabled]);
 
   return {
     onPointerDown: (event) => {
-      held.current = false;
-      if (disabled || event.pointerType === "mouse" || !event.isPrimary) return;
-      const point = { x: event.clientX, y: event.clientY, pointerType: event.pointerType };
+      if (!event.isPrimary || event.button !== 0) return;
+      const { pointerId, pointerType } = event;
+      if (held.current === pointerId || pointerType === "mouse") held.current = null;
+      if (disabled || origin.current || (pointerType !== "touch" && pointerType !== "pen")) return;
+      const point = { x: event.clientX, y: event.clientY, pointerType, pointerId };
       origin.current = point;
-      clearTimeout(timer.current);
+      const controller = new AbortController();
+      tracking.current = controller;
+      event.currentTarget.ownerDocument.defaultView?.addEventListener("blur", () => cancel(), {
+        signal: controller.signal,
+      });
       timer.current = setTimeout(() => {
-        held.current = true;
-        origin.current = null;
+        cancel();
+        held.current = pointerId;
         notifyHold(point);
       }, delay);
     },
     onPointerMove: (event) => {
       const start = origin.current;
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > tolerance) cancel();
+      if (
+        start?.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > tolerance
+      )
+        cancel(event);
     },
     onPointerUp: cancel,
-    onPointerCancel: cancel,
+    onPointerCancel: (event) => {
+      cancel(event);
+      if (!event || held.current === event.pointerId) held.current = null;
+    },
     onPointerLeave: cancel,
     onClickCapture: (event) => {
-      if (!held.current) return;
-      held.current = false;
+      const pointer = event.nativeEvent;
+      if (
+        held.current === null ||
+        event.detail === 0 ||
+        (pointer && "pointerId" in pointer && pointer.pointerId !== held.current)
+      )
+        return;
+      held.current = null;
       event.preventDefault();
       event.stopPropagation();
     },

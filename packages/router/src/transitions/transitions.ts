@@ -13,6 +13,7 @@ export type MetroTransitionType = "metro-forward" | "metro-back";
 interface HistoryLocation {
   readonly pathname: string;
   readonly state: { readonly __TSR_index?: number };
+  readonly maskedLocation?: Pick<HistoryLocation, "state">;
 }
 
 /**
@@ -24,9 +25,9 @@ export function pageTransitionTypes(
   to: HistoryLocation,
 ): MetroTransitionType[] | false {
   if (!from || from.pathname === to.pathname) return false;
-  // TanStack Router stores the history position under this key in each entry's state.
-  const before = from.state["__TSR_index"] ?? 0;
-  const after = to.state["__TSR_index"] ?? 0;
+  // The visible URL owns the history position when TanStack Router masks a route.
+  const before = (from.maskedLocation ?? from).state["__TSR_index"] ?? 0;
+  const after = (to.maskedLocation ?? to).state["__TSR_index"] ?? 0;
   return [after < before ? "metro-back" : "metro-forward"];
 }
 

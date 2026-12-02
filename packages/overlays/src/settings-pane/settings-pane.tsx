@@ -133,6 +133,7 @@ export function SettingsPane({
             dialog.onClick?.(event);
           }}
           onClose={(event) => {
+            if (event.target !== event.currentTarget) return;
             onClose?.(event);
             dialog.onClose?.(event);
           }}

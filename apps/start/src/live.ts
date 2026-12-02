@@ -196,27 +196,34 @@ const live: Readonly<Record<string, readonly TileContent[]>> = {
   ],
 };
 
-export const badges: Readonly<Record<string, BadgeContent>> = {
-  mail: countBadge(4),
-};
-
+const mailBadge = countBadge(4);
 const started = Date.now();
 const cycle = { medium: true, wide: true, large: true } as const;
+
+const personal = new Set(["mail", "calendar", "people"]);
+
+/** Whether the personal content generated for this visit has been cleared. */
+export const liveUpdatesCleared = (clearedAt: number): boolean => clearedAt >= started;
+
+/** The Mail count is personal, just like the rest of the Mail updates. */
+export function liveBadge(id: string, enabled: boolean, clearedAt: number): BadgeContent | undefined {
+  return id === "mail" && enabled && !liveUpdatesCleared(clearedAt) ? mailBadge : undefined;
+}
 
 /** A tile's live queue, built as plain data so turning the tile off shows its default face. */
 export function liveQueue(id: string, enabled: boolean, clearedAt = 0): TileQueueState | undefined {
   const updates = live[id];
   if (!updates) return undefined;
-  const personal = id === "mail" || id === "calendar" || id === "people";
+  const privateUpdate = personal.has(id);
   return {
     notifications:
-      personal && started < clearedAt
+      privateUpdate && liveUpdatesCleared(clearedAt)
         ? []
         : updates.map((content, index) => ({
             key: `${id}-${index}`,
             content,
             deliveredAt: started - index,
-            private: personal,
+            private: privateUpdate,
           })),
     scheduled: [],
     cycle,
@@ -224,4 +231,4 @@ export function liveQueue(id: string, enabled: boolean, clearedAt = 0): TileQueu
   };
 }
 
-export const hasLiveContent = (id: string): boolean => id in live;
+export const hasLiveContent = (id: string): boolean => Object.hasOwn(live, id);

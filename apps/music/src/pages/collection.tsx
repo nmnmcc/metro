@@ -279,14 +279,11 @@ function AlbumsView({ sort, library }: { sort: CollectionSort; library: Library 
   const [selected, setSelected] = useState<readonly string[]>([]);
   const owned = collectionAlbums(library);
   const grouping = sortAlbums(owned, sort, library);
-  const picked = selected.flatMap((id) => {
-    const album = albums.get(id);
-    return album ? [album] : [];
-  });
+  const picked = owned.filter((album) => selected.includes(album.id));
   const artistIds = new Set(picked.map((album) => album.artistId));
   const selection: Selection = {
     trackIds: picked.flatMap((album) => album.tracks.map((track) => track.id)),
-    albumIds: selected,
+    albumIds: picked.map((album) => album.id),
     artistId: artistIds.size === 1 ? [...artistIds][0] : undefined,
   };
   useSelectionCommands(selection, () => setSelected([]));

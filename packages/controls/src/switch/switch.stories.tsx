@@ -85,8 +85,11 @@ export const Drag: Story = {
       await expect(args.onCheckedChange).toHaveBeenCalledTimes(1);
       await settled(canvasElement);
     });
-    await step("A drag back less than halfway keeps it on", async () => {
-      dragThumb(canvasElement, -14);
+    await step("A drag back to the midpoint keeps it on", async () => {
+      const track = switchTrack(canvasElement);
+      const thumb = track.querySelector<HTMLElement>(".metro-switch-thumb");
+      if (!thumb) throw new Error("No switch thumb");
+      dragThumb(canvasElement, (thumb.clientWidth - track.offsetWidth) / 2);
       await waitFor(() => expect(canvasElement.querySelector(".metro-switch")).not.toHaveAttribute("data-dragging"));
       await expect(control).toBeChecked();
       await expect(args.onCheckedChange).toHaveBeenCalledTimes(1);
@@ -252,6 +255,7 @@ export const ReadOnly: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     const control = canvas.getByRole("switch", { name: "Location services" });
     await expect(control).toHaveAttribute("aria-readonly", "true");
+    await expect(canvas.getByText("Location services")).toHaveStyle({ cursor: "default" });
     await userEvent.click(canvas.getByText("Location services"));
     await expect(control).toBeChecked();
     control.focus();

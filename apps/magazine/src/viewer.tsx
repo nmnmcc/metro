@@ -188,23 +188,25 @@ export function LivePage({
     };
   }, [root, highlights, notes, matches, current]);
 
-  const markers = useMemo(
-    () =>
-      new Map(
-        notes.map((note) => [
-          note.start,
-          <NoteMarker
-            key={note.id}
-            note={note}
-            open={openNote === note.id}
-            onOpenChange={(open) => onOpenNote(open ? note.id : null)}
-            onChange={(text) => onNoteChange(note.id, text)}
-            onDelete={() => onNoteDelete(note.id)}
-          />,
-        ]),
-      ),
-    [notes, openNote, onOpenNote, onNoteChange, onNoteDelete],
-  );
+  const markers = useMemo(() => {
+    const positions = new Map<number, ReactElement[]>();
+    for (const note of notes) {
+      const marker = (
+        <NoteMarker
+          key={note.id}
+          note={note}
+          open={openNote === note.id}
+          onOpenChange={(open) => onOpenNote(open ? note.id : null)}
+          onChange={(text) => onNoteChange(note.id, text)}
+          onDelete={() => onNoteDelete(note.id)}
+        />
+      );
+      const group = positions.get(note.start);
+      if (group) group.push(marker);
+      else positions.set(note.start, [marker]);
+    }
+    return positions;
+  }, [notes, openNote, onOpenNote, onNoteChange, onNoteDelete]);
 
   return (
     <section

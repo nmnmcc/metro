@@ -56,7 +56,8 @@ export interface MailBarProps {
   readonly syncing: boolean;
   readonly onPin: () => void;
   readonly onSync: () => void;
-  readonly onSelectAll: () => void;
+  readonly onSelectAll: (() => void) | undefined;
+  readonly onClearSelection: (() => void) | undefined;
   readonly onMove: () => void;
   readonly onDelete: (ids: readonly string[]) => void;
   readonly onJunk: () => void;
@@ -76,16 +77,23 @@ export function MailBar(props: MailBarProps): ReactElement {
   const sender = targets[0]?.from;
   const fromSender = sender ? list.filter((message) => message.from.address === sender.address) : [];
 
-  const selection: ReactNode[] = [
-    <AppBarButton
-      key="select-all"
-      label="Select all"
-      icon="select"
-      keepOpen
-      disabled={list.length === 0}
-      onClick={props.onSelectAll}
-    />,
-  ];
+  const selection: ReactNode[] = [];
+  if (props.onSelectAll)
+    selection.push(
+      <AppBarButton
+        key="select-all"
+        label="Select all"
+        icon="select"
+        keepOpen
+        disabled={list.length === 0}
+        onClick={props.onSelectAll}
+      />,
+    );
+  if (props.onClearSelection)
+    selection.push(
+      <AppBarButton key="clear" label="Clear selection" icon="close" onClick={props.onClearSelection} />,
+      <AppBarButton key="delete" label="Delete" icon="delete" onClick={() => props.onDelete(ids(targets))} />,
+    );
   if (targets.length > 0) {
     selection.push(<AppBarButton key="move" label="Move" icon="move" onClick={props.onMove} />);
     if (sender && fromSender.length > 0) {

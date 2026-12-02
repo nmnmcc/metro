@@ -1,4 +1,4 @@
-import { Rating, RouterLink } from "@nmnmcc/metro";
+import { RatingDisplay, RouterLink } from "@nmnmcc/metro";
 import { useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
@@ -25,7 +25,7 @@ export function PlacePage(): ReactElement {
         <div className="travel-place-info">
           <p className="travel-place-category">{`${singular} · ${place.category}`}</p>
           <div className="travel-place-rating">
-            <Rating readOnly average={place.rating} getAverageLabel={(value) => `Rated ${value} out of 5`} />
+            <RatingDisplay value={place.rating} className="travel-stars" />
             <span>{`${place.rating.toFixed(1)} · ${place.reviews.toLocaleString("en-US")} reviews`}</span>
           </div>
           <p className="travel-place-price">
@@ -64,7 +64,7 @@ export function PlacePage(): ReactElement {
           </RouterLink>
         </div>
         <div className="travel-place-map">
-          <MapArt destination={destination} places={[place]} compact />
+          <MapArt destination={destination} places={[place]} linkPins={false} />
         </div>
       </div>
       <PageBar />

@@ -85,17 +85,19 @@ export function MediaSlider({
     };
     document.addEventListener("pointerup", onRelease, true);
     document.addEventListener("pointercancel", onRelease, true);
+    input.addEventListener("lostpointercapture", onRelease);
     view?.addEventListener("blur", finish);
     return () => {
       document.removeEventListener("pointerup", onRelease, true);
       document.removeEventListener("pointercancel", onRelease, true);
+      input.removeEventListener("lostpointercapture", onRelease);
       view?.removeEventListener("blur", finish);
       finish();
     };
   }, [disabled, scrub, scrubbable]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (disabled) return;
+    if (disabled || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
     const forward = rtl ? "ArrowLeft" : "ArrowRight";
     const backward = rtl ? "ArrowRight" : "ArrowLeft";
@@ -128,7 +130,7 @@ export function MediaSlider({
       aria-valuetext={valueText}
       style={style}
       onPointerDown={(event) => {
-        if (!scrubbable || disabled || event.button !== 0 || pointer.current !== null) return;
+        if (!scrubbable || disabled || event.defaultPrevented || event.button !== 0 || pointer.current !== null) return;
         pointer.current = event.pointerId;
         scrub(true);
       }}

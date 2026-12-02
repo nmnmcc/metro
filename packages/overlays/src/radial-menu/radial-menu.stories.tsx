@@ -101,19 +101,24 @@ export const DialRing: Story = {
   },
 };
 
-/** Presses and releases the pointer at the middle of `element` once the ring has settled. */
-async function tap(element: HTMLElement): Promise<void> {
+/** Measures the middle of `element` once the ring has settled. */
+async function pointOf(element: HTMLElement): Promise<{ clientX: number; clientY: number }> {
   const menu = element.closest(".metro-radial-menu");
   await waitFor(() => expect(menu?.getAnimations({ subtree: true }) ?? []).toHaveLength(0));
   const box = element.getBoundingClientRect();
-  const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  return { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+}
+
+/** Presses and releases the pointer at the middle of `element`. */
+async function tap(element: HTMLElement): Promise<void> {
+  const coords = await pointOf(element);
   await userEvent.pointer([
     { keys: "[MouseLeft>]", target: element, coords },
     { keys: "[/MouseLeft]", target: element, coords },
   ]);
 }
 
-/** Tap a wedge to run it; a press outside the ring closes it. Disabled wedges do nothing. */
+/** Tap a wedge to run it; a press outside the ring closes it. Disabled wedges and canceled drags do nothing. */
 export const Pointer: Story = {
   args: { defaultOpen: true },
   play: async ({ canvas }) => {
@@ -121,12 +126,30 @@ export const Pointer: Story = {
     await expect(copy).toHaveAttribute("aria-disabled", "true");
     await tap(copy);
     await expect(canvas.getByRole("menu")).toBeInTheDocument();
-    await tap(canvas.getByRole("menuitem", { name: "Undo" }));
+    const undo = canvas.getByRole("menuitem", { name: "Undo" });
+    const coords = await pointOf(undo);
+    const outside = { clientX: coords.clientX - 200, clientY: coords.clientY + 200 };
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: undo, coords },
+      { target: undo, coords: outside },
+      { keys: "[/MouseLeft]", target: undo, coords: outside },
+    ]);
+    await expect(onUndo).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("menu")).toBeInTheDocument();
+    await tap(undo);
     await expect(onUndo).toHaveBeenCalledOnce();
     await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
+    const note = canvas.getByRole("textbox", { name: "Note" });
+    note.focus();
     await tap(canvas.getByRole("button", { name: "Text formatting" }));
     await canvas.findByRole("menu");
-    await userEvent.click(canvas.getByRole("textbox", { name: "Note" }));
+    await expect(note).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
+    await expect(note).toHaveFocus();
+    await tap(canvas.getByRole("button", { name: "Text formatting" }));
+    await canvas.findByRole("menu");
+    await userEvent.click(note);
     await waitFor(() => expect(canvas.queryByRole("menu")).toBeNull());
   },
 };
@@ -156,6 +179,8 @@ export const Children: Story = {
     await userEvent.keyboard("{Enter}");
     await canvas.findByRole("menu", { name: "Font color" });
     await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Red" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("menuitem", { name: "More Font color options" })).toHaveFocus());
   },
 };
 

@@ -19,6 +19,7 @@ import {
 } from "./shaders.js";
 
 export type ToolId = "oil" | "watercolor" | "pastel" | "pencil" | "knife" | "eraser";
+type WetTool = "oil" | "watercolor";
 
 export interface Brush {
   readonly tool: ToolId;
@@ -68,6 +69,7 @@ interface WetInfo {
   readonly rect: Rect | null;
   readonly remaining: number;
   readonly span: number;
+  readonly tool: WetTool;
 }
 
 interface PixelEntry {
@@ -98,16 +100,6 @@ const wetCodes: Record<ToolId, number> = { oil: 0, watercolor: 1, pastel: 3, pen
 const UNDO_BUDGET = 900 * 1024 * 1024;
 const BLEED = 24;
 const MAGIC = 0x50_4e_54_31;
-
-const paperCache = new Map<PaperTexture, Uint8Array<ArrayBuffer>>();
-
-function paperPixels(texture: PaperTexture): Uint8Array<ArrayBuffer> {
-  const cached = paperCache.get(texture);
-  if (cached) return cached;
-  const pixels = generatePaper(texture);
-  paperCache.set(texture, pixels);
-  return pixels;
-}
 
 export function isTool(value: unknown): value is ToolId {
   return typeof value === "string" && tools.has(value);
@@ -162,6 +154,7 @@ export interface EngineOptions {
   readonly height: number;
   readonly paper: Paper;
   readonly onStatus: (status: EngineStatus) => void;
+  readonly onContextLost?: () => void;
 }
 
 /**
@@ -175,6 +168,7 @@ export class PaintEngine {
   readonly #gl: WebGL2RenderingContext;
   readonly #canvas: HTMLCanvasElement;
   readonly #onStatus: (status: EngineStatus) => void;
+  readonly #onContextLost: (() => void) | undefined;
   readonly #programs: {
     wet: Program;
     dry: Program;
@@ -204,13 +198,14 @@ export class PaintEngine {
   #readType: number;
 
   #brush: Brush = { tool: "oil", color: [0.1, 0.2, 0.6], size: 40 };
+  #nextBrush = this.#brush;
   #dryingSeconds = 15;
   #queue: Segment[] = [];
   #points: InputPoint[] = [];
   #stroking = false;
   #strokeLength = 0;
   #strokeRect: Rect | null = null;
-  #strokeWetBefore: WetInfo = { rect: null, remaining: 0, span: 1 };
+  #strokeWetBefore: WetInfo = { rect: null, remaining: 0, span: 1, tool: "watercolor" };
   #strokeWetCopied = false;
   #pending: PendingStroke | null = null;
   #pendingTimer = 0;
@@ -221,6 +216,7 @@ export class PaintEngine {
   #wetRect: Rect | null = null;
   #wetUntil = 0;
   #wetSpan = 1;
+  #wetTool: WetTool = "watercolor";
   #dryingUntil = 0;
   #raf = 0;
   #last = 0;
@@ -236,6 +232,7 @@ export class PaintEngine {
     this.width = options.width;
     this.height = options.height;
     this.#onStatus = options.onStatus;
+    this.#onContextLost = options.onContextLost;
     this.#paper = options.paper;
     const program = (fragment: string, vertex = docVertex): Program => createProgram(gl, vertex, fragment);
     this.#programs = {
@@ -290,9 +287,11 @@ export class PaintEngine {
     }
   }
 
-  #lost = (event: Event): void => {
-    event.preventDefault();
+  #lost = (): void => {
     this.#disposed = true;
+    cancelAnimationFrame(this.#raf);
+    clearTimeout(this.#pendingTimer);
+    this.#onContextLost?.();
   };
 
   dispose(): void {
@@ -315,8 +314,9 @@ export class PaintEngine {
       gl.deleteTexture(texture);
     }
     gl.deleteVertexArray(this.#vao);
+    for (const entry of this.#undo) this.#release(entry);
     this.#undo = [];
-    this.#redo = [];
+    this.#discardRedo();
   }
 
   get paper(): Paper {
@@ -326,6 +326,11 @@ export class PaintEngine {
   // Settings
 
   setBrush(brush: Brush): void {
+    this.#nextBrush = brush;
+  }
+
+  #pickUpBrush(): void {
+    const brush = this.#nextBrush;
     if (
       brush.tool !== this.#brush.tool ||
       brush.color[0] !== this.#brush.color[0] ||
@@ -339,8 +344,14 @@ export class PaintEngine {
 
   /** Seconds a watercolor wash takes to dry; oil takes about eight times as long. `Infinity` keeps paint wet. */
   setDryingTime(seconds: number): void {
+    if (seconds === this.#dryingSeconds) return;
     this.#dryingSeconds = seconds;
-    if (this.#wetRect) this.#wetUntil = performance.now() + this.#spanFor("watercolor");
+    if (this.#wetRect) {
+      const now = performance.now();
+      const fraction = Number.isFinite(this.#wetSpan) ? Math.max(0, (this.#wetUntil - now) / this.#wetSpan) : 1;
+      this.#wetSpan = this.#spanFor(this.#wetTool);
+      this.#wetUntil = Number.isFinite(this.#wetSpan) ? now + this.#wetSpan * fraction : Infinity;
+    }
     this.#schedule();
   }
 
@@ -368,7 +379,7 @@ export class PaintEngine {
     gl.bindTexture(gl.TEXTURE_2D, next);
     gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, PAPER_TILE, PAPER_TILE);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PAPER_TILE, PAPER_TILE, gl.RGBA, gl.UNSIGNED_BYTE, paperPixels(texture));
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PAPER_TILE, PAPER_TILE, gl.RGBA, gl.UNSIGNED_BYTE, generatePaper(texture));
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -419,20 +430,15 @@ export class PaintEngine {
   // Strokes
 
   begin(point: InputPoint): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#stroking) return;
     this.#settlePending();
-    this.#redo = [];
+    this.#pickUpBrush();
     this.#stroking = true;
     this.#points = [point];
     this.#strokeLength = 0;
     this.#strokeRect = null;
     this.#seed = Math.random() * 100;
-    const now = performance.now();
-    this.#strokeWetBefore = {
-      rect: this.#wetRect,
-      remaining: Math.max(0, this.#wetUntil - now),
-      span: this.#wetSpan,
-    };
+    this.#strokeWetBefore = this.#wetInfo();
     const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
     this.#blit(full, this.#layers.m, this.#checkpoint.m);
     this.#blit(full, this.#layers.b, this.#checkpoint.b);
@@ -477,6 +483,7 @@ export class PaintEngine {
     this.#process();
     const rect = unionRect(unionRect(this.#strokeRect, this.#strokeWetBefore.rect), this.#wetRect);
     if (rect) {
+      this.#discardRedo();
       this.#pending = { rect, wetBefore: this.#strokeWetBefore, wetCopied: this.#strokeWetCopied };
       this.#pendingTimer = window.setTimeout(() => this.#settlePending(), 60);
       this.#changed();
@@ -548,7 +555,7 @@ export class PaintEngine {
     this.#dirty = true;
   }
 
-  #spanFor(tool: ToolId): number {
+  #spanFor(tool: WetTool): number {
     if (!Number.isFinite(this.#dryingSeconds)) return Infinity;
     return this.#dryingSeconds * 1000 * (tool === "oil" ? 8 : 1);
   }
@@ -632,14 +639,16 @@ export class PaintEngine {
     }
   }
 
-  #markWet(bounds: Rect, tool: ToolId): void {
+  #markWet(bounds: Rect, tool: WetTool): void {
     const grown = clampRect(padRect(bounds, BLEED), this.width, this.height);
+    const hadWet = this.#wetRect !== null;
     this.#wetRect = unionRect(this.#wetRect, grown);
     const span = this.#spanFor(tool);
     const until = performance.now() + span;
-    if (until >= this.#wetUntil) {
+    if (!hadWet || until > this.#wetUntil || (until === this.#wetUntil && tool === "oil")) {
       this.#wetUntil = until;
       this.#wetSpan = span;
+      this.#wetTool = tool;
     }
     this.#dryingUntil = 0;
   }
@@ -769,7 +778,6 @@ export class PaintEngine {
     const before = this.#capture(full, this.#layers, this.#wetRect !== null);
     this.#memory += before.bytes;
     this.#push({ kind: "pixels", rect: full, before, wetBefore: this.#wetInfo(), after: null, wetAfter: null });
-    this.#redo = [];
     this.#clearLayers(null);
     this.#wetRect = null;
     this.#wetUntil = 0;
@@ -782,6 +790,7 @@ export class PaintEngine {
       rect: this.#wetRect,
       remaining: Math.max(0, this.#wetUntil - performance.now()),
       span: this.#wetSpan,
+      tool: this.#wetTool,
     };
   }
 
@@ -804,9 +813,13 @@ export class PaintEngine {
 
   #push(entry: Entry): void {
     this.#undo.push(entry);
-    for (const dropped of this.#redo) this.#release(dropped);
-    this.#redo = [];
+    this.#discardRedo();
     this.#trim();
+  }
+
+  #discardRedo(): void {
+    for (const entry of this.#redo) this.#release(entry);
+    this.#redo = [];
   }
 
   #release(entry: Entry): void {
@@ -873,6 +886,7 @@ export class PaintEngine {
     }
     this.#wetRect = wet.rect;
     this.#wetSpan = wet.span;
+    this.#wetTool = wet.tool;
     this.#wetUntil = wet.rect ? performance.now() + wet.remaining : 0;
     this.#dryingUntil = 0;
     this.#dirty = true;
@@ -897,13 +911,16 @@ export class PaintEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const poll = (): void => {
-        if (gl.isContextLost() || !sync) {
-          resolve();
+        const status = sync && !gl.isContextLost() ? gl.clientWaitSync(sync, 0, 0) : gl.WAIT_FAILED;
+        if (status === gl.WAIT_FAILED) {
+          if (sync) gl.deleteSync(sync);
+          gl.deleteBuffer(buffer);
+          reject(new Error("Paint could not read the drawing surface."));
           return;
         }
-        if (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        if (status === gl.TIMEOUT_EXPIRED) {
           setTimeout(poll, 8);
           return;
         }
@@ -1033,9 +1050,12 @@ export class PaintEngine {
 
   #blit(rect: Rect, from: WebGLTexture, to: WebGLTexture): void {
     const gl = this.#gl;
+    // Creating a framebuffer changes both bindings, so resolve both targets before binding either.
+    const source = this.#target(from);
+    const destination = this.#target(to);
     gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.#target(from));
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.#target(to));
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destination);
     gl.blitFramebuffer(
       rect.x0,
       rect.y0,
@@ -1108,6 +1128,7 @@ export class PaintEngine {
 
   /** The painting as it looks, at full size. */
   async pixels(): Promise<ImageData> {
+    if (this.#disposed) throw new Error("Paint’s drawing surface is unavailable.");
     const gl = this.#gl;
     const texture = createTexture(gl, this.width, this.height, "byte", { linear: false });
     const target = createFramebuffer(gl, [texture]);
@@ -1128,6 +1149,7 @@ export class PaintEngine {
 
   /** Every layer, including wet paint, compressed for storage. */
   async serialize(): Promise<Blob> {
+    if (this.#disposed) throw new Error("Paint’s drawing surface is unavailable.");
     this.#settlePending();
     const gl = this.#gl;
     const parts = [0, 1, 2, 3].map(() => createTexture(gl, this.width, this.height, "byte", { linear: false }));
@@ -1154,13 +1176,20 @@ export class PaintEngine {
   }
 
   async load(blob: Blob): Promise<boolean> {
-    const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
-    const buffer = await new Response(stream).arrayBuffer();
+    let buffer: ArrayBuffer;
+    try {
+      const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+      buffer = await new Response(stream).arrayBuffer();
+    } catch {
+      return false;
+    }
     if (this.#disposed || buffer.byteLength < 16) return false;
     const header = new Uint32Array(buffer, 0, 4);
     if (header[0] !== MAGIC || header[1] !== this.width || header[2] !== this.height) return false;
+    if (header[3] !== 0 && header[3] !== 1) return false;
     const hasWet = header[3] === 1;
     const size = this.width * this.height * 4;
+    if (buffer.byteLength !== 16 + size * (hasWet ? 4 : 2)) return false;
     const chunk = (index: number): Uint8Array => new Uint8Array(buffer, 16 + index * size, size);
     const gl = this.#gl;
     const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
@@ -1179,16 +1208,20 @@ export class PaintEngine {
       gl.deleteTexture(t1);
     };
     unpack(0, 0, this.#layers.m, this.#layers.b);
-    if (hasWet && buffer.byteLength >= 16 + size * 4) {
+    if (hasWet) {
       unpack(2, 1, this.#layers.pig, this.#layers.state);
+      const pigment = chunk(2);
       const state = chunk(3);
       let x0 = this.width;
       let y0 = this.height;
       let x1 = 0;
       let y1 = 0;
+      let hasOil = false;
       for (let y = 0; y < this.height; y += 1) {
         for (let x = 0; x < this.width; x += 1) {
-          if ((state[(y * this.width + x) * 4] ?? 0) === 0) continue;
+          const index = (y * this.width + x) * 4;
+          if (!state[index] && !state[index + 1] && !pigment[index + 3]) continue;
+          if (state[index + 2]) hasOil = true;
           x0 = Math.min(x0, x);
           y0 = Math.min(y0, y);
           x1 = Math.max(x1, x + 1);
@@ -1197,7 +1230,8 @@ export class PaintEngine {
       }
       if (x1 > x0) {
         this.#wetRect = clampRect(padRect({ x0, y0, x1, y1 }, BLEED), this.width, this.height);
-        this.#wetSpan = this.#spanFor("watercolor");
+        this.#wetTool = hasOil ? "oil" : "watercolor";
+        this.#wetSpan = this.#spanFor(this.#wetTool);
         this.#wetUntil = performance.now() + this.#wetSpan;
       }
     }

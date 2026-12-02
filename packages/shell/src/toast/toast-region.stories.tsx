@@ -188,7 +188,12 @@ export const Swipe: Story = {
       // Synthetic input has no active pointer to capture.
     };
     try {
-      const press = { pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: 120 };
+      const press = { pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: 120, clientY: 20 };
+      fireEvent.pointerDown(body, press);
+      fireEvent.pointerMove(body, { ...press, clientX: 70, clientY: 100 });
+      await expect(getComputedStyle(toast).translate).toMatch(/^0px/u);
+      fireEvent.pointerCancel(body, { ...press, clientX: 70, clientY: 100 });
+
       fireEvent.pointerDown(body, press);
       fireEvent.pointerMove(body, { ...press, clientX: 80 });
       await waitFor(() => expect(getComputedStyle(toast).translate).toMatch(/^-40px/u));

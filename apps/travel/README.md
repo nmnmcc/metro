@@ -17,8 +17,8 @@ All destinations, fares, hotels and articles are invented sample content.
 
 ## Layouts
 
-- 80em and wider: hubs pan sideways on the wide grid (title baseline 100 px, content top 140 px, start margin 120 px).
-- Below 80em: sections stack and scroll down; below 48em (snapped, 320–500 px) everything is one column with 20 px margins.
+- At least 80em wide and 48rem tall: hubs pan sideways on the wide grid (title baseline 100 px, content top 140 px, start margin 120 px).
+- At smaller sizes: sections stack and scroll down; below 48em wide (snapped, 320–500 px) everything is one column with 20 px margins.
 - Phones (coarse pointer, narrower than 40em): phone page header and an always-present app bar whose menu holds the sections.
 
 ## Run

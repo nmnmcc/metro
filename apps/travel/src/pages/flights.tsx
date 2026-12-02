@@ -1,52 +1,51 @@
-import { Button, Combobox, DateRangePicker, Icon, ProgressBar, Radio, RadioGroup, Select } from "@nmnmcc/metro";
+import { Button, Combobox, DateRangePicker, Icon, Radio, RadioGroup, Select } from "@nmnmcc/metro";
+import type { DateRangeValue } from "@nmnmcc/metro";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactElement, SubmitEvent } from "react";
 
 import { PageBar } from "../bars.js";
 import { airportLabel, airports, cabinClasses, findAirport, formatDuration, searchFlights } from "../data/flights.js";
 import type { Airport, CabinClass, Flight } from "../data/flights.js";
+import { searchCount, searchDate, searchDates } from "../data/search.js";
 import { formatMoney, usePreferences } from "../preferences.js";
 import { EmptyState, TravelPage, field } from "./common.js";
 
 type SortKey = "price" | "depart" | "arrive" | "duration" | "stops" | "airline";
 
 export interface FlightSearch {
-  from?: string;
-  to?: string;
-  depart?: string;
-  ret?: string;
-  trip?: "round" | "one";
-  cabin?: CabinClass;
-  adults?: number;
-  sort?: SortKey;
+  from?: string | undefined;
+  to?: string | undefined;
+  depart?: string | undefined;
+  ret?: string | undefined;
+  trip?: "round" | "one" | undefined;
+  cabin?: CabinClass | undefined;
+  adults?: number | undefined;
+  sort?: SortKey | undefined;
 }
 
 const sortKeys: readonly SortKey[] = ["price", "depart", "arrive", "duration", "stops", "airline"];
-const isoDate = /^\d{4}-\d{2}-\d{2}$/u;
-
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
+const maxAdults = 9;
 
 export function validateFlightSearch(search: Record<string, unknown>): FlightSearch {
-  const result: FlightSearch = {};
-  const from = text(search["from"]);
-  const to = text(search["to"]);
-  const depart = text(search["depart"]);
-  const ret = text(search["ret"]);
-  if (from) result.from = from;
-  if (to) result.to = to;
-  if (depart && isoDate.test(depart)) result.depart = depart;
-  if (ret && isoDate.test(ret)) result.ret = ret;
-  if (search["trip"] === "one" || search["trip"] === "round") result.trip = search["trip"];
-  const cabin = cabinClasses.find((item) => item.value === search["cabin"]);
-  if (cabin) result.cabin = cabin.value;
-  const adults = Number(search["adults"]);
-  if (Number.isInteger(adults) && adults >= 1 && adults <= 9) result.adults = adults;
-  const sort = sortKeys.find((key) => key === search["sort"]);
-  if (sort) result.sort = sort;
-  return result;
+  const from = search["from"];
+  const to = search["to"];
+  const origin = typeof from === "string" ? findAirport(from) : undefined;
+  const destination = typeof to === "string" ? findAirport(to) : undefined;
+  const depart = searchDate(search["depart"])?.toString();
+  const ret = searchDate(search["ret"])?.toString();
+  const trip = search["trip"];
+  // The router merges validation into the URL input, so invalid fields need an explicit replacement.
+  return {
+    from: origin?.code,
+    to: destination?.code === origin?.code ? undefined : destination?.code,
+    depart,
+    ret: trip !== "one" && depart && ret && ret >= depart ? ret : undefined,
+    trip: trip === "one" || trip === "round" ? trip : undefined,
+    cabin: cabinClasses.find((item) => item.value === search["cabin"])?.value,
+    adults: searchCount(search["adults"], maxAdults),
+    sort: sortKeys.find((key) => key === search["sort"]),
+  };
 }
 
 function clock(minutes: number): string {
@@ -72,15 +71,16 @@ function sorted(flights: readonly Flight[], key: SortKey): readonly Flight[] {
 function AirportField({
   label,
   name,
-  defaultValue,
+  value,
+  onValueChange,
   error,
 }: {
   label: string;
   name: string;
-  defaultValue: string;
+  value: string;
+  onValueChange: (value: string) => void;
   error?: string | undefined;
 }): ReactElement {
-  const [value, setValue] = useState(defaultValue);
   const query = value.trim().toLowerCase();
   const suggestions = query
     ? airports.filter(
@@ -95,7 +95,7 @@ function AirportField({
       label={label}
       name={name}
       value={value}
-      onValueChange={setValue}
+      onValueChange={onValueChange}
       suggestions={suggestions.slice(0, 8)}
       getSuggestionText={airportLabel}
       getSuggestionKey={(airport) => airport.code}
@@ -107,6 +107,7 @@ function AirportField({
       )}
       suggestionsLabel={`${label} airports`}
       autoComplete="off"
+      required
       error={error}
     />
   );
@@ -121,17 +122,16 @@ const sortLabels: Readonly<Record<SortKey, string>> = {
   price: "Price",
 };
 
+function flightCriteria(search: FlightSearch): string {
+  return JSON.stringify([search.from, search.to, search.depart, search.ret, search.trip, search.cabin, search.adults]);
+}
+
 function Results({ search }: { search: FlightSearch }): ReactElement | null {
   const navigate = useNavigate({ from: "/flights" });
   const preferences = usePreferences();
   const from = search.from ? findAirport(search.from) : undefined;
   const to = search.to ? findAirport(search.to) : undefined;
-  const key = JSON.stringify([search.from, search.to, search.depart, search.trip, search.cabin, search.adults]);
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLoadedKey(key), 700);
-    return () => window.clearTimeout(timer);
-  }, [key]);
+  const returnDate = search.trip === "one" ? undefined : (search.ret ?? search.depart);
   const flights = useMemo(
     () =>
       from && to && search.depart
@@ -141,30 +141,38 @@ function Results({ search }: { search: FlightSearch }): ReactElement | null {
             date: search.depart,
             travelers: search.adults ?? 1,
             cabin: search.cabin ?? "economy",
-            roundTrip: search.trip !== "one",
+            returnDate,
           })
         : [],
-    [from, to, search.depart, search.adults, search.cabin, search.trip],
+    [from, to, search.depart, search.adults, search.cabin, returnDate],
   );
   if (!from || !to || !search.depart) return null;
   const sort = search.sort ?? "price";
-  if (loadedKey !== key) {
-    return (
-      <div className="travel-results-status">
-        <output>{`Searching flights from ${from.city} to ${to.city}…`}</output>
-        <ProgressBar indeterminate aria-label="Searching flights" />
-      </div>
-    );
-  }
   const list = sorted(flights, sort);
   const cheapest = Math.min(...flights.map((flight) => flight.price));
+  const travelers = search.adults ?? 1;
+  const outbound = searchDate(search.depart);
+  const inbound = searchDate(returnDate);
+  const format = { dateStyle: "medium" } as const;
   return (
     <section className="travel-results" aria-labelledby="flight-results-title">
       <h2 id="flight-results-title" className="travel-results-title">
         {`${from.city} to ${to.city}`}
       </h2>
       <output className="travel-results-summary">
-        {`${list.length} flights · ${search.trip === "one" ? "One way" : "Round trip"} · ${search.adults ?? 1} ${(search.adults ?? 1) === 1 ? "traveler" : "travelers"} · from ${formatMoney(cheapest, preferences)}`}
+        {`${list.length} flights · ${search.trip === "one" ? "One way" : "Round trip"} · ${travelers} ${travelers === 1 ? "traveler" : "travelers"} · from ${formatMoney(cheapest, preferences)}`}
+        {outbound && (
+          <>
+            {" · Depart "}
+            <time dateTime={search.depart}>{outbound.toLocaleString("en-US", format)}</time>
+          </>
+        )}
+        {inbound && (
+          <>
+            {" · Return "}
+            <time dateTime={inbound.toString()}>{inbound.toLocaleString("en-US", format)}</time>
+          </>
+        )}
       </output>
       <table className="travel-flight-table">
         <thead>
@@ -210,15 +218,50 @@ function Results({ search }: { search: FlightSearch }): ReactElement | null {
   );
 }
 
+interface FlightDraft {
+  key: string;
+  from: string;
+  to: string;
+  trip: "round" | "one";
+  cabin: string;
+  adults: string;
+  dates: DateRangeValue;
+}
+
+function flightDraft(search: FlightSearch, key: string): FlightDraft {
+  const from = findAirport(search.from ?? "SEA");
+  const to = search.to ? findAirport(search.to) : undefined;
+  return {
+    key,
+    from: from ? airportLabel(from) : "",
+    to: to ? airportLabel(to) : "",
+    trip: search.trip ?? "round",
+    cabin: search.cabin ?? "economy",
+    adults: String(search.adults ?? 1),
+    dates: searchDates(search.depart, search.ret),
+  };
+}
+
 export function FlightsPage(): ReactElement {
   const search = useSearch({ from: "/flights" });
   const navigate = useNavigate({ from: "/flights" });
-  const [trip, setTrip] = useState<"round" | "one">(search.trip ?? "round");
-  const [errors, setErrors] = useState<{ from?: string; to?: string }>({});
+  const key = flightCriteria(search);
+  const [draft, setDraft] = useState(() => flightDraft(search, key));
+  const [errors, setErrors] = useState<{ from?: string | undefined; to?: string | undefined }>({});
+  if (draft.key !== key) {
+    setDraft(flightDraft(search, key));
+    setErrors({});
+  }
+
+  function editAirport(name: "from" | "to", value: string): void {
+    setDraft({ ...draft, [name]: value });
+    setErrors(name === "from" ? {} : { ...errors, to: undefined });
+  }
 
   function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const from = findAirport(field(data, "from"));
     const to = findAirport(field(data, "to"));
     const next: { from?: string; to?: string } = {};
@@ -226,19 +269,24 @@ export function FlightsPage(): ReactElement {
     if (!to) next.to = "Pick a city or airport from the list.";
     else if (from && from.code === to.code) next.to = "Choose a different destination.";
     setErrors(next);
-    if (!from || !to || next.to) return;
-    const depart = field(data, "depart");
-    const ret = field(data, "return");
+    if (!from || !to || next.to) {
+      const invalid = form.elements.namedItem(next.from ? "from" : "to");
+      if (invalid instanceof HTMLInputElement) invalid.focus();
+      return;
+    }
+    const depart = searchDate(field(data, "depart"))?.toString();
+    const ret = searchDate(field(data, "return"))?.toString();
+    if (!depart || (draft.trip === "round" && !ret)) return;
     const cabin = cabinClasses.find((item) => item.value === data.get("cabin"))?.value ?? "economy";
     void navigate({
       search: {
         from: from.code,
         to: to.code,
-        trip,
+        trip: draft.trip,
         cabin,
-        adults: Number(data.get("adults") ?? 1) || 1,
-        ...(isoDate.test(depart) ? { depart } : {}),
-        ...(trip === "round" && isoDate.test(ret) ? { ret } : {}),
+        adults: searchCount(data.get("adults"), maxAdults) ?? 1,
+        depart,
+        ...(draft.trip === "round" && ret ? { ret } : {}),
       },
     });
   }
@@ -246,37 +294,62 @@ export function FlightsPage(): ReactElement {
   const results = search.from && search.to && search.depart;
   return (
     <TravelPage title="Flights" documentTitle="Flights" className="travel-search-page">
-      <form className="travel-search-form" onSubmit={submit} noValidate aria-label="Search flights">
+      <form className="travel-search-form" onSubmit={submit} aria-label="Search flights">
         <RadioGroup
           label="Trip"
           name="trip"
           orientation="horizontal"
-          value={trip}
-          onValueChange={(value) => setTrip(value === "one" ? "one" : "round")}
+          value={draft.trip}
+          onValueChange={(value) => setDraft({ ...draft, trip: value === "one" ? "one" : "round" })}
           className="travel-search-trip"
         >
           <Radio value="round">Round trip</Radio>
           <Radio value="one">One way</Radio>
         </RadioGroup>
         <div className="travel-search-fields">
-          <AirportField label="From" name="from" defaultValue={search.from ?? "SEA"} error={errors.from} />
-          <AirportField label="To" name="to" defaultValue={search.to ?? ""} error={errors.to} />
+          <AirportField
+            label="From"
+            name="from"
+            value={draft.from}
+            onValueChange={(value) => editAirport("from", value)}
+            error={errors.from}
+          />
+          <AirportField
+            label="To"
+            name="to"
+            value={draft.to}
+            onValueChange={(value) => editAirport("to", value)}
+            error={errors.to}
+          />
           <DateRangePicker
             aria-label="Dates"
             startLabel="Depart"
             endLabel="Return"
             startName="depart"
             endName="return"
-            endDisabled={trip === "one"}
+            endDisabled={draft.trip === "one"}
+            value={draft.dates}
+            onValueChange={(dates) => setDraft({ ...draft, dates })}
+            required
             className="travel-search-dates"
           />
           <Select
             label="Adults"
             name="adults"
-            defaultValue={String(search.adults ?? 1)}
-            options={Array.from({ length: 9 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
+            value={draft.adults}
+            onValueChange={(value) => setDraft({ ...draft, adults: value ?? "1" })}
+            options={Array.from({ length: maxAdults }, (_, index) => ({
+              value: String(index + 1),
+              label: String(index + 1),
+            }))}
           />
-          <Select label="Class" name="cabin" defaultValue={search.cabin ?? "economy"} options={cabinClasses} />
+          <Select
+            label="Class"
+            name="cabin"
+            value={draft.cabin}
+            onValueChange={(value) => setDraft({ ...draft, cabin: value ?? "economy" })}
+            options={cabinClasses}
+          />
         </div>
         <Button type="submit" variant="accent" className="travel-search-submit">
           Search flights

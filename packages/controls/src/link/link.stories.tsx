@@ -65,14 +65,21 @@ export const Disabled: Story = {
     const link = canvas.getByRole("link", { name: "Unavailable" });
     await expect(link).toHaveAttribute("aria-disabled", "true");
     await expect(link).not.toHaveAttribute("href");
-    await expect(getComputedStyle(link).pointerEvents).toBe("none");
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Before" })).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "After" })).toHaveFocus();
-    await fireEvent.click(link);
-    await expect(args.onClick).not.toHaveBeenCalled();
-    await fireEvent(link, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
-    await expect(args.onAuxClick).not.toHaveBeenCalled();
+    const ancestor = link.parentElement;
+    const ancestorActivation = fn();
+    ancestor?.addEventListener("click", ancestorActivation);
+    try {
+      await userEvent.click(link);
+      await expect(args.onClick).not.toHaveBeenCalled();
+      await expect(ancestorActivation).not.toHaveBeenCalled();
+      await fireEvent(link, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+      await expect(args.onAuxClick).not.toHaveBeenCalled();
+    } finally {
+      ancestor?.removeEventListener("click", ancestorActivation);
+    }
   },
 };

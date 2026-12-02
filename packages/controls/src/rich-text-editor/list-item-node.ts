@@ -105,6 +105,12 @@ export function $normalizeList(list: ListNode): void {
       item.append(child);
     }
   }
+  const previous = list.getPreviousSibling();
+  if ($isListNode(previous) && previous.getListType() === list.getListType()) {
+    previous.append(...list.getChildren());
+    list.remove();
+    return;
+  }
   const next = list.getNextSibling();
   if ($isListNode(next) && next.getListType() === list.getListType()) {
     list.append(...next.getChildren());

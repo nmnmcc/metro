@@ -25,6 +25,7 @@ describe("map geometry", () => {
     expect(sameAngle(359.9999999, 0)).toBe(true);
     expect(sameAngle(10, 20)).toBe(false);
     expect(samePoint({ latitude: 1, longitude: 2 }, { latitude: 1, longitude: 2 + 1e-12 })).toBe(true);
+    expect(samePoint({ latitude: 1, longitude: -180 }, { latitude: 1, longitude: 180 })).toBe(true);
   });
 
   it("closes polygon rings and drops degenerate ones", () => {
@@ -52,11 +53,30 @@ describe("map geometry", () => {
     expect(area.geometry.coordinates).toHaveLength(1);
   });
 
+  it("does not treat a hole as the exterior of an invalid area", () => {
+    const area = areaFeature([
+      [{ latitude: 0, longitude: 0 }],
+      [
+        { latitude: 0, longitude: 0 },
+        { latitude: 0, longitude: 1 },
+        { latitude: 1, longitude: 1 },
+      ],
+    ]);
+    expect(area.geometry.coordinates).toEqual([]);
+  });
+
   it("draws a closed accuracy circle of the right radius", () => {
     const ring = circleRing({ latitude: 0, longitude: 0 }, 111_195, 4);
     expect(ring).toHaveLength(5);
     expect(ring[0]?.[1]).toBeCloseTo(1, 3);
     expect(ring[0]).toEqual(ring[4]);
+  });
+
+  it("keeps an accuracy circle local when the circle straddles the antimeridian", () => {
+    const center = { latitude: 0, longitude: 179.9 };
+    const ring = circleRing(center, 111_195);
+    expect(ring.every(([longitude]) => Math.abs(longitude - center.longitude) <= 1.001)).toBe(true);
+    expect(ring.some(([longitude]) => longitude > 180)).toBe(true);
   });
 
   it("tests screen points against the view", () => {

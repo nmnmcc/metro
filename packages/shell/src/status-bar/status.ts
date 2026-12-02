@@ -55,10 +55,14 @@ export function connectionKind(network: NetworkState): "cellular" | "wifi" | "no
  * phone status bar shows it ("12:38").
  */
 export function formatStatusTime(time: Date, locale?: Intl.LocalesArgument): string {
-  const format = new Intl.DateTimeFormat(locale, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const options = { hour: "numeric", minute: "2-digit" } as const;
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat(locale, options);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    format = new Intl.DateTimeFormat(undefined, options);
+  }
   const parts = format.formatToParts(time);
   return parts
     .filter((part) => part.type !== "dayPeriod")
@@ -154,26 +158,31 @@ export function useNetwork(enabled = true): NetworkState {
 }
 
 /**
- * The current time, updated at each minute boundary. Pass `fixed` to show a given time instead (tests,
- * screenshots, or a host-provided clock).
+ * The current time, updated at each minute boundary. Pass `fixed` to show a given time instead, or disable
+ * updates while the clock is hidden.
  */
-export function useClock(fixed?: Date | number): Date {
+export function useClock(fixed?: Date | number, enabled = true): Date {
   const [now, setNow] = useState(() => new Date());
-  const live = fixed === undefined;
+  const live = enabled && fixed === undefined;
   useEffect(() => {
     if (!live) return;
     let timer = 0;
-    const schedule = (): void => {
-      timer = window.setTimeout(
-        () => {
-          setNow(new Date());
-          schedule();
-        },
-        60_000 - (Date.now() % 60_000) + 5,
-      );
+    const tick = (): void => {
+      const current = new Date();
+      setNow(current);
+      timer = window.setTimeout(tick, 60_000 - (current.getTime() % 60_000) + 5);
     };
-    schedule();
-    return () => window.clearTimeout(timer);
+    const resume = (): void => {
+      if (document.hidden) return;
+      window.clearTimeout(timer);
+      tick();
+    };
+    tick();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.clearTimeout(timer);
+    };
   }, [live]);
   return fixed === undefined ? now : new Date(fixed);
 }

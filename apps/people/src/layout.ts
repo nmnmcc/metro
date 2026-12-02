@@ -21,7 +21,7 @@ const steps: Record<string, readonly [number, number]> = {
  */
 export function moveBetweenCells(event: KeyboardEvent<HTMLElement>): void {
   const step = steps[event.key];
-  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!step || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const from = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-people-cell]") : null;
   if (!from || !event.currentTarget.contains(from)) return;
   const [dx, dy] = step;
@@ -33,9 +33,11 @@ export function moveBetweenCells(event: KeyboardEvent<HTMLElement>): void {
   for (const cell of event.currentTarget.querySelectorAll<HTMLElement>("[data-people-cell]")) {
     if (cell === from || cell.closest("[hidden],[inert]")) continue;
     const box = cell.getBoundingClientRect();
-    if (box.width === 0) continue;
+    if (box.width === 0 || box.height === 0) continue;
+    const centerY = box.top + box.height / 2;
+    if (dx !== 0 && (centerY < origin.top || centerY > origin.bottom)) continue;
     const x = box.left + box.width / 2 - ox;
-    const y = box.top + box.height / 2 - oy;
+    const y = centerY - oy;
     const along = x * dx + y * dy;
     if (along <= 1) continue;
     const across = Math.abs(dx === 0 ? x : y);

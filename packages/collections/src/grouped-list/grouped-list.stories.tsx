@@ -161,14 +161,27 @@ export const KeyboardJumpList: Story = {
   play: async ({ canvas, userEvent, canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     const header = await canvas.findByRole("button", { name: "a, show all groups" });
+    await userEvent.keyboard("{Tab}");
     header.focus();
+    await expect(getComputedStyle(header).outlineOffset).toBe("-4px");
     await userEvent.keyboard("{Enter}");
     const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
     // Focus starts on the tile of the group whose header opened the list.
-    await waitFor(() => expect(document.activeElement).toHaveTextContent("a"));
+    const start = within(dialog).getByRole("button", { name: /^a$/u });
+    await waitFor(() => expect(start).toHaveFocus());
+    const reservedKey = new KeyboardEvent("keydown", {
+      key: "PageDown",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await expect(start.dispatchEvent(reservedKey)).toBe(true);
+    await expect(start).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     // The disabled '#' tile still occupies the first lane of the first row.
-    await expect(within(dialog).getByRole("button", { name: /^d$/u })).toHaveFocus();
+    const tile = within(dialog).getByRole("button", { name: /^d$/u });
+    await expect(tile).toHaveFocus();
+    await expect(getComputedStyle(tile).outlineOffset).toBe("-4px");
     await userEvent.keyboard("{End}{Tab}");
     const dismiss = within(dialog).getByRole("button", { name: "Close jump list" });
     await expect(dismiss).toHaveFocus();
@@ -183,15 +196,16 @@ export const KeyboardJumpList: Story = {
 export const PinnedGroupHeader: Story = {
   args: { groupMessages: { dismissJumpList: "Return to contacts" } },
   play: async ({ canvas, userEvent, canvasElement }) => {
-    await canvas.findByRole("button", { name: "#, show all groups" });
+    const button = await canvas.findByRole("button", { name: "a, show all groups" });
+    const row = button.closest(".metro-grouped-list-header");
     const viewport = canvasElement.querySelector<HTMLElement>(".metro-grouped-list-viewport");
-    if (!viewport) throw new Error("Grouped list viewport is missing");
-    viewport.scrollTop = 520;
+    if (!viewport || !row) throw new Error("Grouped list viewport or header is missing");
+    viewport.scrollTop += row.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top + 20;
     const doc = canvasElement.ownerDocument;
     const page = within(doc.body);
     const header = await waitFor(() => {
       const tile = viewport.querySelector<HTMLButtonElement>(".metro-grouped-list-header[data-sticky] button");
-      if (!tile || tile.dataset["group"] === "#") throw new Error("Another group should be pinned");
+      if (tile !== button) throw new Error("The second group should be pinned");
       const { x, y, width, height } = tile.getBoundingClientRect();
       expect(doc.elementFromPoint(x + width / 2, y + height / 2)).toBe(tile);
       expect(tile.closest("[aria-hidden]")).toBeNull();
@@ -220,6 +234,27 @@ export const InterruptedJump: Story = {
     dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     await expect(header).toHaveFocus();
+  },
+};
+
+export const DismissAfterScroll: Story = {
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    const header = await canvas.findByRole("button", { name: "a, show all groups" });
+    header.focus();
+    await userEvent.keyboard("{Enter}");
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole("dialog", { name: "Jump to a group" });
+    const viewport = canvasElement.querySelector<HTMLElement>(".metro-grouped-list-viewport");
+    if (!viewport) throw new Error("Grouped list viewport is missing");
+    viewport.scrollTop = viewport.scrollHeight;
+    await waitFor(() => expect(header).not.toBeInTheDocument());
+    const scrollTop = viewport.scrollTop;
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    const focused = canvasElement.ownerDocument.activeElement;
+    await expect(focused).toHaveClass("metro-grouped-list-tile");
+    await expect(focused?.getBoundingClientRect().bottom).toBeGreaterThan(viewport.getBoundingClientRect().top);
+    await expect(viewport.scrollTop).toBe(scrollTop);
   },
 };
 

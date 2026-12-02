@@ -47,24 +47,58 @@ function write(next: ReadingLocation, mode: "push" | "replace"): void {
   if (next.item === null) url.searchParams.delete("item");
   else url.searchParams.set("item", next.item);
   if (url.href === window.location.href) return;
-  const state = { opened: next.item !== null && (mode === "push" || isOpenedEntry()) };
+  const state = { opened: next.item !== null && (mode === "push" || hasReadingBack()) };
   if (mode === "push") window.history.pushState(state, "", url);
   else window.history.replaceState(state, "", url);
   window.dispatchEvent(new Event(changeEvent));
 }
 
-function isOpenedEntry(): boolean {
+/** Whether this reading entry was opened from the list in this tab. */
+export function hasReadingBack(): boolean {
   const state: unknown = window.history.state;
   return typeof state === "object" && state !== null && "opened" in state && state.opened === true;
 }
 
+interface PendingReturn {
+  view: string | null;
+  item: string | null;
+}
+
+let pendingReturn: PendingReturn | null = null;
+
+function backToList(view: string | null): void {
+  if (pendingReturn) {
+    pendingReturn.view = view ?? pendingReturn.view;
+    pendingReturn.item = null;
+    return;
+  }
+  const next: PendingReturn = { view, item: null };
+  pendingReturn = next;
+  window.addEventListener(
+    "popstate",
+    () => {
+      pendingReturn = null;
+      // Update the list entry before subscribers read the new location.
+      if (next.view !== null) write({ view: next.view, item: null }, "replace");
+      if (next.item !== null) openItem(next.item);
+    },
+    { capture: true, once: true },
+  );
+  window.history.back();
+}
+
 /** Switches the category or list without adding a history entry. */
 export function showView(view: string): void {
-  write({ view, item: null }, "replace");
+  if (hasReadingBack()) backToList(view);
+  else write({ view, item: null }, "replace");
 }
 
 /** Opens an item for reading; Back closes it again. */
 export function openItem(item: string): void {
+  if (pendingReturn) {
+    pendingReturn.item = item;
+    return;
+  }
   const location = snapshot();
   if (location.item === item) return;
   write({ ...location, item }, location.item === null ? "push" : "replace");
@@ -74,6 +108,16 @@ export function openItem(item: string): void {
 export function closeItem(): void {
   const location = snapshot();
   if (location.item === null) return;
-  if (isOpenedEntry()) window.history.back();
+  if (hasReadingBack()) backToList(null);
   else write({ ...location, item: null }, "replace");
+}
+
+/** Parses a web address that can be opened as a saved page. */
+export function webAddress(address: string): URL | null {
+  try {
+    const url = new URL(address);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
 }

@@ -288,12 +288,14 @@ export const PhoneRequired: Story = {
   play: async ({ args, canvas }) => {
     const field = canvas.getByRole("combobox", { name: /Quiet hours start/u });
     const withinPage = within(document.body);
+    await expect(field).toHaveAttribute("aria-required", "true");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(field).toHaveFocus();
     await expect(field).toHaveAttribute("aria-invalid", "true");
 
     await userEvent.keyboard("{Enter}");
     const page = await withinPage.findByRole("dialog", { name: "CHOOSE TIME" });
+    await expect(field).toHaveAttribute("aria-controls", page.id);
     await expect(within(page).getByRole("listbox", { name: "hour" })).toHaveFocus();
     within(page).getByRole("listbox", { name: "minute" }).focus();
     await userEvent.keyboard("{End}{Escape}");

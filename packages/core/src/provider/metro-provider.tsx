@@ -1,5 +1,5 @@
 import { bindPressMotion } from "@nmnmcc/metro-motion";
-import { useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
 import { useMediaQuery } from "../hooks/use-media-query.js";
@@ -29,6 +29,8 @@ export interface MetroProviderProps extends Omit<ComponentPropsWithRef<"div">, "
   platform?: PlatformPreference;
 }
 
+const ThemePreferenceContext = createContext<ThemePreference | null>(null);
+
 /**
  * Root of a Metro surface. Gives theme tokens, accent, platform, direction and an overlay host. Nested providers
  * may override any of them for a subtree.
@@ -47,11 +49,12 @@ export function MetroProvider({
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const narrowTouch = useMediaQuery("(pointer: coarse) and (max-width: 39.99em)");
   const parent = useContext(MetroContext);
+  const parentThemePreference = useContext(ThemePreferenceContext);
   const dir = dirProp ?? parent?.dir ?? "ltr";
   const accent = accentProp ?? parent?.accent ?? "cobalt";
-  const preference = themePreference ?? (parent ? undefined : "system");
+  const preference = themePreference ?? parentThemePreference ?? parent?.theme ?? "system";
   const systemTheme = prefersDark ? "dark" : "light";
-  const theme = preference === "system" ? systemTheme : (preference ?? parent?.theme ?? systemTheme);
+  const theme = preference === "system" ? systemTheme : preference;
   const platform = platformPreference === "auto" ? (narrowTouch ? "phone" : "desktop") : platformPreference;
   const tokens = useMemo<MetroStyle>(() => {
     const { "--metro-accent-text": light, ...shared } = accentTokens(accent, "light", platform);
@@ -68,20 +71,22 @@ export function MetroProvider({
 
   const merged: MetroStyle = { ...tokens, ...style };
   return (
-    <MetroContext value={environment}>
-      <div
-        {...props}
-        dir={dir}
-        data-metro-theme={theme}
-        data-metro-theme-preference={preference}
-        data-metro-platform={platform}
-        style={merged}
-        className={classes("metro-provider", className)}
-      >
-        {children}
-        <div ref={setPortal} className="metro-portal-host" />
-      </div>
-    </MetroContext>
+    <ThemePreferenceContext value={preference}>
+      <MetroContext value={environment}>
+        <div
+          {...props}
+          dir={dir}
+          data-metro-theme={theme}
+          data-metro-theme-preference={preference}
+          data-metro-platform={platform}
+          style={merged}
+          className={classes("metro-provider", className)}
+        >
+          {children}
+          <div ref={setPortal} className="metro-portal-host" />
+        </div>
+      </MetroContext>
+    </ThemePreferenceContext>
   );
 }
 
@@ -89,35 +94,48 @@ export function MetroProvider({
 function useKeyboardOffset(portal: HTMLElement | null): void {
   useEffect(() => {
     const root = portal?.parentElement;
-    const viewport = window.visualViewport;
-    if (!root || !viewport) return;
+    if (!root) return;
+    const owner = root.ownerDocument;
+    const view = owner.defaultView;
+    const viewport = view?.visualViewport;
+    if (!view || !viewport) return;
     let frame = 0;
-    const update = (): void => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const focused = document.activeElement;
+    let reveal = false;
+    const update = (event?: Event): void => {
+      reveal ||= event?.type !== "scroll";
+      if (frame) return;
+      frame = view.requestAnimationFrame(() => {
+        frame = 0;
+        const shouldReveal = reveal;
+        reveal = false;
+        const focused = owner.activeElement;
         const editing =
-          focused instanceof HTMLElement &&
-          root.contains(focused) &&
-          focused.matches(
-            "textarea, input:not([type='checkbox'],[type='radio'],[type='button'],[type='submit'],[type='file']), [contenteditable]:not([contenteditable='false'])",
-          );
-        const inset =
-          editing && viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+          focused?.matches("textarea:read-write, input:read-write, [contenteditable]:read-write") &&
+          root.contains(focused);
+        const viewportBottom = viewport.height + viewport.offsetTop;
+        const inset = editing && viewport.scale === 1 ? Math.max(0, view.innerHeight - viewportBottom) : 0;
         root.style.setProperty("--metro-keyboard-offset", `${inset}px`);
-        if (inset && editing && focused.getBoundingClientRect().bottom > viewport.height + viewport.offsetTop - 10) {
+        if (
+          shouldReveal &&
+          inset > 0 &&
+          focused?.closest(".metro-provider") === root &&
+          focused.getBoundingClientRect().bottom > viewportBottom - 10
+        ) {
           focused.scrollIntoView({ block: "center", inline: "nearest" });
         }
       });
     };
     viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
     root.addEventListener("focusin", update);
     root.addEventListener("focusout", update);
+    update();
     return () => {
       viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
       root.removeEventListener("focusin", update);
       root.removeEventListener("focusout", update);
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
       root.style.removeProperty("--metro-keyboard-offset");
     };
   }, [portal]);

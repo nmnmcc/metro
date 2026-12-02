@@ -13,9 +13,11 @@ import {
   SemanticZoom,
   useCharms,
   useEvent,
+  useMetroDirection,
   useMetroPlatform,
   usePrefersReducedMotion,
   useSize,
+  useToasts,
 } from "@nmnmcc/metro";
 import type { ContextMenuAnchor, MetroStyle } from "@nmnmcc/metro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -59,6 +61,8 @@ const zoomStep = 1.25;
 const noHighlights: readonly Highlight[] = [];
 const noNotes: readonly Note[] = [];
 const noMatches: readonly TextMatch[] = [];
+const editable = "input, textarea, select, [contenteditable]";
+const overlay = "dialog, [popover], [role='menu']";
 const viewNames: readonly (readonly [ViewMode, string])[] = [
   ["one", "One page"],
   ["two", "Two pages"],
@@ -78,17 +82,35 @@ function byPage<T extends { readonly page: number }>(entries: readonly T[]): Rea
   return map;
 }
 
-function measureScrollbar(): number {
-  const probe = document.createElement("div");
-  probe.style.cssText = "position:absolute;inline-size:100px;block-size:100px;overflow:scroll;visibility:hidden";
-  document.body.append(probe);
-  const width = probe.offsetWidth - probe.clientWidth;
-  probe.remove();
-  return width;
-}
-
 function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+async function imageDataUrl(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Could not load the document image");
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the document image"));
+    });
+    reader.addEventListener("error", () =>
+      reject(new Error("Could not read the document image", { cause: reader.error })),
+    );
+    reader.readAsDataURL(blob);
+  });
+}
+
+function scrollFromLeft(element: HTMLElement): number {
+  return (
+    element.scrollLeft + (getComputedStyle(element).direction === "rtl" ? element.scrollWidth - element.clientWidth : 0)
+  );
+}
+
+function scrollToLeft(element: HTMLElement, offset: number): void {
+  element.scrollLeft += offset - scrollFromLeft(element);
 }
 
 function turnRight(rotation: Rotation): Rotation {
@@ -121,17 +143,20 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   const state = docState(data, doc.id);
   const { options } = data;
   const phone = useMetroPlatform() === "phone";
+  const rtl = useMetroDirection() === "rtl";
   const reduced = usePrefersReducedMotion();
+  const toasts = useToasts();
   const zoomRoot = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement>(null);
   const flip = useRef<HTMLDivElement>(null);
   const printRoot = useRef<HTMLDivElement>(null);
+  const findInput = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const pending = useRef<Anchor | null>(null);
   const picked = useRef<number | null>(null);
   const barsAtPress = useRef(false);
-  const [scrollbar] = useState(measureScrollbar);
   const size = useSize(zoomRoot);
+  const scrollSize = useSize(scroller);
   const count = doc.pages.length;
   const narrow = phone || (size.width > 0 && size.width < 500);
   const view: ViewMode = narrow ? "continuous" : (state.view ?? options.defaultView);
@@ -156,14 +181,21 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   const gap = narrow ? 8 : 20;
   const spreadGap = 8;
   const columns = view === "two" ? 2 : 1;
-  const gutter = view === "continuous" ? scrollbar : 0;
-  const available = Math.max(1, size.width - gutter - 2 * pad);
-  const fitWidth = Math.max(0.05, available / (pageWidth * columns + (columns - 1) * spreadGap));
+  const width = view === "continuous" && scrollSize.width > 0 ? scrollSize.width : size.width;
+  const available = Math.max(1, width - 2 * pad - (columns - 1) * spreadGap);
+  const fitWidth = Math.max(0.05, available / (pageWidth * columns));
   const fitPage = Math.min(fitWidth, Math.max(0.05, (size.height - 2 * pad) / pageHeight));
   const auto = view === "continuous" ? (narrow ? fitWidth : Math.min(fitWidth, 1)) : fitPage;
   const minScale = Math.min(fitPage, auto);
-  const scale =
-    zoom === "auto" ? auto : zoom === "width" ? fitWidth : zoom === "page" ? fitPage : clamp(zoom, minScale, maxScale);
+  const resolveZoom = (value: Zoom): number =>
+    value === "auto"
+      ? auto
+      : value === "width"
+        ? fitWidth
+        : value === "page"
+          ? fitPage
+          : clamp(value, minScale, maxScale);
+  const scale = resolveZoom(zoom);
   const atMin = scale <= minScale * 1.001;
   const frame = frameFor(doc, scale, rotation);
   const unit = frame.height + gap;
@@ -185,16 +217,23 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   const visibleSpread = (): HTMLElement | null =>
     flip.current?.querySelector<HTMLElement>(".metro-flip-view-item:not([inert]) .reader-spread-scroll") ?? null;
 
+  const focusCanvas = useEvent(() => {
+    const canvas =
+      view === "continuous" ? scroller.current : flip.current?.querySelector<HTMLElement>(".metro-flip-view-scroller");
+    canvas?.focus({ preventScroll: true });
+  });
+
   const capture = useEvent((at?: { x: number; y: number }): Anchor => {
     const element = view === "continuous" ? scroller.current : visibleSpread();
     if (!element) return { kind: "page" };
     const box = element.getBoundingClientRect();
-    const x = (at?.x ?? box.left + box.width / 2) - box.left;
-    const y = (at?.y ?? box.top + box.height / 2) - box.top;
+    const leftEdge = box.left + element.clientLeft;
+    const x = (at?.x ?? leftEdge + element.clientWidth / 2) - leftEdge;
+    const y = (at?.y ?? box.top + element.clientHeight / 2) - box.top;
     if (view !== "continuous") {
       return {
         kind: "ratio",
-        rx: (element.scrollLeft + x) / Math.max(1, element.scrollWidth),
+        rx: (scrollFromLeft(element) + x) / Math.max(1, element.scrollWidth),
         ry: (element.scrollTop + y) / Math.max(1, element.scrollHeight),
       };
     }
@@ -206,14 +245,14 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       kind: "point",
       page: index,
       fy: clamp((top - index * unit) / frame.height, 0, 1),
-      fx: (element.scrollLeft + x - left) / frame.width,
+      fx: (scrollFromLeft(element) + x - left) / frame.width,
       x,
       y,
     };
   });
 
   const applyZoom = useEvent((next: Zoom, at?: { x: number; y: number }) => {
-    pending.current = capture(at);
+    pending.current = resolveZoom(next) === scale ? null : capture(at);
     setZoom(next);
   });
 
@@ -239,7 +278,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       if (anchor?.kind === "point") {
         const track = Math.max(element.clientWidth, frame.width + 2 * pad);
         element.scrollTop = pad + anchor.page * unit + anchor.fy * frame.height - anchor.y;
-        element.scrollLeft = (track - frame.width) / 2 + anchor.fx * frame.width - anchor.x;
+        scrollToLeft(element, (track - frame.width) / 2 + anchor.fx * frame.width - anchor.x);
       } else if (anchor?.kind === "page" || anchor === null) {
         element.scrollTop = page * unit;
       }
@@ -248,7 +287,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
     const element = visibleSpread();
     if (!element) return;
     if (anchor?.kind === "ratio") {
-      element.scrollLeft = anchor.rx * element.scrollWidth - element.clientWidth / 2;
+      scrollToLeft(element, anchor.rx * element.scrollWidth - element.clientWidth / 2);
       element.scrollTop = anchor.ry * element.scrollHeight - element.clientHeight / 2;
     }
   });
@@ -264,11 +303,11 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
     const scrolled = (): void => {
       cancelAnimationFrame(frameId);
       frameId = requestAnimationFrame(() => {
-        const index = clamp(
-          Math.floor((element.scrollTop + element.clientHeight * 0.35 - pad + gap / 2) / unit),
-          0,
-          count - 1,
-        );
+        const end = element.scrollHeight - element.clientHeight;
+        const index =
+          end > 0 && element.scrollTop >= end - 1
+            ? count - 1
+            : clamp(Math.floor((element.scrollTop + element.clientHeight * 0.35 - pad + gap / 2) / unit), 0, count - 1);
         setPage(index);
       });
     };
@@ -280,11 +319,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   }, [view, unit, pad, gap, count]);
 
   useEffect(() => {
-    const save = window.setTimeout(
-      () => updateDoc(doc.id, (entry) => (entry.page === page ? entry : { ...entry, page })),
-      300,
-    );
-    return () => window.clearTimeout(save);
+    updateDoc(doc.id, (entry) => (entry.page === page ? entry : { ...entry, page }));
   }, [doc.id, page]);
 
   // Coming back from the page overview: open the picked page.
@@ -296,17 +331,26 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   }, [zoomedOut, goTo]);
 
   // Ctrl + wheel and pinch zoom the pages; past the smallest size they hand over to the page overview.
+  const wheelZoom = useEvent((event: WheelEvent) => {
+    if (zoomedOut || !event.ctrlKey || event.deltaY === 0 || (event.deltaY > 0 && atMin)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
+    zoomBy(Math.exp(-clamp(step, -120, 120) * 0.0022), { x: event.clientX, y: event.clientY });
+  });
+  const getScale = useEvent(() => scale);
+  const pinchZoom = useEvent((next: number, at: { x: number; y: number }) => {
+    if (zoomedOut) return false;
+    if (next < minScale * 0.8) {
+      setZoomedOut(true);
+      return false;
+    }
+    applyZoom(clamp(next, minScale, maxScale), at);
+    return true;
+  });
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const wheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey || event.deltaY === 0) return;
-      if (event.deltaY > 0 && atMin) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const step = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
-      zoomBy(Math.exp(-clamp(step, -120, 120) * 0.0022), { x: event.clientX, y: event.clientY });
-    };
     let pinch: { distance: number; scale: number } | null = null;
     let frameId = 0;
     const distance = (touches: TouchList): number => {
@@ -314,7 +358,8 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
     };
     const start = (event: TouchEvent): void => {
-      pinch = event.touches.length === 2 ? { distance: distance(event.touches), scale } : null;
+      cancelAnimationFrame(frameId);
+      pinch = event.touches.length === 2 ? { distance: distance(event.touches), scale: getScale() } : null;
     };
     const move = (event: TouchEvent): void => {
       if (!pinch || event.touches.length !== 2) return;
@@ -322,33 +367,28 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       const [a, b] = [event.touches[0], event.touches[1]];
       if (!a || !b) return;
       const next = (pinch.scale * distance(event.touches)) / Math.max(1, pinch.distance);
-      if (next < minScale * 0.8) {
-        pinch = null;
-        setZoomedOut(true);
-        return;
-      }
       cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() =>
-        applyZoom(clamp(next, minScale, maxScale), { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }),
-      );
+      frameId = requestAnimationFrame(() => {
+        if (!pinchZoom(next, { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 })) pinch = null;
+      });
     };
     const end = (event: TouchEvent): void => {
       if (event.touches.length < 2) pinch = null;
     };
-    element.addEventListener("wheel", wheel, { passive: false });
+    element.addEventListener("wheel", wheelZoom, { passive: false });
     element.addEventListener("touchstart", start, { passive: true });
     element.addEventListener("touchmove", move, { passive: false });
     element.addEventListener("touchend", end);
     element.addEventListener("touchcancel", end);
     return () => {
       cancelAnimationFrame(frameId);
-      element.removeEventListener("wheel", wheel);
+      element.removeEventListener("wheel", wheelZoom);
       element.removeEventListener("touchstart", start);
       element.removeEventListener("touchmove", move);
       element.removeEventListener("touchend", end);
       element.removeEventListener("touchcancel", end);
     };
-  }, [atMin, minScale, scale, zoomBy, applyZoom]);
+  }, [wheelZoom, getScale, pinchZoom]);
 
   const readSelection = useEvent((): SelectionMenu | null => {
     const selection = document.getSelection();
@@ -378,6 +418,11 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   });
 
   const openFind = useEvent((query?: string) => {
+    if (query === undefined && find) {
+      findInput.current?.focus();
+      findInput.current?.select();
+      return;
+    }
     setBarsOpen(false);
     setZoomedOut(false);
     setFind((previous) => {
@@ -475,23 +520,35 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
 
   const selectNote = useEvent((id: string | null) => setOpenNote(id));
 
-  const renderAll = (): string => {
+  const renderAll = async (): Promise<string> => {
     flushSync(() => setPrinting(true));
     const copy = printRoot.current?.cloneNode(true);
     flushSync(() => setPrinting(false));
     if (!(copy instanceof HTMLElement)) return "";
-    for (const image of copy.querySelectorAll("img")) image.setAttribute("src", image.src);
+    const sources = new Map<string, Promise<string>>();
+    await Promise.all(
+      Array.from(copy.querySelectorAll("img"), async (image) => {
+        const url = image.src;
+        const source = sources.get(url) ?? imageDataUrl(url);
+        sources.set(url, source);
+        image.src = await source;
+      }),
+    );
     return copy.innerHTML;
   };
 
-  const saveAs = (): void => {
-    const pages = renderAll();
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>${paperStyles}body{margin:0;background:#3a3a3a}.reader-print-sheet{inline-size:max-content;margin:24px auto}</style></head><body>${pages}</body></html>`;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    link.download = `${doc.title}.html`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  const saveAs = async (): Promise<void> => {
+    try {
+      const pages = await renderAll();
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>${paperStyles}body{margin:0;background:#3a3a3a}.reader-print-sheet{inline-size:max-content;margin:24px auto}</style></head><body>${pages}</body></html>`;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      link.download = `${doc.title}.html`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      toasts.show({ title: "Could not save the document" });
+    }
   };
 
   useEffect(() => {
@@ -517,8 +574,11 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
   });
 
   const keyDown = useEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(overlay)) return;
+    const editing = Boolean(target?.closest(editable) && !target.closest(".reader-find"));
+    if (editing) return;
     const command = event.ctrlKey || event.metaKey;
     if (command && !event.altKey) {
       const key = event.key.toLowerCase();
@@ -546,12 +606,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       else openFind();
       return;
     }
-    if (
-      zoomedOut ||
-      target?.closest("input, textarea, select, [contenteditable], dialog, [popover], .metro-app-bar, [role='menu']")
-    ) {
-      return;
-    }
+    if (zoomedOut || target?.closest(`${editable}, .metro-app-bar`)) return;
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
       if (showSelectionMenu()) event.preventDefault();
       return;
@@ -567,7 +622,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       PageUp: back,
       Home: 0,
       End: last,
-      ...(wide ? {} : { ArrowRight: step, ArrowLeft: back }),
+      ...(wide ? {} : { ArrowRight: rtl ? back : step, ArrowLeft: rtl ? step : back }),
       ...(view === "continuous" ? {} : { ArrowDown: step, ArrowUp: back }),
     };
     const destination = moves[event.key];
@@ -591,18 +646,23 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
 
   // The scroller takes focus so arrow keys and Space scroll the pages.
   useEffect(() => {
-    if (!ready) return;
-    const element = view === "continuous" ? scroller.current : flip.current;
-    if (element && view === "continuous") element.tabIndex = 0;
-    const active = document.activeElement;
-    if (!active || active === document.body) element?.focus({ preventScroll: true });
+    if (!ready || document.activeElement !== document.body) return;
+    const canvas =
+      view === "continuous" ? scroller.current : flip.current?.querySelector<HTMLElement>(".metro-flip-view-scroller");
+    canvas?.focus({ preventScroll: true });
   }, [ready, view]);
 
   const pointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button, a")) return;
+    if (
+      event.button !== 0 ||
+      !(event.target instanceof Element) ||
+      event.target.closest(`button, a, ${editable}, ${overlay}`)
+    )
+      return;
     const { clientX, clientY } = event;
     const target = event.target;
     window.setTimeout(() => {
+      if (!target.isConnected) return;
       if (showSelectionMenu()) return;
       const paper = target.closest<HTMLElement>(".reader-page .paper");
       const root = paper?.querySelector(".paper-text");
@@ -700,6 +760,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
       <h1 className="metro-visually-hidden">{doc.title}</h1>
       {find && (
         <FindBar
+          input={findInput}
           query={find.query}
           total={matches.length}
           index={matches.length > 0 ? find.index % matches.length : 0}
@@ -707,7 +768,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
           onStep={stepFind}
           onClose={() => {
             setFind(null);
-            (view === "continuous" ? scroller.current : flip.current)?.focus({ preventScroll: true });
+            focusCanvas();
           }}
         />
       )}
@@ -722,6 +783,12 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
         zoomFactor={0.6}
         axis={view === "continuous" ? "vertical" : "responsive"}
         overview={overview}
+        onKeyDown={(event) => {
+          if (!zoomedOut && (event.key === "=" || event.key === "+")) {
+            keyDown(event.nativeEvent);
+            if (event.nativeEvent.defaultPrevented) event.preventDefault();
+          }
+        }}
       >
         <div ref={stage} className="reader-stage" onPointerUp={pointerUp} onContextMenu={contextMenu}>
           {view === "continuous" ? (
@@ -729,6 +796,8 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
               ref={scroller}
               className="reader-scroller"
               aria-label={`${doc.title}, page ${page + 1} of ${count}`}
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users scroll the document
+              tabIndex={0}
             >
               <div className="reader-track" style={trackStyle}>
                 {pageIds.map((_, index) => renderPage(index))}
@@ -762,9 +831,12 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
           )}
         </div>
       </SemanticZoom>
-      <output key={page} className="reader-page-number" hidden={zoomedOut}>
+      <div key={page} className="reader-page-number" hidden={zoomedOut} aria-hidden="true">
         {position}
-      </output>
+      </div>
+      <div className="metro-visually-hidden" aria-live="polite" aria-atomic="true">
+        {view === "continuous" && !zoomedOut ? `Page ${page + 1} of ${count}` : ""}
+      </div>
       <ContextMenu
         label="Selected text"
         open={menu !== null}
@@ -815,7 +887,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
         <span
           ref={setPoint}
           className="reader-point"
-          style={{ insetInlineStart: picker.x, insetBlockStart: picker.y }}
+          style={{ insetInlineStart: rtl ? `calc(100vi - ${picker.x}px - 1px)` : picker.x, insetBlockStart: picker.y }}
         />
       )}
       <Flyout
@@ -956,7 +1028,7 @@ export function Reader({ doc, openDocs, onSwitch, onClose, onBrowse }: ReaderPro
             />
           )}
         </Flyout>
-        <AppBarMenuItem key="save" label="Save as" onClick={saveAs} />
+        <AppBarMenuItem key="save" label="Save as" onClick={() => void saveAs()} />
         <AppBarMenuItem key="print" label="Print" onClick={() => window.print()} />
         {phone && <AppBarMenuItem key="open" label="Open" onClick={onBrowse} />}
         <AppBarMenuItem key="close" label="Close file" onClick={() => onClose(doc.id)} />

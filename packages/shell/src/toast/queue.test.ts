@@ -125,6 +125,22 @@ describe("createToastQueue", () => {
     expect(queue.getSnapshot().queued).toBe(0);
   });
 
+  it("requeues excess toasts when the display shrinks to one slot", () => {
+    const clock = fakeClock();
+    const queue = createToastQueue({ clock });
+    const first = queue.show({ title: "First", duration: "long" });
+    const second = queue.show({ title: "Second" });
+    queue.show({ title: "Third" });
+    queue.show({ title: "Fourth" });
+    queue.configure({ capacity: 1 });
+    expect(queue.getSnapshot().entries).toEqual([{ toast: first, phase: "visible" }]);
+    expect(queue.getSnapshot().queued).toBe(3);
+    clock.advance(8_000);
+    queue.dismiss(first);
+    expect(queue.getSnapshot().entries).toEqual([{ toast: second, phase: "visible" }]);
+    expect(queue.getSnapshot().queued).toBe(2);
+  });
+
   it("pauses the timeout while the user is on the toast", () => {
     const clock = fakeClock();
     const queue = createToastQueue({ clock });
@@ -138,6 +154,21 @@ describe("createToastQueue", () => {
     expect(queue.getSnapshot().entries).toHaveLength(1);
     clock.advance(1);
     expect(queue.getSnapshot().entries).toHaveLength(0);
+  });
+
+  it("expires a toast at its deadline even when the display time is paused", () => {
+    const clock = fakeClock();
+    const onDismiss = vi.fn<(reason: ToastDismissReason, toast: Toast) => void>();
+    const queue = createToastQueue({ clock, capacity: 1 });
+    const first = queue.show({ title: "First" }, { expiresAt: 3_000, onDismiss });
+    const next = queue.show({ title: "Second" });
+    clock.advance(1_000);
+    queue.pause(first);
+    clock.advance(1_999);
+    expect(queue.getSnapshot().entries[0]?.toast).toBe(first);
+    clock.advance(1);
+    expect(onDismiss).toHaveBeenCalledWith("timed-out", first);
+    expect(queue.getSnapshot().entries[0]?.toast).toBe(next);
   });
 
   it("replaces toasts with the same tag and group", () => {
@@ -175,6 +206,26 @@ describe("createToastQueue", () => {
     queue.show({ title: "Away" });
     await Promise.resolve();
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({ title: "Away" }));
+    expect(queue.getSnapshot().entries).toEqual([]);
+  });
+
+  it("keeps visible toasts when the mute deadline has already passed", () => {
+    const clock = fakeClock(1_000);
+    const queue = createToastQueue({ clock });
+    const toast = queue.show({ title: "Visible" });
+    queue.mute(999);
+    expect(queue.getSnapshot().mutedUntil).toBeNull();
+    expect(queue.getSnapshot().entries[0]?.toast).toBe(toast);
+  });
+
+  it("treats synchronous host delivery failures as best effort", () => {
+    const clock = fakeClock();
+    const publish = vi.fn<HostNotificationAdapter["publish"]>(() => {
+      throw new Error("Host unavailable");
+    });
+    const clear = vi.fn<HostNotificationAdapter["clear"]>();
+    const queue = createToastQueue({ clock, system: { publish, clear }, background: () => true });
+    expect(() => queue.show({ title: "Away" })).not.toThrow();
     expect(queue.getSnapshot().entries).toEqual([]);
   });
 

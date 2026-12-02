@@ -1,5 +1,5 @@
 import { CharmsBar, MetroProvider, ShellProvider, ToastRegion, useMetroPlatform } from "@nmnmcc/metro";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useStartCharms } from "./charms.js";
@@ -16,11 +16,23 @@ function Shell(): ReactElement {
   const platform = useMetroPlatform();
   const [switcher, setSwitcher] = useState(false);
   const [page, setPage] = useState<SettingsPage | null>(null);
+  const settingsBack = useRef<SettingsPage | null>(null);
   const [query, setQuery] = useState("");
+  const canSwitch = (): boolean => page === null && charms.pane === null;
   const shortcuts = {
-    onStart: (): void => session.toggle(),
-    onApps: (): void => views.show(session.view === "apps" ? "start" : "apps"),
-    onSwitcher: (): void => setSwitcher((open) => !open),
+    onStart: (): void => {
+      if (!canSwitch()) return;
+      setSwitcher(false);
+      session.toggle();
+    },
+    onApps: (): void => {
+      if (!canSwitch()) return;
+      setSwitcher(false);
+      views.show(session.view === "apps" ? "start" : "apps");
+    },
+    onSwitcher: (): void => {
+      if (canSwitch()) setSwitcher((open) => !open);
+    },
   };
   const hookFrame = useShortcuts(shortcuts);
   const session = useSession(hookFrame);
@@ -36,6 +48,7 @@ function Shell(): ReactElement {
         current={session.current}
         leaving={session.leaving}
         hidden={session.covered ? null : session.splash}
+        splash={session.splash}
         layerRef={session.refs.layer}
         frameRef={session.refs.frame}
         onLoad={session.onFrameLoad}
@@ -49,7 +62,19 @@ function Shell(): ReactElement {
         onStart={session.goStart}
         onSwitch={(id) => session.launch(id)}
       />
-      <SettingsPanes page={page} onPageChange={setPage} onBack={() => charms.invoke("settings")} />
+      <SettingsPanes
+        page={page}
+        onPageChange={setPage}
+        onBack={(closing) => {
+          settingsBack.current = closing;
+          setPage(null);
+        }}
+        onPageClose={(closed) => {
+          if (settingsBack.current !== closed) return;
+          settingsBack.current = null;
+          charms.invoke("settings");
+        }}
+      />
     </div>
   );
 }

@@ -1,7 +1,12 @@
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const weekday = new Intl.DateTimeFormat("en", { weekday: "long" });
 const monthDay = new Intl.DateTimeFormat("en", { month: "long", day: "numeric" });
+const monthDayYear = new Intl.DateTimeFormat("en", { dateStyle: "long" });
 const fullDate = new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short" });
+
+function localDay(date: Date): number {
+  return Math.floor((date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000);
+}
 
 export function timeAgo(at: number, now: number = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000);
@@ -9,10 +14,12 @@ export function timeAgo(at: number, now: number = Date.now()): string {
   if (minutes < 60) return relative.format(-minutes, "minute");
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return relative.format(-hours, "hour");
-  const days = Math.floor(hours / 24);
-  if (days < 2) return "Yesterday";
-  if (days < 7) return weekday.format(at);
-  return monthDay.format(at);
+  const date = new Date(at);
+  const today = new Date(now);
+  const days = localDay(today) - localDay(date);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return weekday.format(date);
+  return (date.getFullYear() === today.getFullYear() ? monthDay : monthDayYear).format(date);
 }
 
 export function exactTime(at: number): string {

@@ -40,7 +40,7 @@ export interface RadialStop {
 /** Where a pointer is over the open menu. */
 export type RadialZone =
   | { readonly kind: "center" }
-  | { readonly kind: "slot"; readonly slot: number; readonly rim: boolean };
+  | { readonly kind: "slot"; readonly slot: number; readonly rim: boolean; readonly outside: boolean };
 
 export interface RadialPoint {
   readonly x: number;
@@ -60,7 +60,7 @@ export const flickDistance = 30;
 /** Gap kept between the open menu and the window edge. */
 export const edgeGap = 8;
 
-/** A point at `angle` degrees (0 is the inline end, clockwise) and `radius` from the origin. */
+/** A point at `angle` degrees (0 is to the right, clockwise) and `radius` from the origin. */
 export function polar(angle: number, radius: number): RadialPoint {
   const radians = (angle * Math.PI) / 180;
   return { x: Math.cos(radians) * radius, y: Math.sin(radians) * radius };
@@ -73,14 +73,17 @@ export function wedgePath(from: number, to: number, r1: number, r2: number): str
   const b = polar(to, r2);
   const c = polar(to, r1);
   const d = polar(from, r1);
-  const large = to - from > 180 ? 1 : 0;
-  return [
-    `M ${a.x + o} ${a.y + o}`,
-    `A ${r2} ${r2} 0 ${large} 1 ${b.x + o} ${b.y + o}`,
-    `L ${c.x + o} ${c.y + o}`,
-    `A ${r1} ${r1} 0 ${large} 0 ${d.x + o} ${d.y + o}`,
-    "Z",
-  ].join(" ");
+  const span = to - from;
+  const large = span > 180 && span < 360 ? 1 : 0;
+  const arc = (radius: number, sweep: 0 | 1, point: RadialPoint): string =>
+    `A ${radius} ${radius} 0 ${large} ${sweep} ${point.x + o} ${point.y + o}`;
+  const commands = [`M ${a.x + o} ${a.y + o}`];
+  // SVG omits an arc whose endpoints coincide, so a complete ring uses two semicircles per edge.
+  if (span === 360) commands.push(arc(r2, 1, polar(from + 180, r2)));
+  commands.push(arc(r2, 1, b), `L ${c.x + o} ${c.y + o}`);
+  if (span === 360) commands.push(arc(r1, 0, polar(from + 180, r1)));
+  commands.push(arc(r1, 0, d), "Z");
+  return commands.join(" ");
 }
 
 /** Angle of a slot's middle: slot 0 is at the top, and slots go clockwise. */
@@ -117,20 +120,32 @@ export function findRing(root: RadialRing, path: readonly string[]): RadialRing 
   return ring;
 }
 
-/** Keeps the open menu inside a `width` × `height` window. */
-export function clampCenter(point: RadialPoint, width: number, height: number): RadialPoint {
-  const min = outerRadius + edgeGap;
-  const clamp = (value: number, max: number): number => Math.min(Math.max(value, min), Math.max(min, max));
-  return { x: clamp(point.x, width - min), y: clamp(point.y, height - min) };
+/** How much of the menu's standard diameter fits inside a `width` × `height` window. */
+export function fitScale(width: number, height: number): number {
+  return Math.min(1, Math.max(0, Math.min(width, height) - 2 * edgeGap) / (2 * outerRadius));
+}
+
+/** Keeps the menu inside a `width` × `height` window, given the radius of its current face. */
+export function clampCenter(
+  point: RadialPoint,
+  width: number,
+  height: number,
+  radius: number = outerRadius,
+): RadialPoint {
+  const clamp = (value: number, size: number): number => {
+    const min = Math.min(radius + edgeGap, size / 2);
+    return Math.min(Math.max(value, min), size - min);
+  };
+  return { x: clamp(point.x, width), y: clamp(point.y, height) };
 }
 
 /** The zone under a pointer at `point` for a ring of `count` slots around `center`. */
-export function zoneAt(point: RadialPoint, center: RadialPoint, count: number, rtl: boolean): RadialZone {
+export function zoneAt(point: RadialPoint, center: RadialPoint, count: number, rtl: boolean, scale = 1): RadialZone {
   const dx = (point.x - center.x) * (rtl ? -1 : 1);
   const dy = point.y - center.y;
-  const distance = Math.hypot(dx, dy);
+  const distance = Math.hypot(dx, dy) / scale;
   if (distance < innerRadius || count === 0) return { kind: "center" };
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
   const slot = ((Math.round(angle / (360 / count)) % count) + count) % count;
-  return { kind: "slot", slot, rim: distance >= rimRadius };
+  return { kind: "slot", slot, rim: distance >= rimRadius, outside: distance > outerRadius };
 }

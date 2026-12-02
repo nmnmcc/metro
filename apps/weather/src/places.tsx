@@ -38,6 +38,7 @@ export function PlacesPage({ now, selection, onSelectionChange }: PlacesPageProp
       );
     }
     const city = cityOrDefault(item.id);
+    const name = placeName(city);
     const observation = observe(city, now);
     const scene = sceneFor(city, observation.condition, observation.night, observation.time.hour);
     return (
@@ -52,7 +53,9 @@ export function PlacesPage({ now, selection, onSelectionChange }: PlacesPageProp
                   <span className="metro-visually-hidden">Home: </span>
                 </>
               )}
-              {placeName(city)}
+              <span className="wx-place-label" title={name}>
+                {name}
+              </span>
             </span>
             <span className="wx-place-now">
               <span className="wx-place-temp">{temp(observation.temperature, preferences.unit)}</span>

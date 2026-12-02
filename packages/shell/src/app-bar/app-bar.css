@@ -64,10 +64,12 @@
     margin-inline-start: 0;
   }
   .metro-app-bar-status {
+    flex: none;
     align-self: center;
+    max-inline-size: min(20rem, 40cqi);
     padding-inline: 0.625rem;
     font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   /* 100 px command pitch including the touch gap, with a 40 px circle and a 20 px icon. */
@@ -260,12 +262,14 @@
     font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
     text-align: start;
     text-decoration: none;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .metro-app-bar-menu-item + .metro-app-bar-menu-item {
     margin-block-start: var(--metro-target-gap);
   }
   .metro-app-bar-menu-check {
+    flex: none;
     inline-size: 1rem;
     --metro-icon-size: 1rem;
   }
@@ -314,14 +318,14 @@
   }
   .metro-app-bar-phone[data-edge="top"] {
     inset-block: 0 auto;
+    padding-block: env(safe-area-inset-top) 0;
   }
   .metro-app-bar-phone .metro-app-bar-status {
     flex: none;
     display: block;
+    max-inline-size: none;
     padding: calc(8 * var(--metro-wp)) calc(24 * var(--metro-wp)) 0;
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   /* 72 px tall; the minimized strip is 30 px and shows only the ellipsis. */
   .metro-app-bar-phone-row {
@@ -482,7 +486,7 @@
     padding-inline-end: max(0.75rem, env(safe-area-inset-left));
   }
   .metro-app-bar-corner[data-edge="bottom"] {
-    inset-block-end: 0;
+    inset-block-end: var(--metro-keyboard-offset, 0px);
     padding-block-end: env(safe-area-inset-bottom);
     box-sizing: content-box;
   }
@@ -554,7 +558,7 @@
     background: var(--metro-app-bar-tile, var(--metro-accent));
     font: 400 var(--metro-subtitle-size) / var(--metro-subtitle-leading) var(--metro-font);
   }
-  .metro-app-bar-nav-item:hover .metro-app-bar-nav-item-image {
+  .metro-app-bar-nav-item:hover:not(:disabled, [aria-disabled="true"]) .metro-app-bar-nav-item-image {
     opacity: 0.85;
   }
   .metro-app-bar-nav-item[aria-current="page"] {
@@ -572,5 +576,14 @@
     .metro-app-bar-nav-item-label {
       font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     }
+  }
+  :is(
+    .metro-app-bar-button,
+    .metro-app-bar-nav-item,
+    .metro-app-bar-menu-item,
+    .metro-app-bar-phone-item,
+    .metro-app-bar-separator
+  )[hidden] {
+    display: none;
   }
 }

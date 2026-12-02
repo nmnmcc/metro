@@ -9,8 +9,6 @@ export interface GroupHeaderProps<T> {
   group: ItemGroup<T>;
   style?: MetroStyle | undefined;
   tabbable: boolean;
-  /** The pinned copy of a header (hidden from assistive technology). */
-  sticky?: boolean | undefined;
   onClick?: ((group: ItemGroup<T>) => void) | undefined;
   onFocus?: (() => void) | undefined;
   onNavigate?: ((direction: "next" | "previous" | "items") => void) | undefined;
@@ -25,7 +23,6 @@ export function GroupHeader<T>({
   group,
   style,
   tabbable,
-  sticky = false,
   onClick,
   onFocus,
   onNavigate,
@@ -35,12 +32,7 @@ export function GroupHeader<T>({
   const rtl = useMetroDirection() === "rtl";
   if (!onClick)
     return (
-      <div
-        className="metro-grid-view-header"
-        style={style}
-        data-metro-anchor={sticky ? undefined : group.key}
-        aria-hidden="true"
-      >
+      <div className="metro-grid-view-header" style={style} data-metro-anchor={group.key} aria-hidden="true">
         <span className="metro-grid-view-header-text">{children}</span>
       </div>
     );
@@ -50,13 +42,13 @@ export function GroupHeader<T>({
       type="button"
       className="metro-grid-view-header"
       style={style}
-      data-group={sticky ? undefined : group.key}
-      data-metro-anchor={sticky ? undefined : group.key}
+      data-group={group.key}
+      data-metro-anchor={group.key}
       tabIndex={tabbable ? 0 : -1}
       onClick={() => onClick(group)}
       onFocus={onFocus}
       onKeyDown={(event) => {
-        if (!onNavigate) return;
+        if (!onNavigate || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const next = rtl ? "ArrowLeft" : "ArrowRight";
         const previous = rtl ? "ArrowRight" : "ArrowLeft";
         if (event.key === next || event.key === previous || event.key === "ArrowDown") {

@@ -45,6 +45,7 @@ export function useDrag(ref: RefObject<HTMLElement | null>, handlers: DragHandle
   useEffect(() => {
     const element = ref.current;
     if (!element || disabled) return;
+    const document = element.ownerDocument;
     let pointer: number | null = null;
     let origin = { x: 0, y: 0 };
     let panning = false;
@@ -132,15 +133,16 @@ export function useDrag(ref: RefObject<HTMLElement | null>, handlers: DragHandle
 
     element.addEventListener("pointerdown", down);
     element.addEventListener("pointermove", moved);
-    element.addEventListener("pointerup", up);
-    element.addEventListener("pointercancel", cancel);
+    // The mouse can be released outside the scroller before the pan crosses the slop and captures it.
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", cancel, true);
     element.addEventListener("lostpointercapture", cancel);
     element.addEventListener("dragstart", dragStart);
     return () => {
       element.removeEventListener("pointerdown", down);
       element.removeEventListener("pointermove", moved);
-      element.removeEventListener("pointerup", up);
-      element.removeEventListener("pointercancel", cancel);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", cancel, true);
       element.removeEventListener("lostpointercapture", cancel);
       element.removeEventListener("dragstart", dragStart);
       delete element.dataset["metroPanning"];

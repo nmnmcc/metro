@@ -21,12 +21,17 @@
     outline-offset: -4px;
   }
 
-  /* Pins and the location marker; the overlay is left-to-right because screen points are. */
+  /* Pins, the location marker, and geolocation status. */
   .metro-map-overlay {
     position: absolute;
     inset: 0;
     overflow: hidden;
     pointer-events: none;
+  }
+  /* Screen coordinates start at the left edge. Status text follows the reading direction. */
+  .metro-map-pin,
+  .metro-map-user-location {
+    direction: ltr;
   }
 
   /*
@@ -144,14 +149,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: end;
+    padding-inline: var(--metro-block-gap);
     padding-block: var(--metro-block-gap) calc(var(--metro-grid) + 1.5rem);
   }
   .metro-map-location-status {
     display: block;
     justify-self: start;
-    max-inline-size: min(24rem, calc(100% - var(--metro-target) - 3 * var(--metro-block-gap)));
+    max-inline-size: min(24rem, calc(100% - var(--metro-target) - var(--metro-block-gap)));
     margin: 0;
-    margin-inline-start: var(--metro-block-gap);
     padding: var(--metro-subgrid) var(--metro-block-gap);
     color: var(--metro-chrome-text);
     background: var(--metro-chrome);

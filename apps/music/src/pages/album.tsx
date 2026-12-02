@@ -35,7 +35,11 @@ export function AlbumPage(): ReactElement {
   const artist = artistOf(album);
   const ids = album.tracks.map((track) => track.id);
   const owned = inCollection(library, album.id);
-  const albumPlaying = player.current?.albumId === album.id;
+  const canResume =
+    !player.playing &&
+    !player.pending &&
+    player.queue.length === ids.length &&
+    player.queue.every((track, index) => track.id === ids[index]);
 
   return (
     <MusicPage title={album.title} className="music-detail-page">
@@ -65,9 +69,7 @@ export function AlbumPage(): ReactElement {
           <div className="music-detail-actions">
             <Button
               variant="accent"
-              onClick={() =>
-                albumPlaying && !player.playing ? player.toggle() : player.play(ids, 0, { shuffle: false })
-              }
+              onClick={() => (canResume ? player.toggle() : player.play(ids, 0, { shuffle: false }))}
             >
               <Icon name="play" />
               Play album

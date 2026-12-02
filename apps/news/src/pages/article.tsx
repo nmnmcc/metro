@@ -7,7 +7,6 @@ import {
   PanRegion,
   Radio,
   RadioGroup,
-  RouterLink,
   useCharms,
   useMetroPlatform,
 } from "@nmnmcc/metro";
@@ -19,7 +18,7 @@ import { findArticle, readingOrder, relatedArticles } from "../content/articles.
 import type { Article } from "../content/articles.js";
 import { isTextSize, setTextSize, textSizes, toggleReadingList, usePreferences, useReadingList } from "../state.js";
 import { ArticleLead, sectionName } from "../ui/article-lead.js";
-import { NewsPage, PageBar, RefreshCommand, appName, useWide } from "../ui/chrome.js";
+import { MissingPage, PageBar, RefreshCommand, appName, useWide } from "../ui/chrome.js";
 import { usePin } from "../ui/pin.js";
 import { Ready } from "../ui/ready.js";
 import { Headline, StoryLink } from "../ui/story.js";
@@ -33,9 +32,9 @@ function ArticleText({ article }: { article: Article }): ReactElement {
     <>
       {article.body.map((paragraph, index) => (
         <Fragment key={paragraph}>
-          <p className={index === 0 ? "news-article-first" : undefined}>{paragraph}</p>
+          <p data-metro-anchor={`${article.id}-paragraph-${index}`}>{paragraph}</p>
           {index === article.quoteAfter && (
-            <blockquote className="news-pullquote">
+            <blockquote className="news-pullquote" data-metro-anchor={`${article.id}-quote`}>
               <p>{article.quote}</p>
             </blockquote>
           )}
@@ -46,27 +45,42 @@ function ArticleText({ article }: { article: Article }): ReactElement {
 }
 
 /** The article: title, deck, byline, lead photo and body text, then related reading. */
-function ArticleContent({ article, next }: { article: Article; next: Article | undefined }): ReactElement {
-  const wide = useWide();
+function ArticleContent({
+  article,
+  next,
+  wide,
+  onKeyDown,
+}: {
+  article: Article;
+  next: Article | undefined;
+  wide: boolean;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}): ReactElement {
   const { textSize, showImages } = usePreferences();
   const body = useRef<HTMLDivElement>(null);
   const pan = useRef<HTMLDivElement>(null);
-  const related = relatedArticles(article);
+  const related = relatedArticles(article, next);
+  const relatedTitle = related.every((item) => item.section === article.section)
+    ? `More in ${sectionName(article)}`
+    : "Related articles";
 
   // A multi-column body with a fixed height overflows sideways; size its box to the columns so the related
   // reading follows the last column.
   useLayoutEffect(() => {
     const element = body.current;
     if (!element) return;
-    element.dataset["layout"] = `${article.id} ${textSize} ${showImages ? "images" : "text"}`;
+    element.dataset["layout"] = `${article.id} ${textSize}`;
     if (!wide) {
       element.style.removeProperty("inline-size");
       return;
     }
     let frame = 0;
     const measure = (): void => {
+      const viewport = pan.current;
+      const scrollLeft = viewport?.scrollLeft ?? 0;
       element.style.removeProperty("inline-size");
       element.style.inlineSize = `${element.scrollWidth}px`;
+      if (viewport) viewport.scrollLeft = scrollLeft;
     };
     const schedule = (): void => {
       cancelAnimationFrame(frame);
@@ -81,46 +95,46 @@ function ArticleContent({ article, next }: { article: Article; next: Article | u
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [wide, textSize, showImages, article.id]);
+  }, [wide, textSize, article.id]);
 
-  const content = (
-    <article className="news-article" aria-labelledby={`title-${article.id}`}>
-      <ArticleLead article={article} showImages={showImages} />
-      <div ref={body} className="news-article-body">
-        <ArticleText article={article} />
-      </div>
-      <aside className="news-article-related" aria-labelledby="news-related-title">
-        <h2 id="news-related-title" className="news-article-related-title">
-          More in {sectionName(article)}
-        </h2>
-        <ul className="news-list">
-          {related.map((item) => (
-            <li key={item.id}>
-              <Headline article={item} thumbnail />
-            </li>
-          ))}
-        </ul>
-        {next && (
-          <StoryLink article={next} className="news-next-article">
-            <span className="news-next-article-label">
-              Next article
-              <Icon name="next" />
-            </span>
-            <span className="news-next-article-title">{next.title}</span>
-          </StoryLink>
-        )}
-      </aside>
-    </article>
-  );
-
-  return wide ? (
-    <PanRegion ref={pan} label="Article" orientation="horizontal" className="news-reader-pan">
-      {content}
+  return (
+    <PanRegion
+      ref={pan}
+      label="Article"
+      orientation={wide ? "horizontal" : "vertical"}
+      className={wide ? "news-reader-pan" : "news-reader-column"}
+      onKeyDown={onKeyDown}
+    >
+      <article className="news-article" aria-labelledby={`title-${article.id}`}>
+        <ArticleLead article={article} showImages={showImages} />
+        <div ref={body} className="news-article-body">
+          <ArticleText article={article} />
+        </div>
+        <aside className="news-article-related" aria-labelledby="news-related-title">
+          <h2 id="news-related-title" className="news-article-related-title">
+            {relatedTitle}
+          </h2>
+          <ul className="news-list">
+            {related.map((item) => (
+              <li key={item.id} data-metro-anchor={`related-${item.id}`}>
+                <Headline article={item} thumbnail={showImages} />
+              </li>
+            ))}
+          </ul>
+          {next && (
+            <div className="news-next-article-slot" data-metro-anchor={`next-${next.id}`}>
+              <StoryLink article={next} className="news-next-article">
+                <span className="news-next-article-label">
+                  Next article
+                  <Icon name="next" />
+                </span>
+                <span className="news-next-article-title">{next.title}</span>
+              </StoryLink>
+            </div>
+          )}
+        </aside>
+      </article>
     </PanRegion>
-  ) : (
-    <div ref={pan} className="news-reader-column">
-      {content}
-    </div>
   );
 }
 
@@ -159,8 +173,6 @@ function FlipArrows({
       {previous && (
         <button
           type="button"
-          tabIndex={-1}
-          aria-hidden="true"
           className="news-flip news-flip--previous"
           data-shown={shown || undefined}
           title={`Previous article: ${previous.title}`}
@@ -174,8 +186,6 @@ function FlipArrows({
       {next && (
         <button
           type="button"
-          tabIndex={-1}
-          aria-hidden="true"
           className="news-flip news-flip--next"
           data-shown={shown || undefined}
           title={`Next article: ${next.title}`}
@@ -217,14 +227,7 @@ export function ArticlePage(): ReactElement {
   });
 
   if (!article) {
-    return (
-      <NewsPage title="Article not found">
-        <p className="news-empty">This article is no longer available.</p>
-        <RouterLink to="/" className="news-text-link metro-target">
-          Go to Daily
-        </RouterLink>
-      </NewsPage>
-    );
+    return <MissingPage title="Article not found">This article is no longer available.</MissingPage>;
   }
 
   const order = readingOrder(article);
@@ -236,11 +239,13 @@ export function ArticlePage(): ReactElement {
   };
 
   const keyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || isEditable(event.target)) return;
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey || isEditable(event.target)) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (!event.ctrlKey && !(event.target instanceof Element && event.target.closest(".news-article, .news-reader-pan")))
+      return;
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
     const forward = (event.key === "ArrowRight") !== rtl;
-    const pan = event.currentTarget.querySelector<HTMLElement>(".news-reader-pan");
+    const pan = event.currentTarget.closest(".news-reader")?.querySelector<HTMLElement>(".news-reader-pan");
     const atEdge = (): boolean => {
       if (!pan) return true;
       const position = Math.abs(pan.scrollLeft);
@@ -268,7 +273,7 @@ export function ArticlePage(): ReactElement {
         </div>
       )}
       <Ready>
-        <ArticleContent article={article} next={next} />
+        <ArticleContent article={article} next={next} wide={wide} onKeyDown={keyDown} />
       </Ready>
       {!phone && <FlipArrows previous={previous} next={next} onFlip={flip} />}
       <PageBar

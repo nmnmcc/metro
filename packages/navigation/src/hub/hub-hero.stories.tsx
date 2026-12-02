@@ -75,7 +75,32 @@ export const Wide: Story = {
     await waitFor(() => expect(page).toHaveAttribute("data-over-hero"));
     expect(Math.round(hero.getBoundingClientRect().left - (frame?.left ?? 0))).toBe(0);
     expect(Math.round(hero.getBoundingClientRect().top - (frame?.top ?? 0))).toBe(0);
+    const hub = canvas.getByRole("region", { name: "Travel home" });
+    expect(Math.round(hero.getBoundingClientRect().height)).toBe(hub.clientHeight);
     await expect(hero).toHaveAttribute("data-metro-anchor", "hero");
+  },
+};
+
+export const GrowsToFitContent: Story = {
+  render: () => (
+    <Window width={1366}>
+      <Page title="Travel" axis="responsive">
+        <Hub label="Travel home" orientation="horizontal">
+          <HubHero label="Featured destination" />
+          <HubSection header="Your trip" style={{ inlineSize: 500 }}>
+            <div style={{ minBlockSize: "120dvh" }}>Itinerary</div>
+            <a href="#booking">Booking details</a>
+          </HubSection>
+        </Hub>
+      </Page>
+    </Window>
+  ),
+  play: async ({ canvas }) => {
+    const page = canvas.getByRole("main");
+    await waitFor(() => expect(page).toHaveAttribute("data-over-hero"));
+    const hub = canvas.getByRole("region", { name: "Travel home" });
+    const booking = canvas.getByRole("link", { name: "Booking details" });
+    expect(booking.getBoundingClientRect().bottom).toBeLessThanOrEqual(hub.getBoundingClientRect().bottom);
   },
 };
 

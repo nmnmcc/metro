@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
-import { opaqueTileColor, phoneTileCount, phoneTileSummary, updatePhoneTile, validatePhoneTile } from "./phone-tile.js";
+import {
+  opaqueTileColor,
+  phoneFlipBack,
+  phoneTileCount,
+  phoneTileSummary,
+  updatePhoneTile,
+  validatePhoneTile,
+} from "./phone-tile.js";
 import type { PhoneTile } from "./phone-tile.js";
 import {
   isPeekLayout,
@@ -158,6 +165,13 @@ describe("layout rules", () => {
     expect(layoutForSize(content, "large", "phone")).toBeUndefined();
   });
 
+  it("lets a medium phone tile show a mosaic", () => {
+    const mosaic = { medium: { layout: "image-collection", images: [image] } } as const;
+    expect(validateTileContent(mosaic)).toBe(mosaic);
+    expect(layoutForSize(mosaic, "medium", "phone")).toBe(mosaic.medium);
+    expect(layoutForSize(mosaic, "medium", "desktop")).toBeUndefined();
+  });
+
   it("resolves branding", () => {
     const banner: TileContent = {
       wide: { layout: "banner", image, caption: { kind: "body", body: "x" } },
@@ -194,6 +208,17 @@ describe("layout rules", () => {
     expect(layoutSummary(thumbnail, { formFactor: "phone" })).toBe("Boarding now");
   });
 
+  it("treats an explicitly undefined caption as an image-only collection", () => {
+    const collection = validateTileContent({
+      large: { layout: "image-collection", images: [image], caption: undefined },
+      branding: "name",
+    });
+    const layout = layoutForSize(collection, "large", "desktop");
+    assert(layout);
+    expect(resolveBranding(collection, "large", "desktop")).toBe("name");
+    expect(layoutSummary(layout)).toBe("Coast");
+  });
+
   it("summarizes the requested face of a peek", () => {
     const peek = {
       layout: "peek-image",
@@ -221,6 +246,18 @@ describe("phone tiles", () => {
     expect(() => validatePhoneTile({ style: "flip", count: -1 })).toThrow("whole number");
     expect(() => validatePhoneTile({ style: "flip", lines: [] })).toThrow('Unknown field "lines"');
     expect(() => validatePhoneTile({ style: "spin" })).toThrow("flip, cycle or iconic");
+    expect(() => validatePhoneTile({ style: "flip", smallImage: { src: " " } })).toThrow("needs a src");
+    expect(() => validatePhoneTile({ style: "flip", back: { image: { src: "/photo", alt: 1 } } })).toThrow(
+      "back.image.alt",
+    );
+  });
+
+  it("only flips when the back has content at the current size", () => {
+    const tile = { style: "flip", back: { body: " " }, wideBack: { image } } as const;
+    expect(phoneFlipBack(tile, "small")).toBeUndefined();
+    expect(phoneFlipBack(tile, "medium")).toBeUndefined();
+    expect(phoneFlipBack(tile, "wide")?.image).toBe(image);
+    expect(phoneTileSummary(tile, "wide", { side: "back", cycleIndex: 0 })).toBe("Coast");
   });
 
   it("applies changes and clears fields", () => {
@@ -255,5 +292,12 @@ describe("phone tiles", () => {
     expect(phoneTileSummary({ style: "iconic", title: "Mail", lines: ["Ann", "Lunch"] }, "wide")).toBe(
       "Mail, Ann, Lunch",
     );
+    expect(
+      phoneTileSummary(
+        { style: "iconic", title: "Mail", icon: image, smallIcon: { src: "/mail", alt: "Envelope" }, lines: ["Ann"] },
+        "wide",
+        { side: "front", cycleIndex: 0 },
+      ),
+    ).toBe("Mail, Ann, Envelope");
   });
 });

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 
-import { useEdition } from "../state.js";
+import { editionPublishedAt, useEdition } from "../state.js";
 
 const minute = 60_000;
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" });
@@ -13,6 +13,7 @@ const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
 function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) now = Date.now();
   listeners.add(listener);
   timer ??= setInterval(() => {
     now = Date.now();
@@ -48,9 +49,8 @@ export function formatAgo(elapsed: number, published: number): string {
 
 /** When an article was published, relative to now, as a `<time>` element. */
 export function TimeAgo({ minutes }: { minutes: number }): ReactElement {
-  const { updatedAt } = useEdition();
-  const current = Math.max(useNow(), updatedAt);
-  const published = updatedAt - minutes * minute;
+  const current = useNow();
+  const published = editionPublishedAt - minutes * minute;
   return <time dateTime={new Date(published).toISOString()}>{formatAgo(current - published, published)}</time>;
 }
 

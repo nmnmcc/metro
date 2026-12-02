@@ -140,6 +140,7 @@ export const Interrupted: Story = {
     if (!summary || !content || !items) throw new Error("Expected disclosure content");
     await expect(details.open).toBe(true);
     await expect(details.getAnimations({ subtree: true })).toHaveLength(0);
+    await expect(getComputedStyle(content).overflow).toBe("visible");
 
     const reply = canvas.getByRole("button", { name: "Reply" });
     reply.focus();
@@ -174,6 +175,9 @@ export const Interrupted: Story = {
 
     canvas.getByRole("button", { name: "Collapse thread" }).click();
     await waitFor(() => expect(details.open).toBe(false));
+    await expect(content.inert).toBe(false);
+    await expect(content).not.toHaveAttribute("hidden");
+    await expect(content.style.getPropertyValue("--metro-expander-size")).toBe("");
     await expect(getComputedStyle(items).opacity).toBe("1");
 
     canvas.getByRole("button", { name: "Expand thread" }).click();
@@ -219,5 +223,28 @@ export const LongTitleRtl: Story = {
     await expect(getComputedStyle(details).direction).toBe("rtl");
     await expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
     await expect(details.getBoundingClientRect().right - items.getBoundingClientRect().right).toBeCloseTo(41, 0);
+  },
+};
+
+export const NestedDisclosures: Story = {
+  args: { onToggle: fn() },
+  render: (args) => (
+    <Expander {...args}>
+      <Expander header="Replies">The next message</Expander>
+    </Expander>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Gallery opening"));
+    await waitFor(() => expect(args.onToggle).toHaveBeenCalledTimes(1));
+    const child = canvas.getByText("Replies");
+    const disclosure = child.closest("details");
+    if (!disclosure) throw new Error("Expected the replies expander");
+    const toggled = new Promise<void>((resolve) => {
+      disclosure.addEventListener("toggle", () => resolve(), { once: true });
+    });
+    await userEvent.click(child);
+    await toggled;
+    await expect(disclosure.open).toBe(true);
+    await expect(args.onToggle).toHaveBeenCalledTimes(1);
   },
 };

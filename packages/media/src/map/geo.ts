@@ -38,9 +38,9 @@ export function normalizeBearing(degrees: number): number {
   return Object.is(positive, -0) || positive === 360 ? 0 : positive;
 }
 
-/** Whether two points are the same within `epsilon` degrees. */
+/** Whether two points are the same within `epsilon` degrees, including across the antimeridian. */
 export function samePoint(a: GeoPoint, b: GeoPoint, epsilon = 1e-9): boolean {
-  return Math.abs(a.latitude - b.latitude) <= epsilon && Math.abs(a.longitude - b.longitude) <= epsilon;
+  return Math.abs(a.latitude - b.latitude) <= epsilon && sameAngle(a.longitude, b.longitude, epsilon);
 }
 
 /** Whether two angles are the same within `epsilon` degrees, across the 0/360 seam. */
@@ -68,7 +68,8 @@ export function circleRing(center: GeoPoint, radius: number, steps = 64): Positi
         Math.sin(bearing) * Math.sin(angular) * Math.cos(latitude),
         Math.cos(angular) - Math.sin(latitude) * Math.sin(lat),
       );
-    ring.push([(((lng * 180) / Math.PI + 540) % 360) - 180, (lat * 180) / Math.PI]);
+    // Keep the small circle continuous across the antimeridian. The tile renderer wraps it as needed.
+    ring.push([(lng * 180) / Math.PI, (lat * 180) / Math.PI]);
   }
   return ring;
 }
@@ -88,12 +89,17 @@ export function lineFeature(path: readonly GeoPoint[]): LineFeature {
 
 /** A GeoJSON polygon feature from an outer ring and optional holes. */
 export function areaFeature(rings: readonly (readonly GeoPoint[])[]): AreaFeature {
+  const [outer, ...holes] = rings;
+  const exterior = outer ? closeRing(outer.map(toPosition)) : [];
   return {
     type: "Feature",
     properties: {},
     geometry: {
       type: "Polygon",
-      coordinates: rings.map((ring) => closeRing(ring.map(toPosition))).filter((ring) => ring.length >= 4),
+      coordinates:
+        exterior.length >= 4
+          ? [exterior, ...holes.map((ring) => closeRing(ring.map(toPosition))).filter((ring) => ring.length >= 4)]
+          : [],
     },
   };
 }

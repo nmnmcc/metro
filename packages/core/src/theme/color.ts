@@ -75,12 +75,15 @@ const inGamut = ({ r, g, b }: Rgb): boolean => [r, g, b].every((v) => v >= -1e-4
 
 /**
  * Moves `color` along OKLCH lightness, keeping its hue, until it reaches `ratio` against `background`.
- * Chroma is reduced only as far as needed to stay inside sRGB. Returns the input when it already passes.
+ * Chroma is reduced only as far as needed to stay inside sRGB. Returns the input when it already passes,
+ * or the highest-contrast endpoint if the requested ratio is unattainable.
  */
 export function ensureContrast(color: Rgb, background: Rgb, ratio: number): Rgb {
   if (contrast(color, background) >= ratio) return color;
   const base = toOklch(color);
-  const lighten = luminance(background) < 0.18;
+  const white = { r: 1, g: 1, b: 1 };
+  const black = { r: 0, g: 0, b: 0 };
+  const lighten = contrast(white, background) > contrast(black, background);
   for (let step = 1; step <= 200; step++) {
     const l = lighten ? base.l + (1 - base.l) * (step / 200) : base.l * (1 - step / 200);
     let candidate = fromOklch({ ...base, l });
@@ -89,7 +92,7 @@ export function ensureContrast(color: Rgb, background: Rgb, ratio: number): Rgb 
     const quantized = parseHex(toHex(candidate));
     if (contrast(quantized, background) >= ratio) return quantized;
   }
-  return lighten ? { r: 1, g: 1, b: 1 } : { r: 0, g: 0, b: 0 };
+  return lighten ? white : black;
 }
 
 /** Shifts OKLCH lightness by `delta` (−1…1), clamped to sRGB. */

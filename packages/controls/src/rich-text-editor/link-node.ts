@@ -1,7 +1,7 @@
 /** A hyperlink in the rich text editor: an inline element around text, with its address as node state. */
 
 import { $applyNodeReplacement, $getState, $getStateChange, $setState, ElementNode, createState } from "lexical";
-import type { EditorConfig, LexicalNode, SerializedElementNode } from "lexical";
+import type { DOMConversionMap, EditorConfig, LexicalNode, SerializedElementNode } from "lexical";
 
 const urlState = createState("url", {
   parse: (value: unknown): string => (typeof value === "string" ? value : ""),
@@ -33,6 +33,18 @@ export class LinkNode extends ElementNode {
     return $createLinkNode("").updateFromJSON(json);
   }
 
+  static override importDOM(): DOMConversionMap<HTMLAnchorElement> {
+    return {
+      a: () => ({
+        conversion: (element) => {
+          const href = element.getAttribute("href");
+          return { node: href === null ? null : $createLinkNode(href) };
+        },
+        priority: 0,
+      }),
+    };
+  }
+
   getUrl(): string {
     return $getState(this, urlState);
   }
@@ -57,6 +69,10 @@ export class LinkNode extends ElementNode {
   }
 
   override isInline(): true {
+    return true;
+  }
+
+  override extractWithChild(): boolean {
     return true;
   }
 

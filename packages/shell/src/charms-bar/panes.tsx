@@ -1,10 +1,10 @@
-import { Icon } from "@nmnmcc/metro-core";
+import { Icon, useTask } from "@nmnmcc/metro-core";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
 import { notificationPermission, requestNotificationPermission } from "../host/host.js";
 import { useNetwork } from "../status-bar/status.js";
-import { permissionNames } from "./shell-provider.js";
+import { permissionNames, shellLabels } from "./shell-provider.js";
 import type {
   SearchHandler,
   SearchPaneSuggestion,
@@ -21,20 +21,21 @@ export interface PaneProps {
 }
 
 /**
- * A pane's header. Charm panes show the title and the app's name and close by light dismiss (Escape, a tap
- * outside, or the edge), so they have no Close button. A Settings page shows a round Back button before its
- * title on the app's accent band; Back returns to the Settings list.
+ * A pane's header. The Close button is available when the pane takes up most of the viewport. A Settings page
+ * shows a Back button before its title on the app's accent band.
  */
 function PaneHeader({
   title,
   appName,
   onBack,
+  close,
   labels,
   titleId,
 }: {
   title: string;
   appName: string;
   onBack?: () => void;
+  close?: () => void;
   labels: ShellLabels;
   titleId: string;
 }): ReactElement {
@@ -66,6 +67,16 @@ function PaneHeader({
         </h2>
         <p className="metro-charms-pane-app">{appName}</p>
       </div>
+      {close && (
+        <button
+          type="button"
+          className="metro-target metro-charms-pane-dismiss"
+          aria-label={labels.close}
+          onClick={close}
+        >
+          <Icon name="close" />
+        </button>
+      )}
     </header>
   );
 }
@@ -129,7 +140,7 @@ export function SearchPane({ shell, close, titleId }: PaneProps & { titleId: str
   };
   return (
     <>
-      <PaneHeader title={labels.search} appName={appName} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.search} appName={appName} labels={labels} titleId={titleId} close={close} />
       <search>
         <form
           className="metro-charms-search"
@@ -180,11 +191,18 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
   const { labels, appName } = shell;
   const handler: ShareHandler | undefined = shell.handlers().share;
   const [data] = useState(() => handler?.data());
-  const [copied, setCopied] = useState(false);
-  const clipboard = "clipboard" in navigator;
+  const copy = useTask<void>();
+  const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+  const url = data?.url;
+  const copyStatus =
+    copy.state.status === "success"
+      ? labels.linkCopied
+      : copy.state.status === "failure"
+        ? (labels.linkCopyFailed ?? shellLabels.linkCopyFailed)
+        : "";
   return (
     <>
-      <PaneHeader title={labels.share} appName={appName} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.share} appName={appName} labels={labels} titleId={titleId} close={close} />
       {data ? (
         <>
           <div className="metro-charms-share-preview">
@@ -193,13 +211,13 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
             {data.url && <p className="metro-charms-share-url">{data.url}</p>}
           </div>
           <ul className="metro-charms-list">
-            {data.url && clipboard && (
+            {url && typeof clipboard?.writeText === "function" && (
               <li>
                 <button
                   type="button"
                   className="metro-target metro-charms-entry"
                   onClick={() => {
-                    void navigator.clipboard.writeText(data.url ?? "").then(() => setCopied(true));
+                    void copy.run(() => clipboard.writeText(url));
                   }}
                 >
                   <Icon name="link" />
@@ -225,7 +243,7 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
               </li>
             ))}
           </ul>
-          <output className="metro-charms-status">{copied ? labels.linkCopied : ""}</output>
+          <output className="metro-charms-status">{copyStatus}</output>
         </>
       ) : (
         <p className="metro-charms-message">{labels.nothingToShare}</p>
@@ -235,14 +253,19 @@ export function SharePane({ shell, close, titleId }: PaneProps & { titleId: stri
 }
 
 /** Devices pane: print through the browser and the app's other devices. */
-export function DevicesPane({ shell, close, titleId }: PaneProps & { titleId: string }): ReactElement {
+export function DevicesPane({
+  shell,
+  close,
+  closeThen,
+  titleId,
+}: PaneProps & { closeThen: (action: () => void) => void; titleId: string }): ReactElement {
   const { labels, appName } = shell;
   const handler = shell.handlers().devices;
   const print = handler?.print ?? true;
   const devices = handler?.devices ?? [];
   return (
     <>
-      <PaneHeader title={labels.devices} appName={appName} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.devices} appName={appName} labels={labels} titleId={titleId} close={close} />
       {print || devices.length > 0 ? (
         <ul className="metro-charms-list">
           {print && (
@@ -250,10 +273,11 @@ export function DevicesPane({ shell, close, titleId }: PaneProps & { titleId: st
               <button
                 type="button"
                 className="metro-target metro-charms-entry"
-                onClick={() => {
-                  close();
-                  requestAnimationFrame(() => window.print());
-                }}
+                onClick={() =>
+                  closeThen(() => {
+                    requestAnimationFrame(() => window.print());
+                  })
+                }
               >
                 <Icon name="print" />
                 {labels.print}
@@ -296,8 +320,8 @@ function useMutedUntil(shell: ShellContextValue): number | null {
 }
 
 /** The time notifications come back, in the document language ("3:45 PM"). */
-function formatMuteTime(value: number): string {
-  return new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+function formatMuteTime(value: number, locale: string | undefined): string {
+  return new Intl.DateTimeFormat(locale, {
     hour: "numeric",
     minute: "2-digit",
   }).format(value);
@@ -307,10 +331,18 @@ function formatMuteTime(value: number): string {
 export function SettingsPane({
   shell,
   close,
+  closeThen,
   titleId,
   openPermissions,
   now,
-}: PaneProps & { titleId: string; openPermissions: () => void; now: () => number }): ReactElement {
+  locale,
+}: PaneProps & {
+  closeThen: (action: () => void) => void;
+  titleId: string;
+  openPermissions: () => void;
+  now: () => number;
+  locale: string | undefined;
+}): ReactElement {
   const { labels, appName, toasts } = shell;
   const entries = (shell.handlers().settings?.entries ?? []).slice(0, 7);
   const network = useNetwork();
@@ -329,18 +361,11 @@ export function SettingsPane({
   }, [changingMuteRef, mutedUntil]);
   return (
     <>
-      <PaneHeader title={labels.settings} appName={appName} labels={labels} titleId={titleId} />
+      <PaneHeader title={labels.settings} appName={appName} labels={labels} titleId={titleId} close={close} />
       <ul className="metro-charms-list">
         {entries.map((entry) => (
           <li key={entry.id}>
-            <button
-              type="button"
-              className="metro-target metro-charms-entry"
-              onClick={() => {
-                close();
-                entry.onSelect();
-              }}
-            >
+            <button type="button" className="metro-target metro-charms-entry" onClick={() => closeThen(entry.onSelect)}>
               {entry.label}
             </button>
           </li>
@@ -369,7 +394,7 @@ export function SettingsPane({
           <span>
             {labels.notifications}
             <span className="metro-charms-entry-detail">
-              {mutedUntil === null ? labels.notificationsOn : labels.hiddenUntil(formatMuteTime(mutedUntil))}
+              {mutedUntil === null ? labels.notificationsOn : labels.hiddenUntil(formatMuteTime(mutedUntil, locale))}
             </span>
           </span>
         </div>

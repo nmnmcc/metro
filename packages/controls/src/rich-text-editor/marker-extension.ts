@@ -4,6 +4,7 @@
  * accessible labels; the editor keeps one marker per block.
  */
 
+import { mergeRegister } from "@lexical/utils";
 import {
   $applyNodeReplacement,
   $getNearestNodeFromDOMNode,
@@ -11,12 +12,15 @@ import {
   $getStateChange,
   $setState,
   DecoratorNode,
+  SKIP_DOM_SELECTION_TAG,
   createState,
 } from "lexical";
 import type {
+  DOMExportOutput,
   EditorConfig,
   EditorThemeClasses,
   ElementNode,
+  LexicalEditor,
   LexicalNode,
   RangeSelection,
   SerializedLexicalNode,
@@ -70,16 +74,19 @@ function kindsOf(config: EditorConfig): MarkerKinds {
   return typeof kinds === "object" && kinds !== null ? (kinds as MarkerKinds) : {};
 }
 
-function describe(element: HTMLElement, kind: string, checked: boolean, kinds: MarkerKinds): void {
-  const info = kinds[kind];
+function markerInfo(kinds: MarkerKinds, kind: string): RichTextMarkerKind {
+  return Object.hasOwn(kinds, kind) ? (kinds[kind] ?? { label: kind }) : { label: kind };
+}
+
+function updateMarker(element: HTMLElement, kind: string, checked: boolean, info: RichTextMarkerKind): void {
   element.dataset["marker"] = kind;
-  element.setAttribute("aria-label", info?.label ?? kind);
-  if (info?.checkable) {
-    element.setAttribute("role", "checkbox");
-    element.setAttribute("aria-checked", String(checked));
+  const checkbox = element.querySelector("input");
+  if (checkbox) {
+    checkbox.setAttribute("aria-label", info.label);
+    checkbox.defaultChecked = checked;
+    checkbox.checked = checked;
   } else {
-    element.setAttribute("role", "img");
-    element.removeAttribute("aria-checked");
+    element.setAttribute("aria-label", info.label);
   }
 }
 
@@ -113,17 +120,47 @@ export class MarkerNode extends DecoratorNode<null> {
     return $setState(this, checkedState, checked);
   }
 
-  override createDOM(config: EditorConfig): HTMLElement {
+  override createDOM(config: EditorConfig, editor: LexicalEditor): HTMLElement {
     const element = document.createElement("span");
     element.className = markerClass;
-    describe(element, this.getKind(), this.getChecked(), kindsOf(config));
+    const info = markerInfo(kindsOf(config), this.getKind());
+    if (info.checkable) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.disabled = !editor.isEditable();
+      checkbox.addEventListener("keydown", (event) => {
+        // Keep the editor's key handlers from editing text while the checkbox has focus.
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) event.stopPropagation();
+      });
+      element.append(checkbox);
+    } else {
+      element.setAttribute("role", "img");
+    }
+    updateMarker(element, this.getKind(), this.getChecked(), info);
     return element;
   }
 
   override updateDOM(previous: this, dom: HTMLElement, config: EditorConfig): boolean {
-    if ($getStateChange(this, previous, kindState) || $getStateChange(this, previous, checkedState))
-      describe(dom, this.getKind(), this.getChecked(), kindsOf(config));
+    const kind = $getStateChange(this, previous, kindState);
+    if (!kind && !$getStateChange(this, previous, checkedState)) return false;
+    const kinds = kindsOf(config);
+    const info = markerInfo(kinds, this.getKind());
+    if (kind && Boolean(info.checkable) !== Boolean(markerInfo(kinds, kind[1]).checkable)) return true;
+    updateMarker(dom, this.getKind(), this.getChecked(), info);
     return false;
+  }
+
+  override exportDOM(editor: LexicalEditor): DOMExportOutput {
+    const output = super.exportDOM(editor);
+    if (!(output.element instanceof HTMLElement)) return output;
+    const checkbox = output.element.querySelector("input");
+    if (checkbox) {
+      output.element.setAttribute("role", "checkbox");
+      output.element.setAttribute("aria-label", checkbox.getAttribute("aria-label") ?? this.getKind());
+      output.element.setAttribute("aria-checked", String(this.getChecked()));
+      checkbox.remove();
+    }
+    return output;
   }
 
   override decorate(): null {
@@ -177,7 +214,7 @@ function $setBlockMarker(selection: RangeSelection, kind: string | null, checked
 
 /**
  * Markers of the given kinds: pass the extension in `extensions`. A marker sits at the start of a paragraph or list
- * item; a check-box kind toggles on click. Its element has the `metro-rich-text-editor-marker` class and a
+ * item; a check-box kind toggles on click or Space. Its element has the `metro-rich-text-editor-marker` class and a
  * `data-marker` attribute with the kind, and a check-box kind draws a check box; style the other kinds with an
  * icon. HTML imports from `span[data-marker]`.
  */
@@ -187,19 +224,27 @@ export function richTextMarkers(kinds: MarkerKinds): RichTextExtension<RichTextM
     nodes: [MarkerNode],
     theme: { markerKinds: kinds },
     register: (editor) => {
-      const onClick = (event: MouseEvent): void => {
-        const target = event.target instanceof Element ? event.target.closest(`.${markerClass}`) : null;
-        if (!target || !editor.isEditable()) return;
-        event.preventDefault();
-        editor.update(() => {
-          const node = $getNearestNodeFromDOMNode(target);
-          if ($isMarkerNode(node) && kinds[node.getKind()]?.checkable) node.setChecked(!node.getChecked());
-        });
+      const onChange = (event: Event): void => {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement) || !target.closest(`.${markerClass}`) || !editor.isEditable()) return;
+        editor.update(
+          () => {
+            const node = $getNearestNodeFromDOMNode(target);
+            if ($isMarkerNode(node)) node.setChecked(target.checked);
+          },
+          { tag: SKIP_DOM_SELECTION_TAG },
+        );
       };
-      return editor.registerRootListener((root) => {
-        root?.addEventListener("click", onClick);
-        return () => root?.removeEventListener("click", onClick);
-      });
+      return mergeRegister(
+        editor.registerRootListener((root) => {
+          root?.addEventListener("change", onChange);
+          return () => root?.removeEventListener("change", onChange);
+        }),
+        editor.registerEditableListener((editable) => {
+          for (const checkbox of editor.getRootElement()?.querySelectorAll(`.${markerClass} > input`) ?? [])
+            if (checkbox instanceof HTMLInputElement) checkbox.disabled = !editable;
+        }),
+      );
     },
     $importHtml: (element, context) => {
       const kind = element.dataset["marker"];

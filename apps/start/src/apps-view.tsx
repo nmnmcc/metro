@@ -8,6 +8,7 @@ import {
   SemanticZoom,
   TextField,
   useMetroPlatform,
+  usePressAndHold,
 } from "@nmnmcc/metro";
 import type { PopoverTriggerProps } from "@nmnmcc/metro";
 import { useId, useRef, useState } from "react";
@@ -55,12 +56,68 @@ function groupEntries(sort: AppsSort, usage: Readonly<Record<string, number>>, q
 function sortTrigger(sort: AppsSort) {
   return function SortTrigger(props: PopoverTriggerProps): ReactElement {
     return (
-      <button {...props} type="button" className="start-apps-sort metro-target">
+      <button {...props} type="button" className="start-apps-sort metro-target" aria-label={`Sort ${sortNames[sort]}`}>
         {sortNames[sort]}
         <Icon name="down" />
       </button>
     );
   };
+}
+
+interface AppEntryProps {
+  readonly entry: Entry;
+  readonly group: string;
+  readonly pinned: boolean;
+  readonly selected: boolean;
+  readonly selectionMode: boolean;
+  readonly onSelect: (id: string, from: HTMLButtonElement) => void;
+  readonly onLaunch: AppsViewProps["onLaunch"];
+}
+
+function AppEntry({ entry, group, pinned, selected, selectionMode, onSelect, onLaunch }: AppEntryProps): ReactElement {
+  const button = useRef<HTMLButtonElement>(null);
+  const icon = useRef<HTMLSpanElement>(null);
+  const hold = usePressAndHold({
+    onHold: () => {
+      if (button.current) onSelect(entry.id, button.current);
+    },
+  });
+  return (
+    <button
+      {...hold}
+      ref={button}
+      type="button"
+      className="start-apps-item metro-target"
+      data-metro-anchor={entry.id}
+      data-metro-group-anchor={group}
+      data-selected={selected || undefined}
+      aria-pressed={selectionMode ? selected : undefined}
+      onClick={(event) => {
+        if (selectionMode) onSelect(entry.id, event.currentTarget);
+        else onLaunch(entry.id, icon.current ?? event.currentTarget);
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        // Press-and-hold handles touch and pen even when the browser also emits contextmenu.
+        const native = event.nativeEvent;
+        if ("pointerType" in native && (native.pointerType === "touch" || native.pointerType === "pen")) return;
+        onSelect(entry.id, event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== " " || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+          return;
+        event.preventDefault();
+        if (!event.repeat) onSelect(entry.id, event.currentTarget);
+      }}
+    >
+      <span ref={icon} className="start-apps-icon" style={{ background: entry.color }}>
+        <Glyph name={entry.glyph} />
+      </span>
+      <span className="start-apps-name">{entry.name}</span>
+      {pinned && <span className="metro-visually-hidden">, pinned to Start</span>}
+      {selected && <Icon name="check" className="start-apps-check" />}
+    </button>
+  );
 }
 
 export interface AppsViewProps {
@@ -75,22 +132,50 @@ export interface AppsViewProps {
 /** All apps, sorted by name, category or use, with Semantic Zoom, search, and Pin to Start. */
 export function AppsView({ onLaunch, onBack, rootRef, active, query, onQueryChange }: AppsViewProps): ReactElement {
   const platform = useMetroPlatform();
+  const phone = platform === "phone";
   const { sort, usage, ...state } = useStart();
   const pinned = pinnedIds({ sort, usage, ...state });
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [zoomedOut, setZoomedOut] = useState(false);
-  const canvas = useRef<HTMLDivElement>(null);
+  const [scope, setScope] = useState({ active, query });
+  const selectionSource = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const searching = query.trim().length > 0;
   const groups = groupEntries(sort, usage, query);
-  const toggle = (id: string): void =>
+  const empty = groups.every((group) => group.items.length === 0);
+  if (scope.active !== active || scope.query !== query) {
+    setScope({ active, query });
+    setSelected([]);
+    if (searching) setZoomedOut(false);
+  }
+  const toggle = (id: string, from: HTMLButtonElement): void => {
+    selectionSource.current = from;
     setSelected((list) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]));
+  };
+  const clearSelection = (): void => {
+    selectionSource.current?.focus();
+    setSelected([]);
+  };
+  const selectionMode = active && selected.length > 0;
   const allPinned = selected.length > 0 && selected.every((id) => pinned.has(id));
+  const back = (
+    <button
+      type="button"
+      className="start-apps-button start-apps-button--up metro-target"
+      aria-label="Back to Start"
+      title="Back to Start"
+      onClick={onBack}
+    >
+      <Glyph name="up" />
+    </button>
+  );
 
   return (
     <section ref={rootRef} className="start-apps" aria-labelledby={titleId} inert={!active}>
-      <div ref={canvas} className="start-apps-canvas">
+      <div className="start-apps-canvas">
         <header className="start-apps-header">
-          <h1 id={titleId} className="start-apps-title metro-type--header">
+          {phone && back}
+          <h1 id={titleId} tabIndex={-1} className="start-apps-title metro-type--header">
             Apps
           </h1>
           <Menu placement="bottom" trigger={sortTrigger(sort)}>
@@ -121,91 +206,86 @@ export function AppsView({ onLaunch, onBack, rootRef, active, query, onQueryChan
           axis="responsive"
           zoomedOut={zoomedOut}
           onZoomedOutChange={setZoomedOut}
+          locked={searching}
           zoomOutLabel="Show groups"
           groups={groups.map((group) => ({ id: group.id, label: group.label, summary: `${group.items.length}` }))}
         >
           <PanRegion
             label="All apps"
-            orientation={platform === "phone" ? "vertical" : "horizontal"}
+            orientation="responsive"
             className="start-apps-pan"
             contentClassName="start-apps-groups"
           >
-            {groups.map((group) => (
-              <section key={group.id} className="start-apps-group" aria-label={group.label}>
-                <h2 className="start-apps-group-name metro-type--subtitle" data-metro-anchor={group.id}>
-                  <button type="button" className="start-apps-letter" onClick={() => setZoomedOut(true)}>
-                    {group.label}
-                  </button>
-                </h2>
-                <ul className="start-apps-list">
-                  {group.items.map((entry) => (
-                    <li key={entry.id}>
+            {empty && <output className="start-apps-empty">No apps match your search.</output>}
+            {!empty &&
+              groups.map((group) => (
+                <section key={group.id} className="start-apps-group" aria-label={group.label}>
+                  <h2 className="start-apps-group-name metro-type--subtitle" data-metro-anchor={group.id}>
+                    {searching ? (
+                      "Search results"
+                    ) : (
                       <button
                         type="button"
-                        className="start-apps-item metro-target"
-                        data-selected={selected.includes(entry.id) ? "" : undefined}
-                        aria-pressed={selected.includes(entry.id) ? true : undefined}
+                        className="start-apps-letter metro-target"
                         onClick={(event) => {
-                          if (selected.length > 0) toggle(entry.id);
-                          else onLaunch(entry.id, event.currentTarget.querySelector("span") ?? event.currentTarget);
-                        }}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          toggle(entry.id);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key !== " ") return;
-                          event.preventDefault();
-                          toggle(entry.id);
+                          event.currentTarget.focus({ preventScroll: true });
+                          setZoomedOut(true);
                         }}
                       >
-                        <span className="start-apps-icon" style={{ background: entry.color }}>
-                          <Glyph name={entry.glyph} />
-                        </span>
-                        <span className="start-apps-name">{entry.name}</span>
-                        {pinned.has(entry.id) && <span className="metro-visually-hidden">, pinned to Start</span>}
+                        {group.label}
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                    )}
+                  </h2>
+                  <ul className="start-apps-list">
+                    {group.items.map((entry) => (
+                      <li key={entry.id}>
+                        <AppEntry
+                          entry={entry}
+                          group={group.id}
+                          pinned={pinned.has(entry.id)}
+                          selected={selected.includes(entry.id)}
+                          selectionMode={selectionMode}
+                          onSelect={toggle}
+                          onLaunch={onLaunch}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
           </PanRegion>
         </SemanticZoom>
-        <button
-          type="button"
-          className="start-apps-button start-apps-button--up metro-target"
-          aria-label="Start"
-          onClick={onBack}
-        >
-          <Glyph name="up" />
-        </button>
+        {!phone && back}
       </div>
-      {selected.length > 0 && (
+      {active && (
         <AppBar
           label="App commands"
-          open={selected.length > 0}
+          open={selectionMode}
+          visible={selectionMode}
           onOpenChange={(open) => {
             if (!open) setSelected([]);
           }}
           sticky
+          reserveSpace
+          edgeGestures={false}
+          shortcut={false}
           focusOnOpen={false}
+          restoreFocusTo={() => selectionSource.current}
           trigger={false}
-          status={selected.length > 0 ? `${selected.length} selected` : undefined}
-          start={
-            <>
-              <AppBarButton
-                icon={allPinned ? "unpin" : "pin"}
-                label={allPinned ? "Unpin from Start" : "Pin to Start"}
-                onClick={() => {
-                  if (allPinned) unpin(selected);
-                  else for (const id of selected) pin(id);
-                  setSelected([]);
-                }}
-              />
-              <AppBarButton icon="close" label="Clear selection" onClick={() => setSelected([])} />
-            </>
-          }
+          status={selectionMode ? `${selected.length} selected` : undefined}
+          start={[
+            <AppBarButton
+              key="pin"
+              icon={allPinned ? "unpin" : "pin"}
+              label={allPinned ? "Unpin from Start" : "Pin to Start"}
+              onClick={() => {
+                if (allPinned) unpin(selected);
+                else for (const id of selected) pin(id);
+                clearSelection();
+              }}
+            />,
+            <AppBarButton key="clear" icon="close" label="Clear selection" onClick={clearSelection} />,
+          ]}
         />
       )}
     </section>

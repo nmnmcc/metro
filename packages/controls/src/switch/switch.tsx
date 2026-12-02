@@ -150,8 +150,9 @@ export function Switch({
         const field = input.current;
         if (!field || readOnly || field.matches(":disabled")) return;
         const offset = current.offset + (event.clientX - current.x) * current.sign;
-        const next = offset > current.travel / 2;
-        if (next !== field.checked) field.click();
+        const middle = current.travel / 2;
+        const crossedMiddle = field.checked ? offset < middle : offset > middle;
+        if (crossedMiddle) field.click();
         field.focus({ preventScroll: true });
       }}
       onPointerCancel={(event) => endPress(event.pointerId)}

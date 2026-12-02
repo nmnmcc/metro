@@ -8,6 +8,7 @@ import {
   Hub,
   HubSection,
   Icon,
+  Link,
   Page,
   createPinnedTileStore,
   useTilt,
@@ -109,17 +110,30 @@ function FlyoutAction({
 function Actions({ contact }: { contact: Contact }): ReactElement {
   const toasts = useToasts();
   const mobile = contact.phones.find((phone) => phone.kind === "Mobile");
-  const homeAddress = contact.addresses.find((address) => address.kind === "Home") ?? contact.addresses[0];
   const chat: NetworkId | undefined = contact.networks.find((network) => network !== "workline");
+  const copyAddress = async (address: string, close: () => void): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(address.replaceAll("\n", ", "));
+      close();
+      toasts.show({ title: "Address copied" });
+    } catch {
+      toasts.show({ title: "Couldn’t copy the address", body: "Select the text to copy it manually." });
+    }
+  };
   return (
     <ul className="people-actions" aria-label="Contact actions">
-      {contact.emails.map((email) => (
-        <li key={`email-${email.value}`}>
-          <ActionRow icon="mail" label="Send email" detail={email.value} href={`mailto:${email.value}`} />
+      {contact.emails.map((email, index) => (
+        <li key={`email-${email.value}-${index.toString()}`}>
+          <ActionRow
+            icon="mail"
+            label="Send email"
+            detail={email.value}
+            href={`mailto:${encodeURIComponent(email.value).replaceAll("%40", "@")}`}
+          />
         </li>
       ))}
-      {contact.phones.map((phone) => (
-        <li key={`phone-${phone.value}`}>
+      {contact.phones.map((phone, index) => (
+        <li key={`phone-${phone.value}-${index.toString()}`}>
           <ActionRow
             icon="phone"
             label={`Call ${phone.kind.toLowerCase()}`}
@@ -154,30 +168,26 @@ function Actions({ contact }: { contact: Contact }): ReactElement {
           )}
         </li>
       )}
-      {homeAddress && (
-        <li>
-          <FlyoutAction
-            icon="map"
-            label={`Map ${homeAddress.kind.toLowerCase()} address`}
-            detail={homeAddress.street}
-            title={`${homeAddress.kind} address`}
-          >
-            {(close) => (
-              <div className="people-flyout-body">
-                <p className="people-address">{formatAddress(homeAddress)}</p>
-                <Button
-                  onClick={() => {
-                    void navigator.clipboard.writeText(formatAddress(homeAddress).replaceAll("\n", ", "));
-                    close();
-                  }}
-                >
-                  Copy address
-                </Button>
-              </div>
-            )}
-          </FlyoutAction>
-        </li>
-      )}
+      {contact.addresses.map((address, index) => {
+        const formatted = formatAddress(address);
+        return (
+          <li key={`address-${address.kind}-${index.toString()}`}>
+            <FlyoutAction
+              icon="map"
+              label={`View ${address.kind.toLowerCase()} address`}
+              detail={formatted.split("\n", 1)[0]}
+              title={`${address.kind} address`}
+            >
+              {(close) => (
+                <div className="people-flyout-body">
+                  <p className="people-address">{formatted}</p>
+                  <Button onClick={() => void copyAddress(formatted, close)}>Copy address</Button>
+                </div>
+              )}
+            </FlyoutAction>
+          </li>
+        );
+      })}
       {contact.networks.map((network) => (
         <li key={`profile-${network}`}>
           <FlyoutAction
@@ -207,19 +217,21 @@ function Actions({ contact }: { contact: Contact }): ReactElement {
   );
 }
 
-function Profile({ contact }: { contact: Contact }): ReactElement {
+function Profile({ contact, connected }: { contact: Contact; connected: readonly NetworkId[] }): ReactElement {
+  const status = contact.status && connected.includes(contact.status.network) ? contact.status : null;
+  const networks = contact.networks.filter((network) => connected.includes(network));
   return (
     <section className="people-profile" aria-label="Profile" data-metro-anchor="profile">
       <div className="people-profile-picture">
         <Portrait contact={contact} size={340} className="people-profile-portrait" />
-        {contact.status && (
+        {status && (
           <p className="people-status">
-            <span className="people-status-text">{contact.status.text}</span>
+            <span className="people-status-text">{status.text}</span>
             <span className="people-muted">
-              <time dateTime={isoTime(contact.status.at)} title={exactTime(contact.status.at)}>
-                {timeAgo(contact.status.at)}
+              <time dateTime={isoTime(status.at)} title={exactTime(status.at)}>
+                {timeAgo(status.at)}
               </time>{" "}
-              via {networkName(contact.status.network)}
+              via {networkName(status.network)}
             </span>
           </p>
         )}
@@ -227,7 +239,7 @@ function Profile({ contact }: { contact: Contact }): ReactElement {
           <p className="people-muted people-work">{[contact.jobTitle, contact.company].filter(Boolean).join(", ")}</p>
         )}
       </div>
-      <Actions contact={contact} />
+      <Actions contact={{ ...contact, networks, status }} />
     </section>
   );
 }
@@ -246,8 +258,8 @@ function AboutSection({ contact }: { contact: Contact }): ReactElement | null {
   return (
     <HubSection header="About" value="about" className="people-about">
       <dl className="people-details">
-        {rows.map(([term, value]) => (
-          <div key={term}>
+        {rows.map(([term, value], index) => (
+          <div key={`${term}-${index.toString()}`}>
             <dt>{term}</dt>
             <dd>{value}</dd>
           </div>
@@ -257,13 +269,16 @@ function AboutSection({ contact }: { contact: Contact }): ReactElement | null {
   );
 }
 
-function ConnectedSection({ contact }: { contact: Contact }): ReactElement {
+function ConnectedSection({ contact }: { contact: Contact }): ReactElement | null {
   const people = usePeople();
   const linked = contact.linked.flatMap((id) => {
     const other = findContact(people, id);
     return other ? [other] : [];
   });
-  const accounts = [...new Set([contact.account, ...contact.networks])];
+  const accounts = [...new Set([contact.account, ...contact.networks])].filter(
+    (account) => account === "mailbox" || people.settings.connected.includes(account),
+  );
+  if (accounts.length === 0 && linked.length === 0) return null;
   return (
     <HubSection
       header="Connected to"
@@ -348,16 +363,12 @@ export function ContactPage({ id, pageRef }: { id: string; pageRef: RefObject<HT
   const pinned = usePinnedTiles(pinStore);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const contact = findContact(people, id);
+  const back = navigation.canGoBack ? { label: "Back", onBack: navigation.back } : undefined;
 
   if (!contact || id === "me") {
     return (
-      <Page
-        ref={pageRef}
-        className="people-page"
-        title="Contact not found"
-        animate={false}
-        back={{ label: "Back", onBack: navigation.back }}
-      >
+      <Page ref={pageRef} className="people-page" title="Contact not found" animate={false} back={back}>
+        <title>Contact not found - People</title>
         <div className="people-empty">
           <p>This contact may have been deleted or is no longer shared with you.</p>
           <a href={href.home}>Go to People</a>
@@ -368,7 +379,9 @@ export function ContactPage({ id, pageRef }: { id: string; pageRef: RefObject<HT
 
   const name = displayName(contact);
   const isPinned = pinned.some((tile) => tile.id === contact.id);
-  const contactPosts = posts.filter((item) => item.author === contact.id);
+  const { connected } = people.settings;
+  const contactPosts = posts.filter((item) => item.author === contact.id && connected.includes(item.network));
+  const showPhotos = contact.account === "mailbox" || connected.includes(contact.account);
 
   return (
     <>
@@ -379,19 +392,22 @@ export function ContactPage({ id, pageRef }: { id: string; pageRef: RefObject<HT
         appTitle="People"
         animate={false}
         axis={narrow ? "vertical" : "responsive"}
-        back={{ label: "Back", onBack: navigation.back }}
+        back={back}
+        utilities={back ? undefined : <Link href={href.home}>All contacts</Link>}
       >
+        <title>{`${name} - People`}</title>
         <Hub label={name} orientation={narrow ? "vertical" : "horizontal"} className="people-contact-hub">
-          <Profile contact={contact} />
+          <Profile contact={contact} connected={connected} />
           <ConnectedSection contact={contact} />
           <AboutSection contact={contact} />
           <PostsSection items={contactPosts} owner={contact.first || name} />
-          <PhotosSection owner={contact.id} />
+          {showPhotos && <PhotosSection owner={contact.id} />}
         </Hub>
       </Page>
       <AppBar
         label="Contact commands"
         triggerLabel="Show contact commands"
+        triggerPlacement="corner"
         start={
           <>
             <AppBarToggleButton
@@ -433,7 +449,7 @@ export function ContactPage({ id, pageRef }: { id: string; pageRef: RefObject<HT
           },
           { label: "Cancel" },
         ]}
-        defaultAction={0}
+        defaultAction={1}
         cancelAction={1}
       >
         {contact.account === "mailbox"

@@ -5,6 +5,7 @@ import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { useMapContext } from "./context.js";
 import { insideBox } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
+import { projectOverlayPoint } from "./map-layers.js";
 
 export interface MapPinProps extends Omit<ComponentPropsWithRef<"button">, "children" | "title"> {
   location: GeoPoint;
@@ -47,9 +48,10 @@ export function MapPin({
     const place = (): void => {
       const pin = pinRef.current;
       if (!pin) return;
-      const point = map.project([longitude, latitude]);
+      const point = projectOverlayPoint(map, longitude, latitude);
       const canvas = map.getCanvas();
-      const visible = insideBox(point.x, point.y, canvas.clientWidth, canvas.clientHeight, 0);
+      const width = canvas.clientWidth;
+      const visible = point.x < width && point.y > 0 && insideBox(point.x, point.y, width, canvas.clientHeight, 0);
       if (!visible && pin.ownerDocument.activeElement === pin) canvas.focus({ preventScroll: true });
       pin.style.translate = `${point.x}px ${point.y}px`;
       pin.toggleAttribute("data-offscreen", !visible);
@@ -65,8 +67,10 @@ export function MapPin({
   }, [map, latitude, longitude]);
 
   if (status === "loading") return null;
-  const name = label ?? title;
   const coordinates = formatLocation(location);
+  const content = children ?? title;
+  const hasContent = content !== undefined;
+  const name = props["aria-label"] ?? label ?? title ?? (hasContent ? undefined : coordinates);
 
   if (status !== "ready") {
     // No drawable map: the pin becomes an entry in the list of places.
@@ -76,11 +80,12 @@ export function MapPin({
           {...props}
           ref={ref}
           type="button"
+          aria-label={props["aria-label"] ?? label}
           className={classes("metro-map-place-button metro-target", className)}
           style={style}
         >
-          <span className="metro-map-place-title">{name ?? coordinates}</span>
-          {name && <span className="metro-map-place-location">{coordinates}</span>}
+          <span className="metro-map-place-title">{content ?? label ?? coordinates}</span>
+          {(hasContent || label) && <span className="metro-map-place-location">{coordinates}</span>}
         </button>
       </li>
     );
@@ -91,12 +96,12 @@ export function MapPin({
       {...props}
       ref={refs}
       type="button"
-      aria-label={name ?? coordinates}
+      aria-label={name}
       className={classes("metro-map-pin", `metro-map-pin--${platform}`, className)}
       style={style}
     >
       <span className="metro-map-pin-callout" dir="auto">
-        {children ?? title}
+        {content}
       </span>
       <span className="metro-map-pin-pointer" aria-hidden="true" />
     </button>

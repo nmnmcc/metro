@@ -30,6 +30,7 @@
     "@nmnmcc/metro-controls": "workspace:^",
     "@nmnmcc/metro-core": "workspace:^",
     "@nmnmcc/metro-motion": "workspace:^",
+    "@ui-sdk/core": "catalog:",
     "maplibre-gl": "6.19.0"
   },
   "devDependencies": {

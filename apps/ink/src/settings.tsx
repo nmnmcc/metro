@@ -1,4 +1,4 @@
-import { Radio, RadioGroup, SettingsPane, Switch } from "@nmnmcc/metro";
+import { Radio, RadioGroup, SettingsPane, Switch, shellShortcut } from "@nmnmcc/metro";
 import type { ReactElement } from "react";
 
 import { isPaperTexture, isPaperTint, paperTextures, paperTints } from "./engine/paper.js";
@@ -137,9 +137,9 @@ function About(): ReactElement {
         <dd>Smaller or larger brush</dd>
         <dt>D</dt>
         <dd>Dry the painting</dd>
-        <dt>Ctrl+Z, Ctrl+Y</dt>
+        <dt>Ctrl/⌘+Z, Ctrl/⌘+Y</dt>
         <dd>Undo and redo</dd>
-        <dt>Win+Z or right-click</dt>
+        <dt>{shellShortcut("z").label} or right-click</dt>
         <dd>Show the app commands</dd>
       </dl>
     </div>

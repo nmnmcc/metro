@@ -299,7 +299,14 @@ function readPage(value: unknown): NotePage | null {
   const { id, title, created } = value;
   const items = readList(value["items"], readItem);
   const ink = readList(value["ink"], readStroke);
-  if (typeof id !== "string" || typeof title !== "string" || typeof created !== "number" || !items || !ink) {
+  if (
+    typeof id !== "string" ||
+    typeof title !== "string" ||
+    typeof created !== "number" ||
+    !Number.isFinite(new Date(created).getTime()) ||
+    !items ||
+    !ink
+  ) {
     return null;
   }
   return { id, title, created, subpage: value["subpage"] === true, pinned: value["pinned"] === true, items, ink };

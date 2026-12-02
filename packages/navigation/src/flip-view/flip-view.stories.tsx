@@ -161,6 +161,27 @@ export const CanceledDrag: Story = {
   },
 };
 
+export const ReleaseOutside: Story = {
+  play: async ({ args, canvas, canvasElement }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    const bounds = region.getBoundingClientRect();
+    const start = bounds.left + bounds.width * 0.85;
+    const end = bounds.left + bounds.width * 0.15;
+    const pointer = { pointerId: 1, pointerType: "mouse", isPrimary: true, clientY: bounds.top + bounds.height / 2 };
+    fireEvent.pointerDown(region, { ...pointer, button: 0, buttons: 1, clientX: start });
+    fireEvent.pointerUp(canvasElement, { ...pointer, button: 0, buttons: 0, clientX: start });
+    fireEvent.pointerMove(region, { ...pointer, buttons: 0, clientX: end });
+    await expect(region.scrollLeft).toBe(0);
+    await expect(region).not.toHaveAttribute("data-metro-panning");
+
+    fireEvent.pointerDown(region, { ...pointer, button: 0, buttons: 1, clientX: start });
+    fireEvent.pointerMove(region, { ...pointer, buttons: 1, clientX: end });
+    fireEvent.pointerUp(region, { ...pointer, button: 0, buttons: 0, clientX: end });
+    await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(1));
+    await expect(args.onValueChange).toHaveBeenCalledTimes(1);
+  },
+};
+
 /** Vertical orientation with a context indicator. */
 export const Vertical: Story = {
   args: { orientation: "vertical", indicator: true },
@@ -311,5 +332,104 @@ export const InteractiveSlides: Story = {
         release.mockRestore();
       }
     }
+  },
+};
+
+export const SlideJump: Story = {
+  args: { transition: "slide", overscan: 0 },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    region.focus();
+    fireEvent.keyDown(region, { key: "End" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      await waitFor(() => expect(region).toHaveAttribute("data-metro-settling"));
+    }
+    await waitFor(() => expect(region.scrollLeft).toBe(4 * region.clientWidth));
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(4);
+    await expect(args.onValueChange).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const ReplacedFocusedSlide: Story = {
+  args: { renderItem: (slide) => <Button>{slide.caption}</Button> },
+  render: function ReplacingSlides(args) {
+    const [replaced, setReplaced] = useState(false);
+    const first = { id: "lake", caption: "Lake district", hue: 200 };
+    return (
+      <div className="sb-metro-stack">
+        <Button onClick={() => setReplaced(true)}>Replace first photo</Button>
+        <FlipView {...args} items={replaced ? [first, ...args.items.slice(1)] : args.items} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    canvas.getByRole("button", { name: "Pacific coast" }).focus();
+    fireEvent.click(canvas.getByRole("button", { name: "Replace first photo" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Lake district" })).toBeVisible());
+    await expect(region).toHaveFocus();
+  },
+};
+
+export const CommandDuringDrag: Story = {
+  render: function DraggingSlides(args) {
+    const [index, setIndex] = useState(0);
+    return (
+      <div className="sb-metro-stack">
+        <Button onClick={() => setIndex(2)}>Show third photo</Button>
+        <FlipView
+          {...args}
+          value={index}
+          onValueChange={(next) => {
+            setIndex(next);
+            args.onValueChange?.(next);
+          }}
+        />
+      </div>
+    );
+  },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    const bounds = region.getBoundingClientRect();
+    const start = bounds.left + bounds.width * 0.85;
+    const end = bounds.left + bounds.width * 0.15;
+    const pointer = { pointerId: 1, pointerType: "mouse", isPrimary: true, clientY: bounds.top + bounds.height / 2 };
+    fireEvent.pointerDown(region, { ...pointer, button: 0, buttons: 1, clientX: start });
+    fireEvent.pointerMove(region, { ...pointer, buttons: 1, clientX: end });
+    await expect(region.scrollLeft).toBeGreaterThan(region.clientWidth / 2);
+
+    fireEvent.click(canvas.getByRole("button", { name: "Show third photo" }));
+    await waitFor(() => expect(region.scrollLeft).toBe(2 * region.clientWidth));
+
+    fireEvent.pointerMove(region, { ...pointer, buttons: 1, clientX: end - 10 });
+    fireEvent.pointerUp(region, { ...pointer, button: 0, buttons: 0, clientX: end - 10 });
+    await expect(region.scrollLeft).toBe(2 * region.clientWidth);
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+export const DirectionDuringSlide: Story = {
+  args: { transition: "slide" },
+  render: function ChangingDirection(args) {
+    const [rtl, setRtl] = useState(false);
+    return (
+      <MetroProvider dir={rtl ? "rtl" : "ltr"} className="sb-metro-stack">
+        <Button onClick={() => setRtl(true)}>Use right-to-left reading order</Button>
+        <FlipView {...args} />
+      </MetroProvider>
+    );
+  },
+  play: async ({ args, canvas }) => {
+    const region = canvas.getByRole("region", { name: "Trip photos" });
+    region.focus();
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      await waitFor(() => expect(region).toHaveAttribute("data-metro-settling"));
+    }
+    fireEvent.click(canvas.getByRole("button", { name: "Use right-to-left reading order" }));
+    await waitFor(() => expect(region.scrollLeft).toBe(-region.clientWidth));
+    await expect(canvas.getByRole("group", { name: "2 of 5" })).toBeVisible();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(1);
+    await expect(args.onValueChange).toHaveBeenCalledTimes(1);
   },
 };

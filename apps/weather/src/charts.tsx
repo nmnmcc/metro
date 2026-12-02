@@ -3,17 +3,18 @@ import type { ReactElement } from "react";
 import type { HourForecast, MonthClimate } from "./forecast.js";
 import { WeatherGlyph } from "./glyphs.js";
 import type { Unit } from "./units.js";
-import { degrees, hourLabel, monthShort } from "./units.js";
+import { degrees, hourLabel, monthName, monthShort, rainfall } from "./units.js";
 
 /** Hourly temperature line with the chance of precipitation as bars below it. */
 export function HourlyChart({ hours, unit }: { hours: readonly HourForecast[]; unit: Unit }): ReactElement {
   const column = 56;
   const width = hours.length * column;
-  const height = 360;
   const top = 96;
   const lineHeight = 150;
   const barTop = top + lineHeight + 46;
   const barHeight = 60;
+  const precipitationBaseline = barTop + barHeight + 22;
+  const height = precipitationBaseline + 10;
   const values = hours.map((hour) => degrees(hour.temperature, unit));
   const max = Math.max(...values);
   const min = Math.min(...values);
@@ -24,10 +25,16 @@ export function HourlyChart({ hours, unit }: { hours: readonly HourForecast[]; u
   const last = hours.at(-1);
   const label =
     first && last
-      ? `Temperatures from ${hourLabel(first.hour)} to ${hourLabel(last.hour)}, between ${min}° and ${max}°.`
-      : "Hourly temperatures";
+      ? `Hourly temperatures and chance of precipitation. From ${hourLabel(first.hour)} to ${hourLabel(last.hour)}, temperatures range from ${min}°${unit} to ${max}°${unit}.`
+      : "Hourly temperatures and chance of precipitation";
   return (
-    <div className="wx-hourly-chart">
+    <section
+      className="wx-hourly-chart"
+      data-metro-native-scroll=""
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must take keyboard focus
+      tabIndex={0}
+      aria-label="Hourly forecast chart"
+    >
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
         {hours.map((hour, index) => (
           <g key={`${hour.day}-${hour.hour}`}>
@@ -58,7 +65,7 @@ export function HourlyChart({ hours, unit }: { hours: readonly HourForecast[]; u
             <text
               className="wx-chart-label"
               x={index * column + column / 2}
-              y={barTop + barHeight + 22}
+              y={precipitationBaseline}
               textAnchor="middle"
             >
               {hour.precipitation}%
@@ -71,7 +78,7 @@ export function HourlyChart({ hours, unit }: { hours: readonly HourForecast[]; u
           <circle key={index} className="wx-chart-dot" cx={index * column + column / 2} cy={y(value)} r={3.5} />
         ))}
       </svg>
-    </div>
+    </section>
   );
 }
 
@@ -98,16 +105,16 @@ export function ClimateChart({
   label,
   large = false,
 }: ClimateChartProps): ReactElement {
-  const column = large ? 52 : 34;
+  const column = large ? 52 : 48;
   const height = large ? 200 : 120;
   const values = months.map((month) => {
     if (kind === "temperature") return [degrees(month.low, unit), degrees(month.high, unit)] as const;
-    if (kind === "rainfall") return [0, unit === "F" ? month.rainfall / 25.4 : month.rainfall] as const;
+    if (kind === "rainfall") return [0, month.rainfall] as const;
     return [month.snowDays, month.rainDays + month.snowDays] as const;
   });
   const max = Math.max(...values.map(([, high]) => high));
   const min = kind === "temperature" ? Math.min(...values.map(([low]) => low)) : 0;
-  const range = Math.max(1, max - min);
+  const range = max > min ? max - min : 1;
   const scale = (value: number): number => ((value - min) / range) * height;
   return (
     <fieldset className={`wx-climate-chart wx-climate-chart--${kind}`}>
@@ -115,12 +122,10 @@ export function ClimateChart({
       <div className="wx-climate-bars" style={{ blockSize: `${height}px` }}>
         {months.map((month, index) => {
           const [low, high] = values[index] ?? [0, 0];
-          const name = monthShort(month.month);
+          const name = monthName(month.month);
           let description: string;
-          if (kind === "temperature")
-            description = `${name}: average high ${Math.round(high)}°, low ${Math.round(low)}°`;
-          else if (kind === "rainfall")
-            description = `${name}: ${unit === "F" ? high.toFixed(1) : Math.round(high)} ${unit === "F" ? "inches" : "mm"}`;
+          if (kind === "temperature") description = `${name}: average high ${high}°${unit}, low ${low}°${unit}`;
+          else if (kind === "rainfall") description = `${name}: ${rainfall(month.rainfall, unit)}`;
           else description = `${name}: ${month.rainDays} rain days, ${month.snowDays} snow days`;
           return (
             <button
@@ -144,7 +149,7 @@ export function ClimateChart({
                 <span
                   className="wx-climate-fill"
                   style={{
-                    blockSize: `${Math.max(2, scale(high) - scale(low))}px`,
+                    blockSize: `${scale(high) - scale(low)}px`,
                     insetBlockEnd: `${scale(low)}px`,
                   }}
                 />
@@ -156,7 +161,7 @@ export function ClimateChart({
       <div className="wx-climate-axis" aria-hidden="true">
         {months.map((month) => (
           <span key={month.month} style={{ inlineSize: `${column}px` }}>
-            {monthShort(month.month).charAt(0)}
+            {monthShort(month.month)}
           </span>
         ))}
       </div>

@@ -27,9 +27,13 @@ const isHandler = (key: string, value: unknown): value is Handler =>
 
 const isStyle = (value: unknown): value is CSSProperties => typeof value === "object" && value !== null;
 
+function eventPrevented(event: unknown): boolean {
+  return typeof event === "object" && event !== null && "defaultPrevented" in event && event.defaultPrevented === true;
+}
+
 /**
- * Renders a trigger. A function receives the props. An element is cloned with them: the overlay's ids and ARIA win,
- * `style` objects merge, and event handlers run the element's own handler first.
+ * Renders a trigger. A function receives the props. An element is cloned with them, preserving other CSS anchors
+ * and accessible descriptions. The element's own handlers can prevent the overlay's default behavior.
  */
 export function renderTrigger<Props extends object>(
   trigger: OverlayTrigger<Props> | undefined,
@@ -43,11 +47,18 @@ export function renderTrigger<Props extends object>(
   for (const [key, value] of Object.entries(props)) {
     const mine = own[key];
     if (key === "style" && isStyle(value)) {
-      merged[key] = { ...(isStyle(mine) ? mine : undefined), ...value };
+      const ownStyle = isStyle(mine) ? mine : undefined;
+      const style = { ...ownStyle, ...value };
+      if (ownStyle?.anchorName && ownStyle.anchorName !== "none" && value.anchorName) {
+        style.anchorName = [...new Set([...ownStyle.anchorName.split(/\s*,\s*/u), value.anchorName])].join(", ");
+      }
+      merged[key] = style;
+    } else if (key === "aria-describedby" && typeof mine === "string" && typeof value === "string") {
+      merged[key] = [...new Set(`${mine} ${value}`.trim().split(/\s+/u))].join(" ");
     } else if (isHandler(key, value) && isHandler(key, mine)) {
       merged[key] = (...args: never[]): void => {
         mine(...args);
-        value(...args);
+        if (!eventPrevented(args[0])) value(...args);
       };
     } else {
       merged[key] = value;

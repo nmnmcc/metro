@@ -104,7 +104,10 @@ export const InAForm: Story = {
     const small = canvas.getByRole("radio", { name: "Small" });
     const large = canvas.getByRole("radio", { name: "Large" });
     await expect(form?.checkValidity()).toBe(false);
+    const error = canvas.getByText("Choose a size to continue.");
     await expect(small).toHaveAccessibleDescription("Fits in an email. Choose a size to continue.");
+    await userEvent.hover(small);
+    await expect(small).toHaveStyle({ borderColor: getComputedStyle(error).color });
     await userEvent.click(canvas.getByText("Large"));
     await expect(form?.checkValidity()).toBe(true);
     await expect(new FormData(form ?? undefined).get("size")).toBe("large");
@@ -230,6 +233,9 @@ export const InDisabledFieldset: Story = {
     const medium = canvas.getByRole("radio", { name: "Medium" });
     await expect(medium).toBeDisabled();
     await expect(medium.closest("label")).toHaveStyle({ cursor: "default" });
+    await expect(canvas.getByText("Photo size")).toHaveStyle({
+      color: getComputedStyle(canvas.getByText("Medium")).color,
+    });
     await userEvent.tab();
     await expect(medium).not.toHaveFocus();
   },

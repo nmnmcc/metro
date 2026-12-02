@@ -2,6 +2,7 @@ import type { MetroStyle, Platform } from "@nmnmcc/metro-core";
 import { classes, Icon, useControllableState, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { durations, groupMotion, startMotion, useEnterTransition, useMotionChange } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import { bindLayer, isComposing } from "@ui-sdk/core";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -106,6 +107,19 @@ function toList(input: string | null | readonly string[] | undefined): readonly 
   return typeof input === "string" ? [input] : input;
 }
 
+function syncResetSelection(select: HTMLSelectElement, resetValues: readonly string[]): void {
+  const { multiple, options, selectedIndex } = select;
+  const selected = new Set(select.selectedOptions);
+  const resetIndex = Array.from(options).findIndex((option) => option.value === (resetValues[0] ?? ""));
+  for (const option of options) {
+    const defaultSelected = multiple ? resetValues.includes(option.value) : option.index === Math.max(0, resetIndex);
+    if (option.defaultSelected !== defaultSelected) option.defaultSelected = defaultSelected;
+  }
+  if (multiple) {
+    for (const option of options) option.selected = selected.has(option);
+  } else if (select.selectedIndex !== selectedIndex) select.selectedIndex = selectedIndex;
+}
+
 function inlineRowLayout(row: Element | undefined): { size: number; shift: number } {
   if (!(row instanceof HTMLElement)) return { size: 0, shift: 0 };
   // Keep 6 of the usual 10 padding units per edge without trimming into custom option content.
@@ -153,7 +167,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     open: openProp,
     defaultOpen = false,
     onOpenChange,
-    disabled = false,
+    disabled: disabledProp = false,
     required = false,
     name,
     form,
@@ -171,11 +185,13 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledBy,
     "aria-describedby": ariaDescribedBy,
+    "aria-required": ariaRequired,
     ...rest
   } = props;
   const contextPlatform = useMetroPlatform();
   const platform = forcedPlatform ?? contextPlatform;
   const presentation = resolvePresentation(platform, options.length, multiple, inlineLimit, forcedPresentation);
+  const controlledDropdown = presentation === "dropdown" && openProp !== undefined;
   const locale = resolveLocale(localeProp);
   const strings = pickerStrings(locale);
 
@@ -198,6 +214,8 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     defaultValue: defaultOpen,
     onChange: onOpenChange,
   });
+  const [fieldsetDisabled, setFieldsetDisabled] = useState(false);
+  const disabled = disabledProp || fieldsetDisabled;
   const open = requestedOpen && !disabled;
   const animateEnter = useEnterTransition(open);
   const selectedIndex = options.findIndex((option) => option.value === values[0]);
@@ -238,6 +256,20 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const inlineRef = useRef<HTMLDivElement>(null);
   const dropdownPlayback = useRef<MotionPlayback | null>(null);
 
+  useLayoutEffect(() => {
+    const native = nativeRef.current;
+    if (!native) return;
+    const sync = (): void => setFieldsetDisabled(!disabledProp && native.matches(":disabled"));
+    sync();
+    const observer = new MutationObserver(sync);
+    for (let parent = native.parentElement; parent; parent = parent.parentElement) {
+      if (parent.tagName === "FIELDSET") {
+        observer.observe(parent, { childList: true, attributeFilter: ["disabled"] });
+      }
+    }
+    return () => observer.disconnect();
+  }, [disabledProp]);
+
   const selectedOptions = options.filter((option) => values.includes(option.value));
   // The hidden select reports a missing value only for these, so the error clears as soon as one is chosen.
   const missing = required && !disabled && selectedOptions.length === 0;
@@ -254,21 +286,22 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
         ? listFormat.format(selectedOptions.map((option) => option.label))
         : "";
 
+  const setOpen = useEvent((next: boolean) => {
+    if (next && (disabled || nativeRef.current?.matches(":disabled"))) return;
+    if (requestedOpen !== next) search.current = null;
+    setOpenState(next);
+  });
+
   useFormParticipation(nativeRef, {
     onReset: () => {
       setInvalidState(false);
-      commit(initialValues);
+      setOpen(false);
+      if (props.value === undefined || props.defaultValue !== undefined) commit(initialValues);
     },
-    onInvalid: () => {
+    onInvalid: (focus) => {
       setInvalidState(true);
-      fieldRef.current?.focus();
+      if (focus) fieldRef.current?.focus();
     },
-  });
-
-  const setOpen = useEvent((next: boolean) => {
-    if (next && disabled) return;
-    if (requestedOpen !== next) search.current = null;
-    setOpenState(next);
   });
 
   const choose = (index: number): void => {
@@ -326,7 +359,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     const dropdown = dropdownRef.current;
     const field = fieldRef.current;
     const list = listRef.current;
-    if (!dropdown || !field || !list) return;
+    if (!dropdown || !field || !list || nativeRef.current?.matches(":disabled")) return;
     if (!dropdown.matches(":popover-open")) dropdown.showPopover({ source: field });
     const fieldBox = field.getBoundingClientRect();
     const rows = Array.from(list.children, (child) => (child instanceof HTMLElement ? child.offsetHeight : 0));
@@ -335,7 +368,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       fieldHeight: fieldBox.height,
       itemHeights: rows,
       anchorIndex: selectedIndex,
-      viewportHeight: window.innerHeight,
+      viewportHeight: field.ownerDocument.defaultView?.innerHeight ?? 0,
       // The block border of the dropdown, which the options sit inside.
       inset: dropdown.clientTop,
     });
@@ -345,7 +378,11 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     // Split open: the list grows out of the field's band.
     const from = Math.max(-layout.offset, 0);
     const to = Math.max(layout.height - from - fieldBox.height, 0);
-    if (!animate) return;
+    if (!animate) {
+      dropdownPlayback.current?.cancel();
+      dropdownPlayback.current = null;
+      return;
+    }
     const opening = startMotion(
       dropdown,
       [
@@ -366,6 +403,16 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     if (open) showDropdown(animateEnter);
     else if (dropdown.matches(":popover-open")) dropdown.hidePopover();
   }, [animateEnter, open, presentation]);
+
+  useLayoutEffect(() => {
+    const dropdown = dropdownRef.current;
+    if (!controlledDropdown || !open || !dropdown) return;
+    // A controlled field must request dismissal before changing the native surface.
+    return bindLayer(dropdown, {
+      contains: (target) => fieldRef.current?.contains(target) ?? false,
+      onDismiss: () => setOpen(false),
+    });
+  }, [controlledDropdown, open, setOpen]);
 
   // Keep the active option in view while moving through a scrolled list.
   const scrollActive = useCallback(() => {
@@ -415,13 +462,14 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   // Close the inline list when the user interacts anywhere else.
   useEffect(() => {
     if (presentation !== "inline" || !open) return;
-    const onPointerDown = (event: PointerEvent): void => {
+    const onPointerDown = (event: Event): void => {
       const { target } = event;
       if (target instanceof Node && (inlineRef.current?.contains(target) || fieldRef.current?.contains(target))) return;
       setOpen(false);
     };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    const root = fieldRef.current?.getRootNode();
+    root?.addEventListener("pointerdown", onPointerDown, true);
+    return () => root?.removeEventListener("pointerdown", onPointerDown, true);
   }, [presentation, open, setOpen]);
 
   const move = (index: number): void => {
@@ -512,6 +560,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       return false;
     }
     if (!listOpen) return closedFieldKey(event);
+    if (event.key === "Escape" && controlledDropdown) return false;
     if (
       (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) ||
       event.key === "F4" ||
@@ -524,11 +573,12 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   };
 
   const onFieldKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (disabled) return;
+    if (event.defaultPrevented || disabled || isComposing(event)) return;
     if (fieldKey(event)) event.preventDefault();
   };
 
   const onPageKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented || isComposing(event)) return;
     if (open && listKey(event, dropdownMaxItems - 1)) event.preventDefault();
   };
 
@@ -593,9 +643,14 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
 
   const labelledBy = ariaLabelledBy ?? (label ? labelId : undefined);
   const nativeValue = multiple ? [...values] : (values[0] ?? "");
+  const resetValues = props.value === undefined ? initialValues : values;
+  useLayoutEffect(() => {
+    if (nativeRef.current) syncResetSelection(nativeRef.current, resetValues);
+  });
 
   const native = (
     <select
+      key="native"
       ref={nativeRef}
       className="metro-select-native"
       aria-hidden
@@ -603,7 +658,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       name={name}
       form={form}
       required={required}
-      disabled={disabled}
+      disabled={disabledProp}
       multiple={multiple}
       value={nativeValue}
       onChange={() => {}}
@@ -638,20 +693,25 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
     "aria-describedby": ariaDescribedBy,
     "aria-haspopup": presentation === "page" ? ("dialog" as const) : ("listbox" as const),
     "aria-expanded": open,
-    "aria-controls": presentation === "page" ? (open ? pageId : undefined) : listId,
+    "aria-controls": open ? (presentation === "page" ? pageId : listId) : undefined,
     "aria-disabled": disabled || undefined,
-    "aria-required": required || undefined,
+    "aria-required": required || ariaRequired,
     "aria-invalid": invalid || undefined,
     onKeyDown: onFieldKeyDown,
+    onBlur: () => {
+      if (open && presentation === "inline") setOpen(false);
+    },
     onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
       if (disabled) event.preventDefault();
     },
   };
 
   if (presentation === "inline") {
+    const showSummary = !open && (multiple || selectedIndex < 0);
     return (
       <div
         {...rest}
+        id={id}
         ref={ref}
         style={rootStyle}
         className={classes("metro-select", "metro-select--inline", className)}
@@ -660,7 +720,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
         {header}
         <div
           {...comboboxProps}
-          tabIndex={disabled ? -1 : 0}
+          tabIndex={disabled ? undefined : 0}
           aria-activedescendant={activeId}
           className="metro-select-field"
           data-open={open ? "" : undefined}
@@ -672,7 +732,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
             }
           }}
         >
-          {!open && <span className="metro-visually-hidden">{fieldText || placeholder}</span>}
+          {!open && !showSummary && <span className="metro-visually-hidden">{fieldText}</span>}
           <div ref={inlineRef} className="metro-select-inline" inert={!open} aria-hidden={!open || undefined}>
             <div
               id={listId}
@@ -680,12 +740,17 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
               role="listbox"
               aria-labelledby={labelledBy}
               aria-label={labelledBy ? undefined : ariaLabel}
+              aria-multiselectable={multiple || undefined}
               className="metro-select-inline-list"
             >
               {renderOptions("inline")}
             </div>
           </div>
-          {selectedIndex < 0 && !open && <span className="metro-select-placeholder">{placeholder}</span>}
+          {showSummary && (
+            <span className={classes("metro-select-inline-summary", !fieldText && "metro-select-placeholder")}>
+              {fieldText || placeholder}
+            </span>
+          )}
         </div>
         {native}
       </div>
@@ -695,7 +760,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   const field = (
     <div
       {...comboboxProps}
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={disabled ? undefined : 0}
       aria-activedescendant={presentation === "dropdown" ? activeId : undefined}
       className="metro-select-field"
       data-open={open ? "" : undefined}
@@ -712,6 +777,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
   return (
     <div
       {...rest}
+      id={id}
       ref={ref}
       style={rootStyle}
       className={classes(
@@ -726,7 +792,7 @@ export function Select<O extends SelectOption = SelectOption>(props: SelectProps
       {presentation === "dropdown" && (
         <div
           ref={dropdownRef}
-          popover="auto"
+          popover={controlledDropdown ? "manual" : "auto"}
           inert={!open}
           className="metro-select-dropdown"
           onToggle={(event) => {

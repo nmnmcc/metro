@@ -1,6 +1,6 @@
 import { AppBar, AppBarButton, CharmsBar, ShellProvider, ToastRegion } from "@nmnmcc/metro";
-import { useRef } from "react";
-import type { ReactElement, RefObject } from "react";
+import { useRef, useState } from "react";
+import type { ComponentProps, ReactElement, RefObject } from "react";
 
 import { ContactPage } from "./contact.js";
 import { EditPage } from "./edit.js";
@@ -8,13 +8,23 @@ import { HomePage } from "./home.js";
 import { MePage } from "./me.js";
 import { AlbumPage, LinkPage, SearchPage } from "./pages.js";
 import { NavigationProvider, href, useNavigation } from "./router.js";
-import type { Route } from "./router.js";
 import { SettingsHost, ThemedProvider } from "./settings.js";
 import { WhatsNewPage } from "./whats-new.js";
 
 import "./people.css";
 
-function Screen({ route, pageRef }: { route: Route; pageRef: RefObject<HTMLElement | null> }): ReactElement {
+type FeedNetwork = ComponentProps<typeof WhatsNewPage>["network"];
+
+function Screen({
+  pageRef,
+  feedNetwork,
+  onFeedNetworkChange,
+}: {
+  pageRef: RefObject<HTMLElement | null>;
+  feedNetwork: FeedNetwork;
+  onFeedNetworkChange: (network: FeedNetwork) => void;
+}): ReactElement {
+  const { route } = useNavigation();
   switch (route.name) {
     case "home":
       return (
@@ -32,7 +42,7 @@ function Screen({ route, pageRef }: { route: Route; pageRef: RefObject<HTMLEleme
     case "link":
       return <LinkPage id={route.id} pageRef={pageRef} />;
     case "whats-new":
-      return <WhatsNewPage pageRef={pageRef} />;
+      return <WhatsNewPage pageRef={pageRef} network={feedNetwork} onNetworkChange={onFeedNetworkChange} />;
     case "me":
       return <MePage pageRef={pageRef} />;
     case "search":
@@ -46,34 +56,30 @@ function NavBar(): ReactElement {
   const navigation = useNavigation();
   const current = navigation.route.name;
   return (
-    <AppBar label="Navigation" edge="top" triggerLabel="Show navigation" className="people-nav-bar">
+    <AppBar label="Navigation" edge="top" triggerLabel="Show navigation" triggerPlacement="corner">
       <AppBarButton
         icon="people"
         label="People"
         aria-current={current === "home" ? "page" : undefined}
-        onClick={() => navigation.navigate(href.home)}
+        href={href.home}
       />
       <AppBarButton
         icon="notification"
         label="What's new"
         aria-current={current === "whats-new" ? "page" : undefined}
-        onClick={() => navigation.navigate(href.whatsNew)}
+        href={href.whatsNew}
       />
-      <AppBarButton
-        icon="contact"
-        label="Me"
-        aria-current={current === "me" ? "page" : undefined}
-        onClick={() => navigation.navigate(href.me)}
-      />
+      <AppBarButton icon="contact" label="Me" aria-current={current === "me" ? "page" : undefined} href={href.me} />
     </AppBar>
   );
 }
 
 function Screens({ pageRef }: { pageRef: RefObject<HTMLElement | null> }): ReactElement {
   const navigation = useNavigation();
+  const [feedNetwork, setFeedNetwork] = useState<FeedNetwork>(null);
   return (
     <div className="people-screens" onClick={navigation.onClick}>
-      <Screen key={navigation.key} route={navigation.route} pageRef={pageRef} />
+      <Screen key={navigation.key} pageRef={pageRef} feedNetwork={feedNetwork} onFeedNetworkChange={setFeedNetwork} />
       <NavBar />
     </div>
   );

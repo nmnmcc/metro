@@ -1,6 +1,6 @@
-import { StartScreen, useMetroPlatform } from "@nmnmcc/metro";
+import { StartScreen, useMediaQuery, useMetroPlatform } from "@nmnmcc/metro";
 import type { StartGroup, StartTile } from "@nmnmcc/metro";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
 import { entryOf } from "./catalog.js";
@@ -8,7 +8,7 @@ import type { GroupPlan } from "./catalog.js";
 import { CustomizeBar } from "./customize-bar.js";
 import { Glyph } from "./glyphs.js";
 import { StartHeader } from "./header.js";
-import { PatternArt } from "./patterns.js";
+import { PatternArt, readablePatternAccent } from "./patterns.js";
 import { updateStart, useStart } from "./store.js";
 import { renderStartTile } from "./tile.js";
 import { useStartInput } from "./use-start-input.js";
@@ -32,7 +32,7 @@ function fromScreen(groups: readonly StartGroup<StartTile>[], names: readonly Gr
 export interface StartViewProps {
   readonly paused: boolean;
   readonly onLaunch: (id: string, from: HTMLElement) => void;
-  readonly onShowApps: () => void;
+  readonly onShowApps: (button: HTMLButtonElement) => void;
   readonly rootRef: RefObject<HTMLDivElement | null>;
 }
 
@@ -40,6 +40,8 @@ export interface StartViewProps {
 export function StartView({ paused, onLaunch, onShowApps, rootRef }: StartViewProps): ReactElement {
   const platform = useMetroPlatform();
   const { groups, quiet, moreTiles, clearedAt, personalization } = useStart();
+  const widePhone = useMediaQuery("(min-width: 22.5em)");
+  const dense = moreTiles && (platform === "desktop" || widePhone);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [customizing, setCustomizing] = useState(false);
   const [barOpen, setBarOpen] = useState(false);
@@ -48,17 +50,24 @@ export function StartView({ paused, onLaunch, onShowApps, rootRef }: StartViewPr
   const background = useRef<HTMLDivElement>(null);
   useStartInput(canvas, background);
 
-  useEffect(() => {
+  const screenGroups = useMemo(() => toScreen(groups), [groups]);
+  useLayoutEffect(() => {
+    if (platform === "phone") return;
+    const scroller = canvas.current?.querySelector<HTMLElement>(".metro-start-groups");
+    if (!scroller) return;
     const measure = (): void => {
-      const tile = moreTiles ? 128 : 160;
-      setRows(Math.max(3, Math.min(7, Math.floor((innerHeight - 140 - 70) / tile))));
+      const rem = Number(getComputedStyle(document.documentElement).fontSize.replace(/px$/u, ""));
+      // A medium row and its gap take 10rem. The group label and end padding take 2.125rem.
+      const available = scroller.clientHeight - 2.125 * rem;
+      // Large tiles need at least two medium rows, including in a short window that can scroll down.
+      setRows(Math.max(2, Math.min(7, Math.floor(available / (10 * rem)))));
     };
     measure();
-    addEventListener("resize", measure);
-    return () => removeEventListener("resize", measure);
-  }, [moreTiles]);
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [platform]);
 
-  const screenGroups = useMemo(() => toScreen(groups), [groups]);
   const pinned = new Set(groups.flatMap((group) => group.tiles.map((tile) => tile.id)));
   const chosen = selected.filter((id) => pinned.has(id));
   const select = (next: readonly string[]): void => {
@@ -72,18 +81,18 @@ export function StartView({ paused, onLaunch, onShowApps, rootRef }: StartViewPr
   };
 
   return (
-    <div ref={rootRef} className="start-view" data-more-tiles={moreTiles ? "" : undefined}>
+    <div ref={rootRef} className="start-view" data-more-tiles={dense ? "" : undefined}>
       <div ref={background} className="start-pattern">
-        <PatternArt id={personalization.pattern} accent={personalization.accent} repeat={4} />
+        <PatternArt id={personalization.pattern} accent={readablePatternAccent(personalization.accent)} repeat={4} />
       </div>
       <div ref={canvas} className="start-canvas">
-        {platform === "desktop" && <StartHeader />}
+        {platform === "desktop" ? <StartHeader /> : <h1 className="metro-visually-hidden">Start</h1>}
         <StartScreen<StartTile>
           className="start-screen"
           groups={screenGroups}
           onGroupsChange={(next) => updateStart((state) => ({ ...state, groups: fromScreen(next, state.groups) }))}
           rows={rows}
-          columns={moreTiles ? 3 : 2}
+          columns={dense ? 3 : 2}
           rearrangeable
           reorderable
           selectionMode="multiple"
@@ -118,7 +127,12 @@ export function StartView({ paused, onLaunch, onShowApps, rootRef }: StartViewPr
             })
           }
         />
-        <button type="button" className="start-apps-button metro-target" aria-label="Apps" onClick={onShowApps}>
+        <button
+          type="button"
+          className="start-apps-button metro-target"
+          aria-label="All apps"
+          onClick={(event) => onShowApps(event.currentTarget)}
+        >
           <Glyph name="down" />
           {platform === "phone" && <span>All apps</span>}
         </button>

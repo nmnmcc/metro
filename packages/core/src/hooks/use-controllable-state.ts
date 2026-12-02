@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useEvent } from "./use-event.js";
 
@@ -30,13 +30,18 @@ export function useControllableState<T>({
   defaultValue,
   onChange,
 }: ControllableStateOptions<T>): [T, (next: StateUpdate<T>) => void] {
-  const [inner, setInner] = useState(defaultValue);
+  const [inner, setInner] = useState(() => defaultValue);
+  const pending = useRef(defaultValue);
   const controlled = value !== undefined;
   const current = controlled ? value : inner;
   const set = useEvent((next: StateUpdate<T>) => {
-    const resolved = resolve(next, current);
-    if (Object.is(resolved, current)) return;
-    if (!controlled) setInner(resolved);
+    const previous = controlled ? current : pending.current;
+    const resolved = resolve(next, previous);
+    if (Object.is(resolved, previous)) return;
+    if (!controlled) {
+      pending.current = resolved;
+      setInner(() => resolved);
+    }
     onChange?.(resolved);
   });
   return [current, set];

@@ -1,19 +1,20 @@
 import { IconButton } from "@nmnmcc/metro-controls";
-import { classes, useEvent, useMetroDirection, usePrefersReducedMotion } from "@nmnmcc/metro-core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentPropsWithRef, KeyboardEvent, PointerEvent, ReactElement } from "react";
-
 import {
-  frameSpeed,
-  friction,
-  headingOf,
-  offsetOf,
-  periodOf,
-  restBeforeRelease,
-  restingSpeed,
-  turnsFor,
-  wrap,
-} from "./panorama.js";
+  classes,
+  prefersReducedMotion,
+  useControllableState,
+  useEvent,
+  useMetroDirection,
+  usePrefersReducedMotion,
+} from "@nmnmcc/metro-core";
+import { animatePosition } from "@nmnmcc/metro-motion";
+import type { MotionPlayback } from "@nmnmcc/metro-motion";
+import { bindDrag } from "@ui-sdk/core";
+import { createVelocityTracker } from "@ui-sdk/core/gesture";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ComponentPropsWithRef, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from "react";
+
+import { glideOf, headingOf, offsetOf, periodOf, turnsFor } from "./panorama.js";
 import type { PanoramaSeam } from "./panorama.js";
 
 /** Text the viewer shows or reads out. Override it to translate the viewer. */
@@ -24,6 +25,8 @@ export interface PanoramaViewerLabels {
   heading: (degrees: number) => string;
   lookLeft: string;
   lookRight: string;
+  /** Shown when the panorama picture couldn't load. */
+  unavailable?: string | undefined;
 }
 
 const defaultLabels: PanoramaViewerLabels = {
@@ -31,6 +34,7 @@ const defaultLabels: PanoramaViewerLabels = {
   heading: (degrees) => `Facing ${degrees}°`,
   lookLeft: "Look left",
   lookRight: "Look right",
+  unavailable: "The panorama couldn't load.",
 };
 
 export interface PanoramaViewerProps extends Omit<
@@ -77,36 +81,97 @@ export function PanoramaViewer({
   ...props
 }: PanoramaViewerProps): ReactElement {
   const labels: PanoramaViewerLabels = { ...defaultLabels, ...labelOverrides };
-  const rtl = useMetroDirection() === "rtl";
+  const direction = useMetroDirection();
+  const rtl = (props.dir ?? direction) === "rtl";
   const reduced = usePrefersReducedMotion();
   const viewport = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [initial] = useState(() => wrap(Math.round(value ?? defaultValue), 360));
-  const heading = useRef(initial);
-  const offset = useRef<number | null>(null);
-  const velocity = useRef(0);
-  const frame = useRef(0);
-  const drag = useRef<{ id: number; x: number; time: number } | null>(null);
-  const [aspect, setAspect] = useState(2);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const period = periodOf(seam, aspect, size.height);
-  const report = useEvent((next: number) => onValueChange?.(next));
-
-  const paint = useEvent((): void => {
-    if (period <= 0) return;
-    offset.current ??= offsetOf(heading.current, period);
-    const position = wrap(offset.current, period);
-    if (strip.current) strip.current.style.translate = `${-position - period}px 0`;
-    const next = headingOf(position, period);
-    if (input.current) {
-      input.current.value = String(next);
-      input.current.setAttribute("aria-valuetext", labels.heading(next));
-    }
-    if (next === heading.current) return;
-    heading.current = next;
-    report(next);
+  const [heading, setHeading] = useControllableState({
+    value: value === undefined ? undefined : headingOf(value, 360),
+    defaultValue: headingOf(defaultValue, 360),
+    onChange: onValueChange,
   });
+  const displayed = useRef(heading);
+  const requested = useRef(heading);
+  const animation = useRef<MotionPlayback | null>(null);
+  const turnTarget = useRef<number | null>(null);
+  const drag = useRef<(() => void) | null>(null);
+  const [picture, setPicture] = useState<{ src: string; aspect: number | null }>();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const aspect = src ? (picture?.src === src ? picture.aspect : undefined) : null;
+  const period = periodOf(seam, aspect ?? 0, size.height);
+
+  const paint = useEvent((position: number): void => {
+    displayed.current = position;
+    if (strip.current) {
+      strip.current.style.translate = `${-offsetOf(position, period) - period}px 0`;
+    }
+  });
+  const move = useEvent((position: number): void => {
+    const next = headingOf(position, 360);
+    const previous = headingOf(requested.current, 360);
+    requested.current = position;
+    if (value === undefined) paint(position);
+    if (next !== previous) setHeading(next);
+  });
+  const stopMotion = useEvent((): void => {
+    animation.current?.cancel();
+    animation.current = null;
+    turnTarget.current = null;
+  });
+  const stopDrag = useEvent((): void => {
+    drag.current?.();
+    drag.current = null;
+  });
+  const animate = (
+    from: number,
+    to: number,
+    update = move,
+    duration?: number,
+    ease?: (progress: number) => number,
+  ): void => {
+    const motion = animatePosition(from, to, update, duration, ease);
+    animation.current = motion;
+    void motion.finished.finally(() => {
+      if (animation.current === motion) {
+        animation.current = null;
+        turnTarget.current = null;
+      }
+    });
+  };
+
+  const syncHeading = useEvent((): void => {
+    if (headingOf(requested.current, 360) === heading) paint(requested.current);
+    else if (value !== undefined) {
+      stopMotion();
+      stopDrag();
+      requested.current = heading;
+      paint(heading);
+    }
+  });
+  useLayoutEffect(syncHeading, [heading, syncHeading]);
+
+  useLayoutEffect(() => {
+    paint(displayed.current);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- repaint the same angle with the new geometry.
+  }, [period, paint]);
+
+  useLayoutEffect(() => {
+    if (!reduced) return;
+    const target = turnTarget.current;
+    stopMotion();
+    if (target !== null) move(target);
+  }, [reduced, stopMotion, move]);
+
+  useLayoutEffect(
+    () => () => {
+      stopMotion();
+      stopDrag();
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- cancel input that started on a different picture.
+    [src, stopMotion, stopDrag],
+  );
 
   useEffect(() => {
     const element = viewport.current;
@@ -119,68 +184,54 @@ export function PanoramaViewer({
     return () => observer.disconnect();
   }, []);
 
-  // A new size or picture keeps the heading.
-  useLayoutEffect(() => {
-    offset.current = null;
-    paint();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- paint again when a turn's width changes.
-  }, [period, paint]);
-
-  useLayoutEffect(() => {
-    if (value === undefined || value === heading.current) return;
-    cancelAnimationFrame(frame.current);
-    heading.current = wrap(Math.round(value), 360);
-    offset.current = null;
-    paint();
-  }, [value, paint]);
-
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-
-  const glide = (): void => {
-    cancelAnimationFrame(frame.current);
-    if (reduced) return;
-    const step = (): void => {
-      velocity.current *= friction;
-      offset.current = (offset.current ?? 0) + velocity.current;
-      paint();
-      if (Math.abs(velocity.current) > restingSpeed) frame.current = requestAnimationFrame(step);
-    };
-    frame.current = requestAnimationFrame(step);
-  };
-
   const turn = (distance: number): void => {
-    cancelAnimationFrame(frame.current);
-    if (reduced) {
-      offset.current = (offset.current ?? 0) + distance;
-      paint();
-      return;
-    }
-    velocity.current = distance * (1 - friction);
-    glide();
+    if (period <= 0) return;
+    const from = displayed.current;
+    const target = (turnTarget.current ?? from) + (distance * 360) / period;
+    stopMotion();
+    stopDrag();
+    turnTarget.current = target;
+    animate(from, target);
   };
 
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
-    cancelAnimationFrame(frame.current);
-    velocity.current = 0;
-    drag.current = { id: event.pointerId, x: event.clientX, time: event.timeStamp };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
-    const current = drag.current;
-    if (current?.id !== event.pointerId) return;
-    const delta = current.x - event.clientX;
-    velocity.current = frameSpeed(delta, event.timeStamp - current.time);
-    offset.current = (offset.current ?? 0) + delta;
-    drag.current = { id: event.pointerId, x: event.clientX, time: event.timeStamp };
-    paint();
-  };
-  const onPointerUp = (event: PointerEvent<HTMLDivElement>): void => {
-    const current = drag.current;
-    if (current?.id !== event.pointerId) return;
-    drag.current = null;
-    if (event.type === "pointercancel" || event.timeStamp - current.time > restBeforeRelease) velocity.current = 0;
-    glide();
+  const glide = useEvent((speed: number): void => {
+    if (reduced || period <= 0) return;
+    const release = glideOf(speed);
+    if (!release) return;
+    const from = requested.current;
+    animate(
+      from,
+      from + (release.distance * 360) / period,
+      (position) => {
+        if (!prefersReducedMotion()) move(position);
+      },
+      release.duration,
+      release.ease,
+    );
+  });
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (period <= 0 || event.button !== 0 || !event.isPrimary || drag.current) return;
+    stopMotion();
+    input.current?.focus({ preventScroll: true });
+    const from = displayed.current;
+    const startX = event.clientX;
+    let lastX = startX;
+    const tracker = createVelocityTracker({ staleAfter: 80 });
+    tracker.add(event.timeStamp, -startX);
+    const dragTo = (pointer: PointerEvent): void => {
+      lastX = pointer.clientX;
+      tracker.add(pointer.timeStamp, -lastX);
+      move(from + ((startX - lastX) * 360) / period);
+    };
+    drag.current = bindDrag(event.currentTarget, event.nativeEvent, {
+      onMove: ({ event: pointer }) => dragTo(pointer),
+      onEnd(up, canceled) {
+        drag.current = null;
+        if (canceled) return;
+        if (lastX !== up.clientX) dragTo(up);
+        glide(tracker.velocity(up.timeStamp));
+      },
+    });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     const half = (viewport.current?.clientWidth ?? 0) / 2;
@@ -194,17 +245,25 @@ export function PanoramaViewer({
     event.preventDefault();
   };
 
-  const turns = turnsFor(size.width, period);
+  const turns = src ? turnsFor(size.width, period) : 0;
   const pictures = Array.from({ length: turns }, (_, copy) => (
-    <span key={copy} className="metro-panorama-viewer-turn">
+    <span key={`${src}:${copy}`} className="metro-panorama-viewer-turn">
       <img
         src={src}
         alt=""
         draggable={false}
-        onLoad={(event) => {
-          const image = event.currentTarget;
-          if (image.naturalHeight > 0) setAspect(image.naturalWidth / image.naturalHeight);
-        }}
+        onLoad={
+          copy === 0
+            ? (event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                setPicture({
+                  src,
+                  aspect: naturalHeight > 0 && naturalWidth > 0 ? naturalWidth / naturalHeight : null,
+                });
+              }
+            : undefined
+        }
+        onError={copy === 0 ? () => setPicture({ src, aspect: null }) : undefined}
       />
       {seam === "mirror" && <img src={src} alt="" draggable={false} className="metro-panorama-viewer-mirror" />}
     </span>
@@ -222,15 +281,17 @@ export function PanoramaViewer({
       <div
         ref={viewport}
         className="metro-panorama-viewer-viewport"
+        data-ready={period > 0 || undefined}
+        dir="ltr"
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
       >
-        <div ref={strip} className="metro-panorama-viewer-strip" dir="ltr">
+        <div ref={strip} className="metro-panorama-viewer-strip">
           {pictures}
         </div>
       </div>
+      <output className="metro-panorama-viewer-status">
+        {aspect === null ? (labels.unavailable ?? defaultLabels.unavailable) : null}
+      </output>
       <input
         ref={input}
         type="range"
@@ -238,14 +299,16 @@ export function PanoramaViewer({
         min={0}
         max={359}
         step={1}
-        defaultValue={initial}
+        value={heading}
         aria-label={labels.view(label)}
-        aria-valuetext={labels.heading(initial)}
+        aria-valuetext={labels.heading(heading)}
+        aria-disabled={period <= 0 || undefined}
         onKeyDown={onKeyDown}
         onChange={(event) => {
-          cancelAnimationFrame(frame.current);
-          offset.current = offsetOf(Number(event.currentTarget.value), period);
-          paint();
+          if (period <= 0) return;
+          stopMotion();
+          stopDrag();
+          move(Number(event.currentTarget.value));
         }}
       />
       {!hideButtons && (
@@ -254,12 +317,14 @@ export function PanoramaViewer({
             icon="previous"
             label={start.label}
             className="metro-panorama-viewer-look metro-panorama-viewer-look--start"
+            aria-disabled={period <= 0 || undefined}
             onClick={() => turn(start.distance)}
           />
           <IconButton
             icon="next"
             label={end.label}
             className="metro-panorama-viewer-look metro-panorama-viewer-look--end"
+            aria-disabled={period <= 0 || undefined}
             onClick={() => turn(end.distance)}
           />
         </>

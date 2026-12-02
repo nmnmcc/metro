@@ -198,6 +198,112 @@ export const CharacterEllipsisInFixedBox: Story = {
   },
 };
 
+export const UnwrappedParagraph: Story = {
+  args: { wrap: false, style: { inlineSize: "10rem" }, children: <p>Rail service resumes on Monday morning.</p> },
+  play: async ({ canvasElement }) => {
+    const paragraph = find(canvasElement, ".metro-rich-text-content p");
+    await expect(paragraph.getBoundingClientRect().height).toBeCloseTo(px(getComputedStyle(paragraph).lineHeight));
+  },
+};
+
+export const UnwrappedTextWithEllipsis: Story = {
+  args: { ...UnwrappedParagraph.args, trimming: "ellipsis" },
+  play: async ({ canvasElement }) => {
+    const root = find(canvasElement, ".metro-rich-text");
+    await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
+    const visible = find(root, ".metro-rich-text-content > p");
+    await expect(visible).toHaveTextContent(/^Rail .+…$/u);
+    await expect(visible.scrollWidth).toBeLessThanOrEqual(visible.clientWidth);
+    await expect(spokenText(root)).toBe("Rail service resumes on Monday morning.");
+  },
+};
+
+export const NoWholeWordFits: Story = {
+  args: {
+    maxLines: 1,
+    trimming: "word-ellipsis",
+    style: { inlineSize: "4ch" },
+    children: <p>Extraordinary</p>,
+  },
+  play: async ({ canvasElement }) => {
+    const root = find(canvasElement, ".metro-rich-text");
+    await waitFor(() => expect(root).toHaveAttribute("data-trimmed"));
+    await expect(find(root, ".metro-rich-text-ellipsis")).toBeVisible();
+    await expect(spokenText(root)).toBe("Extraordinary");
+  },
+};
+
+export const BlankLinesCountTowardsLimit: Story = {
+  args: {
+    maxLines: 2,
+    children: (
+      <p>
+        First line
+        <br />
+        <br />
+        Third line
+      </p>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const root = find(canvasElement, ".metro-rich-text");
+    await waitFor(() => expect(root).toHaveAttribute("data-overflowing"));
+    const paragraph = find(root, ".metro-rich-text-content > p");
+    const lineHeight = px(getComputedStyle(paragraph).lineHeight);
+    await expect(paragraph.getBoundingClientRect().height).toBeCloseTo(2 * lineHeight);
+    await expect(paragraph).not.toHaveTextContent("Third line");
+    await expect(spokenText(root)).toBe("First lineThird line");
+  },
+};
+
+export const FlowStartsAfterHydration: Story = {
+  tags: ["!dev", "!autodocs"],
+  render: () => <div data-testid="rich-text-host" />,
+  play: async ({ canvas }) => {
+    const [{ createRoot, hydrateRoot }, { renderToString }] = await Promise.all([
+      import("react-dom/client"),
+      import("react-dom/server"),
+    ]);
+    const host = canvas.getByTestId("rich-text-host");
+    const mount = fn();
+    const article = (
+      <RichText maxLines={1}>
+        <p
+          ref={(node) => {
+            if (node) mount();
+          }}
+        >
+          First line
+          <br />
+          Second line
+        </p>
+      </RichText>
+    );
+    host.innerHTML = renderToString(article);
+    const serverText = find(host, ".metro-rich-text");
+    await expect(serverText).toHaveTextContent("Second line");
+    const recover = fn();
+    const hydrated = hydrateRoot(host, article, { onRecoverableError: recover });
+    try {
+      await waitFor(() => expect(serverText).toHaveAttribute("data-overflowing"));
+      await expect(host.firstElementChild).toBe(serverText);
+      await expect(recover).not.toHaveBeenCalled();
+    } finally {
+      hydrated.unmount();
+    }
+
+    mount.mockClear();
+    const client = createRoot(host);
+    try {
+      client.render(article);
+      await waitFor(() => expect(host.firstElementChild).toHaveAttribute("data-overflowing"));
+      await expect(mount).toHaveBeenCalledOnce();
+    } finally {
+      client.unmount();
+    }
+  },
+};
+
 export const Clip: Story = {
   args: { trimming: "clip", style: { blockSize: "5lh" } },
   play: async ({ canvasElement }) => {

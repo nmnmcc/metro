@@ -10,6 +10,7 @@ import {
   ProgressBar,
   Radio,
   RadioGroup,
+  RouterLink,
   SettingsPane,
   Switch,
   Text,
@@ -45,7 +46,7 @@ export const appName = "News";
 /** Wide desktop windows pan sideways; narrow, short or phone views stack and scroll down. */
 export function useWide(): boolean {
   const platform = useMetroPlatform();
-  const wide = useMediaQuery("(min-width: 64em) and (min-height: 30em)");
+  const wide = useMediaQuery("(min-width: 64em) and (min-height: 36em)");
   return platform === "desktop" && wide;
 }
 
@@ -67,7 +68,7 @@ function usePathname(): string {
 }
 
 function isCurrent(destination: Destination, pathname: string): boolean {
-  return destination.to === "/" ? pathname === "/" : pathname.startsWith(destination.to);
+  return pathname === destination.to || (destination.to !== "/" && pathname.startsWith(`${destination.to}/`));
 }
 
 /** A plain click navigates in the app; a modified click keeps the browser's own link behaviour. */
@@ -156,6 +157,7 @@ export function PageBar({ start, children, create, sticky = false }: PageBarProp
       {phone && <AppBarMenuItem label="Search" onClick={() => void navigate({ to: "/search" })} />}
       {phone && <AppBarMenuItem label="Options" onClick={() => openSettingsPane("options")} />}
       {phone && <AppBarMenuItem label="About" onClick={() => openSettingsPane("about")} />}
+      {phone && <AppBarMenuItem label="Privacy statement" onClick={() => openSettingsPane("privacy")} />}
     </AppBar>
   );
 }
@@ -208,6 +210,8 @@ interface NewsPageProps {
   heading?: ReactNode;
   /** Peer pages reached from the navigation bar have no Back button. */
   root?: boolean;
+  /** A link up one level for direct visits with no app history. */
+  parent?: ReactNode;
   axis?: "vertical" | "responsive";
   className?: string;
   children: ReactNode;
@@ -218,6 +222,7 @@ export function NewsPage({
   title,
   heading,
   root = false,
+  parent,
   axis = "vertical",
   className,
   children,
@@ -228,6 +233,7 @@ export function NewsPage({
       title={heading ?? title}
       appTitle={appName}
       back={root ? undefined : back}
+      utilities={root || back ? undefined : parent}
       axis={axis}
       animate={false}
       className={className ? `news-page ${className}` : "news-page"}
@@ -235,6 +241,19 @@ export function NewsPage({
       <title>{title === appName ? appName : `${title} - ${appName}`}</title>
       {children}
     </Page>
+  );
+}
+
+/** A page for a section, source, topic or article that is not in the edition. */
+export function MissingPage({ title, children }: { title: string; children: ReactNode }): ReactElement {
+  return (
+    <NewsPage title={title}>
+      <p className="news-empty">{children}</p>
+      <RouterLink to="/" className="news-text-link metro-target">
+        Go to Daily
+      </RouterLink>
+      <PageBar />
+    </NewsPage>
   );
 }
 

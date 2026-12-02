@@ -61,7 +61,7 @@ export function findAirport(text: string): Airport | undefined {
   return (
     airports.find((airport) => airport.code.toLowerCase() === query) ??
     airports.find((airport) => airportLabel(airport).toLowerCase() === query) ??
-    airports.find((airport) => airport.city.toLowerCase().startsWith(query))
+    airports.find((airport) => airport.city.toLowerCase() === query)
   );
 }
 
@@ -118,11 +118,11 @@ export interface FlightQuery {
   readonly date: string;
   readonly travelers: number;
   readonly cabin: CabinClass;
-  readonly roundTrip: boolean;
+  readonly returnDate?: string | undefined;
 }
 
 export function searchFlights(query: FlightQuery): readonly Flight[] {
-  const random = seeded(`${query.from.code}-${query.to.code}-${query.date}`);
+  const random = seeded(`${query.from.code}-${query.to.code}-${query.date}-${query.returnDate ?? ""}`);
   const km = distanceKm(query.from, query.to);
   const direct = Math.round(45 + km / 13.5);
   const offset = Math.round(((query.to.lon - query.from.lon) / 15) * 60);
@@ -136,10 +136,12 @@ export function searchFlights(query: FlightQuery): readonly Flight[] {
     const airline = airlines[Math.floor(random() * airlines.length)] ?? "Northwind Air";
     const via = hubs
       .filter((code) => code !== query.from.code && code !== query.to.code)
-      .toSorted(() => random() - 0.5)
-      .slice(0, stops);
+      .map((code) => ({ code, order: random() }))
+      .toSorted((a, b) => a.order - b.order)
+      .slice(0, stops)
+      .map(({ code }) => code);
     const base = 70 + km * 0.075 * (0.75 + random() * 0.6) - stops * 40;
-    const fare = Math.max(59, base) * classFactor[query.cabin] * (query.roundTrip ? 1.8 : 1);
+    const fare = Math.max(59, base) * classFactor[query.cabin] * (query.returnDate ? 1.8 : 1);
     results.push({
       id: `f${index}`,
       airline,

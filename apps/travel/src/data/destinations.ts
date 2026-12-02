@@ -727,21 +727,6 @@ export const featuredIds: readonly string[] = [
   "patagonia",
 ];
 
-export const photoCaptions: readonly string[] = [
-  "Early light over the rooftops",
-  "A quiet corner away from the crowds",
-  "The view from the lookout at sunset",
-  "Shoreline at low tide",
-  "Morning mist in the valley",
-  "Old stone steps worn smooth by visitors",
-  "City lights after dark",
-  "Rain clearing over the water",
-  "First sun on the horizon",
-  "Spring flowers along the path",
-  "Wind-shaped dunes at midday",
-  "A storm passing over the hills",
-];
-
 export function currencyLabel(code: string): string {
   const item = currency(code);
   return `${item.name} (${item.code})`;

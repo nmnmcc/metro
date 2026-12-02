@@ -2,7 +2,7 @@ import { Button, IconButton, Text } from "@nmnmcc/metro-controls";
 import { Icon, classes, useEvent, useMetroPlatform, useMetroTheme } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import type * as MapLibre from "maplibre-gl";
-import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import type { Map as MapLibreMap, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref } from "react";
 
@@ -104,11 +104,11 @@ function loadEngine(): Promise<Engine> {
   return engineLoader;
 }
 
-/** Whether the browser can create a WebGL context (the probe context is released at once). */
+/** Whether the browser can create the WebGL 2 context the map needs. */
 function webglAvailable(): boolean {
   try {
     const canvas = document.createElement("canvas");
-    const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const context = canvas.getContext("webgl2", { alpha: true, depth: true, stencil: true });
     if (!context) return false;
     context.getExtension("WEBGL_lose_context")?.loseContext();
     return true;
@@ -173,7 +173,7 @@ function cssColor(element: HTMLElement | null, value: string, scheme: "light" | 
  * MapLibre GL JS draws this map with a style from any provider. Drag, flick, or press an arrow to pan. Pinch,
  * wheel, double-tap, use +/−, or use the zoom buttons to zoom. Use two fingers or Shift+arrow keys to turn and
  * tilt. The north arrow restores north. Pins are buttons with callout text and take focus. Pass lines, areas, and
- * the user’s location as children. The map follows the Metro light or dark theme. Without WebGL it gives a reason
+ * the user’s location as children. The map follows the Metro light or dark theme. Without WebGL 2 it gives a reason
  * and lists its pins.
  */
 export function Map({
@@ -217,12 +217,12 @@ export function Map({
   // Each attempt gets a fresh canvas host, so "Try again" creates a new engine.
   const [canvasHost, setCanvasHost] = useState<HTMLDivElement | null>(null);
   const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
-  const [engine, setEngine] = useState<MapLibreMap | null>(null);
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const [status, setStatus] = useState<MapStatus>("loading");
   const [styleVersion, setStyleVersion] = useState(0);
   const [styleReady, setStyleReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const showProgress = useDelayedFlag(status === "loading", attempt, PROGRESS_DELAY);
+  const engine = status === "ready" ? mapInstance : null;
   const [rotation, setRotation] = useState({
     bearing: bearingProp ?? defaultBearing,
     pitch: pitchProp ?? defaultPitch,
@@ -239,7 +239,12 @@ export function Map({
   });
   // Style for the current theme. Style objects are compared by content.
   const chosenStyle = mapStyle ? (isThemed(mapStyle) ? mapStyle[scheme] : mapStyle) : null;
-  const styleKey = `${scheme}|${typeof chosenStyle === "string" ? chosenStyle : JSON.stringify(chosenStyle)}`;
+  const styleKey = useMemo(
+    () => `${scheme}|${typeof chosenStyle === "string" ? chosenStyle : JSON.stringify(chosenStyle)}`,
+    [scheme, chosenStyle],
+  );
+  const loading = status === "loading" || (status === "ready" && !styleReady);
+  const showProgress = useDelayedFlag(loading, `${attempt}|${styleKey}`, PROGRESS_DELAY);
   const resolveStyle = useEvent(
     (): MapStyle => chosenStyle ?? blankStyle(cssColor(rootRef.current, "var(--metro-canvas)", scheme)),
   );
@@ -272,9 +277,14 @@ export function Map({
   const applyControlled = useEvent((instance: MapLibreMap) =>
     jumpToControlled(instance, { center: centerProp, zoom: zoomProp, bearing: bearingProp, pitch: pitchProp }),
   );
+  const reportLoad = useEvent(() => onLoad?.());
+  const reportError = useEvent((error: unknown) => onError?.(error));
+  const reportClick = useEvent((event: MapMouseEvent) => onMapClick?.(fromLngLat(event.lngLat.wrap())));
   const fail = useEvent((error: unknown) => {
+    const root = rootRef.current;
+    if (root?.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true });
     setStatus("error");
-    onError?.(error);
+    reportError(error);
   });
   const appliedStyle = useRef(styleKey);
   // Options are read when the engine is created; the effects below apply later changes.
@@ -297,28 +307,40 @@ export function Map({
       maplibreLogo: false,
       locale: { "Map.Title": label ?? labels.map },
     });
-    map.getCanvas().setAttribute("aria-describedby", helpId);
-    let ready = false;
+    if (interactive) map.getCanvas().setAttribute("aria-describedby", helpId);
+    let loaded = false;
+    let styleLoaded = false;
     map.on("load", () => {
-      ready = true;
-      setEngine(map);
+      loaded = true;
       setStatus("ready");
       syncRotation(map);
       syncZoomLimits(map);
-      onLoad?.();
+      reportLoad();
+    });
+    map.on("styledataloading", () => {
+      styleLoaded = false;
+      setStyleReady(false);
     });
     map.on("style.load", () => {
+      styleLoaded = true;
       setStyleReady(true);
       setStyleVersion((value) => value + 1);
+      syncZoomLimits(map);
+      if (loaded) setStatus("ready");
     });
     map.on("error", (event) => {
-      if (ready) onError?.(event.error);
-      else fail(event.error);
+      // A missing tile or sprite can leave the rest of the map usable.
+      if (styleLoaded) reportError(event.error);
+      else {
+        stopCameraMotion(map);
+        fail(event.error);
+      }
     });
     map.on("move", () => report(map));
     map.on("rotate", () => syncRotation(map));
     map.on("pitch", () => syncRotation(map));
     map.on("zoomend", () => syncZoomLimits(map));
+    map.on("resize", () => syncZoomLimits(map));
     // A controlled camera that the owner did not update snaps back when the gesture ends.
     map.on("moveend", (event) => {
       if (!("metroCameraFrame" in event)) applyControlled(map);
@@ -326,7 +348,7 @@ export function Map({
     map.on("movestart", (event) => {
       if ("originalEvent" in event) stopCameraMotion(map);
     });
-    map.on("click", (event) => onMapClick?.(fromLngLat(event.lngLat)));
+    map.on("click", reportClick);
     return map;
   });
 
@@ -334,7 +356,7 @@ export function Map({
   useEffect(() => {
     if (!canvasHost) return;
     let disposed = false;
-    let instance: MapLibreMap | undefined;
+    let opened: MapLibreMap | undefined;
     const open = async (): Promise<void> => {
       // Check before loading the engine, so browsers without WebGL do not download it.
       if (!webglAvailable()) {
@@ -343,7 +365,10 @@ export function Map({
       }
       try {
         const library = await loadEngine();
-        if (!disposed) instance = createEngine(library, canvasHost);
+        if (!disposed) {
+          opened = createEngine(library, canvasHost);
+          setMapInstance(opened);
+        }
       } catch (error) {
         if (!disposed) fail(error);
       }
@@ -351,11 +376,11 @@ export function Map({
     void open();
     return () => {
       disposed = true;
-      if (instance) {
-        stopCameraMotion(instance);
-        instance.remove();
+      if (opened) {
+        stopCameraMotion(opened);
+        opened.remove();
       }
-      setEngine(null);
+      setMapInstance(null);
       setStyleReady(false);
     };
   }, [canvasHost, createEngine, fail]);
@@ -374,12 +399,12 @@ export function Map({
 
   // Theme and style changes.
   useEffect(() => {
-    if (!engine || appliedStyle.current === styleKey) return;
+    if (!mapInstance || mapInstance.getContainer() !== canvasHost || appliedStyle.current === styleKey) return;
     appliedStyle.current = styleKey;
-    // A full reload (no diff) fires `style.load`, after which pins' lines and areas are added again.
-    setStyleReady(false);
-    engine.setStyle(resolveStyle(), { diff: false });
-  }, [engine, styleKey, resolveStyle]);
+    setStatus((current) => (current === "error" ? "loading" : current));
+    // A full reload fires `style.load` even after the first load failed and rebuilds the overlay layers.
+    mapInstance.setStyle(resolveStyle(), { diff: false });
+  }, [mapInstance, canvasHost, styleKey, resolveStyle]);
 
   // Limits and accessible name.
   useEffect(() => {
@@ -398,16 +423,6 @@ export function Map({
   useEffect(() => {
     engine?.getCanvas().setAttribute("aria-label", label ?? labels.map);
   }, [engine, label, labels.map]);
-
-  // Follow the element's size (the engine only watches the window).
-  useEffect(() => {
-    if (!engine || !canvasHost) return;
-    const observer = new ResizeObserver(() => {
-      engine.resize();
-    });
-    observer.observe(canvasHost);
-    return () => observer.disconnect();
-  }, [engine, canvasHost]);
 
   const flyTo = useEvent((target: MapCamera): void => {
     if (engine) moveCamera(engine, target, 550, () => applyControlled(engine));
@@ -511,7 +526,7 @@ export function Map({
       role="group"
       tabIndex={props.tabIndex ?? -1}
       aria-label={label ?? labels.map}
-      aria-busy={status === "loading" || undefined}
+      aria-busy={loading || undefined}
       className={classes("metro-map", `metro-map--${platform}`, className)}
       style={rootStyle}
       data-status={status}
@@ -525,15 +540,13 @@ export function Map({
         hidden={unavailable}
         onKeyDownCapture={onCanvasKeyDown}
       />
-      <p id={helpId} className="metro-visually-hidden">
-        {labels.keyboardHelp}
-      </p>
+      {interactive && (
+        <p id={helpId} className="metro-visually-hidden">
+          {labels.keyboardHelp}
+        </p>
+      )}
       <MapContext value={context}>
-        {status === "ready" && (
-          <div className="metro-map-overlay" dir="ltr">
-            {children}
-          </div>
-        )}
+        {status === "ready" && <div className="metro-map-overlay">{children}</div>}
         {unavailable && (
           <div className="metro-map-message" role="alert">
             <Icon name="map" />

@@ -107,7 +107,7 @@ export function JumpList<T>({
   };
 
   const navigate = (event: KeyboardEvent<HTMLDialogElement>): void => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const element = event.currentTarget;
     if (event.key === "Escape") {
       // Handled here so the closing motion runs before the dialog closes.

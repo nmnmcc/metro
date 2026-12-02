@@ -21,6 +21,12 @@ describe("color", () => {
     expect(contrast(fixed, parseHex("#000000"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(fixed, parseHex("#000000"))).toBeLessThan(5.2);
   });
+
+  it("chooses the endpoint that can reach the requested contrast on a midtone", () => {
+    const background = parseHex("#647a77");
+    const fixed = ensureContrast(background, background, 4.59);
+    expect(contrast(fixed, background)).toBeGreaterThanOrEqual(4.59);
+  });
 });
 
 describe("accentTokens", () => {

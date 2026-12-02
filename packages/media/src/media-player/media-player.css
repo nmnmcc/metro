@@ -162,7 +162,18 @@
     .metro-media-player--desktop .metro-media-player-controls {
       grid-template-areas:
         "timeline timeline timeline"
-        "transport . options";
+        "transport transport transport";
+    }
+    .metro-media-player--desktop .metro-media-player-buttons {
+      grid-area: transport;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--metro-target-gap);
+    }
+    .metro-media-player--desktop .metro-media-player-options {
+      flex-wrap: wrap;
     }
     .metro-media-player--video.metro-media-player--desktop:not([data-fullscreen]) .metro-media-player-controls {
       position: static;

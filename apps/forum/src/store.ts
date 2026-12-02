@@ -86,9 +86,13 @@ function read(): MailState {
 
 let state: MailState = read();
 const listeners = new Set<() => void>();
+const outboxDelay = 1800;
+let outboxTimer: ReturnType<typeof setTimeout> | undefined;
 
 function commit(update: (current: MailState) => MailState): void {
-  state = update(state);
+  const next = update(state);
+  if (state === next) return;
+  state = next;
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
@@ -97,17 +101,35 @@ function commit(update: (current: MailState) => MailState): void {
   for (const listener of listeners) listener();
 }
 
+function scheduleOutbox(): void {
+  clearTimeout(outboxTimer);
+  let next = Infinity;
+  const now = Date.now();
+  const ready = new Set<string>();
+  for (const message of state.messages) {
+    if (message.folder !== "outbox") continue;
+    const sendAt = Date.parse(message.date) + outboxDelay;
+    if (sendAt > now) next = Math.min(next, sendAt);
+    else ready.add(message.id);
+  }
+  if (ready.size > 0) updateMessages([...ready], (message) => ({ ...message, folder: "sent" }));
+  if (Number.isFinite(next)) outboxTimer = setTimeout(scheduleOutbox, Math.min(next - now, 2_147_483_647));
+}
+
+function onStorage(event: StorageEvent): void {
+  if (event.key !== null && event.key !== storageKey) return;
+  const updated = read();
+  state = updated;
+  scheduleOutbox();
+  if (state === updated) for (const listener of listeners) listener();
+}
+
 function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key !== storageKey) return;
-    state = read();
-    listener();
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -191,6 +213,7 @@ export async function sync(account: AccountId, signal?: AbortSignal): Promise<nu
 
 export function resetMailbox(): void {
   commit(initialState);
+  scheduleOutbox();
 }
 
 // Drafts and sending
@@ -199,13 +222,12 @@ export function newId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-export function saveDraft(draft: Draft, body: readonly Block[]): void {
-  const owner = accountById(draft.account).owner;
-  const message: Message = {
+function messageFromDraft(draft: Draft, body: readonly Block[]): Message {
+  return {
     id: draft.id,
     account: draft.account,
     folder: "drafts",
-    from: owner,
+    from: accountById(draft.account).owner,
     to: draft.to,
     cc: draft.cc,
     bcc: draft.bcc,
@@ -219,12 +241,17 @@ export function saveDraft(draft: Draft, body: readonly Block[]): void {
     attachments: draft.attachments,
     look: draft.look,
   };
+}
+
+export function saveDraft(draft: Draft, body: readonly Block[]): void {
   commit((current) => {
-    const exists = current.messages.some((item) => item.id === draft.id);
+    const previous = current.messages.find((item) => item.id === draft.id);
+    if (previous && previous.folder !== "drafts") return current;
+    const message = { ...messageFromDraft(draft, body), flagged: previous?.flagged ?? false };
     return {
       ...current,
       drafts: { ...current.drafts, [draft.id]: draft },
-      messages: exists
+      messages: previous
         ? current.messages.map((item) => (item.id === draft.id ? message : item))
         : [message, ...current.messages],
     };
@@ -235,29 +262,35 @@ export function discardDraft(id: string): void {
   commit((current) => {
     const drafts = { ...current.drafts };
     delete drafts[id];
-    return { ...current, drafts, messages: current.messages.filter((message) => message.id !== id) };
+    return {
+      ...current,
+      drafts,
+      messages: current.messages.filter((message) => message.id !== id || message.folder !== "drafts"),
+    };
   });
 }
 
 /** Sends a draft: it waits in the Outbox for a moment, then moves to Sent items. */
 export function send(draft: Draft, body: readonly Block[]): void {
-  saveDraft(draft, body);
-  const sentAt = new Date().toISOString();
   commit((current) => {
+    if (current.messages.some((message) => message.id === draft.id && message.folder !== "drafts")) return current;
     const drafts = { ...current.drafts };
     delete drafts[draft.id];
+    const message: Message = {
+      ...messageFromDraft(draft, body),
+      folder: "outbox",
+      date: new Date().toISOString(),
+    };
     return {
       ...current,
       drafts,
-      messages: current.messages.map((message) =>
-        message.id === draft.id ? { ...message, folder: "outbox" as const, date: sentAt } : message,
-      ),
+      messages: [message, ...current.messages.filter((item) => item.id !== draft.id)],
     };
   });
-  setTimeout(() => {
-    updateMessages([draft.id], (message) => (message.folder === "outbox" ? { ...message, folder: "sent" } : message));
-  }, 1800);
+  scheduleOutbox();
 }
+
+scheduleOutbox();
 
 // Queries
 

@@ -8,4 +8,8 @@ describe("StatusBar", () => {
   it("can render on the server without the document language", () => {
     expect(renderToString(createElement(StatusBar))).toBe("");
   });
+
+  it("omits invalid clock values without interrupting the bar", () => {
+    expect(renderToString(createElement(StatusBar, { time: Number.NaN }))).toBe("");
+  });
 });

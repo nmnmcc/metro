@@ -3,10 +3,10 @@ import { useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { DestinationCommands } from "../components/destination-commands.js";
-import { GuidePreview, MapSection } from "../components/destination-sections.js";
+import { GuidePreview, MapSection, PhotosPreview } from "../components/destination-sections.js";
 import { PlaceTile, Photo, TileLabel } from "../components/tiles.js";
 import { panoramasFor } from "../data/content.js";
-import { currencyLabel, findDestination, photoCaptions, regionName } from "../data/destinations.js";
+import { currencyLabel, findDestination, regionName } from "../data/destinations.js";
 import { placeKinds, placesFor } from "../data/places.js";
 import { NotFoundPage, TravelPage } from "./common.js";
 
@@ -14,6 +14,7 @@ export function DestinationPage(): ReactElement {
   const { id } = useParams({ from: "/destination/$id" });
   const destination = findDestination(id);
   if (!destination) return <NotFoundPage />;
+  const panoramas = panoramasFor(id);
   return (
     <TravelPage
       title={destination.name}
@@ -52,49 +53,29 @@ export function DestinationPage(): ReactElement {
             </div>
           </dl>
         </HubSection>
-        <HubSection
-          header="Photos"
-          value="photos"
-          className="travel-section"
-          headerLink={<RouterLink to="/destination/$id/photos" params={{ id }} data-metro-focus="photos-header" />}
-        >
-          <div className="travel-tile-grid travel-photo-mosaic">
-            {destination.gallery.slice(0, 7).map((picture, index) => (
-              <RouterLink
-                key={`${picture.key}-${picture.focus ?? ""}-${String(index)}`}
-                to="/destination/$id/viewer"
-                params={{ id }}
-                search={{ photo: index }}
-                className="travel-tile travel-photo-tile"
-                tilt
-                aria-label={`Photo ${index + 1}: ${photoCaptions[index % photoCaptions.length] ?? ""}`}
-                data-metro-focus={`photo-${index}`}
-              >
-                <Photo picture={picture} />
-              </RouterLink>
-            ))}
-          </div>
-        </HubSection>
-        <HubSection header="Panoramas" value="panoramas" className="travel-section">
-          <div className="travel-tile-grid travel-panorama-grid travel-panorama-grid--narrow">
-            {panoramasFor(id).map((shot) => (
-              <RouterLink
-                key={shot.id}
-                to="/panorama/$id"
-                params={{ id: shot.id }}
-                className="travel-tile travel-panorama-tile"
-                tilt
-                data-metro-focus={`panorama-${shot.id}`}
-              >
-                <Photo picture={shot.picture} />
-                <span className="travel-panorama-badge" aria-hidden="true">
-                  360°
-                </span>
-                <TileLabel title={shot.title} />
-              </RouterLink>
-            ))}
-          </div>
-        </HubSection>
+        <PhotosPreview destination={destination} />
+        {panoramas.length > 0 && (
+          <HubSection header="Panoramas" value="panoramas" className="travel-section">
+            <div className="travel-tile-grid travel-panorama-grid travel-panorama-grid--narrow">
+              {panoramas.map((shot) => (
+                <RouterLink
+                  key={shot.id}
+                  to="/panorama/$id"
+                  params={{ id: shot.id }}
+                  className="travel-tile travel-panorama-tile"
+                  tilt
+                  data-metro-focus={`panorama-${shot.id}`}
+                >
+                  <Photo picture={shot.picture} />
+                  <span className="travel-panorama-badge" aria-hidden="true">
+                    360°
+                  </span>
+                  <TileLabel title={shot.title} />
+                </RouterLink>
+              ))}
+            </div>
+          </HubSection>
+        )}
         {placeKinds.map(({ kind, title }) => (
           <HubSection
             key={kind}

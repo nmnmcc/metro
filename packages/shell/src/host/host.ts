@@ -1,3 +1,4 @@
+import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect } from "react";
 
 /** Host services an app can call instead of building its own. */
@@ -26,20 +27,33 @@ export function browserHost(): HostServices {
  * Return users to where they were first, then refresh.
  */
 export function useResume(refresh: () => void): void {
+  const notify = useEvent(refresh);
   useEffect(() => {
+    let refreshed = false;
+    const pause = (): void => {
+      refreshed = false;
+    };
+    const resume = (): void => {
+      if (refreshed || document.visibilityState !== "visible") return;
+      refreshed = true;
+      notify();
+    };
     const visible = (): void => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") resume();
+      else pause();
     };
     const show = (event: PageTransitionEvent): void => {
-      if (event.persisted) refresh();
+      if (event.persisted) resume();
     };
     document.addEventListener("visibilitychange", visible);
+    window.addEventListener("pagehide", pause);
     window.addEventListener("pageshow", show);
     return () => {
       document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", show);
     };
-  }, [refresh]);
+  }, [notify]);
 }
 
 /** A notification published through the host (system notification center). */

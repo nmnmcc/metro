@@ -38,8 +38,8 @@ export interface ProgressBarProps extends Omit<ComponentPropsWithRef<"div">, "ch
  * Metro progress bar. Determinate: a 6 px track with a solid accent fill. Indeterminate: five dots that rush in
  * from the start edge, drift slowly through the middle and rush out at the end edge, 167 ms apart, looping every
  * 3.917 s. Each dot follows the Metro motion curve, mirrored in right-to-left layouts and shown still with reduced
- * motion. `paused` dims the fill and `error` hides it. A native `<progress>` carries the semantics; name it with
- * `aria-label` or `aria-labelledby`.
+ * motion. `paused` dims the fill or shows still dots, and `error` hides the fill. Name the native `<progress>`
+ * with `aria-label` or `aria-labelledby`.
  */
 export function ProgressBar({
   value = 0,
@@ -64,10 +64,10 @@ export function ProgressBar({
   const high = Number.isFinite(upper - low) ? Math.max(low, upper) : low;
   const clamped = Math.min(high, Math.max(low, Number.isNaN(value) ? low : value));
   const extent = high - low || 1;
-  // Error and paused replace the running dots with the (dimmed or empty) determinate bar.
   const state = error ? "error" : paused ? "paused" : indeterminate ? "indeterminate" : "determinate";
   const running = state === "indeterminate";
-  const spoken = running ? undefined : formatValue(clamped, low, high);
+  const showDots = indeterminate && !error;
+  const spoken = indeterminate || error ? undefined : formatValue(clamped, low, high);
   const valueText =
     state === "error" ? errorLabel : state === "paused" ? `${pausedLabel}${spoken ? `, ${spoken}` : ""}` : spoken;
 
@@ -115,9 +115,9 @@ export function ProgressBar({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         aria-valuetext={valueText}
-        {...(running ? {} : { value: clamped - low, max: extent })}
+        {...(indeterminate ? {} : { value: clamped - low, max: extent })}
       />
-      {running ? (
+      {showDots ? (
         <div className="metro-progress-bar-dots" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((dot) => (
             <span key={dot} className="metro-progress-bar-slot">

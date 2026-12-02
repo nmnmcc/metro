@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
 import { CollectionItem } from "../shared/collection-item.js";
-import { useCssLengths, useLoadMore } from "../shared/hooks.js";
+import { useCssLengths, useGridPosition, useLoadMore } from "../shared/hooks.js";
 import { Announcer, SelectionCorner } from "../shared/parts.js";
 import { defaultMessages, flatten } from "../shared/types.js";
 import { useItemsView } from "../shared/use-items-view.js";
@@ -49,6 +49,7 @@ export function DesktopGridView<T>({
   maxRows,
   pageInset = false,
   onGroupHeaderClick,
+  gridPosition,
   ref,
   className,
   onKeyDown,
@@ -169,6 +170,7 @@ export function DesktopGridView<T>({
     onSelectionChange,
     itemClickEnabled: onItemClick !== undefined || getItemHref !== undefined,
     onItemClick,
+    getItemHref,
     reorderable: canReorder,
     onReorder: (from, to) => {
       const entry = flat.entries[from];
@@ -197,6 +199,14 @@ export function DesktopGridView<T>({
     },
   });
   pinned.current = { focus: view.focusIndex, drag: view.drag?.from ?? -1 };
+
+  useGridPosition(gridPosition, viewportRef, "horizontal", measured && viewport.width > 0, (key, focus) => {
+    const entry = flat.entries.find((item) => item.key === key);
+    const cell = entry && layout.cells[entry.index];
+    if (!cell) return;
+    virtualizer.scrollToIndex(cell.line, { align: "start" });
+    if (focus) view.focusItem(key, false);
+  });
 
   useLoadMore({
     viewport: viewportRef,
@@ -320,6 +330,7 @@ export function DesktopGridView<T>({
           style={style}
           shift={isDragged ? `${dragged.x}px ${dragged.y}px` : shift ? `${shift.x}px ${shift.y}px` : undefined}
           chrome={<SelectionCorner />}
+          groupAnchor={grouped ? data.group.key : undefined}
         >
           {renderItem(entry.item, {
             index: entry.index,

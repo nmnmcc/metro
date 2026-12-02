@@ -1,8 +1,9 @@
-import { Button, Link } from "@nmnmcc/metro-controls";
+import { Button } from "@nmnmcc/metro-controls";
 import { Icon } from "@nmnmcc/metro-core";
 import { enterContent } from "@nmnmcc/metro-motion";
 import type { ReactElement } from "react";
 
+import { lookStyle } from "./draft.js";
 import { MessageBody } from "./message-body.js";
 import type { Block, Message } from "./model.js";
 import { RoundButton } from "./parts.js";
@@ -62,37 +63,30 @@ export function ReadingPane({
   }
 
   const imagesShown = mail.settings.autoImages || mail.imagesShown.includes(message.id);
-  const blocked = !imagesShown && hasRemoteImages(message.body) && message.folder !== "junk";
+  const junk = message.folder === "junk";
+  const remoteImagesBlocked = !imagesShown && hasRemoteImages(message.body) && !junk;
 
   return (
     <article className="mail-reader" aria-labelledby={`subject-${message.id}`}>
       {top}
       <div key={key} ref={enterOnMount} className="mail-reader-content">
-        <ReaderHeader message={message} />
+        <ReaderHeader message={message} pageHeading={onBack !== undefined} />
         {message.folder === "drafts" && (
           <div className="mail-reader-banner">
             <span>This message hasn&apos;t been sent.</span>
             <Button onClick={() => onEditDraft(message)}>Edit draft</Button>
           </div>
         )}
-        {message.folder === "junk" && (
+        {junk && (
           <div className="mail-reader-banner" role="note">
             <Icon name="warning" />
             <span>This message was moved to Junk. Links and pictures in it are turned off.</span>
           </div>
         )}
-        {blocked && (
+        {remoteImagesBlocked && (
           <div className="mail-reader-banner">
             <span>Some pictures in this message weren&apos;t downloaded.</span>
-            <Link
-              href="#"
-              onClick={(event) => {
-                event.preventDefault();
-                showImages(message.id);
-              }}
-            >
-              Download pictures
-            </Link>
+            <Button onClick={() => showImages(message.id)}>Download pictures</Button>
           </div>
         )}
         {message.attachments.length > 0 && (
@@ -107,7 +101,7 @@ export function ReadingPane({
             </ul>
           </section>
         )}
-        <MessageBody blocks={message.body} imagesShown={imagesShown && message.folder !== "junk"} />
+        <MessageBody blocks={message.body} imagesShown={imagesShown} blocked={junk} style={lookStyle(message.look)} />
       </div>
     </article>
   );

@@ -134,6 +134,7 @@ export function Dialog({
   const mergedRef = useMemo(() => mergeRefs<HTMLDialogElement>(ref, setElement), [ref]);
   const titleId = domId(reactId, "title");
   const messageId = domId(reactId, "message");
+  const messageNamesDialog = !title && !props["aria-label"] && !props["aria-labelledby"];
   const safeAction = cancelAction ?? (role === "alertdialog" ? undefined : defaultAction);
   const focusMessage = safeAction === undefined || actions[safeAction]?.disabled === true;
 
@@ -180,16 +181,16 @@ export function Dialog({
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>): void => {
     onKeyDown?.(event);
     modal.onKeyDown?.(event);
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (open && cancelAction !== undefined) invoke(cancelAction);
       return;
     }
-    if (event.key !== "Enter" || event.target === message.current || event.nativeEvent.isComposing) return;
+    if (event.key !== "Enter" || event.target === message.current) return;
     if (
-      event.target instanceof Element &&
-      event.target.closest("button, a, input, select, textarea, [contenteditable]")
+      (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary")) ||
+      (event.target instanceof HTMLElement && event.target.isContentEditable)
     )
       return;
     event.preventDefault();
@@ -205,8 +206,8 @@ export function Dialog({
       })}
       <MetroPortal>
         <dialog
-          aria-labelledby={title ? titleId : undefined}
-          aria-describedby={messageId}
+          aria-labelledby={messageNamesDialog ? messageId : title ? titleId : undefined}
+          aria-describedby={messageNamesDialog ? undefined : messageId}
           {...props}
           ref={mergedRef}
           id={id}

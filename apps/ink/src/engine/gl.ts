@@ -50,26 +50,33 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
 }
 
 export function createProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program {
-  const program = gl.createProgram();
   const vs = compile(gl, gl.VERTEX_SHADER, vertex);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`Paint shader failed to link: ${gl.getProgramInfoLog(program) ?? ""}`);
+  let fs: WebGLShader | null = null;
+  try {
+    fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+    const program = gl.createProgram() as WebGLProgram | null;
+    if (!program) throw new Error("Paint could not create a shader program.");
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(program) ?? "";
+      gl.deleteProgram(program);
+      throw new Error(`Paint shader failed to link: ${log}`);
+    }
+    const uniforms = new Map<string, WebGLUniformLocation>();
+    const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS));
+    for (let index = 0; index < count; index += 1) {
+      const info = gl.getActiveUniform(program, index);
+      if (!info) continue;
+      const location = gl.getUniformLocation(program, info.name);
+      if (location) uniforms.set(info.name, location);
+    }
+    return { program, uniforms };
+  } finally {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
   }
-  const uniforms = new Map<string, WebGLUniformLocation>();
-  const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS));
-  for (let index = 0; index < count; index += 1) {
-    const info = gl.getActiveUniform(program, index);
-    if (!info) continue;
-    const location = gl.getUniformLocation(program, info.name);
-    if (location) uniforms.set(info.name, location);
-  }
-  return { program, uniforms };
 }
 
 export function createTexture(
@@ -79,7 +86,8 @@ export function createTexture(
   format: "float" | "byte",
   options: { linear?: boolean; repeat?: boolean } = {},
 ): WebGLTexture {
-  const texture = gl.createTexture();
+  const texture = gl.createTexture() as WebGLTexture | null;
+  if (!texture) throw new Error("Paint could not create a texture.");
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, format === "float" ? gl.RGBA16F : gl.RGBA8, width, height);
   const filter = options.linear === false ? gl.NEAREST : gl.LINEAR;
@@ -92,7 +100,8 @@ export function createTexture(
 }
 
 export function createFramebuffer(gl: WebGL2RenderingContext, textures: readonly WebGLTexture[]): WebGLFramebuffer {
-  const framebuffer = gl.createFramebuffer();
+  const framebuffer = gl.createFramebuffer() as WebGLFramebuffer | null;
+  if (!framebuffer) throw new Error("Paint could not create a render target.");
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   textures.forEach((texture, index) => {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
@@ -100,7 +109,10 @@ export function createFramebuffer(gl: WebGL2RenderingContext, textures: readonly
   gl.drawBuffers(textures.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Paint could not render to its layers on this device.");
+  if (status !== gl.FRAMEBUFFER_COMPLETE) {
+    gl.deleteFramebuffer(framebuffer);
+    throw new Error("Paint could not render to its layers on this device.");
+  }
   return framebuffer;
 }
 

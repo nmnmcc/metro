@@ -103,9 +103,13 @@ export const Medium: Story = {
   },
 };
 
-/** A page without utilities uses the full title guide at medium widths. */
+function UnavailableBack(): null {
+  return null;
+}
+
+/** An unavailable Back action and no utilities leave the full title guide available. */
 export const MediumWithoutUtilities: Story = {
-  args: { title: "Finding photos on the coast", children: body },
+  args: { title: "Finding photos on the coast", back: <UnavailableBack />, children: body },
   render: (args) => (
     <Window width={1024}>
       <Page {...args} />
@@ -114,8 +118,32 @@ export const MediumWithoutUtilities: Story = {
   play: async ({ canvasElement, canvas }) => {
     await document.fonts.ready;
     const title = canvas.getByRole("heading", { level: 1 });
+    expect(measure(canvasElement, ".metro-page-title").left).toBe(60);
     expect(title.getBoundingClientRect().width).toBeGreaterThan(500);
     expect(measure(canvasElement, ".metro-page-content").top).toBe(120);
+  },
+};
+
+export const MediumWrappedTitleWithBack: Story = {
+  args: {
+    title: "Finding all the photos from our long trip along the coast",
+    back: { label: "Back", onBack: fn() },
+    children: body,
+  },
+  render: (args) => (
+    <Window width={1024}>
+      <Page {...args} />
+    </Window>
+  ),
+  play: async ({ canvasElement, canvas }) => {
+    await document.fonts.ready;
+    const title = measure(canvasElement, ".metro-page-title");
+    expect(title.left).toBe(60 + 48 + 10);
+    expect(title.right).toBeGreaterThanOrEqual(60);
+    const heading = canvas.getByRole("heading", { level: 1 }).getBoundingClientRect();
+    expect(canvas.getByText(/Photos from your devices/u).getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      heading.bottom,
+    );
   },
 };
 

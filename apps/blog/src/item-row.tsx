@@ -42,7 +42,7 @@ export function ItemRow({
           <span className="rl-item-source">{item.source}</span>
           <span className="rl-item-time">{when}</span>
         </span>
-        <span className="rl-item-description">{item.description}</span>
+        {item.description && <span className="rl-item-description">{item.description}</span>}
       </div>
     </div>
   );

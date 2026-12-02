@@ -57,6 +57,9 @@
     -webkit-touch-callout: none;
     outline-offset: -2px;
   }
+  .metro-collection-item[data-pan-axis="vertical"] {
+    touch-action: pan-y pinch-zoom;
+  }
   .metro-collection-item-body {
     position: relative;
     block-size: 100%;

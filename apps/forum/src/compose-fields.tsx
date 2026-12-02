@@ -1,11 +1,11 @@
-import { Link, Select } from "@nmnmcc/metro-controls";
+import { Select } from "@nmnmcc/metro-controls";
 import { Icon } from "@nmnmcc/metro-core";
-import { useState } from "react";
 import type { ReactElement } from "react";
 
+import type { RecipientError } from "./draft.js";
 import { fileSize } from "./format.js";
 import { FileIcon } from "./icons.js";
-import type { Draft } from "./model.js";
+import type { Draft, Person, RecipientFieldName } from "./model.js";
 import { RecipientField } from "./recipient-field.js";
 import { accounts } from "./seed.js";
 
@@ -13,15 +13,32 @@ import { accounts } from "./seed.js";
 export function ComposeFields({
   draft,
   change,
+  changeRecipient,
   error,
   focusTo,
+  showMore,
+  onShowMoreChange,
 }: {
   draft: Draft;
   change: (next: Partial<Draft>) => void;
-  error: string | undefined;
+  changeRecipient: (field: RecipientFieldName, value: string | Person[]) => void;
+  error: RecipientError | null;
   focusTo: boolean;
+  showMore: boolean;
+  onShowMoreChange: (showMore: boolean) => void;
 }): ReactElement {
-  const [showMore, setShowMore] = useState(draft.cc.length > 0 || draft.bcc.length > 0 || draft.priority !== "normal");
+  const recipient = (field: RecipientFieldName, label: string, initialFocus = false): ReactElement => (
+    <RecipientField
+      field={field}
+      label={label}
+      value={draft[field]}
+      query={draft.recipientQueries?.[field] ?? ""}
+      onQueryChange={(query) => changeRecipient(field, query)}
+      onChange={(value) => changeRecipient(field, value)}
+      error={error?.field === field ? error.message : undefined}
+      initialFocus={initialFocus}
+    />
+  );
   return (
     <div className="mail-compose-fields">
       <Select
@@ -33,17 +50,11 @@ export function ComposeFields({
           if (next) change({ account: next.id });
         }}
       />
-      <RecipientField
-        label="To"
-        value={draft.to}
-        onChange={(to) => change({ to })}
-        error={error}
-        initialFocus={focusTo}
-      />
-      <RecipientField label="Cc" value={draft.cc} onChange={(cc) => change({ cc })} />
+      {recipient("to", "To", focusTo)}
+      {recipient("cc", "Cc")}
       {showMore && (
         <>
-          <RecipientField label="Bcc" value={draft.bcc} onChange={(bcc) => change({ bcc })} />
+          {recipient("bcc", "Bcc")}
           <Select
             label="Priority"
             options={[
@@ -58,17 +69,14 @@ export function ComposeFields({
           />
         </>
       )}
-      <Link
-        href="#"
+      <button
+        type="button"
         className="mail-show-more"
         aria-expanded={showMore}
-        onClick={(event) => {
-          event.preventDefault();
-          setShowMore(!showMore);
-        }}
+        onClick={() => onShowMoreChange(!showMore)}
       >
         {showMore ? "Show less" : "Show more"}
-      </Link>
+      </button>
       {draft.attachments.length > 0 && (
         <section className="mail-compose-attachments" aria-label="Attachments">
           <p className="mail-field-label">

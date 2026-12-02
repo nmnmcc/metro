@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { dayKey, parseLocalIso, startOfDay } from "./dates.js";
+import { dayKey, parseLocalIso, startOfDay, toLocalIso } from "./dates.js";
 import type { CalendarEvent } from "./events.js";
 
 export type ViewName = "next" | "day" | "workweek" | "week" | "month";
@@ -33,7 +33,13 @@ function isViewName(value: string | null): value is ViewName {
 }
 
 function isDraft(value: unknown): value is { draft: EventDraft } {
-  return typeof value === "object" && value !== null && "draft" in value && typeof value.draft === "object";
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "draft" in value &&
+    typeof value.draft === "object" &&
+    value.draft !== null
+  );
 }
 
 function readRoute(): Route {
@@ -67,19 +73,17 @@ export interface Navigator {
   /** Changes the view or date in place, without a new history entry. */
   show: (view: ViewName, date: Date) => void;
   /** Opens an event page as a new history entry. */
-  open: (event: string, occurrence: string | null, draft?: EventDraft | null) => void;
+  open: (event: string, occurrence: Date | null, draft?: EventDraft | null) => void;
   /** Leaves the event page. */
   close: () => void;
 }
 
 export function useRoute(): Navigator {
   const [route, setRoute] = useState(readRoute);
-  const [depth, setDepth] = useState(0);
 
   useEffect(() => {
     const pop = (): void => {
       setRoute(readRoute());
-      setDepth((current) => Math.max(0, current - 1));
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
@@ -93,13 +97,18 @@ export function useRoute(): Navigator {
       setRoute(next);
     },
     open(event, occurrence, draft = null) {
-      const next: Route = { ...route, event, occurrence, draft };
-      history.pushState(draft ? { draft } : null, "", routeUrl(next));
-      setDepth((current) => current + 1);
+      const next: Route = { ...route, event, occurrence: occurrence ? toLocalIso(occurrence) : null, draft };
+      history.pushState({ calendarEventEntry: true, draft }, "", routeUrl(next));
       setRoute(next);
     },
     close() {
-      if (depth > 0) {
+      const state: unknown = history.state;
+      if (
+        typeof state === "object" &&
+        state !== null &&
+        "calendarEventEntry" in state &&
+        state.calendarEventEntry === true
+      ) {
         history.back();
         return;
       }

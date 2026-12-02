@@ -46,7 +46,7 @@ function NavigationBar({ canvasRef }: { canvasRef: RefObject<HTMLElement | null>
       canvasRef={canvasRef}
     >
       {sections.map((section) => {
-        const current = section.to === "/" ? path === "/" : path.startsWith(section.to);
+        const current = path === section.to;
         return (
           <AppBarNavItem
             key={section.to}
@@ -55,7 +55,7 @@ function NavigationBar({ canvasRef }: { canvasRef: RefObject<HTMLElement | null>
             href={`#${section.to}`}
             current={current}
             onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               void navigate({ to: section.to });
             }}

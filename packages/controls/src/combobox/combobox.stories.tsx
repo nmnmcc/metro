@@ -100,6 +100,42 @@ export const PointerSelect: Story = {
   },
 };
 
+export const LocalizedSuggestion: Story = {
+  args: { suggestions: ["İstanbul"] },
+  render: (args) => (
+    <div style={{ inlineSize: "10rem", minBlockSize: "10rem" }}>
+      <Combobox {...args} />
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByRole("combobox", { name: "City" });
+    await userEvent.type(input, "sta");
+    const option = await canvas.findByRole("option", { name: "İstanbul" });
+    await expect(option).toHaveTextContent("İstanbul");
+    const highlighted = canvas.getByText("sta", { exact: true });
+    await expect(getComputedStyle(highlighted).display).toBe("inline");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(input).toHaveValue("İstanbul");
+  },
+};
+
+export const AboveField: Story = {
+  args: { suggestions: ["Seattle", "Seoul"] },
+  parameters: { layout: "fullscreen" },
+  render: (args) => (
+    <div style={{ position: "fixed", insetBlockEnd: "0.5rem", insetInlineStart: "1rem", inlineSize: "12rem" }}>
+      <Combobox {...args} />
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("combobox", { name: "City" }), "se");
+    const list = await canvas.findByRole("listbox", { name: "Suggestions" });
+    await waitFor(() => expect(list.closest("[data-side]")).toHaveAttribute("data-side", "top"));
+    await expect(getComputedStyle(list).borderBlockEndWidth).toBe("0px");
+    await expect(getComputedStyle(list).borderBlockStartWidth).toBe("2px");
+  },
+};
+
 /** Suggestions can come from a promise: a loading row shows until it settles. */
 export const Async: Story = {
   render: function Render(args) {
@@ -143,8 +179,13 @@ export const WithSubmitIcon: Story = {
   args: { submitIcon: "search", submitLabel: "Find city" },
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("combobox", { name: "City" }), "Oslo");
-    await userEvent.click(canvas.getByRole("button", { name: "Find city" }));
+    const submit = canvas.getByRole("button", { name: "Find city" });
+    await userEvent.click(submit);
     await expect(args.onQuerySubmit).toHaveBeenLastCalledWith("Oslo", null);
+    await userEvent.tab();
+    await expect(submit).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await expect(args.onQuerySubmit).toHaveBeenCalledTimes(2);
   },
 };
 

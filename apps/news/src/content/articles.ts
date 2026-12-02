@@ -49,7 +49,7 @@ function words(text: string): string[] {
 }
 
 function haystack(article: Article): string {
-  return [article.title, article.deck, article.lead, ...article.body.slice(0, 1)].join(" ").toLocaleLowerCase("en");
+  return [article.title, article.deck, ...article.body].join(" ").toLocaleLowerCase("en");
 }
 
 /** Articles whose text mentions every word of the query, newest first. */
@@ -76,12 +76,12 @@ export function topicArticles(topic: Pick<Topic, "keywords" | "name">): readonly
     .toSorted((a, b) => a.minutes - b.minutes);
 }
 
-/** Up to `count` articles from the same section, then the same source, for the end of the reader. */
-export function relatedArticles(article: Article, count = 4): readonly Article[] {
-  const others = articles.filter((other) => other.id !== article.id);
+/** Up to `count` other stories from the same section or source, separate from the next article. */
+export function relatedArticles(article: Article, next: Article | undefined, count = 4): readonly Article[] {
+  const others = articles.filter((other) => other.id !== article.id && other.id !== next?.id);
   const sameSection = others.filter((other) => other.section === article.section);
   const sameSource = others.filter((other) => other.source === article.source && other.section !== article.section);
-  return [...sameSection.slice(0, count - 1), ...sameSource].slice(0, count);
+  return [...sameSection, ...sameSource].slice(0, Math.max(0, count));
 }
 
 /** A section's full list. Top Stories adds the lead article of every other section after its own. */
@@ -94,9 +94,9 @@ export function sectionList(section: SectionId): readonly Article[] {
   return [...sectionArticles("top"), ...leads];
 }
 
-/** The order the reader steps through with Previous and Next: the article's own section, as on the hub. */
+/** The order the reader steps through with Previous and Next stays within the article's own section. */
 export function readingOrder(article: Article): readonly Article[] {
-  return sectionList(article.section);
+  return sectionArticles(article.section);
 }
 
 /** The lead stories that rotate through the hero at the start of the Daily hub. */

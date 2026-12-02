@@ -95,6 +95,7 @@ export function CustomizeBar({
       <AppBarButton
         icon={customizing ? "check" : "edit"}
         label={customizing ? "Done" : "Customize"}
+        keepOpen
         onClick={onCustomize}
       />
     </AppBar>

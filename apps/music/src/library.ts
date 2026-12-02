@@ -37,9 +37,11 @@ export interface Library {
 }
 
 const storageKey = "metro-music:library:v1";
+const defaultPreferences: Preferences = { theme: "system", artistImages: true, rememberQueue: true };
 
 function key(): string {
-  return crypto.randomUUID();
+  if (globalThis.isSecureContext) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function entries(ids: readonly string[]): PlaylistEntry[] {
@@ -78,19 +80,41 @@ function initialLibrary(): Library {
         ]),
       },
     ],
-    preferences: { theme: "system", artistImages: true, rememberQueue: true },
+    preferences: defaultPreferences,
   };
 }
 
-function isLibrary(value: unknown): value is Library {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isDate(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 8_640_000_000_000_000;
+}
+
+function isEntry(value: unknown): value is PlaylistEntry {
+  return isRecord(value) && typeof value["key"] === "string" && typeof value["trackId"] === "string";
+}
+
+function isPlaylist(value: unknown): value is Playlist {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    "collection" in value &&
-    "playlists" in value &&
-    Array.isArray(value.playlists) &&
-    "preferences" in value
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    typeof value["name"] === "string" &&
+    isDate(value["created"]) &&
+    Array.isArray(value["entries"]) &&
+    value["entries"].every(isEntry)
   );
+}
+
+function readPreferences(value: unknown): Preferences {
+  if (!isRecord(value)) return defaultPreferences;
+  const { theme, artistImages, rememberQueue } = value;
+  return {
+    theme: theme === "light" || theme === "dark" ? theme : defaultPreferences.theme,
+    artistImages: typeof artistImages === "boolean" ? artistImages : defaultPreferences.artistImages,
+    rememberQueue: typeof rememberQueue === "boolean" ? rememberQueue : defaultPreferences.rememberQueue,
+  };
 }
 
 function read(): Library {
@@ -98,8 +122,16 @@ function read(): Library {
     const stored = localStorage.getItem(storageKey);
     if (stored) {
       const parsed: unknown = JSON.parse(stored);
-      if (isLibrary(parsed)) {
-        return { ...parsed, preferences: { ...initialLibrary().preferences, ...parsed.preferences } };
+      if (isRecord(parsed) && isRecord(parsed["collection"]) && Array.isArray(parsed["playlists"])) {
+        return {
+          collection: Object.fromEntries(
+            Object.entries(parsed["collection"]).flatMap(([id, time]) =>
+              albums.has(id) && isDate(time) ? [[id, time] as const] : [],
+            ),
+          ),
+          playlists: parsed["playlists"].filter(isPlaylist),
+          preferences: readPreferences(parsed["preferences"]),
+        };
       }
     }
   } catch {
@@ -148,7 +180,7 @@ export function libraryNow(): Library {
 }
 
 export function inCollection(library: Library, albumId: string): boolean {
-  return albumId in library.collection;
+  return Object.hasOwn(library.collection, albumId);
 }
 
 export function collectionAlbums(library: Library): Album[] {
@@ -217,8 +249,16 @@ export function removeFromPlaylist(id: string, keys: readonly string[]): void {
   }));
 }
 
-export function reorderPlaylist(id: string, order: readonly PlaylistEntry[]): void {
-  changePlaylist(id, (playlist) => ({ ...playlist, entries: [...order] }));
+export function reorderPlaylist(id: string, order: readonly string[]): void {
+  changePlaylist(id, (playlist) => {
+    const remaining = new Map(playlist.entries.map((entry) => [entry.key, entry]));
+    const ordered = order.flatMap((entryKey) => {
+      const entry = remaining.get(entryKey);
+      remaining.delete(entryKey);
+      return entry ? [entry] : [];
+    });
+    return { ...playlist, entries: [...ordered, ...remaining.values()] };
+  });
 }
 
 export function setPreference<K extends keyof Preferences>(name: K, value: Preferences[K]): void {

@@ -1,8 +1,10 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TileContent } from "../content/tile-content.js";
 import { createManualScheduler } from "../scheduler/scheduler.js";
-import { createTileQueue, validateTileNotification, visibleTileNotifications } from "./tile-queue.js";
+import { createTileQueue, useTileQueue, validateTileNotification, visibleTileNotifications } from "./tile-queue.js";
 
 const both = (text: string): TileContent => ({
   medium: { layout: "body", body: text },
@@ -31,9 +33,15 @@ function memoryStorage() {
   return { store, storage };
 }
 
+interface FeedResponse {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+}
+
 /** A `fetch` stand-in that answers every request with `body` as JSON. */
 function feed(body: unknown) {
-  return vi.fn<(input: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>>(() =>
+  return vi.fn<(input: string) => Promise<FeedResponse>>(() =>
     Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }),
   );
 }
@@ -116,6 +124,44 @@ describe("createTileQueue", () => {
     expect(queue.getSnapshot().scheduled).toEqual([]);
   });
 
+  it("reconciles missed deliveries and expiry in one snapshot when resumed", () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const queue = createTileQueue({ scheduler, staleAfter: 10 });
+    queue.push({ content: both("initial"), expires: 4 });
+    queue.schedule({ content: both("superseded"), tag: "message", at: 2 });
+    queue.schedule({ content: both("stale"), at: 3 });
+    queue.suspend();
+    scheduler.advance(9);
+    queue.push({ content: both("fresh"), tag: "message" });
+    queue.schedule({ content: both("scheduled"), at: 7 });
+    expect(scheduler.pending()).toBe(0);
+
+    scheduler.advance(5);
+    const snapshots: (string | undefined)[][] = [];
+    queue.subscribe(() => snapshots.push(bodies(queue.getSnapshot().notifications)));
+    queue.resume();
+    expect(snapshots).toEqual([["fresh", "scheduled"]]);
+    expect(queue.getSnapshot().scheduled).toEqual([]);
+    scheduler.advance(3);
+    expect(snapshots).toEqual([["fresh", "scheduled"], ["fresh"]]);
+  });
+
+  it("keeps expiry, delivery and polling stopped after disposal", () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const fetch = feed({ content: both("polled") });
+    const queue = createTileQueue({ scheduler, fetch });
+    queue.schedule({ content: both("scheduled"), at: 5000 });
+    queue.poll("https://example.com/tile.json", { every: "hour" });
+    queue.dispose();
+    queue.setEnabled(false);
+    queue.resume();
+    queue.poll("https://example.com/tile.json", { every: "hour" });
+    expect(scheduler.pending()).toBe(0);
+    scheduler.advance(10_000);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(queue.getSnapshot().notifications).toEqual([]);
+  });
+
   it("clears and honors turning the live tile off", () => {
     const queue = createTileQueue({ scheduler: createManualScheduler() });
     queue.push({ content: both("a") });
@@ -156,6 +202,19 @@ describe("createTileQueue", () => {
     expect(store.has("metro-tile-queue")).toBe(false);
   });
 
+  it("generates a fresh schedule ID after restoring pending entries", () => {
+    const { storage } = memoryStorage();
+    const scheduler = createManualScheduler({ now: 0 });
+    const original = createTileQueue({ storage, scheduler });
+    const first = original.schedule({ at: 2000, content: both("first") });
+    original.dispose();
+
+    const restored = createTileQueue({ storage, scheduler });
+    const second = restored.schedule({ at: 3000, content: both("second") });
+    expect(restored.getSnapshot().scheduled.map((entry) => entry.id)).toEqual([first, second]);
+    expect(second).not.toBe(first);
+  });
+
   it("polls a JSON feed", async () => {
     const scheduler = createManualScheduler({ now: 0 });
     const fetch = feed({ content: both("Polled"), tag: "feed", expires: 3_600_000 });
@@ -181,6 +240,73 @@ describe("createTileQueue", () => {
     expect(queue.getSnapshot().cycle).toEqual({ medium: true, wide: true, large: true });
     scheduler.advance(0);
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps other feeds updating while one response is pending", async () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const fetch = feed({ content: both("fast"), tag: "same" });
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          scheduler.schedule(() => {
+            resolve({ ok: true, status: 200, json: () => Promise.resolve({ content: both("slow"), tag: "same" }) });
+          }, 150);
+        }),
+    );
+    const queue = createTileQueue({ scheduler, fetch });
+    queue.poll(["https://slow.example/", "https://fast.example/"], { every: 100 });
+    scheduler.advance(0);
+    await vi.waitFor(() => expect(bodies(queue.getSnapshot().notifications)).toEqual(["fast"]));
+    scheduler.advance(100);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://slow.example/",
+      "https://fast.example/",
+      "https://fast.example/",
+    ]);
+    scheduler.advance(50);
+    await vi.waitFor(() => expect(bodies(queue.getSnapshot().notifications)).toEqual(["slow", "fast"]));
+  });
+
+  it("ignores rejected responses from a replaced poll", async () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const fetch = feed({ content: both("current") });
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          scheduler.schedule(() => reject(new Error("The replaced feed failed")), 10);
+        }),
+    );
+    const onError = vi.fn<(error: unknown) => void>();
+    const queue = createTileQueue({ scheduler, fetch, onError });
+    queue.poll("https://replaced.example/", { every: 100 });
+    scheduler.advance(0);
+    queue.poll("https://current.example/", { every: 100 });
+    scheduler.advance(0);
+    scheduler.advance(10);
+    await vi.waitFor(() => expect(bodies(queue.getSnapshot().notifications)).toEqual(["current"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("useTileQueue", () => {
+  it("prepares the restored snapshot without starting timers or writing storage during render", () => {
+    const { store, storage } = memoryStorage();
+    const scheduler = createManualScheduler({ now: 0 });
+    const original = createTileQueue({ storage, scheduler });
+    original.schedule({ at: 100, content: both("due") });
+    original.schedule({ at: 300, content: both("future") });
+    original.dispose();
+    scheduler.advance(200);
+    const saved = store.get("metro-tile-queue");
+
+    function QueueSnapshot() {
+      const { state } = useTileQueue({ storage, scheduler });
+      return createElement("div", undefined, bodies(state.notifications).join(", "));
+    }
+
+    expect(renderToString(createElement(QueueSnapshot))).toBe("<div>due</div>");
+    expect(scheduler.pending()).toBe(0);
+    expect(store.get("metro-tile-queue")).toBe(saved);
   });
 });
 

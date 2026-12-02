@@ -1,5 +1,6 @@
+import { mergeRefs } from "@nmnmcc/metro-core";
 import { useTilt } from "@nmnmcc/metro-motion";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { ListCollection } from "../list-view/list-collection.js";
@@ -46,6 +47,21 @@ const defaultGroupMessages: GroupedListMessages = {
   dismissJumpList: "Close jump list",
 };
 
+function restoreHeaderFocus(root: HTMLElement | null, opener: HTMLElement): void {
+  if (!root) return;
+  const viewport = root.querySelector(".metro-grouped-list-viewport")?.getBoundingClientRect();
+  const visible = (header: HTMLElement): boolean => {
+    if (!header.isConnected || !viewport) return false;
+    const bounds = header.getBoundingClientRect();
+    return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+  };
+  const target = visible(opener)
+    ? opener
+    : (Array.from(root.querySelectorAll<HTMLElement>(".metro-grouped-list-header button")).find(visible) ??
+      root.querySelector<HTMLElement>(".metro-grouped-list-listbox"));
+  target?.focus({ preventScroll: true });
+}
+
 /**
  * This list shows groups in a list or grid and renders only items near the view. The current group’s header stays
  * at the top. Tap a header to open a full-screen jump list. The letters appear as accent tiles. Empty groups are
@@ -63,11 +79,14 @@ export function GroupedList<T>({
   groupMessages,
   renderGroupHeader,
   selectionMode = "none",
+  ref,
   ...props
 }: GroupedListProps<T>): ReactElement {
   const strings = { ...defaultGroupMessages, ...groupMessages };
+  const root = useRef<HTMLDivElement | null>(null);
+  const attachRoot = useMemo(() => mergeRefs(root, ref), [ref]);
   const controller = useRef<ListController | null>(null);
-  const [open, setOpen] = useState<{ key: string; opener: HTMLElement | null } | null>(null);
+  const [open, setOpen] = useState<{ key: string; opener: HTMLElement } | null>(null);
   const arrangement =
     jumpListLayout ?? (groups.every((group) => Array.from(group.label ?? group.key).length <= 2) ? "grid" : "list");
 
@@ -75,6 +94,7 @@ export function GroupedList<T>({
     <>
       <ListCollection<T>
         {...props}
+        ref={attachRoot}
         data-header-layout={arrangement}
         groups={groups}
         selectionMode={selectionMode}
@@ -103,10 +123,12 @@ export function GroupedList<T>({
           dismissLabel={strings.dismissJumpList ?? "Close jump list"}
           renderItem={renderJumpListItem}
           onClose={(key) => {
-            const opener = open.opener;
             setOpen(null);
-            if (key === null) opener?.focus({ preventScroll: true });
-            else controller.current?.showGroup(key);
+            if (key !== null && groups.some((group) => group.key === key && group.items.length > 0)) {
+              controller.current?.showGroup(key);
+              return;
+            }
+            restoreHeaderFocus(root.current, open.opener);
           }}
         />
       )}

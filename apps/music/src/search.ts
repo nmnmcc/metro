@@ -13,19 +13,20 @@ export interface SearchResults {
 }
 
 function normalize(text: string): string {
-  return text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
+  return text
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLocaleLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 function matches(text: string, query: string): boolean {
-  return (
-    normalize(text)
-      .split(/[^\p{L}\p{N}]+/u)
-      .some((word) => word.startsWith(query)) || normalize(text).startsWith(query)
-  );
+  return ` ${normalize(text)}`.includes(` ${query}`);
 }
 
 export function search(query: string): SearchResults {
-  const needle = normalize(query.trim());
+  const needle = normalize(query);
   if (!needle) return { artists: [], albums: [], songs: [] };
   return {
     artists: artistOrder.filter((artist) => matches(artist.name, needle)),

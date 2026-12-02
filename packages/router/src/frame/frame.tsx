@@ -1,4 +1,5 @@
 import { classes, mergeRefs, useMetroDirection, useMetroPlatform } from "@nmnmcc/metro-core";
+import type { Direction, Platform } from "@nmnmcc/metro-core";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
@@ -9,6 +10,15 @@ import { usePageMotion } from "./use-page-motion.js";
 export interface FrameProps extends Omit<ComponentPropsWithRef<"div">, "children"> {
   /** Content to render; defaults to the matched child route (`<Outlet />`). */
   children?: ReactNode;
+}
+
+function markFrame(root: HTMLElement, platform: Platform, dir: Direction): () => void {
+  root.dataset["metroFrame"] = platform;
+  root.dataset["metroFrameDirection"] = dir;
+  return () => {
+    delete root.dataset["metroFrame"];
+    delete root.dataset["metroFrameDirection"];
+  };
 }
 
 /**
@@ -25,16 +35,11 @@ export function Frame({ children, className, ref, ...props }: FrameProps): React
   const platform = useMetroPlatform();
   const dir = useMetroDirection();
   useViewRestoration(view);
-  usePageMotion(view, pathname, platform, dir);
+  usePageMotion(view, platform, dir);
 
   useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset["metroFrame"] = platform;
-    root.dataset["metroFrameDirection"] = dir;
-    return () => {
-      delete root.dataset["metroFrame"];
-      delete root.dataset["metroFrameDirection"];
-    };
+    const root = view.current?.ownerDocument.documentElement;
+    return root ? markFrame(root, platform, dir) : undefined;
   }, [platform, dir]);
 
   return (

@@ -2,6 +2,7 @@ import { Icon, classes, useControllableState, useEvent } from "@nmnmcc/metro-cor
 import { createAutocompleteController } from "@ui-sdk/react/autocomplete";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, Ref } from "react";
+import { flushSync } from "react-dom";
 
 import { SuggestField, highlightMatch } from "../combobox/suggest-field.js";
 import type { SuggestEntry, SuggestGroup, SuggestInputProps } from "../combobox/suggest-field.js";
@@ -112,6 +113,7 @@ export function SearchField({
   const [text, setText] = useControllableState({ value, defaultValue: defaultValue ?? "", onChange: onValueChange });
   const [controller] = useState(createAutocompleteController);
   const input = useRef<HTMLInputElement | null>(null);
+  const searchButton = useRef<HTMLButtonElement | null>(null);
   const attach = useForwardedRef(ref, input);
   const storageKey = `metro-search-history:${historyKey}`;
   const source = historyEnabled ? storageKey : null;
@@ -188,6 +190,21 @@ export function SearchField({
     onQueryChange?.(next);
   });
 
+  function submitSuggestion(queryText: string): void {
+    if (onQuerySubmit || !input.current?.form) {
+      if (queryText !== text) typed(queryText);
+      submit(queryText);
+      return;
+    }
+    // Form validation and FormData must see the committed value, even when the preview differed.
+    flushSync(() => {
+      if (queryText !== text) typed(queryText);
+      submit(queryText);
+    });
+    const button = searchButton.current;
+    if (button?.type === "submit" && !button.matches(":disabled")) button.form?.requestSubmit(button);
+  }
+
   // Type to search: printable keys typed outside any editable field go to the search box.
   useEffect(() => {
     const document = input.current?.ownerDocument;
@@ -205,8 +222,9 @@ export function SearchField({
       if (!box || box.matches(":disabled")) return;
       // Move the keystroke into the box ourselves: engines differ on whether a key that moves focus mid-event
       // also lands in the newly focused field.
-      event.preventDefault();
       box.focus();
+      if (!box.matches(":focus")) return;
+      event.preventDefault();
       typed(box.value + event.key);
       controller.setOpen(true, { reason: "input-change", event });
     };
@@ -238,8 +256,7 @@ export function SearchField({
           onResultSelect?.(result);
           return;
         }
-        if (entry.text !== text) typed(entry.text);
-        submit(entry.text);
+        submitSuggestion(entry.text);
       }}
       onSubmit={(queryText, { event }) => {
         if (onQuerySubmit) event?.preventDefault();
@@ -247,6 +264,7 @@ export function SearchField({
       }}
       renderEndContent={(close) => (
         <button
+          ref={searchButton}
           type={onQuerySubmit ? "button" : "submit"}
           form={inputProps.form}
           tabIndex={-1}

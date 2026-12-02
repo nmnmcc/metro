@@ -201,6 +201,19 @@ describe("settlePanorama", () => {
     expect(settlePanorama({ geometry: flat, position: 1350, velocity: 3, from: 3 }).index).toBe(3);
   });
 
+  it("keeps distinct trailing sections selectable when their snap positions coincide", () => {
+    const geometry = panoramaGeometry(
+      [500, 100, 100].map((width) => ({ width, horizontal: false })),
+      400,
+      false,
+    );
+    expect(restRange(geometry, 1)).toEqual([300, 300]);
+    expect(restRange(geometry, 2)).toEqual([300, 300]);
+    expect(settlePanorama({ geometry, position: 300, velocity: 2, from: 1 })).toEqual({ position: 300, index: 2 });
+    expect(settlePanorama({ geometry, position: 300, velocity: 0, from: 2 })).toEqual({ position: 300, index: 2 });
+    expect(settlePanorama({ geometry, position: 300, velocity: -2, from: 2 })).toEqual({ position: 300, index: 1 });
+  });
+
   it("pans freely inside a wide section and snaps to its edges", () => {
     const geometry = panoramaGeometry(
       [

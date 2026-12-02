@@ -28,8 +28,7 @@ export const panoramas: readonly PanoramaShot[] = [
 ];
 
 export function panoramasFor(destinationId: string): readonly PanoramaShot[] {
-  const own = panoramas.filter((item) => item.destinationId === destinationId);
-  return own.length > 0 ? own : panoramas.slice(0, 2);
+  return panoramas.filter((item) => item.destinationId === destinationId);
 }
 
 export interface Article {

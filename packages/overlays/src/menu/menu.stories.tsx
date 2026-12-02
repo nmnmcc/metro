@@ -1,13 +1,15 @@
 import { Button, IconButton, TextField } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, useState } from "react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { MenuCheckboxItem, MenuItem, MenuSeparator } from "./menu-item.js";
 import { Menu } from "./menu.js";
 
 const onSort = fn();
-const onTriggerKey = fn();
+const onTriggerKey = fn((event: ReactKeyboardEvent<HTMLButtonElement>) => {
+  if (event.key === "ArrowUp") event.preventDefault();
+});
 
 const meta = {
   title: "Overlays/Menu",
@@ -20,9 +22,11 @@ const meta = {
       <>
         <MenuItem onClick={() => void onSort("date")}>Date taken</MenuItem>
         <MenuItem onClick={() => void onSort("name")}>Name</MenuItem>
-        <MenuItem disabled onClick={() => void onSort("rating")}>
+        <MenuItem aria-disabled onClick={() => void onSort("rating")}>
           Rating
         </MenuItem>
+        <MenuItem hidden>Hidden selection</MenuItem>
+        <MenuItem style={{ display: "none" }}>Unavailable selection</MenuItem>
         <MenuSeparator />
         <MenuItem onClick={() => void onSort("place")}>Place</MenuItem>
       </>
@@ -86,6 +90,17 @@ export const Keyboard: Story = {
     await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Place" })).toHaveFocus());
     await userEvent.keyboard("{Enter}");
     await expect(onSort).toHaveBeenLastCalledWith("place");
+
+    trigger.click();
+    await waitFor(() => expect(date).toHaveFocus());
+    date.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true, cancelable: true }));
+    const place = canvas.getByRole("menuitem", { name: "Place" });
+    await expect(place).toHaveFocus();
+    place.click();
+    trigger.click();
+    await waitFor(() => expect(date).toHaveFocus());
+    date.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true }));
+    await expect(canvas.getByRole("menuitem", { name: "Name" })).toHaveFocus();
   },
 };
 
@@ -316,13 +331,16 @@ export const Scrollable: Story = {
 
 /** A trigger element instead of a render function. Its own handlers still run, and ArrowDown opens the menu. */
 export const TriggerElement: Story = {
-  args: { trigger: <Button onKeyDown={onTriggerKey}>Sort</Button> },
+  args: { trigger: <Button onKeyDown={onTriggerKey}>Sort</Button>, "aria-label": "Photo sorting" },
   play: async ({ canvas }) => {
     const trigger = canvas.getByRole("button", { name: "Sort" });
     trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(trigger).toHaveFocus();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await userEvent.keyboard("{ArrowDown}");
     await expect(onTriggerKey).toHaveBeenCalled();
-    const menu = await canvas.findByRole("menu");
+    const menu = await canvas.findByRole("menu", { name: "Photo sorting" });
     await waitFor(() => expect(canvas.getByRole("menuitem", { name: "Date taken" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(menu).not.toBeVisible());

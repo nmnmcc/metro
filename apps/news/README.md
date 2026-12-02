@@ -14,7 +14,8 @@ A re-creation of the Windows 8.1 News app with Metro. All articles, people and p
 
 ## Layouts and themes
 
-- Wide (≥ 64em and ≥ 30em tall): pages pan sideways on the Metro grid (title baseline 100 px, content top 140 px, start 120 px).
+- Wide (≥ 64em and ≥ 36em tall): browsing pages pan sideways. At 1366 × 768, the title baseline is 100 px, the content starts at 140 px, and the start margin is 120 px.
+- Search results scroll down at every size so the results can follow the search field and a wrapping title.
 - Narrow and snapped (down to 320 px): sections stack and scroll down; the reader is one column.
 - Phone (coarse pointer, < 40em): a panorama on Daily, phone page headers and the phone app bar, which also carries navigation and settings.
 - Light and dark: follows the system by default; Options → Theme overrides it. Photos keep their dark scrims and light headlines in both themes.

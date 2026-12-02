@@ -75,6 +75,7 @@ const searchRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/search",
   component: SearchPage,
+  remountDeps: ({ search }) => search.q,
   validateSearch: (search: Record<string, unknown>): { q: string } => ({
     q: typeof search["q"] === "string" ? search["q"] : "",
   }),
@@ -104,7 +105,7 @@ declare module "@tanstack/react-router" {
 export function App(): ReactElement {
   const { preferences } = useLibrary();
   return (
-    <MetroProvider theme={preferences.theme} accent={brandColor} className="music-provider">
+    <MetroProvider theme={preferences.theme} accent={brandColor} platform="auto" className="music-provider">
       <ShellProvider appName="Music">
         <RouterProvider router={router} />
       </ShellProvider>

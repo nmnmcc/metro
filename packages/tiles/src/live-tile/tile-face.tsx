@@ -2,7 +2,7 @@ import { classes } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import type { ReactElement, ReactNode } from "react";
 
-import { layoutText, textLimits } from "../content/tile-content.js";
+import { imageCollectionCaption, layoutText, textLimits } from "../content/tile-content.js";
 import type { FormFactor, TileImage, TileLayout, TileSize, TileText } from "../content/tile-content.js";
 
 type Limits = Readonly<Record<TileText["kind"], number>>;
@@ -98,7 +98,7 @@ function Collection({
   mosaic?: readonly number[];
 }): ReactElement {
   if (formFactor === "phone") {
-    const cells = mosaic ?? Array.from({ length: 18 }, (_, index) => index % images.length);
+    const cells = mosaic ?? Array.from({ length: size === "medium" ? 9 : 18 }, (_, index) => index);
     return (
       <span className="metro-tile-mosaic">
         {slots(cells).map(({ key, entry: imageIndex, position }) => (
@@ -218,17 +218,19 @@ export function TileFace({ layout, size, formFactor, iconBadge, mosaic }: TileFa
           </span>
         </>,
       );
-    case "image-collection":
+    case "image-collection": {
+      const caption = imageCollectionCaption(layout);
       return face(
         <>
           <Collection images={layout.images} size={size} formFactor={formFactor} {...(mosaic ? { mosaic } : {})} />
-          {"caption" in layout && (
+          {caption && (
             <span className="metro-tile-caption">
-              <TileTextGroup text={layout.caption} limits={{ ...limits, body: 2, lines: 2 }} />
+              <TileTextGroup text={caption} limits={{ ...limits, body: 2, lines: 2 }} />
             </span>
           )}
         </>,
       );
+    }
     case "banner":
       return face(
         <>

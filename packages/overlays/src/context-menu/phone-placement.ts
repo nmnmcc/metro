@@ -1,10 +1,12 @@
+import type { ScreenRect } from "../shared/dom.js";
+
 export interface PhoneMenuInput {
   /** The visible app window (viewport coordinates). */
-  readonly screen: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+  readonly screen: ScreenRect;
   /** Height of the menu, including its edges. */
   readonly menuHeight: number;
   /** The element the menu belongs to; the menu avoids covering it. */
-  readonly owner?: { readonly top: number; readonly height: number } | undefined;
+  readonly owner?: ScreenRect | undefined;
   /** Where the finger pressed, if the menu was opened by press-and-hold. */
   readonly point?: { readonly x: number; readonly y: number } | undefined;
   /** Menu width in landscape: 480 phone pixels. */
@@ -33,13 +35,14 @@ export function phoneMenuWidth({ width, height }: PhoneMenuInput["screen"], land
 export function placePhoneMenu({ screen, menuHeight, owner, point, landscapeWidth }: PhoneMenuInput): PhoneMenuFrame {
   const width = phoneMenuWidth(screen, landscapeWidth);
   if (screen.width > screen.height) {
-    const fingerOnRight = (point?.x ?? screen.left) > screen.left + screen.width / 2;
+    const anchorX = point?.x ?? (owner ? owner.left + owner.width / 2 : screen.left);
+    const anchorOnRight = anchorX > screen.left + screen.width / 2;
     return {
-      left: fingerOnRight ? screen.left : screen.left + screen.width - width,
+      left: anchorOnRight ? screen.left : screen.left + screen.width - width,
       top: screen.top,
       width,
       minHeight: screen.height,
-      reversed: fingerOnRight,
+      reversed: anchorOnRight,
     };
   }
   const bottom = screen.top + screen.height;
@@ -48,7 +51,7 @@ export function placePhoneMenu({ screen, menuHeight, owner, point, landscapeWidt
   const region = owner ?? (point ? { top: point.y, height: 0 } : undefined);
   const frame = (top: number, reversed: boolean): PhoneMenuFrame => ({
     left: screen.left,
-    top,
+    top: Math.max(screen.top, Math.min(top, lowestTop)),
     width,
     minHeight: 0,
     reversed,

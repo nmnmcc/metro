@@ -110,6 +110,15 @@ export function toastNotice(toast: Toast, now: number): HostNotice {
 }
 
 const pageHidden = (): boolean => "document" in globalThis && document.visibilityState === "hidden";
+const maxTimeout = 2_147_483_647;
+
+interface ToastTimer {
+  toast: Toast;
+  handle: number | undefined;
+  remaining: number;
+  started: number;
+  paused: boolean;
+}
 
 /** Creates a toast queue for the toast host. */
 export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
@@ -122,7 +131,8 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
   let entries: ToastEntry[] = [];
   let queue: Toast[] = [];
   let mutedUntil: number | null = null;
-  const timers = new Map<string, { handle: number; remaining: number; started: number; paused: boolean }>();
+  let muteTimer: number | undefined;
+  const timers = new Map<string, ToastTimer>();
   const exits = new Map<string, number>();
   const listeners = new Set<() => void>();
   let snapshot: ToastSnapshot = { entries, queued: 0, mutedUntil };
@@ -135,13 +145,23 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
   const muted = (): boolean => mutedUntil !== null && clock.now() < mutedUntil;
   const expired = (toast: Toast): boolean => toast.expiresAt !== undefined && toast.expiresAt <= clock.now();
 
-  const startTimer = (id: string, remaining: number): void => {
-    const handle = clock.setTimeout(() => leave(id, "timed-out"), remaining);
-    timers.set(id, { handle, remaining, started: clock.now(), paused: false });
+  const startTimer = (toast: Toast, remaining: number, paused = false): void => {
+    const started = clock.now();
+    const deadline = Math.min(toast.expiresAt ?? Infinity, paused ? Infinity : started + remaining);
+    const timer: ToastTimer = { toast, handle: undefined, remaining, started, paused };
+    function checkDeadline(): void {
+      const delay = deadline - clock.now();
+      if (delay <= 0) leave(toast.id, "timed-out");
+      else timer.handle = clock.setTimeout(checkDeadline, Math.min(delay, maxTimeout));
+    }
+    if (Number.isFinite(deadline)) {
+      timer.handle = clock.setTimeout(checkDeadline, Math.max(0, Math.min(deadline - started, maxTimeout)));
+    }
+    timers.set(toast.id, timer);
   };
   const stopTimer = (id: string): void => {
-    const timer = timers.get(id);
-    if (timer) clock.clearTimeout(timer.handle);
+    const handle = timers.get(id)?.handle;
+    if (handle !== undefined) clock.clearTimeout(handle);
     timers.delete(id);
   };
 
@@ -152,7 +172,7 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
       if (!next || muted() || entries.length >= capacity) break;
       queue = queue.slice(1);
       entries = entries.concat({ toast: next, phase: "visible" });
-      startTimer(next.id, durations[next.content.duration ?? "short"]);
+      startTimer(next, durations[next.content.duration ?? "short"]);
     }
   };
 
@@ -201,10 +221,9 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
       sequence += 1;
       const toast: Toast = { ...toastOptions, id: `${prefix}-${sequence}`, content: parseToastContent(content) };
       if (expired(toast) || muted()) return toast;
-      if (options.system && (options.background ?? pageHidden)()) {
-        void Promise.resolve(options.system.publish(toastNotice(toast, clock.now()))).catch(() => {
-          // The system declined (no permission or no service worker): the toast is dropped like a muted one.
-        });
+      const system = options.system;
+      if (system && (options.background ?? pageHidden)()) {
+        void publishSystemToast(system, toastNotice(toast, clock.now()));
         return toast;
       }
       const same = (other: Toast): boolean =>
@@ -213,7 +232,7 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
       if (replaced) {
         stopTimer(replaced.toast.id);
         entries = entries.map((entry) => (entry === replaced ? { toast, phase: "visible" } : entry));
-        startTimer(toast.id, durations[toast.content.duration ?? "short"]);
+        startTimer(toast, durations[toast.content.duration ?? "short"]);
       } else if (queue.some(same)) queue = queue.map((other) => (same(other) ? toast : other));
       else queue = [...queue, toast];
       promote();
@@ -224,40 +243,49 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
     dismiss: (toast) => leave(find(toast), "user-canceled"),
     activate: (toast) => leave(find(toast), "activated"),
     pause(toast) {
-      const timer = timers.get(find(toast));
+      const id = find(toast);
+      const timer = timers.get(id);
       if (!timer || timer.paused) return;
-      clock.clearTimeout(timer.handle);
-      timer.remaining = Math.max(0, timer.remaining - (clock.now() - timer.started));
-      timer.paused = true;
+      stopTimer(id);
+      startTimer(timer.toast, Math.max(0, timer.remaining - (clock.now() - timer.started)), true);
     },
     resume(toast) {
       const id = find(toast);
       const timer = timers.get(id);
       if (!timer?.paused) return;
-      startTimer(id, Math.max(timer.remaining, 1_000));
+      stopTimer(id);
+      startTimer(timer.toast, Math.max(timer.remaining, 1_000));
     },
     mute(until) {
-      mutedUntil = until;
-      if (until !== null) {
-        for (const entry of entries) if (entry.phase === "visible") leave(entry.toast.id, "application-hidden");
+      if (muteTimer !== undefined) clock.clearTimeout(muteTimer);
+      muteTimer = undefined;
+      mutedUntil = until !== null && until > clock.now() ? until : null;
+      if (mutedUntil !== null) {
         const dropped = queue;
         queue = [];
+        watchMute();
+        for (const entry of entries) if (entry.phase === "visible") leave(entry.toast.id, "application-hidden");
         for (const toast of dropped) toast.onDismiss?.("application-hidden", toast);
-        clock.setTimeout(
-          () => {
-            if (mutedUntil === until) {
-              mutedUntil = null;
-              emit();
-            }
-          },
-          Math.max(0, until - clock.now()),
-        );
       }
       promote();
       emit();
     },
     configure(next) {
-      if (next.capacity !== undefined) capacity = next.capacity;
+      if (next.capacity !== undefined) {
+        capacity = Math.max(0, Math.ceil(next.capacity));
+        if (entries.length > capacity) {
+          const displaced: Toast[] = [];
+          for (const { toast, phase } of entries.slice(capacity)) {
+            stopTimer(toast.id);
+            const exit = exits.get(toast.id);
+            if (exit !== undefined) clock.clearTimeout(exit);
+            exits.delete(toast.id);
+            if (phase === "visible") displaced.push(toast);
+          }
+          entries = entries.slice(0, capacity);
+          queue = [...displaced, ...queue];
+        }
+      }
       if (next.durations !== undefined) durations = next.durations;
       if (next.exitDuration !== undefined) exitDuration = next.exitDuration;
       promote();
@@ -271,4 +299,23 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
     },
     getSnapshot: () => snapshot,
   };
+
+  function watchMute(): void {
+    if (mutedUntil === null) return;
+    const delay = mutedUntil - clock.now();
+    if (delay > 0) muteTimer = clock.setTimeout(watchMute, Math.min(delay, maxTimeout));
+    else {
+      muteTimer = undefined;
+      mutedUntil = null;
+      emit();
+    }
+  }
+}
+
+async function publishSystemToast(system: HostNotificationAdapter, notice: HostNotice): Promise<void> {
+  try {
+    await system.publish(notice);
+  } catch {
+    // Host delivery is best effort when permission is denied or a worker is unavailable.
+  }
 }

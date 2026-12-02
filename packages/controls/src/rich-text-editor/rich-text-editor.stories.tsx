@@ -4,7 +4,7 @@ import { expect, fireEvent, userEvent, waitFor } from "storybook/test";
 
 import { Button } from "../button/button.js";
 import { RichTextEditor } from "./rich-text-editor.js";
-import { richTextFromHtml, richTextToPlainText } from "./value.js";
+import { richTextFromHtml, richTextToHtml, richTextToPlainText } from "./value.js";
 
 const meta = {
   title: "Controls/Rich text/RichTextEditor",
@@ -138,7 +138,9 @@ export const Form: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Allow discarding" }));
     await userEvent.click(discard);
     await waitFor(() => expect(editor).toHaveTextContent(/^$/u));
-    await expect(canvas.getByText("Write a note")).toBeVisible();
+    const placeholder = canvas.getByText("Write a note");
+    await expect(placeholder).toBeVisible();
+    await expect(placeholder.getBoundingClientRect().top).toBeCloseTo(editor.getBoundingClientRect().top);
   },
 };
 
@@ -226,6 +228,47 @@ export const SingleLineHeading: Story = {
     await expect(getComputedStyle(heading).lineHeight).toBe("34px");
     await expect(text.top).toBeGreaterThanOrEqual(box.top);
     await expect(text.bottom).toBeLessThanOrEqual(box.bottom);
+  },
+};
+
+export const SingleLineImportedBlocks: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { label: "Subject", multiline: false },
+  render: (args) => (
+    <RichTextEditor
+      {...args}
+      defaultValue={richTextFromHtml("<ul><li><b>Milk</b></li><li>Eggs</li></ul><p>Bread<br>Oil</p>")}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Subject" });
+    await waitFor(() => expect(editor.textContent).toBe("Milk Eggs Bread Oil"));
+    await expect(editor.querySelector("strong")).toHaveTextContent("Milk");
+    await expect(editor.querySelector("ul, li, br")).toBeNull();
+  },
+};
+
+/** HTML import collapses layout whitespace and retains no-break spaces, preformatted text, and list indents. */
+export const ImportedFormatting: Story = {
+  tags: ["!dev", "!autodocs"],
+  render: (args) => {
+    const value = richTextFromHtml(
+      '<p>&nbsp;Read <a href="/notes"> the note </a> again</p><pre>  title  </pre><ul><li>Parent<ul><li>Child</li></ul> continues</li></ul>',
+    );
+    const roundTrip = richTextFromHtml(richTextToHtml(value));
+    return (
+      <div>
+        <RichTextEditor {...args} defaultValue={roundTrip} />
+        <output data-testid="exported-document">{richTextToHtml(roundTrip)}</output>
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Notes" });
+    await expect(editor.querySelector("p")?.textContent).toBe("\u00A0Read the note again");
+    await expect(editor.querySelector("p + p")?.textContent).toBe("  title  ");
+    await expect(editor.querySelector("li")).toHaveTextContent("Parent continues");
+    await expect(canvas.getByTestId("exported-document")).toHaveTextContent('data-lexical-indent="1"');
   },
 };
 

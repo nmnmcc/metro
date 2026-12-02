@@ -15,6 +15,8 @@ export interface PasswordFieldProps
   revealButton?: boolean;
   /** Name that assistive technology reads for the reveal button. */
   revealButtonLabel?: string;
+  /** Hint on the reveal button explaining that it must be held. */
+  revealButtonDescription?: string;
   /** Runs with the new password whenever it changes. */
   onValueChange?: (value: string) => void;
   /** Class name for the outer field. `className` applies to the input element. */
@@ -32,6 +34,7 @@ export function PasswordField({
   error,
   revealButton = true,
   revealButtonLabel = "Show password",
+  revealButtonDescription = "Press and hold to show the password.",
   value,
   defaultValue,
   onChange,
@@ -50,6 +53,7 @@ export function PasswordField({
   autoComplete = "current-password",
   "aria-describedby": describedBy,
   "aria-invalid": ariaInvalid,
+  "aria-keyshortcuts": keyShortcuts,
   ...props
 }: PasswordFieldProps): ReactElement {
   const platform = useMetroPlatform();
@@ -131,6 +135,7 @@ export function PasswordField({
               id={ids.control}
               aria-invalid={invalid}
               aria-describedby={ids.describedBy}
+              aria-keyshortcuts={classes(keyShortcuts, revealButton && !inactive && "Alt+F8") || undefined}
               className={classes("metro-text-field-input", className)}
               onChange={onChange}
               onBlur={(event) => {
@@ -161,6 +166,7 @@ export function PasswordField({
               <PasswordInputToggle
                 ref={bindReveal}
                 aria-label={revealButtonLabel}
+                title={revealButtonDescription}
                 className="metro-text-field-button metro-password-field-reveal"
               >
                 <Icon name="reveal" />

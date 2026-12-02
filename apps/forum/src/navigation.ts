@@ -1,5 +1,5 @@
 import { useBackAction } from "@nmnmcc/metro-router";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import type { ComposeSearch, MailSearch } from "./model.js";
 
@@ -23,4 +23,27 @@ export function useMailNavigation(): MailNavigation {
     },
     canGoBack: backAction !== undefined,
   };
+}
+
+interface MailFilter {
+  readonly query: string;
+  readonly searching: boolean;
+}
+
+const filtersByEntry = new Map<string, MailFilter>();
+
+/** Identifies the saved search for this folder and history entry. */
+export function useMailFilterKey(scope: string): string | undefined {
+  const entry = useLocation({ select: (location) => location.state["__TSR_key"] });
+  return entry ? `${entry}|${scope}` : undefined;
+}
+
+export function readMailFilter(key: string | undefined): MailFilter | undefined {
+  return key === undefined ? undefined : filtersByEntry.get(key);
+}
+
+export function rememberMailFilter(key: string | undefined, filter: MailFilter): void {
+  if (key === undefined) return;
+  if (filter.searching) filtersByEntry.set(key, filter);
+  else filtersByEntry.delete(key);
 }

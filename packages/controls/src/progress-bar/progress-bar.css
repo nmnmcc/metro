@@ -35,7 +35,7 @@
   }
 
   /* Indeterminate: no track, only the five running dots (animated by the component). */
-  .metro-progress-bar[data-state="indeterminate"] {
+  .metro-progress-bar:has(.metro-progress-bar-dots) {
     background: transparent;
   }
   .metro-progress-bar-dots {
@@ -76,10 +76,12 @@
   :where([data-metro-platform="phone"]) .metro-progress-bar-dot {
     border-radius: 0;
   }
-  /* Reduced motion: the dots rest together in the middle of the bar. */
-  .metro-progress-bar[data-reduced-motion] .metro-progress-bar-dots {
+  .metro-progress-bar:is([data-reduced-motion], [data-state="paused"]) .metro-progress-bar-dots {
     inset-inline: 0;
     justify-content: center;
+  }
+  .metro-progress-bar[data-state="paused"] .metro-progress-bar-dots {
+    opacity: 0.5;
   }
 
   @media (forced-colors: active) {
@@ -89,7 +91,7 @@
       outline-offset: -1px;
       background: Canvas;
     }
-    .metro-progress-bar[data-state="indeterminate"] {
+    .metro-progress-bar:has(.metro-progress-bar-dots) {
       outline: none;
       background: transparent;
     }

@@ -1,7 +1,7 @@
 import { Button, IconButton } from "@nmnmcc/metro-controls";
 import { classes, mergeRefs, useEvent, useMetroPlatform } from "@nmnmcc/metro-core";
 import { bindPopoverMotion, startPopoverMotion, useEnterTransition } from "@nmnmcc/metro-motion";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ComponentPropsWithRef, ReactElement, RefObject } from "react";
 
 import type { TileSize } from "../content/tile-content.js";
@@ -36,7 +36,7 @@ export interface PinTileFlyoutProps extends Omit<ComponentPropsWithRef<"div">, "
   action?: "pin" | "unpin";
   /** The button that opened the flyout: the flyout attaches to it and focus returns to it. */
   anchor?: RefObject<HTMLElement | null>;
-  /** Sizes the user can pick from (desktop). Default: medium, plus every size the tile has a logo for. */
+  /** Sizes the user can pick from (desktop). Defaults to medium, the supplied size, and sizes with a logo. */
   sizes?: readonly TileSize[];
   store?: PinnedTileStore;
   /** Runs after the user confirms: `true` with the stored tile after pinning, `false` after unpinning. */
@@ -64,6 +64,7 @@ export function PinTileFlyout({
   ...props
 }: PinTileFlyoutProps): ReactElement | null {
   const formFactor = useMetroPlatform();
+  const descriptionId = useId();
   const labels = { ...defaultLabels, ...labelOverrides, sizes: { ...defaultLabels.sizes, ...labelOverrides?.sizes } };
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -72,7 +73,7 @@ export function PinTileFlyout({
   const choices =
     sizes ??
     (["small", "medium", "wide", "large"] as const).filter(
-      (size) => size === "medium" || tile.logo?.[size] !== undefined,
+      (size) => size === "medium" || size === tile.size || tile.logo?.[size] !== undefined,
     );
   const initialSize = tile.size !== undefined && choices.includes(tile.size) ? tile.size : (choices[0] ?? "medium");
   const [draft, setDraft] = useState({ open, tileId: tile.id, formFactor, name: tile.name, size: initialSize });
@@ -116,12 +117,13 @@ export function PinTileFlyout({
       previousFocus.current = document.activeElement;
       restoreFocus.current = null;
     } else if (element.contains(document.activeElement)) {
-      const target = anchor?.current;
       const previous = previousFocus.current;
       restoreFocus.current = () => {
         const active = document.activeElement;
         if (active === document.body || active === previous || element.contains(active)) {
-          target?.focus({ preventScroll: true });
+          const target = anchor?.current;
+          if (target?.isConnected) target.focus({ preventScroll: true });
+          else if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
         }
       };
     }
@@ -150,6 +152,7 @@ export function PinTileFlyout({
     if (!surface) return;
     const target = anchor?.current ?? null;
     if (open && !surface.matches(":popover-open")) {
+      surface.toggleAttribute("data-anchored", target !== null);
       surface.showPopover(target ? { source: target } : {});
       const initialFocus = action === "pin" ? field.current : confirm.current;
       initialFocus?.focus({ preventScroll: true });
@@ -162,6 +165,7 @@ export function PinTileFlyout({
   if (bypassConfirmation) return null;
   const index = Math.max(0, choices.indexOf(size));
   const title = action === "pin" ? labels.pin : labels.unpin;
+  const preview = action === "unpin" && open ? (store.get(tile.id) ?? tile) : tile;
   return (
     <div
       {...props}
@@ -170,17 +174,22 @@ export function PinTileFlyout({
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The native popover owns this nonmodal surface.
       role="dialog"
       aria-label={title}
-      data-anchored={anchor ? "" : undefined}
+      aria-describedby={props["aria-describedby"] ?? (action === "unpin" ? descriptionId : undefined)}
       className={classes("metro-pin-flyout", className)}
     >
+      {action === "unpin" && (
+        <span id={descriptionId} className="metro-visually-hidden">
+          {preview.name}
+        </span>
+      )}
       <div className="metro-pin-flyout-preview" inert>
         <LiveTile
-          name={action === "pin" ? name.trim() || tile.name : tile.name}
-          size={size}
-          {...(tile.logo ? { logo: tile.logo } : {})}
-          {...(tile.brandLogo ? { brandLogo: tile.brandLogo } : {})}
-          {...(tile.background ? { background: tile.background } : {})}
-          showName={tile.showName ?? true}
+          name={action === "pin" ? name.trim() || tile.name : preview.name}
+          size={action === "pin" ? size : (preview.size ?? "medium")}
+          {...(preview.logo ? { logo: preview.logo } : {})}
+          {...(preview.brandLogo ? { brandLogo: preview.brandLogo } : {})}
+          {...(preview.background ? { background: preview.background } : {})}
+          showName={preview.showName ?? true}
           tilt={false}
           className="metro-pin-flyout-tile"
         />

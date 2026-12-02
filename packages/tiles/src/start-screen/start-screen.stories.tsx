@@ -1,7 +1,9 @@
+import { MetroProvider } from "@nmnmcc/metro-core";
+import type { Platform } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 
 import { LiveTile } from "../live-tile/live-tile.js";
 import type { StartGroup } from "./layout.js";
@@ -45,6 +47,7 @@ function PinnedApps({
   const [current, setCurrent] = useState(groups);
   const [launch, setLaunch] = useState("");
   const [selected, setSelected] = useState<readonly string[]>([]);
+  const [rearrangeFocus, setRearrangeFocus] = useState("");
   return (
     <>
       <StartScreen
@@ -52,6 +55,10 @@ function PinnedApps({
         onGroupsChange={setCurrent}
         rearrangeable
         defaultRearranging={rearranging}
+        onRearrangingChange={(next) => {
+          const focused = document.activeElement;
+          if (next && focused instanceof HTMLElement) setRearrangeFocus(focused.dataset["startTile"] ?? "");
+        }}
         rows={2}
         columns={2}
         {...(selectable ? { selectionMode: "multiple", selectedKeys: selected, onSelectionChange: setSelected } : {})}
@@ -77,6 +84,9 @@ function PinnedApps({
       </div>
       <div data-testid="selected-tiles" hidden>
         {selected.join(", ")}
+      </div>
+      <div data-testid="rearrange-focus" hidden>
+        {rearrangeFocus}
       </div>
     </>
   );
@@ -110,6 +120,14 @@ export const Rearranging: Story = {
     const calendar = () => canvas.getByRole("button", { name: "Calendar" });
     const committed = canvas.getByTestId("committed-order");
     const order = "Mail, Calendar, Photos / Notes, Files";
+    const group = within(canvas.getByRole("region", { name: "Personal" }));
+    const groupInput = group.getByRole("textbox", { name: "Group name" });
+    const longName = "Personal".repeat(20);
+    await userEvent.clear(groupInput);
+    await userEvent.paste(longName);
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("button", { name: "Mail" })).toHaveFocus();
+    await expect(canvas.getByRole("region", { name: longName })).toContainElement(calendar());
     calendar().focus();
     // Repeated ArrowRight uses the destination grid even while earlier cells are still sliding.
     await userEvent.keyboard(" {ArrowRight}{ArrowRight}");
@@ -135,6 +153,9 @@ export const Rearranging: Story = {
     await userEvent.keyboard("{Escape}");
     await expect(calendar()).toHaveFocus();
     await expect(resize).not.toBeInTheDocument();
+    const heading = canvas.getByRole("heading", { name: longName });
+    const lineHeight = Number(getComputedStyle(heading).lineHeight.replace(/px$/u, ""));
+    expect(heading.getBoundingClientRect().height).toBeGreaterThan(lineHeight);
 
     await userEvent.keyboard("{ContextMenu}{Delete}");
     await expect(canvas.getByRole("button", { name: "Notes" })).toHaveFocus();
@@ -161,6 +182,7 @@ export const Phone: Story = {
       mail.focus();
       await userEvent.keyboard("{ArrowLeft}");
       await expect(calendar).toHaveFocus();
+      mail.focus();
       const { x, y, width, height } = calendar.getBoundingClientRect();
       const touch = {
         pointerType: "touch",
@@ -174,6 +196,7 @@ export const Phone: Story = {
       await waitFor(() => expect(canvas.getByRole("button", { name: "Unpin Calendar" })).toBeVisible(), {
         timeout: 2500,
       });
+      await expect(canvas.getByTestId("rearrange-focus")).toHaveTextContent("calendar");
       calendar.dispatchEvent(new PointerEvent("pointerup", touch));
       await userEvent.click(calendar);
       await expect(canvas.getByTestId("opened-app")).toHaveTextContent("Choose an app");
@@ -189,6 +212,42 @@ export const Phone: Story = {
     } finally {
       frame.style.inlineSize = originalFrameWidth;
     }
+  },
+};
+
+function ResizingStart(): ReactElement {
+  const [platform, setPlatform] = useState<Platform>("desktop");
+  return (
+    <>
+      <button type="button" onClick={() => setPlatform(platform === "desktop" ? "phone" : "desktop")}>
+        Switch Start layout
+      </button>
+      <MetroProvider platform={platform}>
+        <PinnedApps selectable />
+      </MetroProvider>
+    </>
+  );
+}
+
+/** Start restores the focused tile after the scroll axis changes. */
+export const PlatformChange: Story = {
+  render: () => <ResizingStart />,
+  play: async ({ canvas, userEvent }) => {
+    const switchLayout = canvas.getByRole("button", { name: "Switch Start layout" });
+    const files = () => canvas.getByRole("button", { name: "Files" });
+    const start = canvas.getByRole("region", { name: "Start" });
+    files().focus();
+    await userEvent.keyboard(" ");
+    switchLayout.click();
+    await waitFor(() => expect(start).toHaveAttribute("data-form-factor", "phone"));
+    await expect(files()).toHaveFocus();
+    await expect(files()).toHaveAccessibleDescription(expect.stringContaining("Selected"));
+
+    switchLayout.focus();
+    switchLayout.click();
+    await waitFor(() => expect(start).toHaveAttribute("data-form-factor", "desktop"));
+    await expect(switchLayout).toHaveFocus();
+    await expect(files()).toHaveAttribute("tabindex", "0");
   },
 };
 
@@ -263,7 +322,7 @@ export const MultipleSelection: Story = {
 /** A touch slide down a tile (across the sideways pan) selects it; lifting outside the zone does nothing. */
 export const CrossSlideSelection: Story = {
   render: () => <PinnedApps selectable />,
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     const notes = canvas.getByRole("button", { name: "Notes" });
     const start = center(notes);
     const touch = { pointerType: "touch", pointerId: 11, isPrimary: true, bubbles: true };
@@ -274,6 +333,9 @@ export const CrossSlideSelection: Story = {
     notes.dispatchEvent(new PointerEvent("pointerup", down));
     await waitFor(() => expect(canvas.getByTestId("selected-tiles")).toHaveTextContent("notes"));
     await expect(notes.closest("[data-start-cell]")).not.toHaveAttribute("data-cross-slide");
+    notes.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByTestId("opened-app")).toHaveTextContent("Notes opened");
   },
 };
 
@@ -290,6 +352,17 @@ export const DirectDrag: Story = {
 
     await userEvent.click(calendar);
     await expect(canvas.getByTestId("opened-app")).toHaveTextContent("Calendar opened");
+
+    const from = center(mail);
+    mail.dispatchEvent(new PointerEvent("pointerdown", { ...mouse, ...from }));
+    window.dispatchEvent(new PointerEvent("pointermove", { ...mouse, ...from, clientY: from.clientY + 20 }));
+    await waitFor(() => expect(mail.closest("[data-start-cell]")).toHaveAttribute("data-dragging"));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    await waitFor(() => expect(mail.closest("[data-start-cell]")).not.toHaveAttribute("data-dragging"));
+    window.dispatchEvent(new PointerEvent("pointerup", { ...mouse, ...from, buttons: 0 }));
+    mail.dispatchEvent(new PointerEvent("click", { ...mouse, ...from, buttons: 0, detail: 1, cancelable: true }));
+    await expect(canvas.getByTestId("opened-app")).toHaveTextContent("Calendar opened");
+    await expect(committed).toHaveTextContent("Mail, Calendar, Photos / Notes, Files");
 
     mail.dispatchEvent(new PointerEvent("pointerdown", { ...mouse, ...center(mail) }));
     const to = center(calendar);

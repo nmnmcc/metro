@@ -268,6 +268,7 @@ const hoursByKind: Readonly<Record<PlaceKind, readonly string[]>> = {
   restaurants: ["Daily 12:00–23:00", "Tue–Sat 18:00–23:30", "Daily 7:00–15:00", "Daily 11:00–22:00"],
 };
 const templates: Readonly<Record<PlaceKind, readonly Template[]>> = { attractions, hotels, restaurants };
+const mapRows: Readonly<Record<PlaceKind, number>> = { attractions: 0, hotels: 1, restaurants: 2 };
 
 function pick<T>(list: readonly T[], random: () => number): T {
   const item = list[Math.floor(random() * list.length)];
@@ -286,7 +287,7 @@ export function placesFor(destination: Destination, kind: PlaceKind): readonly P
   const places = pool.slice(0, kind === "attractions" ? 12 : 9).map((template, index): Place => {
     const nightly = Math.round((60 + random() * 380) / 5) * 5;
     const price = kind === "hotels" ? Math.min(4, 1 + Math.floor(nightly / 110)) : 1 + Math.floor(random() * 4);
-    return {
+    const place = {
       id: `${kind.slice(0, 1)}${index + 1}`,
       kind,
       name: kind === "attractions" && random() < 0.4 ? `${destination.name} ${template.name}` : template.name,
@@ -304,6 +305,12 @@ export function placesFor(destination: Destination, kind: PlaceKind): readonly P
       y: 0.1 + random() * 0.8,
       nightly,
     };
+    // Keep the first four places of each kind in separate cells on the overview map.
+    if (index < 4) {
+      place.x = (index + 0.5 + (place.x - 0.5) * 0.12) / 4;
+      place.y = (mapRows[kind] + 0.5 + (place.y - 0.5) * 0.1) / 3;
+    }
+    return place;
   });
   cache.set(key, places);
   return places;

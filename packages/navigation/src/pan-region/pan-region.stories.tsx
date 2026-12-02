@@ -32,6 +32,15 @@ function Panels() {
         >
           <p style={{ margin: 0, minBlockSize: "9.375rem" }}>Recently added photos and videos</p>
         </section>
+      ) : name === "Albums" ? (
+        <section
+          aria-label="Album notes"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users can scroll the notes
+          tabIndex={0}
+          style={{ overflowBlock: "auto", maxBlockSize: "5rem" }}
+        >
+          <p style={{ margin: 0, minBlockSize: "9.375rem" }}>Recently created albums</p>
+        </section>
       ) : (
         <Button>Browse {name}</Button>
       )}
@@ -39,8 +48,8 @@ function Panels() {
   ));
 }
 
-function ResizableFrame() {
-  const [wide, setWide] = useState(false);
+function ResizableFrame({ initialWide = false }: { initialWide?: boolean }) {
+  const [wide, setWide] = useState(initialWide);
   return (
     <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
       <Button onClick={() => setWide((value) => !value)}>Change frame size</Button>
@@ -106,13 +115,14 @@ type Story = StoryObj<typeof meta>;
 
 function HorizontalGallery(args: PanRegionProps) {
   return (
-    <PanRegion {...args} style={{ inlineSize: "min(100%, 640px)" }}>
+    <PanRegion {...args} style={{ inlineSize: "min(100%, 640px)", ...args.style }}>
       <Panels />
     </PanRegion>
   );
 }
 
 export const Horizontal: Story = {
+  args: { style: { scrollBehavior: "smooth" } },
   render: HorizontalGallery,
   play: async ({ canvas, userEvent }) => {
     const gallery = canvas.getByRole("region", { name: "Photo gallery" });
@@ -127,10 +137,15 @@ export const Horizontal: Story = {
     expect(viewport.right - last.getBoundingClientRect().right).toBeCloseTo(start);
     await userEvent.keyboard("{Home}");
     expect(gallery.scrollLeft).toBe(0);
+    expect(fireEvent.keyDown(gallery, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(gallery, { key: "End", ctrlKey: true })).toBe(true);
+    expect(gallery.scrollLeft).toBe(0);
     first.addEventListener("wheel", (event) => event.preventDefault(), { once: true });
     fireEvent.wheel(first, { deltaY: 120 });
     expect(gallery.scrollLeft).toBe(0);
     fireEvent.wheel(canvas.getByText("Recently added photos and videos"), { deltaY: 120 });
+    expect(gallery.scrollLeft).toBe(0);
+    fireEvent.wheel(canvas.getByText("Recently created albums"), { deltaY: 120 });
     expect(gallery.scrollLeft).toBe(0);
     fireEvent.wheel(gallery, { deltaY: 120, ctrlKey: true });
     expect(gallery.scrollLeft).toBe(0);
@@ -193,7 +208,7 @@ export const FocusDuringSameAxisResize: Story = {
     >
       <PanRegion label="Photo gallery">
         <div style={{ minBlockSize: "max(80px, calc(1100px - 100cqi))" }}>Recently added photos</div>
-        <div data-metro-anchor="albums">
+        <div>
           <Button>Browse albums</Button>
         </div>
       </PanRegion>
@@ -219,6 +234,30 @@ export const FocusDuringSameAxisResize: Story = {
     await new Promise(requestAnimationFrame);
     expect(isVisible()).toBe(false);
     expect(frame.scrollTop).toBe(0);
+  },
+};
+
+export const PreservesPannedPositionDuringAxisChange: Story = {
+  render: () => <ResizableFrame initialWide />,
+  play: async ({ canvas }) => {
+    const frame = canvas.getByRole("region", { name: "Gallery frame" });
+    const gallery = canvas.getByRole("region", { name: "Photo gallery" });
+    const notes = canvas.getByRole("region", { name: "Recent media notes" });
+    const favorites = canvas.getByRole("heading", { name: "Favorites" });
+    await waitFor(() => expect(gallery).toHaveAttribute("tabindex", "0"));
+    notes.focus();
+    gallery.scrollLeft = gallery.scrollWidth;
+    fireEvent.scroll(gallery);
+    expect(notes.getBoundingClientRect().right).toBeLessThan(gallery.getBoundingClientRect().left);
+
+    frame.style.inlineSize = "320px";
+    await waitFor(() => expect(gallery).not.toHaveAttribute("tabindex"));
+    await waitFor(() => {
+      const viewport = frame.getBoundingClientRect();
+      const heading = favorites.getBoundingClientRect();
+      expect(heading.top).toBeGreaterThanOrEqual(viewport.top);
+      expect(heading.bottom).toBeLessThanOrEqual(viewport.bottom);
+    });
   },
 };
 

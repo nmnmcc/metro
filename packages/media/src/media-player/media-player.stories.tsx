@@ -107,6 +107,17 @@ export const LoadingProgress: Story = {
   },
 };
 
+/** A player with preload disabled remains ready for input without showing a permanent wait. */
+export const DeferredPreload: Story = {
+  args: { src: tone, preload: "none", defaultMuted: true, label: "Harbor sounds" },
+  play: async ({ canvas, canvasElement }) => {
+    const region = await opened(canvasElement);
+    await expect(canvas.queryByRole("progressbar")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
+  },
+};
+
 /**
  * Play and pause. The source is the same tone in a muted video element: browsers only let muted *video* start
  * without a trusted user gesture, which synthetic test events are not.
@@ -120,6 +131,45 @@ export const PlayPause: Story = {
     await expect(args.onStateChange).toHaveBeenCalledWith("playing");
     await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
     await waitFor(() => expect(region).toHaveAttribute("data-state", "paused"));
+  },
+};
+
+/** A paused or removed player does not take transport away from the current playback. */
+export const SystemMediaOwnership: Story = {
+  args: { src: tone, defaultMuted: true },
+  render: function SeveralPlayers(args) {
+    const [second, setSecond] = useState(false);
+    return (
+      <div className="sb-metro-stack">
+        <MediaPlayer {...args} label="First track" />
+        {second && <MediaPlayer {...args} label="Second track" />}
+        <Button onClick={() => setSecond((current) => !current)}>{second ? "Remove player" : "Add player"}</Button>
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    if (!("mediaSession" in navigator) || typeof MediaMetadata !== "function") return;
+    const session = navigator.mediaSession;
+    const first = canvas.getByRole("region", { name: "First track" });
+    await waitFor(() => expect(first).toHaveAttribute("data-state", "paused"), { timeout: 5000 });
+    await userEvent.click(within(first).getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(first).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
+    await waitFor(() => expect(session.metadata?.title).toBe("First track"));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Add player" }));
+    const second = canvas.getByRole("region", { name: "Second track" });
+    await waitFor(() => expect(second).toHaveAttribute("data-state", "paused"), { timeout: 5000 });
+    await expect(session.metadata?.title).toBe("First track");
+    await userEvent.click(canvas.getByRole("button", { name: "Remove player" }));
+    await expect(session.metadata?.title).toBe("First track");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Add player" }));
+    const replacement = canvas.getByRole("region", { name: "Second track" });
+    await waitFor(() => expect(replacement).toHaveAttribute("data-state", "paused"), { timeout: 5000 });
+    await userEvent.click(within(replacement).getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(session.metadata?.title).toBe("Second track"));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove player" }));
+    await waitFor(() => expect(session.metadata?.title).toBe("First track"));
   },
 };
 
@@ -141,7 +191,7 @@ export const Keyboard: Story = {
 
     // Player shortcuts.
     await userEvent.keyboard(" ");
-    await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"));
+    await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
     await userEvent.keyboard("k");
     await waitFor(() => expect(region).toHaveAttribute("data-state", "paused"));
     await userEvent.keyboard("m");
@@ -178,6 +228,13 @@ export const Volume: Story = {
     await expect(slider).toHaveValue("60");
 
     slider.focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument());
+    await expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    button.focus();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument());
     await expect(button).toHaveFocus();
@@ -313,12 +370,25 @@ export const AutoHide: Story = {
     await waitFor(() => expect(region).toHaveAttribute("data-state", "playing"), { timeout: 5000 });
     await expect(region).toHaveAttribute("data-controls", "visible");
     await waitFor(() => expect(region).toHaveAttribute("data-controls", "hidden"), { timeout: 5000 });
+
+    region.style.inlineSize = "12rem";
+    await waitFor(() => expect(region).toHaveAttribute("data-controls", "visible"));
+    const bounds = region.getBoundingClientRect();
+    for (const button of within(region).getAllByRole("button")) {
+      const target = button.getBoundingClientRect();
+      expect(target.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(target.right).toBeLessThanOrEqual(bounds.right);
+    }
+    region.style.removeProperty("inline-size");
+
     await userEvent.pointer({ target: region, coords: { clientX: 40, clientY: 40 } });
     await userEvent.pointer({ target: region, coords: { clientX: 60, clientY: 50 } });
     await expect(region).toHaveAttribute("data-controls", "visible");
-    // Keyboard focus inside the bar keeps it on screen.
-    within(region).getByRole("button", { name: "Pause" }).focus();
+    // The keyboard entry point exposes the transport before Tab advances to its controls.
+    region.focus();
     await expect(region).toHaveAttribute("data-controls", "visible");
+    await userEvent.tab();
+    await expect(within(region).getByRole("button", { name: "Pause" })).toHaveFocus();
   },
 };
 
@@ -341,6 +411,51 @@ export const Fullscreen: Story = {
     await expect(region).toHaveAttribute("data-fullscreen", "window");
     await userEvent.keyboard("f");
     await expect(region).not.toHaveAttribute("data-fullscreen");
+  },
+};
+
+/** A late native fullscreen request must honor the user's newer exit. */
+export const FullscreenRequestRace: Story = {
+  args: { muted: true, label: "Harbor sounds", src: tone },
+  play: async ({ canvas, canvasElement }) => {
+    const region = await opened(canvasElement);
+    const document = region.ownerDocument;
+    let finishRequest: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finishRequest = resolve;
+    });
+    let fullscreenElement: HTMLElement | null = null;
+    const requestFullscreen = fn(async () => {
+      await pending;
+      fullscreenElement = region;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    const exitFullscreen = fn(() => {
+      fullscreenElement = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+      return Promise.resolve();
+    });
+    Object.defineProperties(document, {
+      fullscreenElement: { configurable: true, get: () => fullscreenElement },
+      fullscreenEnabled: { configurable: true, value: true },
+      exitFullscreen: { configurable: true, value: exitFullscreen },
+    });
+    Object.defineProperty(region, "requestFullscreen", { configurable: true, value: requestFullscreen });
+    try {
+      await userEvent.click(canvas.getByRole("button", { name: "Full screen" }));
+      await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(1));
+      await userEvent.click(canvas.getByRole("button", { name: "Exit full screen" }));
+      await expect(region).not.toHaveAttribute("data-fullscreen");
+      finishRequest?.();
+      await waitFor(() => expect(exitFullscreen).toHaveBeenCalledTimes(1));
+      await expect(region).not.toHaveAttribute("data-fullscreen");
+    } finally {
+      finishRequest?.();
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document, "fullscreenEnabled");
+      Reflect.deleteProperty(document, "exitFullscreen");
+      Reflect.deleteProperty(region, "requestFullscreen");
+    }
   },
 };
 

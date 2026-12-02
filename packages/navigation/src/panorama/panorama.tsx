@@ -1,4 +1,10 @@
-import { classes, useControllableState, useEvent, usePrefersReducedMotion } from "@nmnmcc/metro-core";
+import {
+  classes,
+  useControllableState,
+  useEvent,
+  useMetroDirection,
+  usePrefersReducedMotion,
+} from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { Children, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, ReactElement, ReactNode } from "react";
@@ -107,6 +113,7 @@ export interface PanoramaProps extends Omit<
 /** Layout read from the DOM: the scrollport, each real section slot, the title and the background tile. */
 interface Measured {
   readonly viewport: number;
+  readonly rtl: boolean;
   readonly widths: readonly number[];
   /** Whether each slot holds a `wide` section, in slot order. */
   readonly wide: readonly boolean[];
@@ -122,6 +129,7 @@ function defaultPositionLabel(position: number, count: number): string {
 function sameMeasure(previous: Measured, next: Measured): boolean {
   return (
     previous.viewport === next.viewport &&
+    previous.rtl === next.rtl &&
     previous.titleWidth === next.titleWidth &&
     previous.titlePeriod === next.titlePeriod &&
     previous.background === next.background &&
@@ -171,6 +179,8 @@ export function Panorama({
     onChange: onValueChange,
   });
   const selectedIndex = Math.max(0, values.indexOf(selected));
+  // A provider can change direction with the same child elements and dimensions.
+  useMetroDirection();
   const reduced = usePrefersReducedMotion();
   const titleId = useId();
   const scroller = useRef<HTMLElement>(null);
@@ -227,11 +237,12 @@ export function Panorama({
       const text = original?.querySelector<HTMLElement>(".metro-panorama-title-text");
       const copy = original?.getBoundingClientRect();
       const glyphs = text?.getBoundingClientRect();
+      const rtl = isRtl(element);
       // The title's extent runs from the copy's start edge (including its inset) to the end of the text.
-      const titleWidth =
-        copy && glyphs ? (isRtl(titleElement) ? copy.right - glyphs.left : glyphs.right - copy.left) : 0;
+      const titleWidth = copy && glyphs ? (rtl ? copy.right - glyphs.left : glyphs.right - copy.left) : 0;
       const next: Measured = {
         viewport: element.clientWidth,
+        rtl,
         widths: slots.map((slot) => slot.getBoundingClientRect().width),
         wide: slots.map((slot) => slot.classList.contains("metro-panorama-slot--wide")),
         titleWidth,
@@ -312,9 +323,10 @@ export function Panorama({
   });
 
   // Re-anchor in the real sections after layout changes while snap is disabled, including during first paint.
-  const layoutKey = geometry
-    ? JSON.stringify([geometry.viewport, geometry.wrap, geometry.sections.map((section) => section.width), values])
-    : "";
+  const layoutKey =
+    geometry && measured
+      ? JSON.stringify([geometry.viewport, geometry.wrap, geometry.sections, measured.rtl, values])
+      : "";
   const wraps = geometry?.wrap ?? false;
   const resetLayout = useEvent((element: HTMLElement): void => {
     if (!geometry) return;
@@ -393,10 +405,14 @@ export function Panorama({
       const position = current - copies.lead;
       const canonical = geometry.wrap ? canonicalPosition(position, geometry.total, 1) : position;
       const last = lastRest(geometry);
-      const index =
-        !geometry.wrap && last > 0 && canonical >= last - 1
-          ? geometry.sections.length - 1
-          : sectionAt(geometry, canonical + 0.5);
+      let index = sectionAt(geometry, canonical + 0.5);
+      if (!geometry.wrap && last > 0 && canonical >= last - 1) {
+        const { index: restIndex, progress } = rest.current;
+        const [start, end] = restRange(geometry, restIndex);
+        const settledPosition = start + (end - start) * progress;
+        // Multiple sections can share the clamped final offset.
+        index = Math.abs(canonical - settledPosition) <= 1 ? restIndex : geometry.sections.length - 1;
+      }
       const [start, end] = restRange(geometry, index);
       // A wheel gesture taking over programmatic motion can finish before native snapping is reapplied.
       if (canonical < start - 1 || canonical > end + 1) {
@@ -416,7 +432,7 @@ export function Panorama({
       element.removeEventListener("scroll", scroll);
       element.removeEventListener("scrollend", scrollEnd);
     };
-  }, [geometry, copies.lead, moveTo, rebase, select, scrollTarget]);
+  }, [geometry, copies.lead, moveTo, rebase, select, scrollTarget, rest]);
 
   // Parallax: background, title and wide-section headers follow the same scroll position.
   useLayoutEffect(() => {
@@ -479,12 +495,14 @@ export function Panorama({
     disabled: !geometry,
     onStart: () => {
       const element = scroller.current;
-      if (!element || !geometry) return false;
+      if (!element || !geometry || scrollRange(element, "x") === 0) return false;
       cancelSlide(false);
       destination.current = null;
       const position = forwardScroll(element, "x");
       const offset = position - copies.lead;
-      const from = sectionAt(geometry, offset);
+      const [start, end] = restRange(geometry, rest.current.index);
+      const canonical = geometry.wrap ? canonicalPosition(offset, geometry.total, 1) : offset;
+      const from = canonical >= start - 1 && canonical <= end + 1 ? rest.current.index : sectionAt(geometry, offset);
       const index = settlePanorama({ geometry, position: offset, velocity: 0, from }).index;
       dragStart.current = { position, index, sign: isRtl(element) ? 1 : -1 };
       element.dataset["metroSettling"] = "";
@@ -522,7 +540,8 @@ export function Panorama({
     if (!element) return;
     const stepper = createWheelStepper();
     const wheel = (event: WheelEvent): void => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (scrollRange(element, "x") === 0) return;
       if (nestedScrollCanTake(event.target, element, event.deltaY)) return;
       event.preventDefault();
       const direction = stepper.push(wheelPixels(event.deltaY, event.deltaMode, element.clientWidth), event.timeStamp);
@@ -581,7 +600,7 @@ export function Panorama({
     <div
       key={key}
       className="metro-panorama-title-copy"
-      {...(original ? { "data-metro-title-original": "" } : { "aria-hidden": true })}
+      {...(original ? { "data-metro-title-original": "" } : { inert: true, "aria-hidden": true })}
     >
       {original ? (
         <Heading id={titleId} className="metro-panorama-title-text">

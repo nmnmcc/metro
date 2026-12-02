@@ -57,11 +57,16 @@ function readTile(value: unknown): TilePlan[] {
 
 function readGroups(value: unknown): readonly GroupPlan[] {
   if (!Array.isArray(value)) return initialState.groups;
-  const seen = new Set<string>();
+  const seenTiles = new Set<string>();
+  const seenGroups = new Set<string>();
   return value.flatMap((group: unknown): GroupPlan[] => {
-    if (!isRecord(group) || typeof group["id"] !== "string" || !Array.isArray(group["tiles"])) return [];
-    const tiles = group["tiles"].flatMap(readTile).filter((tile) => !seen.has(tile.id) && seen.add(tile.id));
-    return [{ id: group["id"], name: text(group["name"], ""), tiles }];
+    if (!isRecord(group)) return [];
+    const id = group["id"];
+    if (typeof id !== "string" || seenGroups.has(id) || !Array.isArray(group["tiles"])) return [];
+    const tiles = group["tiles"].flatMap(readTile).filter((tile) => !seenTiles.has(tile.id) && seenTiles.add(tile.id));
+    if (tiles.length === 0) return [];
+    seenGroups.add(id);
+    return [{ id, name: text(group["name"], ""), tiles }];
   });
 }
 
@@ -92,11 +97,13 @@ function read(): StartState {
   }
 }
 
-let state: StartState = typeof localStorage === "undefined" ? initialState : read();
+let state: StartState = read();
 const listeners = new Set<() => void>();
 
 export function updateStart(change: (current: StartState) => StartState): void {
-  state = change(state);
+  const next = change(state);
+  if (next === state) return;
+  state = next;
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
   } catch {

@@ -41,9 +41,9 @@ export interface HubTileAnimator {
   readonly frozen: (tile: HubTileRegistration) => boolean;
   readonly freeze: (tile: HubTileRegistration) => void;
   readonly unfreeze: (tile: HubTileRegistration) => void;
-  /** Freezes every tile in `group`. */
+  /** Freezes every tile in `group`, including tiles registered later. */
   readonly freezeGroup: (group: string) => void;
-  /** Unfreezes every tile in `group`. */
+  /** Releases the group's freeze. Individually frozen tiles stay frozen. */
   readonly unfreezeGroup: (group: string) => void;
   /** Notifies when freeze state changes (for useSyncExternalStore). */
   readonly subscribe: (listener: () => void) => () => void;
@@ -53,6 +53,8 @@ export interface HubTileAnimator {
 export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {}): HubTileAnimator {
   const scheduler = options.scheduler ?? systemScheduler;
   const listeners = new Set<() => void>();
+  const individuallyFrozen = new Set<HubTileRegistration>();
+  const frozenGroups = new Set<string>();
   const pools = {
     enabled: [] as HubTileRegistration[],
     frozen: [] as HubTileRegistration[],
@@ -122,7 +124,7 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
     if (hasWork() && !pools.cancelTimer) pools.cancelTimer = scheduler.schedule(tick, delay);
   };
 
-  const freeze = (tile: HubTileRegistration): void => {
+  const freezeInPool = (tile: HubTileRegistration): void => {
     if (pools.frozen.includes(tile)) return;
     add(pools.frozen, tile);
     remove(pools.enabled, tile);
@@ -130,8 +132,8 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
     if (!hasWork()) stop();
     emit();
   };
-  const unfreeze = (tile: HubTileRegistration): void => {
-    if (!pools.frozen.includes(tile)) return;
+  const unfreezeInPool = (tile: HubTileRegistration): void => {
+    if (!pools.frozen.includes(tile) || individuallyFrozen.has(tile) || frozenGroups.has(tile.group)) return;
     add(pools.enabled, tile);
     remove(pools.frozen, tile);
     unstall(tile);
@@ -141,10 +143,12 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
 
   return {
     register: (tile) => {
-      add(tile.frozen ? pools.frozen : pools.enabled, tile);
+      if (tile.frozen) individuallyFrozen.add(tile);
+      add(individuallyFrozen.has(tile) || frozenGroups.has(tile.group) ? pools.frozen : pools.enabled, tile);
       arm(2500);
       emit();
       return () => {
+        individuallyFrozen.delete(tile);
         remove(pools.enabled, tile);
         remove(pools.frozen, tile);
         unstall(tile);
@@ -153,16 +157,24 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
       };
     },
     frozen: (tile) => pools.frozen.includes(tile),
-    freeze,
-    unfreeze,
+    freeze: (tile) => {
+      individuallyFrozen.add(tile);
+      freezeInPool(tile);
+    },
+    unfreeze: (tile) => {
+      individuallyFrozen.delete(tile);
+      unfreezeInPool(tile);
+    },
     freezeGroup: (group) => {
+      frozenGroups.add(group);
       for (const tile of [...pools.enabled, ...pools.stalled.map((entry) => entry.tile)]) {
-        if (tile.group === group) freeze(tile);
+        if (tile.group === group) freezeInPool(tile);
       }
     },
     unfreezeGroup: (group) => {
+      frozenGroups.delete(group);
       for (const tile of pools.frozen.slice()) {
-        if (tile.group === group) unfreeze(tile);
+        if (tile.group === group) unfreezeInPool(tile);
       }
     },
     subscribe: (listener) => {
@@ -177,12 +189,12 @@ export function createHubTileAnimator(options: { scheduler?: TileScheduler } = {
 /** The shared animator every hub tile uses unless given its own. */
 export const hubTileAnimator: HubTileAnimator = createHubTileAnimator();
 
-/** Stops every hub tile in `group` from animating (for example, while its hub section is off screen). */
+/** Stops hub tiles in `group` from animating (for example, while their hub section is off screen). */
 export function freezeHubTiles(group: string, animator: HubTileAnimator = hubTileAnimator): void {
   animator.freezeGroup(group);
 }
 
-/** Lets every hub tile in `group` animate again. */
+/** Releases the freeze for `group`. Individually frozen hub tiles stay frozen. */
 export function unfreezeHubTiles(group: string, animator: HubTileAnimator = hubTileAnimator): void {
   animator.unfreezeGroup(group);
 }

@@ -27,8 +27,8 @@ export function PhoneGridView<T>({
       layout="grid"
       cellSize={{ width: cellWidth, height: cellHeight }}
       cellUnit="css"
-      renderHeader={(group, _index, sticky) => (
-        <GroupHeader group={group} tabbable={!sticky} sticky={sticky} onClick={onGroupHeaderClick}>
+      renderHeader={(group) => (
+        <GroupHeader group={group} tabbable onClick={onGroupHeaderClick}>
           {renderGroupHeader?.(group) ?? group.label ?? group.key}
         </GroupHeader>
       )}

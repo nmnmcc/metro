@@ -25,34 +25,34 @@ import { Mosaic } from "../ui/story.js";
 function TopicSection({ topic, index, count }: { topic: MyTopic; index: number; count: number }): ReactElement {
   const found = topicArticles(topic).slice(0, 7);
   return (
-    <HubSection
-      value={topic.id}
-      header={topic.name}
-      className="news-hub-section"
-      headerLink={<RouterLink to="/topics/$topicId" params={{ topicId: topic.id }} />}
+    <ContextMenu
+      label={`${topic.name} section`}
+      className="news-section-menu"
+      items={
+        <>
+          <MenuItem disabled={index === 0} onClick={() => moveMyTopic(topic.id, -1)}>
+            Move earlier
+          </MenuItem>
+          <MenuItem disabled={index === count - 1} onClick={() => moveMyTopic(topic.id, 1)}>
+            Move later
+          </MenuItem>
+          <MenuItem onClick={() => removeMyTopic(topic.id)}>Remove section</MenuItem>
+        </>
+      }
     >
-      <ContextMenu
-        label={`${topic.name} section`}
-        className="news-section-menu"
-        items={
-          <>
-            <MenuItem disabled={index === 0} onClick={() => moveMyTopic(topic.id, -1)}>
-              Move earlier
-            </MenuItem>
-            <MenuItem disabled={index === count - 1} onClick={() => moveMyTopic(topic.id, 1)}>
-              Move later
-            </MenuItem>
-            <MenuItem onClick={() => removeMyTopic(topic.id)}>Remove section</MenuItem>
-          </>
-        }
+      <HubSection
+        value={topic.id}
+        header={topic.name}
+        className="news-hub-section"
+        headerLink={<RouterLink to="/topics/$topicId" params={{ topicId: topic.id }} />}
       >
         {found.length > 0 ? (
           <Mosaic articles={found} mediums={2} />
         ) : (
           <p className="news-empty news-empty--section">There are no new articles about {topic.name} right now.</p>
         )}
-      </ContextMenu>
-    </HubSection>
+      </HubSection>
+    </ContextMenu>
   );
 }
 
@@ -138,6 +138,11 @@ export function MyNewsPage(): ReactElement {
   return (
     <NewsPage title="My News" root axis="responsive" className="news-my-news">
       <Ready>
+        {mine.length === 0 && (
+          <p className="news-page-intro">
+            Add sections for the topics you care about, and they’ll appear here every day.
+          </p>
+        )}
         <Hub label="My News" orientation={wide ? "horizontal" : "vertical"} className="news-pan news-hub">
           {reading.length > 0 && (
             <HubSection value="reading-list" header="Reading list" className="news-hub-section">
@@ -149,11 +154,6 @@ export function MyNewsPage(): ReactElement {
           ))}
           <AddSection open={adding} onOpenChange={setAdding} />
         </Hub>
-        {mine.length === 0 && (
-          <p className="news-empty news-empty--floating">
-            Add sections for the topics you care about, and they’ll appear here every day.
-          </p>
-        )}
       </Ready>
       <PageBar
         create={

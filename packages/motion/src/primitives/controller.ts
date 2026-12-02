@@ -13,14 +13,16 @@ export interface MotionController {
 /** Owns a single transition and only delivers completion for the current intent. */
 export function createMotionController(): MotionController {
   let active: MotionPlayback | undefined;
+  let revision = 0;
   const replace = (playback?: MotionPlayback, onFinished?: () => void): void => {
     if (active === playback) return;
+    const request = ++revision;
     const previous = active;
     active = playback;
     previous?.cancel();
     if (playback && onFinished) {
       void (async () => {
-        if ((await playback.finished) && active === playback) onFinished();
+        if ((await playback.finished) && request === revision) onFinished();
       })();
     }
   };

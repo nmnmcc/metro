@@ -29,4 +29,13 @@ describe("nextCharmsState", () => {
     const open: CharmsPointerState = { mode: "open", pointer: false };
     expect(nextCharmsState(open, { x: 10, y: 10 }, viewport, "ltr")).toBe(open);
   });
+
+  it("uses the rendered bar width and ignores positions beyond the viewport", () => {
+    const open: CharmsPointerState = { mode: "open", pointer: true };
+    expect(nextCharmsState(open, { x: 100, y: 60 }, viewport, "rtl", 110)).toBe(open);
+    expect(nextCharmsState(open, { x: 111, y: 60 }, viewport, "rtl", 110)).toEqual(hidden);
+    expect(nextCharmsState(open, { x: -1, y: 60 }, viewport, "rtl", 110)).toEqual(hidden);
+    expect(nextCharmsState(hidden, { x: 1367, y: 1 }, viewport, "ltr")).toBe(hidden);
+    expect(nextCharmsState(hidden, { x: 1365, y: -1 }, viewport, "ltr")).toBe(hidden);
+  });
 });

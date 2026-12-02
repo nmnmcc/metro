@@ -1,12 +1,24 @@
-import { AppBar, AppBarButton, Dialog, GridView, Icon, ListView, Page, useMetroPlatform, useSize } from "@nmnmcc/metro";
+import {
+  AppBar,
+  AppBarButton,
+  Dialog,
+  GridView,
+  Icon,
+  ListView,
+  Page,
+  ProgressBar,
+  useMetroPlatform,
+  useSize,
+  useTask,
+} from "@nmnmcc/metro";
 import type { ItemGroup } from "@nmnmcc/metro";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactElement } from "react";
 
 import { imageDocument, textDocument } from "./documents.js";
 import type { PaperDocument } from "./documents.js";
 import { findDocument, addLocalDocument } from "./registry.js";
-import { removeRecents, useReaderData } from "./store.js";
+import { newId, removeRecents, useReaderData } from "./store.js";
 import { Thumbnail } from "./viewer.js";
 
 type Entry =
@@ -25,12 +37,16 @@ function startOfDay(time: number): number {
 }
 
 function groupOf(opened: number, now: number): readonly [string, string] {
+  const current = new Date(now);
+  const earlier = new Date(opened);
   const days = Math.round((startOfDay(now) - startOfDay(opened)) / day);
   if (days <= 0) return ["today", "Today"];
   if (days === 1) return ["yesterday", "Yesterday"];
-  if (days < 7) return ["week", "Earlier this week"];
-  if (days < 14) return ["last-week", "Last week"];
-  if (days < 31) return ["month", "Earlier this month"];
+  if (days <= current.getDay()) return ["week", "Earlier this week"];
+  if (days <= current.getDay() + 7) return ["last-week", "Last week"];
+  if (earlier.getFullYear() === current.getFullYear() && earlier.getMonth() === current.getMonth()) {
+    return ["month", "Earlier this month"];
+  }
   return ["older", "Older"];
 }
 
@@ -42,23 +58,59 @@ function openedLabel(opened: number, now: number): string {
 const keyOf = (entry: Entry): string => (entry.kind === "browse" ? browseKey : entry.doc.id);
 const labelOf = (entry: Entry): string => (entry.kind === "browse" ? "Browse" : entry.doc.fileName);
 
+async function readLocalDocument(file: File, signal: AbortSignal): Promise<PaperDocument> {
+  const id = newId("local");
+  if (file.type.startsWith("image/")) {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+      signal.throwIfAborted();
+      return imageDocument(file, url, id);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  }
+  if (file.type.startsWith("text/") || /\.(txt|md|csv|log)$/iu.test(file.name)) {
+    const text = await file.text();
+    signal.throwIfAborted();
+    return textDocument(file, text, id);
+  }
+  throw new Error("Choose a text file or a picture.");
+}
+
 export interface StartProps {
-  readonly onOpen: (id: string) => void;
+  readonly onOpen: (id: string, source: string) => void;
+  readonly returnFocus: string | null;
   readonly back?: (() => void) | undefined;
 }
 
 /** Reader's start page: Browse and the files opened recently, grouped by when they were last opened. */
-export function Start({ onOpen, back }: StartProps): ReactElement {
+export function Start({ onOpen, returnFocus, back }: StartProps): ReactElement {
   const { data, permanent } = useReaderData();
   const phone = useMetroPlatform() === "phone";
   const pageRef = useRef<HTMLElement>(null);
   const size = useSize(pageRef);
-  const narrow = phone || (size.width > 0 && size.width < 640);
+  const ready = size.width > 0;
+  const narrow = phone || (ready && size.width < 640);
   const input = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [barOpen, setBarOpen] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const fileTask = useTask<void>();
   const [now] = useState(Date.now);
+
+  useEffect(() => {
+    if (returnFocus === null || !ready) return;
+    const frame = requestAnimationFrame(() => {
+      const root = pageRef.current;
+      if (!root || document.activeElement !== document.body) return;
+      const target = root.querySelector<HTMLElement>(`[data-metro-focus="${CSS.escape(returnFocus)}"]`);
+      (target ?? root.querySelector<HTMLElement>(`[data-metro-focus="${browseKey}"]`))?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returnFocus, ready]);
 
   const groups: ItemGroup<Entry>[] = [{ key: "open", label: "Open", items: [{ kind: "browse" }] }];
   for (const recent of data.recents) {
@@ -70,7 +122,6 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
     if (group) groups[groups.indexOf(group)] = { ...group, items: [...group.items, entry] };
     else groups.push({ key, label, items: [entry] });
   }
-  const files = groups.slice(1).flatMap((group) => group.items);
 
   const select = (keys: readonly string[]): void => {
     const next = keys.filter((key) => key !== browseKey);
@@ -81,20 +132,22 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
 
   const browse = (): void => input.current?.click();
 
-  const opened = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+  const opened = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    const id = `local-${Date.now().toString(36)}`;
-    if (file.type.startsWith("image/")) {
-      addLocalDocument(imageDocument(file, URL.createObjectURL(file), id));
-    } else if (file.type.startsWith("text/") || /\.(txt|md|csv|log)$/iu.test(file.name)) {
-      addLocalDocument(textDocument(file, await file.text(), id));
-    } else {
-      setProblem(file.name);
-      return;
-    }
-    onOpen(id);
+    void fileTask.run(async ({ signal }) => {
+      const doc = await readLocalDocument(file, signal).catch(() => {
+        throw new Error(file.name);
+      });
+      if (signal.aborted) {
+        const photo = doc.pages[0]?.photo;
+        if (photo) URL.revokeObjectURL(photo.src);
+      } else {
+        addLocalDocument(doc);
+        onOpen(doc.id, browseKey);
+      }
+    });
   };
 
   const renderItem = (entry: Entry): ReactElement =>
@@ -130,7 +183,7 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
     selectionMode: "multiple",
     selectedKeys: selected,
     onSelectionChange: select,
-    onItemClick: (entry: Entry) => (entry.kind === "browse" ? browse() : onOpen(entry.doc.id)),
+    onItemClick: (entry: Entry) => (entry.kind === "browse" ? browse() : onOpen(entry.doc.id, entry.doc.id)),
   } as const;
 
   return (
@@ -148,15 +201,15 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
       ) : (
         <GridView<Entry> {...common} className="start-grid" pageInset cellWidth={340} cellHeight={100} />
       )}
-      {files.length === 0 && <p className="start-empty">Files you open appear here, so you can come back to them.</p>}
+      {groups.length === 1 && <p className="start-empty">Files you open appear here, so you can come back to them.</p>}
       {!permanent && <p className="start-empty">Recent files and notes last only until you close this tab.</p>}
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept="text/plain,.txt,.md,.csv,.log,image/*"
-        onChange={(event) => void opened(event)}
-      />
+      {fileTask.state.status === "running" && fileTask.state.visible && (
+        <div className="start-empty">
+          <output>Opening file…</output>
+          <ProgressBar indeterminate aria-label="Opening file" />
+        </div>
+      )}
+      <input ref={input} type="file" hidden accept="text/plain,.txt,.md,.csv,.log,image/*" onChange={opened} />
       <AppBar
         label="File commands"
         triggerLabel="Show file commands"
@@ -173,14 +226,14 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
                 label="Remove from list"
                 onClick={() => {
                   removeRecents(selected);
-                  setSelected([]);
+                  select([]);
                 }}
               />
               <AppBarButton
                 icon="close"
                 label="Clear selection"
                 onClick={() => {
-                  setSelected([]);
+                  select([]);
                 }}
               />
             </>
@@ -191,12 +244,14 @@ export function Start({ onOpen, back }: StartProps): ReactElement {
       </AppBar>
       <Dialog
         title="Reader can’t open this file"
-        open={problem !== null}
+        open={fileTask.state.status === "failure"}
         onOpenChange={(open) => {
-          if (!open) setProblem(null);
+          if (!open) fileTask.reset();
         }}
       >
-        {problem} isn’t a text file or a picture. Choose a text file or a picture and try again.
+        {fileTask.state.status === "failure" && fileTask.state.error instanceof Error && (
+          <p>“{fileTask.state.error.message}” couldn’t be read. Choose a text file or picture and try again.</p>
+        )}
       </Dialog>
     </Page>
   );

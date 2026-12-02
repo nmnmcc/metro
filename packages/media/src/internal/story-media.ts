@@ -49,8 +49,9 @@ function pad(value: number, size = 2): string {
 
 /** WebVTT timestamp (`hh:mm:ss.ttt`). */
 function stamp(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const ms = Math.round((seconds - whole) * 1000);
+  const totalMilliseconds = Math.round(seconds * 1000);
+  const whole = Math.floor(totalMilliseconds / 1000);
+  const ms = totalMilliseconds % 1000;
   return `${pad(Math.floor(whole / 3600))}:${pad(Math.floor((whole % 3600) / 60))}:${pad(whole % 60)}.${pad(ms, 3)}`;
 }
 

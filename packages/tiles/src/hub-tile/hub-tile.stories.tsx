@@ -2,7 +2,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, waitFor } from "storybook/test";
 
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { createHubTileAnimator } from "./hub-tile-animator.js";
@@ -46,6 +46,38 @@ export const SizesAndActions: Story = {
     await expect(args.onClick).toHaveBeenCalledOnce();
     await userEvent.tab();
     await expect(people).toHaveFocus();
+  },
+};
+
+export const UnavailableActions: Story = {
+  args: { onClick: fn() },
+  render: (args) => (
+    <div className="sb-metro-actions">
+      <HubTile {...args} aria-disabled="true" title="Archived photos" href="#archive" />
+      <HubTile aria-disabled title="No camera" onClick={args.onClick} />
+      <Button>Next action</Button>
+    </div>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const link = canvas.getByRole("link", { name: "Archived photos" });
+    const button = canvas.getByRole("button", { name: "No camera" });
+    await expect(link).not.toHaveAttribute("href");
+    await expect(button).toBeDisabled();
+    await expect(button.querySelector(".metro-hub-tile-front-label")).toHaveTextContent("No camera");
+    await fireEvent.click(link);
+    await fireEvent.click(button);
+    await expect(args.onClick).not.toHaveBeenCalled();
+    link.closest<HTMLElement>(".sb-metro")?.focus();
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Next action" })).toHaveFocus();
+  },
+};
+
+export const ImageFallback: Story = {
+  args: { image: "data:image/png,invalid", title: "Travel", frozen: true },
+  play: async ({ canvas }) => {
+    const tile = canvas.getByRole("button", { name: "Travel" });
+    await waitFor(() => expect(tile.querySelector(".metro-hub-tile-front-label")).toHaveTextContent("Travel"));
   },
 };
 

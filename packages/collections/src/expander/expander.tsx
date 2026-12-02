@@ -50,6 +50,8 @@ export function Expander({
   const open = canExpand && expanded;
   const [retained, setRetained] = useState(open);
   if (open && !retained) setRetained(true);
+  if (!canExpand && retained) setRetained(false);
+  const present = open || retained;
   const state = useRef<{ open: boolean; opening: "mount" | "animate"; exiting: boolean }>({
     open,
     opening: "mount",
@@ -60,8 +62,11 @@ export function Expander({
   const content = useCallback(
     (element: HTMLDivElement | null) => {
       if (!element) return;
-      return bindPanel(element, {
-        size: (panel, height) => panel.style.setProperty("--metro-expander-size", height),
+      const unbind = bindPanel(element, {
+        size: (panel, height) => {
+          panel.style.setProperty("--metro-expander-size", height);
+          panel.toggleAttribute("data-sizing", height !== "auto");
+        },
         isOpen: () => state.current.open,
         isExiting: () => state.current.exiting,
         isFindable: () => false,
@@ -80,6 +85,13 @@ export function Expander({
           setRetained(false);
         },
       });
+      return () => {
+        unbind();
+        // Closed details hide their content natively and need it searchable for find-in-page.
+        element.inert = false;
+        element.style.removeProperty("--metro-expander-size");
+        delete element.dataset["sizing"];
+      };
     },
     [reveal],
   );
@@ -105,13 +117,13 @@ export function Expander({
     <details
       {...props}
       className={classes("metro-expander", className)}
-      open={open || retained}
+      open={present}
       onToggle={(event) => {
+        if (event.target !== event.currentTarget) return;
         onToggle?.(event);
         // Find-in-page and other browser features can open the disclosure; keep state in step.
         const details = event.currentTarget;
         const next = details.open;
-        const present = open || retained;
         if (next === present) return;
         // An exclusive native group may have closed this disclosure to open a sibling.
         if (expandedProp !== undefined && (next || !details.name)) details.open = present;
@@ -123,12 +135,13 @@ export function Expander({
         className="metro-expander-summary"
         aria-expanded={open}
         onClick={(event) => {
+          if (event.defaultPrevented) return;
           event.preventDefault();
           setExpanded(!open);
         }}
         onKeyDown={(event) => {
           // Enter and Space toggle on key down for immediate feedback; the native activation is blocked.
-          if (event.key !== "Enter" && event.key !== " ") return;
+          if (event.defaultPrevented || (event.key !== "Enter" && event.key !== " ")) return;
           event.preventDefault();
           if (!event.repeat) setExpanded(!open);
         }}
@@ -139,7 +152,7 @@ export function Expander({
         <span className="metro-expander-header">{header}</span>
         {description && <span className="metro-expander-description">{description}</span>}
       </summary>
-      <div ref={content} className="metro-expander-content">
+      <div ref={present ? content : undefined} className="metro-expander-content">
         <div className="metro-expander-items">{children}</div>
       </div>
     </details>

@@ -1,13 +1,50 @@
 import { isRichTextEmpty, richTextFromHtml } from "@nmnmcc/metro-controls";
 import type { RichTextValue } from "@nmnmcc/metro-controls";
-import type { CSSProperties } from "react";
+import { useEvent } from "@nmnmcc/metro-core";
+import { useEffect, useRef } from "react";
+import type { CSSProperties, RefObject } from "react";
 
 import { fullDate } from "./format.js";
-import type { Attachment, Block, ComposeSearch, Draft, Look, Message, Person } from "./model.js";
-import { accountById } from "./seed.js";
+import type { Attachment, Block, ComposeSearch, Draft, Look, Message, Person, RecipientFieldName } from "./model.js";
+import { accountById, contacts } from "./seed.js";
 import { blocksFromDocument, getMail, htmlFromBlocks, plainText, sameAddress, saveDraft, send } from "./store.js";
 
 export const defaultLook: Look = { font: "default", size: 14, color: "text" };
+
+const emailPattern = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/u;
+
+export function parseRecipient(text: string): Person | null {
+  const trimmed = text.trim().replace(/[;,]$/u, "").trim();
+  if (!trimmed) return null;
+  const named = /^(?<name>.*?)\s*<(?<address>[^>]+)>$/u.exec(trimmed);
+  const address = (named?.groups?.["address"] ?? trimmed).trim();
+  if (!emailPattern.test(address)) return null;
+  const known = contacts.find((contact) => contact.address.toLowerCase() === address.toLowerCase());
+  const name = named?.groups?.["name"]?.trim();
+  return known ?? { name: name === undefined || name === "" ? address : name, address };
+}
+
+export interface RecipientError {
+  readonly field: RecipientFieldName;
+  readonly message: string;
+}
+
+export function resolveRecipients(draft: Draft): Draft | RecipientError {
+  const recipients = { to: draft.to, cc: draft.cc, bcc: draft.bcc };
+  for (const field of ["to", "cc", "bcc"] as const) {
+    const query = draft.recipientQueries?.[field]?.trim();
+    if (!query) continue;
+    const person = parseRecipient(query);
+    if (!person) return { field, message: "Enter a valid email address or choose a contact." };
+    if (!recipients[field].some((item) => sameAddress(item, person))) {
+      recipients[field] = [...recipients[field], person];
+    }
+  }
+  if (recipients.to.length === 0 && recipients.cc.length === 0 && recipients.bcc.length === 0) {
+    return { field: "to", message: "Add at least one recipient in the To, Cc or Bcc box." };
+  }
+  return { ...draft, ...recipients, recipientQueries: {} };
+}
 
 export function lookStyle(look: Look | undefined): CSSProperties | undefined {
   if (!look) return undefined;
@@ -48,7 +85,7 @@ function prefixed(prefix: string, subject: string): string {
 export function initialDraft(search: ComposeSearch): Draft {
   const mail = getMail();
   const saved = new Date().toISOString();
-  const existing = mail.drafts[search.id];
+  const existing = Object.hasOwn(mail.drafts, search.id) ? mail.drafts[search.id] : undefined;
   if (existing) return existing;
   const stored = mail.messages.find((message) => message.id === search.id && message.folder === "drafts");
   if (stored) {
@@ -128,14 +165,20 @@ export function bodyOf(draft: Draft, document: RichTextValue): Block[] {
   return [...blocksFromDocument(document), ...(draft.quote ? [draft.quote] : [])];
 }
 
+export function hasDraft(id: string): boolean {
+  return getMail().messages.some((message) => message.id === id && message.folder === "drafts");
+}
+
 /** A draft is worth keeping once it has recipients, a subject, attachments or text beyond the signature. */
 export function isDraftEmpty(draft: Draft, document: RichTextValue): boolean {
   const typed = isRichTextEmpty(document) ? "" : plainText(blocksFromDocument(document));
-  const signature = getMail().settings.signature.trim().replaceAll(/\s+/gu, " ");
+  const { settings } = getMail();
+  const signature = settings.signatureOn ? settings.signature.trim().replaceAll(/\s+/gu, " ") : "";
   return (
     draft.to.length === 0 &&
     draft.cc.length === 0 &&
     draft.bcc.length === 0 &&
+    !Object.values(draft.recipientQueries ?? {}).some((query) => query.trim() !== "") &&
     draft.subject.trim() === "" &&
     draft.attachments.length === 0 &&
     (typed === "" || typed === signature)
@@ -144,6 +187,37 @@ export function isDraftEmpty(draft: Draft, document: RichTextValue): boolean {
 
 export function keepDraft(draft: Draft, document: RichTextValue): void {
   saveDraft({ ...draft, document, saved: new Date().toISOString() }, bodyOf(draft, document));
+}
+
+export function useDraftAutosave(
+  draft: Draft,
+  document: RichTextValue,
+  left: RefObject<boolean>,
+): (force?: boolean) => void {
+  const saved = useRef({ draft, document });
+  const persist = useEvent((force = false): void => {
+    if (left.current || (!force && saved.current.draft === draft && saved.current.document === document)) return;
+    if (!force && !hasDraft(draft.id) && isDraftEmpty(draft, document)) return;
+    keepDraft(draft, document);
+    saved.current = { draft, document };
+  });
+
+  useEffect(() => {
+    if (saved.current.draft === draft && saved.current.document === document) return;
+    const timer = setTimeout(persist, 500);
+    return () => clearTimeout(timer);
+  }, [draft, document, persist]);
+
+  useEffect(() => {
+    const flush = (): void => persist();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [persist]);
+
+  return persist;
 }
 
 export function sendDraft(draft: Draft, document: RichTextValue): void {

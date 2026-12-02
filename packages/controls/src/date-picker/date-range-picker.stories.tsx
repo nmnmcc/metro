@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, isMockFunction, userEvent, within } from "storybook/test";
+import { expect, fn, isMockFunction, userEvent, waitFor, within } from "storybook/test";
 import { Temporal } from "temporal-polyfill";
 
+import { Button } from "../button/button.js";
 import { DateRangePicker } from "./date-range-picker.js";
 
 const date = (value: string): Temporal.PlainDate => Temporal.PlainDate.from(value);
@@ -24,7 +25,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Two linked date pickers for a start and an end. The end never comes before the start, and moving the start past the end carries the end along so the trip keeps its length.",
+          "Two linked date pickers for a start and an end. Moving the start past the end carries the end along and keeps the trip length when the dates fit within the bounds.",
       },
     },
   },
@@ -77,9 +78,113 @@ export const MinimumStay: Story = {
 
 /** A one-way trip turns off only the return picker. */
 export const EndDisabled: Story = {
-  args: { endDisabled: true },
+  args: {
+    endDisabled: true,
+    required: true,
+    minLength: 1,
+    defaultValue: { start: date("2026-03-03"), end: date("2026-03-06") },
+    min: date("2026-03-01"),
+    max: date("2026-03-08"),
+    startName: "depart",
+    endName: "return",
+  },
+  render: (args) => (
+    <form aria-label="One-way itinerary">
+      <DateRangePicker {...args} />
+    </form>
+  ),
+  play: async ({ args, canvas }) => {
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "One-way itinerary" });
+    const start = within(canvas.getByRole("group", { name: "Depart" })).getByRole("combobox", { name: "day" });
+    const end = within(canvas.getByRole("group", { name: "Return" })).getByRole("combobox", { name: "day" });
+    await expect(end).toHaveAttribute("aria-disabled", "true");
+    start.focus();
+    await userEvent.keyboard("{End}");
+    await expect(lastRange(args.onValueChange)).toBe("2026-03-08/2026-03-08");
+    await expect(form.checkValidity()).toBe(true);
+    await expect(Array.from(new FormData(form))).toEqual([["depart", "2026-03-08"]]);
+  },
 };
 
 export const Phone: Story = {
   parameters: { platform: "phone" },
+};
+
+export const BoundedDefault: Story = {
+  args: {
+    defaultValue: undefined,
+    min: date("2200-03-05"),
+    max: date("2200-03-08"),
+    minLength: 2,
+  },
+  play: async ({ canvas }) => {
+    const start = canvas.getByRole("group", { name: "Depart" });
+    const end = canvas.getByRole("group", { name: "Return" });
+    await expect(within(start).getByRole("combobox", { name: "day" })).toHaveTextContent("5");
+    await expect(within(start).getByRole("combobox", { name: "year" })).toHaveTextContent("2200");
+    await expect(within(end).getByRole("combobox", { name: "day" })).toHaveTextContent("7");
+  },
+};
+
+/** The range stays inside the last available dates and resets both fields together. */
+export const FormReset: Story = {
+  args: {
+    defaultValue: { start: date("2026-03-03"), end: date("2026-03-06") },
+    min: date("2026-03-01"),
+    max: date("2026-03-08"),
+    minLength: 1,
+    startName: "depart",
+    endName: "return",
+    form: "reset-travel-dates",
+  },
+  render: (args) => (
+    <>
+      <DateRangePicker {...args} />
+      <form id={args.form} aria-label="Itinerary">
+        <Button type="reset">Reset dates</Button>
+      </form>
+    </>
+  ),
+  play: async ({ args, canvas }) => {
+    const form = canvas.getByRole<HTMLFormElement>("form", { name: "Itinerary" });
+    const start = within(canvas.getByRole("group", { name: "Depart" })).getByRole("combobox", { name: "day" });
+    const end = within(canvas.getByRole("group", { name: "Return" })).getByRole("combobox", { name: "day" });
+    start.focus();
+    await userEvent.keyboard("{End}");
+    await expect(lastRange(args.onValueChange)).toBe("2026-03-07/2026-03-08");
+    await expect(Array.from(new FormData(form))).toEqual([
+      ["depart", "2026-03-07"],
+      ["return", "2026-03-08"],
+    ]);
+    await userEvent.click(canvas.getByRole("button", { name: "Reset dates" }));
+    await waitFor(() => expect(start).toHaveTextContent("3"));
+    await expect(end).toHaveTextContent("6");
+    await expect(lastRange(args.onValueChange)).toBe("2026-03-03/2026-03-06");
+    await expect(args.onValueChange).toHaveBeenCalledTimes(2);
+  },
+};
+
+export const Required: Story = {
+  args: {
+    defaultValue: { start: null, end: null },
+    required: true,
+  },
+  render: (args) => (
+    <form onSubmit={(event) => event.preventDefault()}>
+      <DateRangePicker {...args} />
+      <Button type="submit">Save dates</Button>
+    </form>
+  ),
+  play: async ({ canvas }) => {
+    const start = within(canvas.getByRole("group", { name: "Depart" })).getByRole("combobox", { name: "month" });
+    const end = within(canvas.getByRole("group", { name: "Return" })).getByRole("combobox", { name: "month" });
+    const submit = canvas.getByRole("button", { name: "Save dates" });
+    await userEvent.click(submit);
+    await expect(start).toHaveFocus();
+    await expect(start).toHaveAttribute("aria-invalid", "true");
+    await expect(end).toHaveAttribute("aria-invalid", "true");
+    await userEvent.keyboard("{Home}");
+    await userEvent.click(submit);
+    await expect(end).toHaveFocus();
+  },
 };

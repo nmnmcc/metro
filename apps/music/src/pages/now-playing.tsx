@@ -7,6 +7,8 @@ import {
   ProgressBar,
   RouterLink,
   Slider,
+  useBackAction,
+  useMetroPlatform,
   usePrefersReducedMotion,
 } from "@nmnmcc/metro";
 import { useEffect, useState } from "react";
@@ -97,7 +99,8 @@ function Volume(): ReactElement {
 
 function Seek({ track }: { track: Track }): ReactElement {
   const player = usePlayer();
-  const time = Math.min(usePlaybackTime(), track.seconds);
+  const elapsed = usePlaybackTime();
+  const time = player.seekable ? Math.min(elapsed, track.seconds) : 0;
   return (
     <div className="music-np-seek">
       <span className="music-np-time" aria-hidden="true">
@@ -109,6 +112,7 @@ function Seek({ track }: { track: Track }): ReactElement {
         min={0}
         max={track.seconds}
         value={time}
+        readOnly={!player.seekable}
         valueTooltip
         formatValue={(value) => `${duration(value)} of ${duration(track.seconds)}`}
         onValueChange={player.seek}
@@ -123,14 +127,17 @@ function Seek({ track }: { track: Track }): ReactElement {
 export function NowPlaying(): ReactElement {
   const player = usePlayer();
   const library = useLibrary();
+  const back = useBackAction();
+  const platform = useMetroPlatform();
   const { current } = player;
   usePageSubject({ kind: "now-playing" });
   const upNext = player.queue.slice(player.position + 1, player.position + 7);
   const lastPosition = player.position >= player.queue.length - 1;
+  const canPause = player.playing || player.pending;
   const title = current ? `${current.title} - Music` : "Now playing - Music";
 
   return (
-    <MetroProvider theme="dark" accent={brandColor} className="music-np-provider">
+    <MetroProvider theme="dark" accent={brandColor} platform={platform} className="music-np-provider">
       <main className="music-np" data-metro-page="">
         <title>{title}</title>
         {current &&
@@ -140,7 +147,7 @@ export function NowPlaying(): ReactElement {
             <AlbumMosaic albums={collectionAlbums(library)} />
           ))}
         <div className="music-np-top">
-          <BackButton className="music-np-back" />
+          {back && <BackButton className="music-np-back" />}
           <p className="music-np-label">
             {current && <NowPlayingMark playing={player.playing} />}
             now playing
@@ -151,6 +158,11 @@ export function NowPlaying(): ReactElement {
               </span>
             )}
           </p>
+          {!back && (
+            <RouterLink to="/" className="music-text-link music-np-home">
+              Music home
+            </RouterLink>
+          )}
         </div>
 
         {current ? (
@@ -189,35 +201,6 @@ export function NowPlaying(): ReactElement {
           </section>
         )}
 
-        {upNext.length > 0 && (
-          <section className="music-np-next" aria-labelledby="music-np-next-title">
-            <h2 id="music-np-next-title" className="music-np-next-title">
-              up next
-            </h2>
-            <ol className="music-np-next-list">
-              {upNext.map((track, index) => {
-                const position = player.position + 1 + index;
-                return (
-                  <li key={`${track.id}-${position}`}>
-                    <button
-                      type="button"
-                      className="music-np-next-item metro-press"
-                      onClick={() => player.playAt(position)}
-                    >
-                      <AlbumArt album={albumOf(track)} className="music-np-next-art" />
-                      <span className="music-np-next-text">
-                        <span className="music-tile-title">{track.title}</span>
-                        <span className="music-tile-subtitle">{artistOf(track).name}</span>
-                      </span>
-                      <span className="music-np-next-time">{duration(track.seconds)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )}
-
         <section className="music-np-transport" aria-label="Playback">
           {player.loading && (
             <ProgressBar indeterminate aria-label="Getting the song ready" className="music-np-loading" />
@@ -246,9 +229,10 @@ export function NowPlaying(): ReactElement {
               onClick={player.previous}
             />
             <IconButton
-              icon={player.playing ? "pause" : "play"}
-              label={player.playing ? "Pause" : "Play"}
+              icon={canPause ? "pause" : "play"}
+              label={canPause ? "Pause" : "Play"}
               showLabel
+              disabled={!current}
               className="music-np-button music-np-play"
               onClick={player.toggle}
             />
@@ -271,6 +255,35 @@ export function NowPlaying(): ReactElement {
             <Volume />
           </div>
         </section>
+
+        {upNext.length > 0 && (
+          <section className="music-np-next" aria-labelledby="music-np-next-title">
+            <h2 id="music-np-next-title" className="music-np-next-title">
+              up next
+            </h2>
+            <ol className="music-np-next-list">
+              {upNext.map((track, index) => {
+                const position = player.position + 1 + index;
+                return (
+                  <li key={`${track.id}-${position}`}>
+                    <button
+                      type="button"
+                      className="music-np-next-item metro-press"
+                      onClick={() => player.playAt(position)}
+                    >
+                      <AlbumArt album={albumOf(track)} className="music-np-next-art" />
+                      <span className="music-np-next-text">
+                        <span className="music-tile-title">{track.title}</span>
+                        <span className="music-tile-subtitle">{artistOf(track).name}</span>
+                      </span>
+                      <span className="music-np-next-time">{duration(track.seconds)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
       </main>
     </MetroProvider>
   );

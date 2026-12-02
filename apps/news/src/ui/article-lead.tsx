@@ -16,7 +16,7 @@ export function ArticleLead({ article, showImages }: { article: Article; showIma
   const section = findSection(article.section);
   const source = findSource(article.source);
   return (
-    <header className="news-article-lead">
+    <header className="news-article-lead" data-metro-anchor={`${article.id}-lead`}>
       <h1 id={`title-${article.id}`} className="news-article-title" tabIndex={-1} data-metro-page-heading="">
         {article.title}
       </h1>
@@ -37,7 +37,7 @@ export function ArticleLead({ article, showImages }: { article: Article; showIma
       </p>
       {showImages && article.photo && (
         <figure className="news-article-figure">
-          <img src={photo(article.photo)} alt={article.caption ?? ""} />
+          <img src={photo(article.photo)} alt="" />
           <figcaption>{article.caption}</figcaption>
         </figure>
       )}

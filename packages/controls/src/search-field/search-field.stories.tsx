@@ -220,6 +220,9 @@ export const TypeToSearch: Story = {
             <Button type="submit">Done</Button>
           </form>
         </dialog>
+        <div hidden>
+          <SearchField typeToSearch aria-label="Hidden search" />
+        </div>
         <SearchWithSuggestions {...args} />
       </div>
     );
@@ -243,6 +246,7 @@ export const TypeToSearch: Story = {
     await userEvent.keyboard("m");
     await expect(input).toHaveFocus();
     await expect(input).toHaveValue("m");
+    await expect(canvas.getByLabelText("Hidden search")).toHaveValue("");
     await waitFor(() => expect(canvas.getByRole("option", { name: "m albums" })).toBeVisible());
   },
 };
@@ -261,7 +265,12 @@ export const NativeForm: Story = {
         }}
         style={{ maxInlineSize: "22rem" }}
       >
-        <SearchField label="Search music" defaultValue="Miles" name="query" suggestions={["Jazz records"]} />
+        <SearchField
+          label="Search music"
+          defaultValue="Miles"
+          name="query"
+          suggestions={["Jazz records", "Soul albums"]}
+        />
         <Button type="reset" style={{ justifySelf: "start" }}>
           Reset
         </Button>
@@ -279,6 +288,13 @@ export const NativeForm: Story = {
     await userEvent.type(input, "Jazz{ArrowDown}");
     await waitFor(() => expect(input).toHaveValue("Jazz records"));
     await userEvent.click(canvas.getByRole("button", { name: "Search" }));
+    await expect(output).toHaveTextContent("Jazz records");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Soul{ArrowDown}{ArrowDown}{Enter}");
+    await expect(output).toHaveTextContent("Soul albums");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Jazz");
+    await userEvent.click(await canvas.findByRole("option", { name: "Jazz records" }));
     await expect(output).toHaveTextContent("Jazz records");
     await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
     await waitFor(() => expect(input).toHaveValue("Miles"));

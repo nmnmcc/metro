@@ -15,31 +15,35 @@ export function useDismiss(
   const onClose = useEvent(close);
   useEffect(() => {
     if (!open) return;
+    const element = panel.current;
+    const opener = trigger.current;
+    if (!element) return;
+    const owner = element.ownerDocument;
     const inside = (target: EventTarget | null): boolean =>
-      target instanceof Node &&
-      (panel.current?.contains(target) === true || trigger.current?.contains(target) === true);
+      target instanceof (owner.defaultView?.Node ?? Node) &&
+      (element.contains(target) || opener?.contains(target) === true);
     const onPointerDown = (event: PointerEvent): void => {
-      if (!inside(event.target)) onClose();
+      const path = event.composedPath();
+      if (!path.includes(element) && (!opener || !path.includes(opener))) onClose();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       onClose();
-      trigger.current?.focus();
+      opener?.focus({ preventScroll: true });
     };
     const onFocusOut = (event: FocusEvent): void => {
       if (event.relatedTarget !== null && !inside(event.relatedTarget)) onClose();
     };
-    const element = panel.current;
-    document.addEventListener("pointerdown", onPointerDown, true);
-    element?.addEventListener("keydown", onKeyDown);
-    element?.addEventListener("focusout", onFocusOut);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      element?.removeEventListener("keydown", onKeyDown);
-      element?.removeEventListener("focusout", onFocusOut);
-    };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    owner.addEventListener("pointerdown", onPointerDown, { capture: true, signal });
+    for (const part of [element, opener]) {
+      part?.addEventListener("keydown", onKeyDown, { signal });
+      part?.addEventListener("focusout", onFocusOut, { signal });
+    }
+    return () => listeners.abort();
   }, [open, panel, trigger, onClose]);
 }
 

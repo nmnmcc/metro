@@ -319,6 +319,25 @@ export const ControlledZoomLimits: Story = {
   },
 };
 
+/** The minimum usable zoom follows the size of the actual map canvas. */
+export const ViewportZoomLimit: Story = {
+  args: { defaultZoom: 0.25 },
+  play: async ({ canvas, canvasElement }) => {
+    const map = await ready(canvasElement);
+    const zoomOut = canvas.getByRole("button", { name: "Zoom out" });
+    const height = map.style.blockSize;
+    await expect(zoomOut).toBeEnabled();
+    try {
+      map.style.blockSize = "48rem";
+      await waitFor(() => expect(zoomOut).toBeDisabled());
+      map.style.blockSize = height;
+      await waitFor(() => expect(zoomOut).toBeEnabled());
+    } finally {
+      map.style.blockSize = height;
+    }
+  },
+};
+
 /** The dark style follows the dark theme (or `colorScheme`). */
 export const Dark: Story = {
   args: { colorScheme: "dark" },
@@ -328,7 +347,7 @@ export const Dark: Story = {
   },
 };
 
-/** Without WebGL, the map says why and lists its places, which stay usable. */
+/** WebGL 1 alone cannot draw the map. The places stay usable in the fallback list. */
 export const Unsupported: Story = {
   beforeEach: () => {
     const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
@@ -337,7 +356,8 @@ export const Unsupported: Story = {
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       ...original,
       value(this: HTMLCanvasElement, type: string, ...options: unknown[]): unknown {
-        if (type === "webgl" || type === "webgl2") return null;
+        if (type === "webgl2") return null;
+        if (type === "webgl") return { getExtension: () => null };
         return Reflect.apply(getContext, this, [type, ...options]);
       },
     });
@@ -394,6 +414,44 @@ export const StyleError: Story = {
     await expect(alert).toHaveTextContent("The map couldn't load");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(map).toHaveAttribute("data-status", "error"), { timeout: 15000 });
+  },
+};
+
+function ChangingStyleDemo(args: MapProps) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <div className="sb-metro-stack">
+      <Map {...args} mapStyle={broken ? brokenStyle : (args.mapStyle ?? harbor)}>
+        <MapPin location={market} title="Market" />
+      </Map>
+      <div className="sb-metro-actions">
+        <Button onClick={() => setBroken((current) => !current)}>{broken ? "Restore style" : "Break style"}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** A replacement style can fail and recover while preserving the loaded map's camera. */
+export const StyleChangeRecovery: Story = {
+  args: { defaultCenter: market, onError: fn() },
+  render: (args) => <ChangingStyleDemo {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    const map = await ready(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(14.5));
+    canvas.getByRole("region", { name: "Harbor map" }).focus();
+    canvas.getByRole("button", { name: "Break style" }).click();
+    await waitFor(() => expect(map).toHaveAttribute("data-status", "error"));
+    await expect(args.onError).toHaveBeenCalled();
+    await expect(canvas.getByRole("list", { name: "Places on this map" })).toHaveTextContent("Market");
+    await expect(map).toHaveFocus();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Restore style" }));
+    await ready(canvasElement);
+    await expect(args.onLoad).toHaveBeenCalledOnce();
+    await expect(canvas.getByRole("button", { name: "Market" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+    await waitFor(() => expect(args.onZoomChange).toHaveBeenLastCalledWith(13.5));
   },
 };
 
@@ -466,6 +524,7 @@ export const UserLocation: Story = {
 export const UserLocationDenied: Story = {
   beforeEach: () => installGeolocation("denied"),
   args: {
+    dir: "rtl",
     labels: {
       locationDenied:
         "Location access is off. Open your browser’s settings for this site and allow location access. Check that location services are enabled on your device, then return to the map and try again.",
@@ -485,8 +544,10 @@ export const UserLocationDenied: Story = {
     await waitFor(() => expect(status).toHaveTextContent("Location access is off"));
     const bounds = map.getBoundingClientRect();
     const statusBounds = status.getBoundingClientRect();
+    const controlsBounds = canvas.getByRole("button", { name: "Zoom out" }).getBoundingClientRect();
     await expect(statusBounds.top).toBeGreaterThanOrEqual(bounds.top);
     await expect(statusBounds.bottom).toBeLessThanOrEqual(bounds.bottom);
+    await expect(statusBounds.left).toBeGreaterThanOrEqual(controlsBounds.right);
     await expect(canvas.queryByText("Your location")).not.toBeInTheDocument();
   },
 };
@@ -529,8 +590,10 @@ export const UserLocationLifecycle: Story = {
 
     await userEvent.click(locate);
     await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(1));
+    await expect(await canvas.findByRole("progressbar", { name: "Finding your location" })).toBeInTheDocument();
     watchPosition.mock.calls[0]?.[1]?.(locationDenied);
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Location access is off"));
+    await expect(canvas.queryByRole("progressbar")).not.toBeInTheDocument();
     await expect(marker()).not.toBeInTheDocument();
 
     await userEvent.click(locate);
@@ -545,6 +608,29 @@ export const UserLocationLifecycle: Story = {
     watchPosition.mock.calls[1]?.[0](locationFix);
     await expect(reportPosition).toHaveBeenCalledTimes(1);
     await expect(marker()).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Resume tracking" }));
+    await expect(locate).toBeEnabled();
+    await expect(watchPosition).toHaveBeenCalledTimes(2);
+  },
+};
+
+/** The visible copy across the date line has a focusable pin named by its callout. */
+export const PinAcrossDateLine: Story = {
+  args: { defaultCenter: { latitude: 0, longitude: 179.9 }, defaultZoom: 7 },
+  render: (args) => (
+    <Map {...args}>
+      <MapPin location={{ latitude: 0, longitude: -179.9 }}>
+        <strong>Across the date line</strong>
+      </MapPin>
+    </Map>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await ready(canvasElement);
+    const pin = canvas.getByRole("button", { name: "Across the date line" });
+    await expect(pin).toBeVisible();
+    pin.focus();
+    await expect(pin).toHaveFocus();
   },
 };
 

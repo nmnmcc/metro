@@ -85,21 +85,26 @@
     font: 300 var(--metro-title-size) / var(--metro-title-leading) var(--metro-font-light);
     color: var(--metro-text);
   }
-  .metro-list-view-header:not([data-first], [data-sticky]) {
+  .metro-list-view-header:not([data-first]) {
     padding-block-start: var(--metro-list-gap);
   }
-  /* Sticky header: pinned over the rows of the current group. */
-  .metro-list-view-sticky,
-  .metro-grouped-list-sticky {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 6;
-    block-size: 0;
-    overflow: visible;
+  /* Keep each sticky header inside its group, so the next header pushes it out. */
+  .metro-list-header-slot {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
   }
-  .metro-list-view-sticky > .metro-list-view-header {
-    position: relative;
+  .metro-list-header-slot > :is(.metro-list-view-header, .metro-grouped-list-header) {
+    inset-block-start: 0;
+    pointer-events: auto;
+  }
+  .metro-list-header-slot[data-pin] > :is(.metro-list-view-header, .metro-grouped-list-header) {
+    position: sticky;
+    z-index: 6;
     background: var(--metro-canvas);
+  }
+  .metro-list-header-slot[data-pin] > .metro-list-view-header:not([data-first]) {
+    inset-block-start: calc(var(--metro-block-gap) - var(--metro-list-gap));
   }
 
   @media (forced-colors: active) {

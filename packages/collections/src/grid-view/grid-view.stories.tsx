@@ -308,6 +308,9 @@ export const Phone: Story = {
     await waitFor(() => {
       const second = canvas.getByRole("option", { name: "Harbor 1" });
       expect(Math.round(second.getBoundingClientRect().top)).toBe(Math.round(first.getBoundingClientRect().top));
+      const gap = second.getBoundingClientRect().left - first.getBoundingClientRect().right;
+      const phoneUnit = Number(getComputedStyle(first).getPropertyValue("--metro-wp").trim().replace(/px$/u, ""));
+      expect(gap).toBeCloseTo(9.5 * phoneUnit, 1);
     });
     await userEvent.click(first);
     await waitFor(() => expect(first).toHaveAttribute("aria-selected", "true"));
@@ -345,6 +348,26 @@ export const ReflowKeepsSelection: Story = {
     await expect(await findTile()).toHaveAttribute("aria-selected", "true");
     await userEvent.click(switchLayout);
     await expect(await findTile()).toHaveAttribute("aria-selected", "true");
+
+    (await findTile()).focus();
+    await userEvent.keyboard("{End}");
+    const last = (): Promise<HTMLElement> => canvas.findByRole("option", { name: "Meadow 3" });
+    await expect(await last()).toHaveFocus();
+
+    // A layout change can happen while the user is still focused on a virtualized item.
+    switchLayout.click();
+    await waitFor(async () => expect(await last()).toHaveFocus());
+    const phoneTile = await last();
+    const phoneViewport = phoneTile.closest<HTMLElement>(".metro-list-view-viewport");
+    if (!phoneViewport) throw new Error("Expected the phone grid");
+    await waitFor(() => expect(phoneViewport.scrollTop).toBeGreaterThan(0));
+
+    switchLayout.click();
+    await waitFor(async () => expect(await last()).toHaveFocus());
+    const desktopTile = await last();
+    const desktopViewport = desktopTile.closest<HTMLElement>(".metro-grid-view-viewport");
+    if (!desktopViewport) throw new Error("Expected the desktop grid");
+    await waitFor(() => expect(desktopViewport.scrollLeft).toBeGreaterThan(0));
   },
 };
 

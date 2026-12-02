@@ -38,7 +38,11 @@ export function useBackAction(label = "Back"): BackAction | undefined {
   const { history } = useRouter<Router<AnyRoute>>();
   // History advances before the route renders. Keep Back in the outgoing page snapshot until commit.
   const canGoBack = useRouterState({
-    select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state["__TSR_index"] !== 0,
+    select: ({ resolvedLocation, location }) => {
+      const current = resolvedLocation ?? location;
+      const entry = current.maskedLocation ?? current;
+      return entry.state["__TSR_index"] > 0;
+    },
   });
   return canGoBack ? { label, onBack: () => goBack(history) } : undefined;
 }

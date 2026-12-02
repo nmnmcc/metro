@@ -77,7 +77,9 @@
   .metro-rating-display {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.5rem;
+    max-inline-size: 100%;
     vertical-align: middle;
   }
   .metro-rating-display-stars {
@@ -97,6 +99,7 @@
   .metro-rating-display-count {
     color: var(--metro-muted);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
+    overflow-wrap: anywhere;
   }
 
   /* Phone: larger stars. */

@@ -1,3 +1,4 @@
+import { ensureContrast, parseHex, toHex, useMetroDirection } from "@nmnmcc/metro";
 import { useId } from "react";
 import type { ReactElement } from "react";
 
@@ -117,12 +118,13 @@ export function PatternArt({
   className?: string;
 }): ReactElement {
   const tile = useId();
+  const direction = useMetroDirection();
   const pattern = patterns.find((entry) => entry.id === id) ?? patterns[0];
   return (
     <svg
       className={className}
       viewBox={`0 0 ${1600 * repeat} 900`}
-      preserveAspectRatio="xMinYMax slice"
+      preserveAspectRatio={direction === "rtl" ? "xMaxYMax slice" : "xMinYMax slice"}
       aria-hidden="true"
       focusable="false"
     >
@@ -137,33 +139,41 @@ export function PatternArt({
 }
 
 /** Background colours offered in Personalize. */
-export const backgrounds: readonly string[] = [
-  "#1d1d6b",
-  "#18184a",
-  "#2b0a3d",
-  "#4a0f2f",
-  "#5a1414",
-  "#5c2a00",
-  "#2f3b06",
-  "#0b3d2e",
-  "#003b4f",
-  "#00305e",
-  "#1f1f1f",
-  "#3a3a3a",
-];
+export const backgrounds = [
+  { value: "#1d1d6b", label: "Indigo" },
+  { value: "#18184a", label: "Midnight blue" },
+  { value: "#2b0a3d", label: "Dark purple" },
+  { value: "#4a0f2f", label: "Plum" },
+  { value: "#5a1414", label: "Dark red" },
+  { value: "#5c2a00", label: "Brown" },
+  { value: "#2f3b06", label: "Olive" },
+  { value: "#0b3d2e", label: "Forest green" },
+  { value: "#003b4f", label: "Dark teal" },
+  { value: "#00305e", label: "Navy" },
+  { value: "#1f1f1f", label: "Charcoal" },
+  { value: "#3a3a3a", label: "Dark gray" },
+] as const;
 
 /** Accent colours offered in Personalize: the pattern, selection and focus colour. */
-export const accents: readonly string[] = [
-  "#5b5bd6",
-  "#2e8bd8",
-  "#00a8a8",
-  "#2fae4e",
-  "#8cbf26",
-  "#f0a30a",
-  "#e3732c",
-  "#d8434e",
-  "#d6449f",
-  "#9c4fd6",
-  "#7a7a7a",
-  "#c9c9c9",
-];
+export const accents = [
+  { value: "#5b5bd6", label: "Blue violet" },
+  { value: "#2e8bd8", label: "Sky blue" },
+  { value: "#00a8a8", label: "Teal" },
+  { value: "#2fae4e", label: "Green" },
+  { value: "#8cbf26", label: "Lime" },
+  { value: "#f0a30a", label: "Gold" },
+  { value: "#e3732c", label: "Orange" },
+  { value: "#d8434e", label: "Red" },
+  { value: "#d6449f", label: "Pink" },
+  { value: "#9c4fd6", label: "Purple" },
+  { value: "#7a7a7a", label: "Gray" },
+  { value: "#c9c9c9", label: "Silver" },
+] as const;
+/** Keep a solid part of the pattern dark enough for Start's white text. */
+export function readablePatternAccent(accent: string): string {
+  try {
+    return toHex(ensureContrast(parseHex(accent), parseHex("#fff"), 4.5));
+  } catch {
+    return "#5b5bd6";
+  }
+}

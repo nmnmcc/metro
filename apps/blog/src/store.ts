@@ -54,6 +54,10 @@ function readThumbnail(value: unknown): Thumbnail | null {
   return thumbnails.find((name) => name === value) ?? null;
 }
 
+function isTimestamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(new Date(value).getTime());
+}
+
 function readItem(value: unknown): SavedItem | null {
   if (!isRecord(value)) return null;
   const { id, title, source, url, description, savedAt, deletedAt, categories } = value;
@@ -63,7 +67,7 @@ function readItem(value: unknown): SavedItem | null {
     typeof source !== "string" ||
     typeof url !== "string" ||
     typeof description !== "string" ||
-    typeof savedAt !== "number" ||
+    !isTimestamp(savedAt) ||
     !isStrings(categories)
   ) {
     return null;
@@ -76,7 +80,7 @@ function readItem(value: unknown): SavedItem | null {
     description,
     image: readThumbnail(value["image"]),
     savedAt,
-    deletedAt: typeof deletedAt === "number" ? deletedAt : null,
+    deletedAt: isTimestamp(deletedAt) ? deletedAt : null,
     categories,
     sections: readSections(value["sections"]),
   };
@@ -147,7 +151,7 @@ function update(change: (state: ReadingState) => ReadingState): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent): void => {
-    if (event.key !== storageKey) return;
+    if (event.key !== null && event.key !== storageKey) return;
     state = load();
     listener();
   };
@@ -172,7 +176,7 @@ function mapItems(ids: readonly string[], change: (item: SavedItem) => SavedItem
 
 export function deleteItems(ids: readonly string[]): void {
   const now = Date.now();
-  mapItems(ids, (item) => ({ ...item, deletedAt: now }));
+  mapItems(ids, (item) => (item.deletedAt === null ? { ...item, deletedAt: now } : item));
 }
 
 export function restoreItems(ids: readonly string[]): void {
@@ -181,7 +185,10 @@ export function restoreItems(ids: readonly string[]): void {
 
 export function purgeItems(ids: readonly string[]): void {
   const set = new Set(ids);
-  update((previous) => ({ ...previous, items: previous.items.filter((item) => !set.has(item.id)) }));
+  update((previous) => ({
+    ...previous,
+    items: previous.items.filter((item) => item.deletedAt === null || !set.has(item.id)),
+  }));
 }
 
 export function addToCategory(ids: readonly string[], category: string): void {

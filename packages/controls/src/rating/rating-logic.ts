@@ -18,7 +18,7 @@ export function ratingFromPoint(
 ): number {
   if (width <= 0) return min;
   const offset = rtl ? left + width - x : x - left;
-  const rating = offset < 0 ? 0 : Math.ceil((offset / width) * max);
+  const rating = offset < 0 ? 0 : Math.max(1, Math.ceil((offset / width) * max));
   return Math.min(max, Math.max(min, rating));
 }
 

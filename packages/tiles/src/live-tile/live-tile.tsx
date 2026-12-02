@@ -1,20 +1,26 @@
 import { classes, contrast, mergeRefs, parseHex, useMetroPlatform } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { ComponentPropsWithRef, ReactElement } from "react";
 
 import { Badge, badgeLabel } from "../badge/badge.js";
 import type { BadgeLabels, BadgeProps } from "../badge/badge.js";
-import { opaqueTileColor, phoneTileCount, phoneTileSummary } from "../content/phone-tile.js";
+import { opaqueTileColor, phoneFlipBack, phoneTileCount, phoneTileSummary } from "../content/phone-tile.js";
 import type { PhoneTile } from "../content/phone-tile.js";
-import { isPeekLayout, layoutForSize, layoutSummary, resolveBranding } from "../content/tile-content.js";
+import {
+  imageCollectionCaption,
+  isPeekLayout,
+  layoutForSize,
+  layoutSummary,
+  resolveBranding,
+} from "../content/tile-content.js";
 import type { TileBranding, TileContent, TileSize } from "../content/tile-content.js";
 import { systemScheduler } from "../scheduler/scheduler.js";
 import type { TileScheduler } from "../scheduler/scheduler.js";
 import { TileTarget } from "../shared/tile-target.js";
 import { TileLayerFace } from "./tile-layer.js";
 import { visibleTileNotifications } from "./tile-queue.js";
-import type { TileQueueState } from "./tile-queue.js";
+import type { QueuedTileNotification, TileQueueState } from "./tile-queue.js";
 import { tileMotion, useMotionAllowed, useTileFaces, useTileTimer } from "./use-tile-motion.js";
 import type { TileInterval, TileItem, TileLayer, TileSide } from "./use-tile-motion.js";
 
@@ -46,7 +52,7 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
   badgeLabels?: BadgeLabels;
   /** Hide private updates (lock screen, shared screen). */
   publicSurface?: boolean;
-  /** Stop automatic peeks, cycling and flips. Motion also stops while hovered, focused or off screen. */
+  /** Pause tile transitions. Automatic steps also pause while hovered, focused or off screen. */
   paused?: boolean;
   /** Override the dwell between automatic steps (ms, or a random [min, max] range). */
   interval?: TileInterval;
@@ -59,6 +65,23 @@ export interface LiveTileProps extends Omit<ComponentPropsWithRef<"a">, "childre
 }
 
 const sizeList: readonly TileSize[] = ["small", "medium", "wide", "large"];
+
+function initialMosaic(
+  key: string,
+  size: TileSize,
+): {
+  key: string;
+  cells: readonly number[];
+  changed: number;
+  revision: number;
+} {
+  return {
+    key,
+    cells: Array.from({ length: size === "medium" ? 9 : 18 }, (_, index) => index),
+    changed: -1,
+    revision: 0,
+  };
+}
 
 function foregroundFor(background: string | undefined): string | undefined {
   if (!background) return undefined;
@@ -75,13 +98,48 @@ function logoFor(logo: LiveTileProps["logo"], size: TileSize): string | undefine
   return logo[size] ?? (size === "large" ? logo.wide : undefined) ?? logo.medium ?? logo.small;
 }
 
+/** Observe only explicit expiries. A queue's policy for pruning old updates belongs to its owner. */
+function useNextExpiry(scheduler: TileScheduler, notifications: readonly QueuedTileNotification[] | undefined): number {
+  const deadlines = useMemo(
+    () =>
+      (notifications ?? [])
+        .flatMap(({ expires }) => (expires === undefined ? [] : [expires]))
+        .toSorted((a, b) => a - b),
+    [notifications],
+  );
+  const next = useCallback(() => {
+    const now = scheduler.now();
+    return deadlines.find((deadline) => deadline > now) ?? Number.POSITIVE_INFINITY;
+  }, [deadlines, scheduler]);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      let cancel: (() => void) | undefined;
+      const arm = (): void => {
+        const expiry = next();
+        if (!Number.isFinite(expiry)) return;
+        cancel = scheduler.schedule(
+          () => {
+            arm();
+            notify();
+          },
+          Math.max(0, expiry - scheduler.now()),
+        );
+      };
+      arm();
+      return () => cancel?.();
+    },
+    [next, scheduler],
+  );
+  return useSyncExternalStore(subscribe, next, () => Number.NEGATIVE_INFINITY);
+}
+
 /**
  * A Start tile shows the app’s latest content. It has one target, a link when it has an `href` and a button when
  * it does not. Its accessible name sums up what it shows. Desktop takes small, medium, wide, and large. Phone
  * takes small, medium, and wide. Each size uses typed layouts. Peek layouts slide between faces on desktop and
  * flip on phone. The queue cycles through up to five updates. An update slides in on desktop and flips in on
- * phone. Phone also supports flip, cycle, and iconic styles. Motion pauses on hover or focus, off screen, or when
- * `paused` is set. It follows reduced motion. The default logo face shows when there is no content.
+ * phone. Phone also supports flip, cycle, and iconic styles. Automatic steps pause on hover or focus and off
+ * screen. `paused` stops transitions. The tile follows reduced motion and shows its logo when there is no content.
  */
 export function LiveTile({
   name,
@@ -115,15 +173,21 @@ export function LiveTile({
   const phoneSize = size === "large" ? "wide" : size;
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const refs = useMemo(() => mergeRefs<HTMLElement>(setRoot, ref), [ref]);
-  const motionAllowed = useMotionAllowed(root, paused);
+  const transitionsPaused = paused || props["aria-disabled"] === true || props["aria-disabled"] === "true";
+  const motionAllowed = useMotionAllowed(root, transitionsPaused);
+  const nextExpiry = useNextExpiry(scheduler, !phoneTile && queue?.enabled ? queue.notifications : undefined);
 
   // What the tile can show, newest first; the default face when nothing applies.
   const items = useMemo((): readonly [TileItem, ...TileItem[]] => {
     if (phoneTile) return [{ key: "phone", phoneTile }];
-    const list: TileItem[] = queue
-      ? visibleTileNotifications(queue, size, { formFactor, publicSurface }).flatMap((entry) => {
+    const liveQueue = queue && {
+      ...queue,
+      notifications: queue.notifications.filter(({ expires }) => expires === undefined || expires >= nextExpiry),
+    };
+    const list: TileItem[] = liveQueue
+      ? visibleTileNotifications(liveQueue, size, { formFactor, publicSurface }).flatMap((entry) => {
           const layout = layoutForSize(entry.content, size, formFactor);
-          return layout ? [{ key: entry.key, content: entry.content, layout, private: entry.private }] : [];
+          return layout ? [{ key: `queue:${entry.key}`, content: entry.content, layout, private: entry.private }] : [];
         })
       : [];
     if (!queue && content) {
@@ -132,40 +196,54 @@ export function LiveTile({
     }
     const [first, ...rest] = list;
     return first ? [first, ...rest] : [{ key: "default" }];
-  }, [phoneTile, queue, content, size, formFactor, publicSurface]);
+  }, [phoneTile, queue, content, size, formFactor, publicSurface, nextExpiry]);
 
   // Position in the queue and face; a new update jumps to the front.
   const newest = items[0].key;
-  const [position, setPosition] = useState<{ key: string; side: TileSide }>({ key: newest, side: "front" });
-  const [seenNewest, setSeenNewest] = useState(newest);
-  if (newest !== seenNewest) {
-    setSeenNewest(newest);
-    setPosition({ key: newest, side: "front" });
-  }
-  const current = items.find((item) => item.key === position.key) ?? items[0];
-  const side = current.key === position.key ? position.side : "front";
+  const [position, setPosition] = useState<{ newest: string; key: string; backContext?: string }>({
+    newest,
+    key: newest,
+  });
+  const current =
+    (position.newest === newest ? items.find((item) => item.key === position.key) : undefined) ?? items[0];
   const [cycleIndex, setCycleIndex] = useState(0);
 
   const cycleCount = phoneTile?.style === "cycle" && phoneSize !== "small" ? phoneTile.images.length : 0;
-  const flips = phoneTile?.style === "flip" && phoneSize !== "small";
+  if (phoneTile?.style !== "cycle" && cycleIndex !== 0) setCycleIndex(0);
+  const flipBack = phoneTile?.style === "flip" ? phoneFlipBack(phoneTile, phoneSize) : undefined;
+  const flips = flipBack !== undefined;
   const peek = !!current.layout && isPeekLayout(current.layout);
+  const faceContext = `${formFactor}:${size}:${phoneTile?.style ?? current.layout?.layout ?? "default"}`;
+  const side: TileSide =
+    (flips || peek) &&
+    position.newest === newest &&
+    position.key === current.key &&
+    position.backContext === faceContext
+      ? "back"
+      : "front";
+  if (position.newest !== newest || position.key !== current.key || (position.backContext && side === "front")) {
+    setPosition({ newest, key: current.key });
+  }
   const hasSteps = flips || cycleCount > 1 || peek || items.length > 1;
 
   const step = (): void => {
     if (phoneTile) {
-      if (flips) setPosition((previous) => ({ ...previous, side: previous.side === "front" ? "back" : "front" }));
+      if (flips)
+        setPosition(
+          side === "front" ? { newest, key: current.key, backContext: faceContext } : { newest, key: current.key },
+        );
       else if (cycleCount > 1) setCycleIndex((index) => index + 1);
       return;
     }
     if (peek && side === "front") {
-      setPosition({ key: current.key, side: "back" });
+      setPosition({ newest, key: current.key, backContext: faceContext });
       return;
     }
     if (items.length > 1) {
       const index = items.findIndex((item) => item.key === current.key);
-      setPosition({ key: (items[(index + 1) % items.length] ?? items[0]).key, side: "front" });
+      setPosition({ newest, key: (items[(index + 1) % items.length] ?? items[0]).key });
     } else if (side === "back") {
-      setPosition({ key: current.key, side: "front" });
+      setPosition({ newest, key: current.key });
     }
   };
   const dwell: TileInterval =
@@ -175,7 +253,13 @@ export function LiveTile({
       : formFactor === "phone"
         ? tileMotion.phoneDwell
         : tileMotion.desktopDwell);
-  useTileTimer(scheduler, motionAllowed && hasSteps, dwell, step, `${current.key}:${side}:${cycleIndex}`);
+  useTileTimer(
+    scheduler,
+    motionAllowed && hasSteps,
+    dwell,
+    step,
+    `${faceContext}:${current.key}:${side}:${cycleIndex}`,
+  );
 
   // Phone mosaic for image collections: one block at a time flips to another photo.
   const collection =
@@ -184,36 +268,36 @@ export function LiveTile({
     (current.layout.layout === "image-collection" || current.layout.layout === "peek-collection")
       ? current.layout.images
       : undefined;
-  const [mosaic, setMosaic] = useState<{ cells: readonly number[]; changed: number; revision: number }>({
-    cells: Array.from({ length: 18 }, (_, index) => index),
-    changed: -1,
-    revision: 0,
-  });
+  const mosaicKey = `${faceContext}:${current.key}`;
+  const [mosaic, setMosaic] = useState(() => initialMosaic(mosaicKey, size));
+  if (mosaic.key !== mosaicKey) setMosaic(initialMosaic(mosaicKey, size));
   useTileTimer(
     scheduler,
     motionAllowed && !!collection && collection.length > 1 && side === "front",
     tileMotion.mosaicDwell,
     () => {
       if (!collection) return;
+      const cell = Math.floor(scheduler.random() * mosaic.cells.length);
+      const offset = 1 + Math.floor(scheduler.random() * (collection.length - 1));
       setMosaic((previous) => {
-        const cell = Math.floor(scheduler.random() * previous.cells.length);
         const cells = [...previous.cells];
-        cells[cell] =
-          ((cells[cell] ?? 0) + 1 + Math.floor(scheduler.random() * (collection.length - 1))) % collection.length;
-        return { cells, changed: cell, revision: previous.revision + 1 };
+        cells[cell] = ((cells[cell] ?? 0) + offset) % collection.length;
+        return { ...previous, cells, changed: cell, revision: previous.revision + 1 };
       });
     },
-    `${current.key}:${mosaic.revision}`,
+    `${mosaicKey}:${mosaic.revision}`,
   );
 
   const asLink = href !== undefined;
   const faces = useTileFaces({
     current,
     side,
+    size,
     formFactor,
     publicSurface,
     asLink,
     motionAllowed,
+    transitionsPaused,
     cycleIndex,
     cycleCount,
     mosaic,
@@ -233,8 +317,7 @@ export function LiveTile({
           ? "name"
           : "none";
   const brandImage = brandLogo ?? logoFor(logo, "small");
-  const formatCount = (count: number): string =>
-    new Intl.NumberFormat(lang === "" ? undefined : lang, { useGrouping: false }).format(count);
+  const formatCount = (count: number): string => badgeLabel({ kind: "number", value: count }, "phone", undefined, lang);
 
   // Accessible name: name, visible content, badge.
   const summary = phoneTile
@@ -253,11 +336,12 @@ export function LiveTile({
     key: newest,
     text: "",
   });
-  if (announce && announcement.key !== newest) {
+  if (announcement.key !== newest) {
     const [item] = items;
+    const update = announce && item.layout ? layoutSummary(item.layout, { side: "front", formFactor }) : "";
     setAnnouncement({
       key: newest,
-      text: item.layout ? `${name}: ${layoutSummary(item.layout)}` : "",
+      text: update ? `${name}: ${update}` : "",
       lang: item.content?.lang,
     });
   }
@@ -273,8 +357,6 @@ export function LiveTile({
       role={role}
       size={size}
       formFactor={formFactor}
-      cycleIndex={cycleIndex}
-      mosaic={mosaic.cells}
       formatCount={formatCount}
       iconBadge={iconBadge}
       logo={logoFor(logo, size)}
@@ -282,12 +364,10 @@ export function LiveTile({
   );
 
   const overImage = phoneTile
-    ? phoneTile.style === "cycle" ||
+    ? (phoneTile.style === "cycle" && (cycleCount > 0 || !!phoneTile.smallImage)) ||
       (phoneTile.style === "flip" &&
         !!(side === "back"
-          ? phoneSize === "wide"
-            ? (phoneTile.wideBack?.image ?? phoneTile.back?.image)
-            : phoneTile.back?.image
+          ? flipBack?.image
           : phoneSize === "small"
             ? phoneTile.smallImage
             : phoneSize === "wide"
@@ -295,7 +375,7 @@ export function LiveTile({
               : phoneTile.image))
     : current.layout !== undefined &&
       (current.layout.layout === "image" ||
-        (current.layout.layout === "image-collection" && !("caption" in current.layout)) ||
+        (current.layout.layout === "image-collection" && imageCollectionCaption(current.layout) === undefined) ||
         ((current.layout.layout === "peek-image" || current.layout.layout === "peek-collection") && side === "front"));
   const tileStyle: MetroStyle = {
     ...(fill ? { "--metro-tile-background": fill } : {}),

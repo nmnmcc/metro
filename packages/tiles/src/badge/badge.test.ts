@@ -40,6 +40,7 @@ describe("badge content", () => {
     expect(badgeDisplay(countBadge(1000))).toMatchObject({ text: "99+", count: 1000 });
     expect(badgeDisplay(countBadge(12), "desktop", "ar-EG")).toMatchObject({ text: "١٢" });
     expect(badgeDisplay(countBadge(12), "desktop", "")).toEqual(badgeDisplay(countBadge(12)));
+    expect(badgeDisplay(countBadge(12), "desktop", "i-klingon")).toEqual(badgeDisplay(countBadge(12)));
     expect(badgeDisplay(null)).toBeNull();
   });
 
@@ -96,6 +97,38 @@ describe("createBadgeStore", () => {
     expect(store.get()).toEqual(countBadge(7));
     expect(scheduler.pending()).toBe(0);
     store.resume();
+    expect(store.get()).toBeNull();
+  });
+
+  it("keeps its expiry and subscribers working when the host throws immediately", () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const adapter = {
+      supported: true,
+      set() {
+        throw new Error("Badging unavailable");
+      },
+      clear: () => Promise.resolve(),
+    };
+    const store = createBadgeStore({ scheduler, adapter });
+    const listener = vi.fn<() => void>();
+    store.subscribe(listener);
+
+    store.set(countBadge(3), { expires: 1000 });
+    expect(store.get()).toEqual(countBadge(3));
+    expect(listener).toHaveBeenCalledOnce();
+    scheduler.advance(1000);
+    expect(store.get()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects an invalid expiry without replacing the badge or its timer", () => {
+    const scheduler = createManualScheduler({ now: 0 });
+    const store = createBadgeStore({ scheduler });
+
+    store.set(countBadge(3), { expires: 1000 });
+    expect(() => store.set(countBadge(5), { expires: Number.NaN })).toThrow("expires");
+    expect(store.get()).toEqual(countBadge(3));
+    scheduler.advance(1000);
     expect(store.get()).toBeNull();
   });
 });

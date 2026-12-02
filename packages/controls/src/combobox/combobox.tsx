@@ -112,7 +112,9 @@ export function Combobox<T = string>({
         entries: Array.from(byKey, ([key, suggestion]) => ({
           value: key,
           text: getSuggestionText(suggestion),
-          content: renderSuggestion?.(suggestion, text) ?? highlightMatch(getSuggestionText(suggestion), text),
+          content: renderSuggestion?.(suggestion, text) ?? (
+            <span className="metro-suggest-text">{highlightMatch(getSuggestionText(suggestion), text)}</span>
+          ),
         })),
       },
     ],
@@ -166,7 +168,6 @@ export function Combobox<T = string>({
               <button
                 type={onQuerySubmit ? "button" : "submit"}
                 form={inputProps.form}
-                tabIndex={-1}
                 aria-label={submitLabel}
                 disabled={disabled}
                 className="metro-text-field-button metro-combobox-submit"

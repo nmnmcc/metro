@@ -111,6 +111,8 @@ export function DatePicker({
   const fallbackId = useId();
   const baseId = id ?? `metro-date${fallbackId}`;
   const labelId = `${baseId}-label`;
+  const pickerPageId = `${baseId}-page`;
+  const showPage = presentation === "page";
 
   const [now] = useState(today);
   const range: DateRange = useMemo(() => defaultDateRange(now, min, max), [min, max, now]);
@@ -140,22 +142,28 @@ export function DatePicker({
   const nativeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLFieldSetElement>(null);
+
+  const [pageRequested, setOpen] = useState(false);
+  const open = pageRequested && showPage && !disabled;
+  if (pageRequested && !open) setOpen(false);
+  const [draftDate, setDraft] = useState<Temporal.PlainDate>(() => clampDate(date ?? now, range));
+  const draft = clampDate(draftDate, range);
+  const [expandedField, setExpandedField] = useState<DateField | null>(null);
+  const firstWheelRef = useRef<HTMLDivElement>(null);
+
   useFormParticipation(nativeRef, {
     onReset: () => {
       setInvalidState(false);
-      commit(initial);
+      setOpen(false);
+      if (value === undefined || defaultValue !== undefined) commit(initial);
     },
-    onInvalid: () => {
+    onInvalid: (focus) => {
       setInvalidState(true);
-      if (presentation === "page") fieldRef.current?.focus();
+      if (!focus) return;
+      if (showPage) fieldRef.current?.focus();
       else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
     },
   });
-  // Phone page state: a draft the wheels edit until done.
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Temporal.PlainDate>(() => clampDate(date ?? now, range));
-  const [expandedField, setExpandedField] = useState<DateField | null>(null);
-  const firstWheelRef = useRef<HTMLDivElement>(null);
 
   const base = date ?? clampDate(now, range);
   const optionsFor = (field: DateField, around: Temporal.PlainDate): SelectOption[] => {
@@ -199,7 +207,7 @@ export function DatePicker({
     </span>
   ) : null;
 
-  if (presentation === "dropdown") {
+  if (!showPage) {
     return (
       <div
         {...props}
@@ -222,6 +230,7 @@ export function DatePicker({
               platform="desktop"
               presentation="dropdown"
               aria-label={dateFieldName(field, locale)}
+              aria-required={required || undefined}
               placeholder={dateFieldName(field, locale)}
               options={optionsFor(field, base)}
               value={date ? String(date[field]) : null}
@@ -277,7 +286,7 @@ export function DatePicker({
               })
             : formatDateField(cellDate(item), field, locale, field === "month" ? { month: { month: "long" } } : {})
         }
-        onValueChange={(item) => setDraft((previous) => withField(previous, field, item, range))}
+        onValueChange={(item) => setDraft((previous) => withField(clampDate(previous, range), field, item, range))}
         renderItem={(item) => (
           <span className="metro-wheel-cell">
             <span className="metro-wheel-cell-number">{formatNumber(item, locale, field === "year" ? 1 : 2)}</span>
@@ -305,10 +314,13 @@ export function DatePicker({
     >
       <PickerField
         id={baseId}
+        pageId={pickerPageId}
         label={label}
         text={date ? formatDate(date, locale, fields) : ""}
+        placeholder={pageTitle ?? strings.chooseDate}
         open={open}
         disabled={disabled}
+        required={required}
         invalid={invalid}
         ariaLabel={ariaLabel ?? (label || ariaLabelledBy ? undefined : (pageTitle ?? strings.chooseDate))}
         ariaLabelledBy={ariaLabelledBy}
@@ -317,6 +329,7 @@ export function DatePicker({
         onOpen={openPage}
       />
       <PickerPage
+        id={pickerPageId}
         open={open}
         title={pageTitle ?? strings.chooseDate}
         strings={strings}

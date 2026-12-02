@@ -3,6 +3,7 @@ import {
   Hub,
   HubHero,
   HubSection,
+  Icon,
   Panorama,
   PanoramaSection,
   PanRegion,
@@ -26,17 +27,20 @@ const rotation = 8000;
 /** The full-height lead photo with the top story over it; the four lead stories take turns. */
 function Hero(): ReactElement {
   const [index, setIndex] = useState(0);
-  const [held, setHeld] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [paused, setPaused] = useState(false);
   const reduced = usePrefersReducedMotion();
   const story = useRef<HTMLDivElement>(null);
   const first = useRef(true);
   const article = leadStories[index] ?? leadStories[0];
+  const rotating = !paused && !hovered && !focused && !reduced;
 
   useEffect(() => {
-    if (held || reduced) return;
+    if (!rotating) return;
     const timer = setInterval(() => setIndex((current) => (current + 1) % leadStories.length), rotation);
     return () => clearInterval(timer);
-  }, [held, reduced]);
+  }, [rotating]);
 
   useLayoutEffect(() => {
     if (first.current) {
@@ -57,11 +61,13 @@ function Hero(): ReactElement {
       value="lead"
       aria-roledescription="carousel"
       label="Lead stories"
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(event) => setFocused(event.target.matches("a, button"))}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
       {leadStories.map((lead, position) => (
@@ -80,7 +86,7 @@ function Hero(): ReactElement {
             {appName}
           </h1>
         </div>
-        <div ref={story} key={article.id} className="news-hero-story" aria-live={held ? "polite" : "off"}>
+        <div ref={story} className="news-hero-story" aria-live={rotating ? "off" : "polite"}>
           <StoryLink article={article} className="news-hero-link">
             <span className="news-hero-headline">{article.title}</span>
             <span className="news-hero-deck">{article.deck}</span>
@@ -101,6 +107,17 @@ function Hero(): ReactElement {
               <span className="news-hero-pick-mark" />
             </button>
           ))}
+          {!reduced && (
+            <button
+              type="button"
+              className="news-hero-pick metro-target"
+              aria-label={paused ? "Resume lead story rotation" : "Pause lead story rotation"}
+              title={paused ? "Resume lead story rotation" : "Pause lead story rotation"}
+              onClick={() => setPaused((current) => !current)}
+            >
+              <Icon name={paused ? "play" : "pause"} />
+            </button>
+          )}
         </fieldset>
       </div>
     </HubHero>

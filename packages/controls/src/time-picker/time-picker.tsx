@@ -109,6 +109,7 @@ export function TimePicker({
   const fallbackId = useId();
   const baseId = id ?? `metro-time${fallbackId}`;
   const labelId = `${baseId}-label`;
+  const pickerPageId = `${baseId}-page`;
   const range: TimeRange = useMemo(() => {
     const lower = min ?? fullDay.min;
     const upper = max ?? fullDay.max;
@@ -132,22 +133,13 @@ export function TimePicker({
   };
   const order = timeFieldOrder(locale, cycle);
 
+  const constraintFailed = required && !disabled && time === null;
   const [invalidState, setInvalidState] = useState(false);
-  const invalid = invalidProp ?? (invalidState && required && !disabled && time === null);
+  if (invalidState && !constraintFailed) setInvalidState(false);
+  const invalid = invalidProp ?? invalidState;
   const nativeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLButtonElement>(null);
   const groupRef = useRef<HTMLFieldSetElement>(null);
-  useFormParticipation(nativeRef, {
-    onReset: () => {
-      setInvalidState(false);
-      commit(initial && coerceTime(initial, range, step));
-    },
-    onInvalid: () => {
-      setInvalidState(true);
-      if (showPage) fieldRef.current?.focus();
-      else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
-    },
-  });
 
   const [pageRequested, setOpen] = useState(false);
   const open = pageRequested && showPage && !disabled;
@@ -156,6 +148,20 @@ export function TimePicker({
   const draft = useMemo(() => coerceTime(draftTime, range, step), [draftTime, range, step]);
   const [expandedField, setExpandedField] = useState<TimeField | null>(null);
   const firstWheelRef = useRef<HTMLDivElement>(null);
+
+  useFormParticipation(nativeRef, {
+    onReset: () => {
+      setInvalidState(false);
+      setOpen(false);
+      if (value === undefined || defaultValue !== undefined) commit(initial && coerceTime(initial, range, step));
+    },
+    onInvalid: (focus) => {
+      setInvalidState(true);
+      if (!focus) return;
+      if (showPage) fieldRef.current?.focus();
+      else groupRef.current?.querySelector<HTMLElement>("[role='combobox']")?.focus();
+    },
+  });
 
   const base = time ?? coerceTime(currentTime(), range, step);
   const valuesFor = (field: TimeField, around: Temporal.PlainTime): (number | DayPeriod)[] => {
@@ -215,6 +221,7 @@ export function TimePicker({
               platform="desktop"
               presentation="dropdown"
               aria-label={timeFieldName(field, locale)}
+              aria-required={required || undefined}
               placeholder={timeFieldName(field, locale)}
               options={options}
               value={time ? String(fieldValue(field, time)) : null}
@@ -242,19 +249,22 @@ export function TimePicker({
     <>
       <PickerField
         id={baseId}
+        pageId={pickerPageId}
         label={label}
         text={time ? formatTime(time, locale, cycle) : ""}
         placeholder={pageTitle ?? strings.chooseTime}
         open={open}
         disabled={disabled}
+        required={required}
         invalid={invalid}
-        ariaLabel={ariaLabel ?? strings.chooseTime}
+        ariaLabel={ariaLabel ?? pageTitle ?? strings.chooseTime}
         ariaLabelledBy={ariaLabelledBy}
         ariaDescribedBy={ariaDescribedBy}
         buttonRef={fieldRef}
         onOpen={openPage}
       />
       <PickerPage
+        id={pickerPageId}
         open={open}
         title={pageTitle ?? strings.chooseTime}
         strings={strings}
@@ -286,11 +296,6 @@ export function TimePicker({
               onValueChange={(item) =>
                 setDraft((previous) => withTimeField(coerceTime(previous, range, step), field, item, range, step))
               }
-              renderItem={(item) => (
-                <span className="metro-wheel-cell">
-                  <span className="metro-wheel-cell-number">{labelFor(field, item)}</span>
-                </span>
-              )}
             />
           ))}
         </div>

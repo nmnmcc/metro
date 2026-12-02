@@ -369,6 +369,27 @@ export const PhoneSmallAndMedium: Story = {
   },
 };
 
+export const PhoneBlockInSquareSlot: Story = {
+  parameters: { platform: "phone" },
+  render: () => (
+    <LiveTile
+      name="Weather"
+      size="wide"
+      content={{ wide: { layout: "block-lines", block: "18°", label: "Port Ellery", lines: ["Partly cloudy"] } }}
+      style={{ inlineSize: 220, blockSize: 220 }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const tile = canvas.getByRole("button", { name: "Weather, Partly cloudy, 18° Port Ellery" });
+    const text = tile.querySelector(".metro-tile-text");
+    const block = tile.querySelector(".metro-tile-block");
+    if (!text || !block) throw new Error("Expected the forecast and temperature.");
+    await document.fonts.ready;
+    await expect(block.getBoundingClientRect().left).toBeGreaterThan(text.getBoundingClientRect().right);
+    await expect(block.scrollWidth).toBe(block.clientWidth);
+  },
+};
+
 export const PhoneWide: Story = {
   parameters: { platform: "phone" },
   render: () => (

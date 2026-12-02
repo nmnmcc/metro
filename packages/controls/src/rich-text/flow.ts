@@ -144,6 +144,11 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
 
   const linesOf = (box: FlowBox): number => (box === owner ? state.options.maxLines : box.maxLines);
 
+  const trimsInlineOverflow = (box: FlowBox): boolean =>
+    box === state.chain.at(-1) &&
+    (state.options.trimming === "ellipsis" || state.options.trimming === "word-ellipsis") &&
+    owner.root.dataset["wrap"] === "false";
+
   const contentOf = (node: Node | null): HTMLElement | null =>
     state.chain.find((box) => node !== null && box.content.contains(node))?.content ?? null;
 
@@ -208,6 +213,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
 
   const fits = (box: FlowBox, start: number, end: number, ellipsis = false): boolean => {
     const slice = render(box, start, end, ellipsis);
+    if ((ellipsis || trimsInlineOverflow(box)) && box.content.scrollWidth > box.content.clientWidth) return false;
     const style = getComputedStyle(box.root);
     const padding = px(style.paddingBlockStart) + px(style.paddingBlockEnd);
     const height = (box.root.clientHeight - padding) * scaleOf(box);
@@ -244,6 +250,7 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
     state.hint = Math.max(16, fit - first);
     if (fit === first) return start;
     const end = bounds[fit] ?? start;
+    if (trimsInlineOverflow(box)) return end;
     // Lay out the rest of the word after `end` and find where the browser started the line holding `end`.
     const probe = render(box, start, Math.max(bounds[fit + 1] ?? map.length, lookahead(map.text, end)));
     const positions = bounds.subarray(first, Math.min(bounds.length, fit + 16));
@@ -273,7 +280,8 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
       return true;
     }
     const visibleEnd = trimming === "none" ? end : ellipsisEnd(box, start, end, trimming);
-    const visible = render(box, start, visibleEnd, trimming !== "none" && visibleEnd > start);
+    const showEllipsis = trimming !== "none" && (visibleEnd > start || fits(box, start, start, true));
+    const visible = render(box, start, visibleEnd, showEllipsis);
     // The rest stays in the reading order for assistive technology, visually hidden: read exactly once.
     const rest = map.slice(visibleEnd, map.length, document);
     const hidden = document.createElement("div");
@@ -330,7 +338,10 @@ export function createTextFlow(source: HTMLElement, owner: FlowBox, initial: Flo
 
   const observe = (): void => {
     resize.disconnect();
-    for (const box of state.chain) resize.observe(box.root);
+    for (const box of state.chain) {
+      resize.observe(box.root);
+      resize.observe(box.content);
+    }
     for (const placeholder of source.querySelectorAll("[data-metro-inline-ui]")) {
       const host = inlineHosts.get(placeholder);
       if (host) resize.observe(host);
@@ -611,7 +622,7 @@ function* sliceRects(slice: Slice): Generator<LineRect> {
     if (clone instanceof Text) {
       range.selectNodeContents(clone);
       yield* range.getClientRects();
-    } else if (clone instanceof Element && clone.tagName !== "BR") {
+    } else if (clone instanceof Element) {
       yield clone.getBoundingClientRect();
     }
   }
@@ -622,7 +633,7 @@ function graphemeRect(slice: Slice, range: Range, position: number, bounds: Int3
   if (!leaf) return null;
   const { node } = leaf;
   if (!(node instanceof Text)) {
-    if (!(node instanceof Element) || node.tagName === "BR") return null;
+    if (!(node instanceof Element)) return null;
     const rect = node.getBoundingClientRect();
     return rect.height > 0 ? rect : null;
   }

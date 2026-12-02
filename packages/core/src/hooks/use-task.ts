@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /** Where a task is. `running.visible` turns on once the wait passes the delay before progress shows. */
 export type TaskState<Result> =
@@ -27,6 +27,17 @@ export interface TaskController<Result> {
   reset: () => void;
 }
 
+interface TaskAttempt {
+  controller: AbortController;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+function abortAttempt(attempt: TaskAttempt | null): void {
+  if (!attempt) return;
+  clearTimeout(attempt.timer);
+  attempt.controller.abort();
+}
+
 /**
  * Runs an async action with Metro progress rules: progress shows only after `delayMs` (500 ms by default), so quick
  * actions show their result at once. Only the latest attempt can update the state, and each new attempt clears the
@@ -34,22 +45,26 @@ export interface TaskController<Result> {
  */
 export function useTask<Result>(delayMs = 500): TaskController<Result> {
   const [state, setState] = useState<TaskState<Result>>({ status: "idle" });
-  const active = useRef<{ controller: AbortController; timer: ReturnType<typeof setTimeout> | undefined } | null>(null);
+  const mounted = useRef(true);
+  const active = useRef<TaskAttempt | null>(null);
 
   const stop = useCallback((): void => {
     const attempt = active.current;
     active.current = null;
-    if (attempt) {
-      clearTimeout(attempt.timer);
-      attempt.controller.abort();
-    }
+    abortAttempt(attempt);
   }, []);
 
-  // Abort the active task on unmount.
-  useEffect(() => stop, [stop]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stop();
+    };
+  }, [stop]);
 
   async function run(operation: (context: TaskContext) => Promise<Result>): Promise<void> {
-    stop();
+    if (!mounted.current) return;
+    const previous = active.current;
     const controller = new AbortController();
     const isCurrent = (): boolean => active.current?.controller === controller;
     setState({ status: "running", visible: delayMs <= 0, value: null });
@@ -62,6 +77,8 @@ export function useTask<Result>(delayMs = 500): TaskController<Result> {
           }, delayMs)
         : undefined;
     active.current = { controller, timer };
+    abortAttempt(previous);
+    if (!isCurrent()) return;
     try {
       const result = await operation({
         signal: controller.signal,
@@ -83,12 +100,12 @@ export function useTask<Result>(delayMs = 500): TaskController<Result> {
     run,
     cancel: () => {
       if (!active.current) return;
-      stop();
       setState({ status: "canceled" });
+      stop();
     },
     reset: () => {
-      stop();
       setState({ status: "idle" });
+      stop();
     },
   };
 }

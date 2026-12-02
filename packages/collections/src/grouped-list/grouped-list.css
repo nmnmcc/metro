@@ -20,15 +20,8 @@
   .metro-grouped-list-header:not([data-first]) {
     padding-block-start: calc(24 * var(--metro-wp));
   }
-  .metro-grouped-list-header[data-sticky] {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 6;
-    background: var(--metro-canvas);
-  }
-  .metro-grouped-list-header[data-sticky]:not([data-first]) {
-    /* Keep the measured row height while removing the gap above the pinned label. */
-    translate: 0 calc(-19 * var(--metro-wp));
+  .metro-list-header-slot[data-pin] > .metro-grouped-list-header:not([data-first]) {
+    inset-block-start: calc(-19 * var(--metro-wp));
   }
 
   /* Group headers start as 62 × 62 accent squares and grow to fit the section title. */
@@ -130,6 +123,10 @@
     color: var(--metro-disabled);
     background: var(--metro-chrome);
     cursor: default;
+  }
+  :is(button.metro-grouped-list-tile, .metro-jump-list-item):focus-visible {
+    outline-color: currentColor;
+    outline-offset: -4px;
   }
 
   @media (forced-colors: active) {

@@ -8,6 +8,7 @@ import type { MeasuredCommand, OverflowLayout } from "./overflow.js";
 export interface OverflowOptions {
   readonly maxVisible?: number | undefined;
   readonly moreAlways: boolean;
+  readonly hasStatus?: boolean;
 }
 
 /** A computed length in CSS px (`0` for `normal` and other keywords). */
@@ -30,7 +31,7 @@ function measured(root: Element, group: string): MeasuredCommand[] {
 export function useOverflow(
   barElement: HTMLElement | null,
   measure: RefObject<HTMLElement | null>,
-  { maxVisible, moreAlways }: OverflowOptions,
+  { maxVisible, moreAlways, hasStatus }: OverflowOptions,
 ): OverflowLayout {
   const [layout, setLayout] = useState<OverflowLayout>({
     start: Number.MAX_SAFE_INTEGER,
@@ -43,12 +44,11 @@ export function useOverflow(
   useLayoutEffect(() => {
     const measureElement = measure.current;
     if (!barElement || !measureElement) return;
-    const startGroup = barElement.querySelector(":scope > .metro-app-bar-start");
+    const status = hasStatus ? barElement.querySelector(":scope > .metro-app-bar-start > .metro-app-bar-status") : null;
     const update = (): void => {
       const style = getComputedStyle(barElement);
       const available = barElement.clientWidth - pixels(style.paddingInlineStart) - pixels(style.paddingInlineEnd);
       if (available <= 0) return;
-      const status = startGroup?.querySelector(".metro-app-bar-status");
       const more = measureElement.querySelector("[data-measure='more']");
       const measureStyle = getComputedStyle(measureElement);
       const gap = pixels(measureStyle.columnGap);
@@ -76,7 +76,7 @@ export function useOverflow(
     const observer = new ResizeObserver(update);
     observer.observe(barElement);
     observer.observe(measureElement);
-    if (startGroup) observer.observe(startGroup);
+    if (status) observer.observe(status);
     // Commands that change without changing the copy's size (a relabel of equal width) are measured too.
     const mutations = new MutationObserver(update);
     mutations.observe(measureElement, { childList: true, subtree: true, characterData: true, attributes: true });
@@ -84,7 +84,7 @@ export function useOverflow(
       observer.disconnect();
       mutations.disconnect();
     };
-  }, [barElement, measure, maxVisible, moreAlways]);
+  }, [barElement, measure, maxVisible, moreAlways, hasStatus]);
 
   useLayoutEffect(() => {
     const previous = previouslyFocused.current;
@@ -97,8 +97,11 @@ export function useOverflow(
     if (menu && focusMenuEdge(menu, "first")) return;
     const more = barElement.querySelector<HTMLElement>(".metro-app-bar-more, .metro-app-bar-ellipsis");
     const next =
-      more ?? barElement.querySelector<HTMLElement>(".metro-app-bar-button:not(:disabled, [aria-disabled='true'])");
-    next?.focus({ preventScroll: true });
+      more ??
+      barElement.querySelector<HTMLElement>(
+        ":is(button, a[href]):is(.metro-app-bar-button, .metro-app-bar-nav-item):not(:disabled, [aria-disabled='true'], [inert] *)",
+      );
+    (next ?? barElement).focus({ preventScroll: true });
   }, [barElement, layout]);
 
   return layout;

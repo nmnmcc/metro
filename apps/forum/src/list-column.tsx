@@ -25,7 +25,7 @@ export interface ListColumnProps {
   readonly onDelete: (message: Message) => void;
   readonly onPointerButton: (button: number) => void;
   readonly moving: number | null;
-  readonly onFolders: () => void;
+  readonly onFolders: (() => void) | undefined;
   readonly onCompose: () => void;
 }
 
@@ -40,10 +40,10 @@ export function ListColumn(props: ListColumnProps): ReactElement {
   return (
     <section className="mail-list-column" aria-labelledby="mail-list-title">
       <header className="mail-list-header">
-        {layout !== "wide" && (
+        {props.onFolders && layout !== "wide" && (
           <RoundButton icon="back" label="Folders" className="mail-folders-button" onClick={props.onFolders} />
         )}
-        <h1 id="mail-list-title" className="mail-list-title">
+        <h1 id="mail-list-title" className="mail-list-title" data-metro-page-heading tabIndex={-1}>
           <span className="mail-list-account">{props.accountName}</span>
           <span className="mail-list-folder">{title}</span>
         </h1>

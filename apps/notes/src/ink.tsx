@@ -40,12 +40,20 @@ export interface InkLayerProps {
   readonly live: Stroke | null;
   readonly width: number;
   readonly height: number;
+  readonly fit: boolean;
 }
 
-export function InkLayer({ strokes, live, width, height }: InkLayerProps): ReactElement {
+export function InkLayer({ strokes, live, width, height, fit }: InkLayerProps): ReactElement {
   const all = live ? [...strokes, live] : strokes;
   return (
-    <svg className="page-ink" width={width} height={height} aria-hidden="true">
+    <svg
+      className="page-ink"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      data-fit={fit || undefined}
+      aria-hidden="true"
+    >
       {all.map((stroke) => (
         <path
           key={stroke.id}

@@ -99,6 +99,7 @@ function Accounts(): ReactElement {
                 <span className="people-account-detail">{connected ? "Connected" : network.description}</span>
               </span>
               <Button
+                aria-label={`${connected ? "Disconnect" : "Connect"} ${network.name}`}
                 onClick={() =>
                   updateSettings({
                     connected: connected
@@ -171,7 +172,12 @@ export function SettingsHost({ children }: { children: ReactNode }): ReactElemen
     <SettingsContext value={setOpen}>
       {children}
       {entryIds.map((id) => (
-        <SettingsPane key={id} title={titles[id]} open={open === id} onOpenChange={(next) => setOpen(next ? id : null)}>
+        <SettingsPane
+          key={id}
+          title={titles[id]}
+          open={open === id}
+          onOpenChange={(next) => setOpen((current) => (next ? id : current === id ? null : current))}
+        >
           {id === "options" && <Options />}
           {id === "accounts" && <Accounts />}
           {id === "about" && <About />}

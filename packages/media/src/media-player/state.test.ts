@@ -16,12 +16,15 @@ describe("media player state", () => {
     expect(nextMediaState("empty", "loadstart", media({ hasSource: false }))).toBe("empty");
     expect(nextMediaState("loading", "loadedmetadata", media())).toBe("paused");
     expect(nextMediaState("loading", "loadedmetadata", media({ paused: false, readyState: 2 }))).toBe("buffering");
+    expect(nextMediaState("loading", "suspend", media({ readyState: 0 }))).toBe("paused");
+    expect(nextMediaState("loading", "suspend", media({ paused: false, readyState: 0 }))).toBe("loading");
   });
 
   it("plays, buffers and pauses", () => {
     expect(nextMediaState("paused", "play", media({ readyState: 2 }))).toBe("buffering");
     expect(nextMediaState("buffering", "playing", media({ paused: false }))).toBe("playing");
-    expect(nextMediaState("playing", "waiting", media({ paused: false }))).toBe("buffering");
+    expect(nextMediaState("playing", "waiting", media({ paused: false, readyState: 2 }))).toBe("buffering");
+    expect(nextMediaState("playing", "waiting", media({ paused: false }))).toBe("playing");
     expect(nextMediaState("playing", "pause", media())).toBe("paused");
   });
 
@@ -31,11 +34,14 @@ describe("media player state", () => {
     expect(nextMediaState("error", "pause", media())).toBe("error");
     expect(nextMediaState("playing", "stop", media())).toBe("stopped");
     expect(nextMediaState("playing", "error", media())).toBe("error");
+    expect(nextMediaState("error", "stop", media())).toBe("error");
+    expect(nextMediaState("stopped", "loadedmetadata", media())).toBe("stopped");
   });
 
   it("returns to paused when seeking away from the end", () => {
     expect(nextMediaState("ended", "seeked", media())).toBe("paused");
     expect(nextMediaState("buffering", "seeked", media({ paused: false }))).toBe("playing");
+    expect(nextMediaState("buffering", "seeked", media({ paused: false, readyState: 2 }))).toBe("buffering");
   });
 
   it("hides the controls only during steady playback", () => {

@@ -17,7 +17,18 @@ export function RouteLink({ to, replace = false, onClick, children, ...props }: 
       href={routeHref(to)}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        const { target } = event.currentTarget;
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          (target && target !== "_self") ||
+          event.currentTarget.hasAttribute("download")
+        )
+          return;
         event.preventDefault();
         navigate(to, { replace });
       }}

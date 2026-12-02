@@ -22,12 +22,16 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-function Library() {
+function Library({ replaceWithMask }: { replaceWithMask: boolean }) {
   return (
     <main className="sb-metro-stack" style={{ justifyItems: "start" }}>
       <BackButton />
       <Heading>Library</Heading>
-      <RouterLink to="/album" data-metro-focus="album">
+      <RouterLink
+        to="/album"
+        {...(replaceWithMask && { replace: true, mask: { to: "/coastal-walks" } })}
+        data-metro-focus="album"
+      >
         Coastal walks
       </RouterLink>
     </main>
@@ -49,11 +53,16 @@ function Album() {
 interface DemoProps {
   initialPath?: "/" | "/album";
   onBackRequest?: () => void;
+  replaceWithMask?: boolean;
 }
 
-function createDemoRouter(initialPath: "/" | "/album", onBackRequest: (() => void) | undefined) {
+function createDemoRouter({ initialPath = "/", onBackRequest, replaceWithMask = false }: DemoProps) {
   const root = createRootRoute({ component: Frame });
-  const library = createRoute({ getParentRoute: () => root, path: "/", component: Library });
+  const library = createRoute({
+    getParentRoute: () => root,
+    path: "/",
+    component: () => <Library replaceWithMask={replaceWithMask} />,
+  });
   const album = createRoute({ getParentRoute: () => root, path: "/album", component: Album });
   const history = createMemoryHistory({ initialEntries: [initialPath] });
   if (onBackRequest) {
@@ -71,8 +80,8 @@ function createDemoRouter(initialPath: "/" | "/album", onBackRequest: (() => voi
   });
 }
 
-function Demo({ initialPath = "/", onBackRequest }: DemoProps) {
-  const [router] = useState(() => createDemoRouter(initialPath, onBackRequest));
+function Demo(props: DemoProps) {
+  const [router] = useState(() => createDemoRouter(props));
   return <RouterProvider router={router} />;
 }
 
@@ -143,5 +152,14 @@ export const DirectLink: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Browse library" }));
     await canvas.findByRole("heading", { name: "Library" });
     await expect(canvas.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  },
+};
+
+export const MaskedReplacement: Story = {
+  args: { replaceWithMask: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("link", { name: "Coastal walks" }));
+    await canvas.findByRole("heading", { name: "Coastal walks" });
+    await expect(canvas.queryByRole("button", { name: /^Back/u })).not.toBeInTheDocument();
   },
 };

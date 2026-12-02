@@ -46,13 +46,14 @@ export const Keyboard: Story = {
   play: async ({ args, canvas }) => {
     const heading = canvas.getByRole<HTMLInputElement>("slider", { name: /Harbor at dusk, 360° view/u });
     await expect(heading).toHaveAttribute("aria-valuetext", "Facing 0°");
+    await waitFor(() => expect(heading).not.toHaveAttribute("aria-disabled"));
     heading.focus();
-    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     await waitFor(() => expect(args.onValueChange).toHaveBeenCalled());
-    await waitFor(() => expect(Number(heading.value)).toBeGreaterThan(0));
-    await expect(heading.getAttribute("aria-valuetext")).toMatch(/^Facing \d+°$/u);
-    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-    await waitFor(() => expect(Number(heading.value)).toBeGreaterThan(300));
+    await waitFor(() => expect(heading.value).toBe("36"));
+    await expect(heading).toHaveAttribute("aria-valuetext", "Facing 36°");
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
+    await waitFor(() => expect(heading.value).toBe("348"));
   },
 };
 
@@ -64,8 +65,7 @@ export const Drag: Story = {
     const viewport = canvasElement.querySelector<HTMLElement>(".metro-panorama-viewer-viewport");
     if (!viewport) throw new Error("No viewport");
     await expect(canvas.queryByRole("button")).toBeNull();
-    const strip = canvasElement.querySelector<HTMLElement>(".metro-panorama-viewer-strip");
-    await waitFor(() => expect(strip?.style.translate).toBeTruthy());
+    await waitFor(() => expect(viewport).toHaveAttribute("data-ready"));
     await userEvent.pointer([
       { keys: "[MouseLeft>]", target: viewport, coords: { clientX: 400, clientY: 150 } },
       { target: viewport, coords: { clientX: 500, clientY: 150 } },
@@ -94,6 +94,7 @@ export const ControlledHeading: Story = {
   render: () => <Controlled />,
   play: async ({ canvas }) => {
     const heading = canvas.getByRole<HTMLInputElement>("slider");
+    await waitFor(() => expect(heading).not.toHaveAttribute("aria-disabled"));
     await waitFor(() => expect(heading.value).toBe("90"));
     await userEvent.click(canvas.getByRole("button", { name: "Face south" }));
     await waitFor(() => expect(heading.value).toBe("180"));
@@ -101,6 +102,18 @@ export const ControlledHeading: Story = {
     await waitFor(() =>
       expect(Number(canvas.getByRole("status", { name: "Heading" }).textContent)).toBeGreaterThan(180),
     );
+  },
+};
+
+/** A controlled heading changes only when the caller accepts the requested heading. */
+export const FixedHeading: Story = {
+  args: { value: 90 },
+  play: async ({ args, canvas }) => {
+    const heading = canvas.getByRole<HTMLInputElement>("slider");
+    await waitFor(() => expect(heading).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(canvas.getByRole("button", { name: "Look right" }));
+    await waitFor(() => expect(args.onValueChange).toHaveBeenCalledWith(138));
+    await expect(heading.value).toBe("90");
   },
 };
 
@@ -117,5 +130,23 @@ export const WrapRightToLeft: Story = {
     const start = canvas.getByRole("button", { name: "Look right" });
     await expect(start).toHaveClass("metro-panorama-viewer-look--start");
     await expect(canvas.getByRole("button", { name: "Look left" })).toHaveClass("metro-panorama-viewer-look--end");
+    const viewport = canvasElement.querySelector(".metro-panorama-viewer-viewport");
+    const strip = canvasElement.querySelector(".metro-panorama-viewer-strip");
+    if (!viewport || !strip) throw new Error("No panorama surface");
+    await waitFor(() => expect(viewport).toHaveAttribute("data-ready"));
+    const view = viewport.getBoundingClientRect();
+    const image = strip.getBoundingClientRect();
+    await expect(image.left).toBeLessThanOrEqual(view.left);
+    await expect(image.right).toBeGreaterThanOrEqual(view.right);
+  },
+};
+
+/** The viewport announces a failed image and stops offering actions on it. */
+export const Unavailable: Story = {
+  args: { src: "data:image/png,broken" },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("The panorama couldn't load."));
+    await expect(canvas.getByRole("slider")).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("button", { name: "Look right" })).toHaveAttribute("aria-disabled", "true");
   },
 };

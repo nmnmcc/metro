@@ -1,6 +1,8 @@
+import { useEvent } from "@nmnmcc/metro-core";
 import { curves, durations, groupMotion, reducedMotion, startMotion } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
-import { useLayoutEffect, useRef } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { useLayoutEffect } from "react";
 import type { RefObject } from "react";
 
 const outgoing = "::view-transition-old(metro-frame)";
@@ -82,59 +84,61 @@ function animatePage(
 
 export function usePageMotion(
   viewRef: RefObject<HTMLElement | null>,
-  pathname: string,
   platform: "desktop" | "phone",
   dir: "ltr" | "rtl",
 ): void {
-  const previous = useRef(pathname);
-  const active = useRef<{ transition: ViewTransition; controller: AbortController } | null>(null);
-  useLayoutEffect(() => {
-    if (previous.current === pathname) return;
-    previous.current = pathname;
-    const view = viewRef.current;
-    const transition = view?.ownerDocument.activeViewTransition;
-    if (active.current?.transition === transition) return;
-    active.current?.controller.abort();
-    active.current?.transition.skipTransition();
-    active.current = null;
-    if (!view || !transition) return;
-    const root = view.ownerDocument.documentElement;
-    const back = transition.types.has("metro-back");
-    if (!back && !transition.types.has("metro-forward")) return;
-
-    // The previous page has been captured. Keep the incoming page live and hit-testable.
-    transition.types.add("metro-frame-updated");
-    const controller = new AbortController();
-    const session = { transition, controller };
-    active.current = session;
-    const finish = (): void => {
-      controller.abort();
-      if (active.current === session) active.current = null;
-    };
-    void (async () => {
-      try {
-        await transition.ready;
-        if (controller.signal.aborted) return;
-        if (reducedMotion()) {
-          transition.skipTransition();
-        } else {
-          const playback = animatePage(view, root, platform === "phone", back, dir, controller.signal);
-          await playback.finished;
-        }
-        await transition.finished;
-      } catch {
-        transition.skipTransition();
-      } finally {
-        finish();
-      }
-    })();
-  }, [viewRef, pathname, platform, dir]);
-  useLayoutEffect(
-    () => () => {
-      active.current?.controller.abort();
-      active.current?.transition.skipTransition();
-      active.current = null;
-    },
-    [],
+  const router = useRouter();
+  const play = useEvent((view: HTMLElement, back: boolean, signal: AbortSignal): MotionPlayback =>
+    animatePage(view, view.ownerDocument.documentElement, platform === "phone", back, dir, signal),
   );
+  useLayoutEffect(() => {
+    let active: { transition: ViewTransition; controller: AbortController } | undefined;
+    const interrupt = (): void => {
+      active?.controller.abort();
+      active?.transition.skipTransition();
+      active = undefined;
+    };
+    const unsubscribe = router.subscribe("onRendered", ({ fromLocation, toLocation, hrefChanged, pathChanged }) => {
+      if (
+        !fromLocation ||
+        (!pathChanged && !hrefChanged && fromLocation.state["__TSR_key"] === toLocation.state["__TSR_key"])
+      )
+        return;
+      interrupt();
+      if (!pathChanged) return;
+      const view = viewRef.current;
+      const transition = view?.ownerDocument.activeViewTransition;
+      if (!view || !transition) return;
+      const back = transition.types.has("metro-back");
+      if (!back && !transition.types.has("metro-forward")) return;
+
+      // The router acknowledges the new content before the browser captures its snapshot.
+      // Keep the new Frame live, including when a fallback route shares the old match's pathname.
+      transition.types.add("metro-frame-updated");
+      const controller = new AbortController();
+      const session = { transition, controller };
+      active = session;
+      void (async () => {
+        try {
+          await transition.ready;
+          if (controller.signal.aborted) return;
+          if (reducedMotion()) {
+            transition.skipTransition();
+          } else {
+            await play(view, back, controller.signal).finished;
+          }
+          await transition.finished;
+        } catch {
+          transition.skipTransition();
+        } finally {
+          controller.abort();
+          if (active === session) active = undefined;
+        }
+      })();
+    });
+    return () => {
+      unsubscribe();
+      interrupt();
+    };
+  }, [play, router, viewRef]);
 }

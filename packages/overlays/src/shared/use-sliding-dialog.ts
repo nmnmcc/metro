@@ -47,7 +47,7 @@ export function useSlidingDialog(
     },
     onKeyDown(event) {
       modal.onKeyDown?.(event);
-      if (event.defaultPrevented || event.key !== "Escape") return;
+      if (event.defaultPrevented || event.key !== "Escape" || event.nativeEvent.isComposing) return;
       event.preventDefault();
       if (open) onDismiss();
     },

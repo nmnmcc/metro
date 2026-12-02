@@ -73,6 +73,17 @@ export type BadgeDisplay =
   | { readonly kind: "number"; readonly text: string; readonly count: number }
   | { readonly kind: "glyph"; readonly glyph: BadgeGlyph };
 
+function badgeNumberFormat(locale?: string): Intl.NumberFormat {
+  const options = { useGrouping: false };
+  try {
+    return new Intl.NumberFormat(locale === "" ? undefined : locale, options);
+  } catch (error) {
+    // HTML's lang also accepts grandfathered tags such as i-klingon, which Intl rejects.
+    if (!(error instanceof RangeError)) throw error;
+    return new Intl.NumberFormat(undefined, options);
+  }
+}
+
 /**
  * What a badge shows: counts 1–99 as-is, larger counts as "99+" (digits translated with Intl.NumberFormat); `null`
  * for no badge, or for an icon the phone does not show.
@@ -85,7 +96,7 @@ export function badgeDisplay(
   const badge = normalizeBadge(value);
   if (!badge) return null;
   if (badge.kind === "number") {
-    const format = new Intl.NumberFormat(locale === "" ? undefined : locale, { useGrouping: false });
+    const format = badgeNumberFormat(locale);
     return {
       kind: "number",
       text: badge.value > 99 ? `${format.format(99)}+` : format.format(badge.value),

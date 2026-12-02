@@ -24,6 +24,7 @@
   .metro-field-description {
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     color: var(--metro-muted);
+    overflow-wrap: anywhere;
   }
   .metro-field-error:empty {
     /* Keep the empty live region available without taking up a row. */
@@ -35,6 +36,7 @@
     gap: var(--metro-subgrid);
     font: 400 var(--metro-caption-size) / var(--metro-caption-leading) var(--metro-font);
     color: var(--metro-error);
+    overflow-wrap: anywhere;
     --metro-icon-size: var(--metro-caption-leading);
   }
 }

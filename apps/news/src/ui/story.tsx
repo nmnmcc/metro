@@ -86,25 +86,17 @@ export function Headline({ article, thumbnail = false }: { article: Article; thu
   );
 }
 
-function chunk<T>(items: readonly T[], size: number): T[][] {
-  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
-    items.slice(index * size, index * size + size),
-  );
-}
-
 interface MosaicProps {
   articles: readonly Article[];
   /** Photo tiles after the large lead tile; the rest are listed as headlines. */
   mediums?: number;
-  /** Headlines per list column in a wide view. */
-  perColumn?: number;
 }
 
 /**
  * A section's articles: a large lead tile, smaller photo tiles, then columns of text headlines. Wide views lay them
  * out in two rows that run sideways; narrow views stack them.
  */
-export function Mosaic({ articles, mediums = 2, perColumn = 4 }: MosaicProps): ReactElement {
+export function Mosaic({ articles, mediums = 2 }: MosaicProps): ReactElement {
   const leadIndex = Math.max(
     0,
     articles.findIndex((article) => article.photo !== undefined),
@@ -112,30 +104,30 @@ export function Mosaic({ articles, mediums = 2, perColumn = 4 }: MosaicProps): R
   const lead = articles[leadIndex];
   const rest = articles.filter((_, index) => index !== leadIndex);
   const tiles = rest.slice(0, mediums);
-  const lists = chunk(rest.slice(mediums), perColumn);
+  const headlines = rest.slice(mediums);
   return (
-    <ul className="news-mosaic">
-      {lead && (
-        <li className="news-mosaic-lead">
-          <StoryTile article={lead} size="large" />
-        </li>
+    <div className="news-mosaic">
+      <ul className="news-mosaic-tiles">
+        {lead && (
+          <li className="news-mosaic-lead">
+            <StoryTile article={lead} size="large" />
+          </li>
+        )}
+        {tiles.map((article) => (
+          <li key={article.id} className="news-mosaic-tile">
+            <StoryTile article={article} size="medium" />
+          </li>
+        ))}
+      </ul>
+      {headlines.length > 0 && (
+        <ul className="news-mosaic-list">
+          {headlines.map((article) => (
+            <li key={article.id}>
+              <Headline article={article} />
+            </li>
+          ))}
+        </ul>
       )}
-      {tiles.map((article) => (
-        <li key={article.id} className="news-mosaic-tile">
-          <StoryTile article={article} size="medium" />
-        </li>
-      ))}
-      {lists.map((column) => (
-        <li key={column[0]?.id} className="news-mosaic-list">
-          <ul>
-            {column.map((article) => (
-              <li key={article.id}>
-                <Headline article={article} />
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
+    </div>
   );
 }

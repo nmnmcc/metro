@@ -10,18 +10,19 @@ import {
   createSliderController,
 } from "@ui-sdk/react/slider";
 import { useEffect, useId, useRef, useState } from "react";
-import type { PointerEvent, ReactElement, ReactNode } from "react";
+import type { ComponentPropsWithRef, PointerEvent, ReactElement, ReactNode } from "react";
 
 import { tickValues } from "./ticks.js";
 
 /** Where tick marks are drawn: across the track, before it (above / start side), after it, or on both sides. */
 export type SliderTicks = "none" | "inline" | "before" | "after" | "both";
 
-export interface SliderProps {
-  id?: string;
-  /** The slider's name, above it. Without it, pass `aria-label`. */
+export interface SliderProps extends Omit<
+  ComponentPropsWithRef<"div">,
+  "children" | "dangerouslySetInnerHTML" | "defaultValue" | "dir" | "onChange" | "onSelect" | "role"
+> {
+  /** The slider's name, above it. Without it, pass `aria-label` or `aria-labelledby`. */
   label?: ReactNode;
-  "aria-label"?: string;
   value?: number;
   defaultValue?: number;
   /** Called continuously while the value changes. */
@@ -49,11 +50,12 @@ export interface SliderProps {
   formatValue?: (value: number) => string;
   disabled?: boolean;
   readOnly?: boolean;
+  /** Marks the slider required. A slider always has a value. */
+  required?: boolean;
   /** Form field name. */
   name?: string;
   /** Associates the slider with a form elsewhere in the document. */
   form?: string;
-  className?: string;
 }
 
 /** How long the value bubble stays after a keyboard change (it stays for the whole of a drag). */
@@ -70,6 +72,8 @@ export function Slider({
   id,
   label,
   "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
   value,
   defaultValue,
   onValueChange,
@@ -86,9 +90,12 @@ export function Slider({
   formatValue = String,
   disabled,
   readOnly,
+  required,
   name,
   form,
   className,
+  style,
+  ...props
 }: SliderProps): ReactElement {
   const fallbackId = useId();
   const dir = useMetroDirection();
@@ -113,6 +120,8 @@ export function Slider({
   const sides = ticks === "both" ? (["before", "after"] as const) : ticks === "none" ? [] : [ticks];
   const rootId = id ?? fallbackId;
   const labelId = `${rootId}-label`;
+  const hasLabel = typeof label !== "boolean" && (Boolean(label) || label === 0);
+  const labelledBy = ariaLabelledBy ?? (hasLabel ? labelId : undefined);
 
   const endKeyboardTip = (): void => {
     clearTimeout(tipTimer.current);
@@ -150,14 +159,16 @@ export function Slider({
 
   return (
     <SdkSlider<number>
+      {...props}
       id={rootId}
       dir={sliderDir}
       data-platform={platform}
       data-reversed={reversed || undefined}
       data-keyboard-tip={keyboardTip || reversedDrag || undefined}
       className={classes("metro-field", "metro-slider", className)}
-      aria-labelledby={label ? labelId : undefined}
-      aria-label={label ? undefined : ariaLabel}
+      {...(style !== undefined && { style })}
+      aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : ariaLabel}
       controller={controller}
       {...(value !== undefined && { value })}
       defaultValue={defaultValue ?? min}
@@ -168,6 +179,7 @@ export function Slider({
       orientation={orientation}
       {...(disabled !== undefined && { disabled })}
       {...(readOnly !== undefined && { readOnly })}
+      {...(required !== undefined && { required })}
       {...(name !== undefined && { name })}
       {...(form !== undefined && { form })}
       format={formatValue}
@@ -177,7 +189,7 @@ export function Slider({
       }}
       onValueCommit={(next) => onValueCommit?.(next)}
     >
-      {label && (
+      {hasLabel && (
         <Label htmlFor={rootId} id={labelId} dir={dir} className="metro-field-label">
           {label}
         </Label>
@@ -217,8 +229,9 @@ export function Slider({
         <SliderTrack ref={track} className="metro-slider-track">
           <SliderIndicator className="metro-slider-range" />
           <SliderThumb
-            aria-label={label ? undefined : ariaLabel}
-            aria-labelledby={label ? labelId : undefined}
+            aria-label={labelledBy ? undefined : ariaLabel}
+            aria-labelledby={labelledBy}
+            aria-describedby={ariaDescribedBy}
             className="metro-slider-thumb"
             onBlur={endKeyboardTip}
           >

@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent, ReactElement } from "react";
 
 import { AgendaDays, occurrenceTime } from "./agenda.js";
 import { colorStyle } from "./choices.js";
-import { addDays, dayKey, format, minutesIntoDay, sameDay } from "./dates.js";
+import { addDays, dayKey, format, minutesIntoDay, minutesPerDay, sameDay } from "./dates.js";
 import { availabilityLabels, occurrencesBetween, placeTimed, touchesDay } from "./events.js";
 import type { Occurrence } from "./events.js";
 import type { ViewProps } from "./view-props.js";
@@ -82,10 +82,10 @@ function HourGrid({
   occurrences: readonly Occurrence[];
 }): ReactElement {
   const scroller = useRef<HTMLDivElement>(null);
-  const [slot, setSlot] = useState<string | null>(null);
+  const [slot, setSlot] = useState<{ day: string; hour: number } | null>(null);
   const showsToday = days.some((day) => sameDay(day, today));
-  const defaultSlot = `${showsToday ? days.findIndex((day) => sameDay(day, today)) : 0}:${showsToday ? now.getHours() : 8}`;
-  const activeSlot = slot ?? defaultSlot;
+  const defaultSlot = { day: dayKey(showsToday ? today : (days[0] ?? today)), hour: showsToday ? now.getHours() : 8 };
+  const activeSlot = slot && days.some((day) => dayKey(day) === slot.day) ? slot : defaultSlot;
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -98,20 +98,22 @@ function HourGrid({
   const allDay = (day: Date): Occurrence[] =>
     occurrences.filter(
       (occurrence) =>
-        touchesDay(occurrence, day) &&
-        (occurrence.event.allDay || occurrence.end.getTime() - occurrence.start.getTime() >= 86_400_000),
+        touchesDay(occurrence, day) && (occurrence.event.allDay || occurrence.event.duration >= minutesPerDay),
     );
   const timed = (day: Date): Occurrence[] =>
     occurrences.filter(
       (occurrence) =>
-        touchesDay(occurrence, day) &&
-        !occurrence.event.allDay &&
-        occurrence.end.getTime() - occurrence.start.getTime() < 86_400_000,
+        touchesDay(occurrence, day) && !occurrence.event.allDay && occurrence.event.duration < minutesPerDay,
     );
   const hasAllDay = days.some((day) => allDay(day).length > 0);
 
   return (
-    <div className="cal-time" style={vars({ days: days.length })} data-single={days.length === 1 || undefined}>
+    <div
+      className="cal-time"
+      style={vars({ days: days.length })}
+      data-single={days.length === 1 || undefined}
+      data-all-day={hasAllDay || undefined}
+    >
       <div className="cal-time-head">
         <span className="cal-time-gutter" />
         {days.map((day) => (
@@ -164,7 +166,7 @@ function HourGrid({
             <div key={dayKey(day)} className="cal-time-column" data-today={sameDay(day, today) || undefined}>
               {hours.map((hour) => {
                 const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
-                const key = `${column}:${hour}`;
+                const date = dayKey(day);
                 return (
                   <button
                     key={hour}
@@ -172,10 +174,10 @@ function HourGrid({
                     className="cal-slot"
                     data-row={hour}
                     data-column={column}
-                    tabIndex={key === activeSlot ? 0 : -1}
+                    tabIndex={date === activeSlot.day && hour === activeSlot.hour ? 0 : -1}
                     style={vars({ "hour-index": hour })}
                     aria-label={`${format.longDate(day)}, ${format.time(start)}. Add an event`}
-                    onFocus={() => setSlot(key)}
+                    onFocus={() => setSlot({ day: date, hour })}
                     onClick={(event) => {
                       const box = event.currentTarget.getBoundingClientRect();
                       const half = event.detail > 0 && event.clientY - box.top > box.height / 2;

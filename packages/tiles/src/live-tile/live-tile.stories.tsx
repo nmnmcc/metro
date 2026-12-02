@@ -331,12 +331,19 @@ export const PrivateOnPublicSurface: Story = {
   },
 };
 
-function UpdateSurface({ scheduler }: { scheduler: ManualTileScheduler }): ReactElement {
+function UpdateSurface({ scheduler, paused }: { scheduler: ManualTileScheduler; paused?: boolean }): ReactElement {
   const queue = useTileQueue({ scheduler });
   const [publicSurface, setPublicSurface] = useState(false);
   return (
     <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
-      <LiveTile name="Messages" publicSurface={publicSurface} queue={queue.state} scheduler={scheduler} announce />
+      <LiveTile
+        name="Messages"
+        publicSurface={publicSurface}
+        queue={queue.state}
+        scheduler={scheduler}
+        paused={paused ?? false}
+        announce
+      />
       <div className="sb-metro-actions">
         <Button
           onClick={() =>
@@ -399,6 +406,54 @@ export const PhoneUpdateTransition: Story = {
       await expect(transform.m23).toBeCloseTo(-1);
       animation.finish();
     }
+  },
+};
+
+export const PausedUpdateTransition: Story = {
+  beforeEach: resetClock("paused-update"),
+  render: () => <UpdateSurface scheduler={clock("paused-update")} paused />,
+  play: async ({ canvas, userEvent }) => {
+    const tile = canvas.getByRole("button", { name: "Messages" });
+    await userEvent.click(canvas.getByRole("button", { name: "Public update" }));
+    await expect(tile).toHaveAccessibleName("Messages, Public message");
+    await expect(tile.querySelector('[data-layer="outgoing"]')).toBeNull();
+    await expect(tile.getAnimations({ subtree: true })).toHaveLength(0);
+  },
+};
+
+export const SavedQueueExpiry: Story = {
+  beforeEach: resetClock("saved-expiry"),
+  render: () => {
+    const scheduler = clock("saved-expiry");
+    return (
+      <LiveTile
+        name="Alerts"
+        scheduler={scheduler}
+        paused
+        queue={{
+          notifications: [
+            {
+              key: "weather-alert",
+              content: { medium: { layout: "body", body: "Storm warning" } },
+              expires: scheduler.now() + 1000,
+              deliveredAt: scheduler.now(),
+              private: false,
+            },
+          ],
+          scheduled: [],
+          cycle: { medium: false, wide: false, large: false },
+          enabled: true,
+        }}
+      />
+    );
+  },
+  play: async ({ canvas }) => {
+    const tile = canvas.getByRole("button", { name: "Alerts, Storm warning" });
+    await waitFor(() => expect(clock("saved-expiry").pending()).toBe(1));
+    clock("saved-expiry").advance(1000);
+    await waitFor(() => expect(tile).toHaveAccessibleName("Alerts"));
+    await expect(tile).toHaveAttribute("data-layout", "default");
+    await expect(tile).not.toHaveTextContent("Storm warning");
   },
 };
 
@@ -570,6 +625,7 @@ export const PhoneFlip: Story = {
     await waitFor(() => expect(tile).toHaveAttribute("data-side", "back"));
     await expect(tile).toHaveAccessibleName(`Mail, ${flipMessage}, Ann Lee, Green table, 5`);
     await expect(tile.querySelector(".metro-tile-face--back img")).toBeInTheDocument();
+    await expect(tile.querySelector(".metro-tile-face--back .metro-phone-tile-count")).toHaveTextContent("5");
     const message = tile.querySelector<HTMLElement>(".metro-phone-tile-back");
     const title = tile.querySelector<HTMLElement>(".metro-tile-face--back .metro-phone-tile-title");
     if (!message || !title) throw new Error("Expected the message and title on the back face.");
@@ -603,6 +659,38 @@ export const PhoneCycle: Story = {
     await waitFor(() => expect(clock("cycle").pending()).toBeGreaterThan(0));
     clock("cycle").advance(6000);
     await waitFor(() => expect(tile).toHaveAttribute("data-cycle", "1"));
+  },
+};
+
+export const PhoneMosaic: Story = {
+  args: { name: "Photos" },
+  parameters: { platform: "phone" },
+  render: (args) => {
+    const images = [20, 140, 260].map((hue) => ({ src: photo(hue) }));
+    return (
+      <div className="sb-metro-stack" style={{ justifyItems: "start" }}>
+        <LiveTile
+          {...args}
+          name="Medium mosaic"
+          size="medium"
+          content={{ medium: { layout: "image-collection", images } }}
+          paused
+        />
+        <LiveTile
+          {...args}
+          name="Wide mosaic"
+          size="wide"
+          content={{ wide: { layout: "image-collection", images } }}
+          paused
+        />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const medium = canvas.getByRole("button", { name: "Medium mosaic" });
+    const wide = canvas.getByRole("button", { name: "Wide mosaic" });
+    await expect(medium.querySelectorAll(".metro-tile-mosaic-cell")).toHaveLength(9);
+    await expect(wide.querySelectorAll(".metro-tile-mosaic-cell")).toHaveLength(18);
   },
 };
 

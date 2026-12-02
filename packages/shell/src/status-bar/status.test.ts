@@ -32,4 +32,9 @@ describe("status indicators", () => {
     expect(formatStatusTime(time, "en-US")).toBe("2:05");
     expect(formatStatusTime(time, "en-GB")).toBe("14:05");
   });
+
+  it("uses the default locale when the document language is malformed", () => {
+    const time = new Date(2026, 10, 27, 14, 5);
+    expect(formatStatusTime(time, "en_US")).toBe(formatStatusTime(time));
+  });
 });

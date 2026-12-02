@@ -1,13 +1,13 @@
-import { IconButton, Menu, MenuItem, Page, Select, TextField } from "@nmnmcc/metro";
+import { IconButton, Link, Menu, MenuItem, Page, Select, TextField } from "@nmnmcc/metro";
 import type { PopoverTriggerProps } from "@nmnmcc/metro";
-import { useEffect, useId, useState } from "react";
-import type { ReactElement, ReactNode, RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 
 import type { Address, Contact, LabeledValue } from "./data.js";
 import { accountNames, addressKinds, blankContact, emailKinds, phoneKinds } from "./data.js";
 import { useNarrow } from "./layout.js";
 import { href, useNavigation } from "./router.js";
-import { displayName, findContact, newContactId, peopleState, saveContact, usePeople } from "./store.js";
+import { findContact, newContactId, peopleState, saveContact, usePeople } from "./store.js";
 
 type OtherField = "jobTitle" | "website" | "significantOther" | "birthday" | "notes";
 type NameField = "middle" | "nickname" | "prefix" | "suffix";
@@ -29,23 +29,76 @@ const nameFields: readonly { key: NameField; label: string }[] = [
 
 const blankAddress: Address = { kind: "Home", street: "", city: "", region: "", postal: "", country: "" };
 
-function draftKey(id: string): string {
-  return `metro-people-draft-${id}`;
+function editableFields(contact: Contact) {
+  const {
+    first,
+    last,
+    middle,
+    nickname,
+    prefix,
+    suffix,
+    company,
+    jobTitle,
+    emails,
+    phones,
+    addresses,
+    website,
+    birthday,
+    significantOther,
+    notes,
+  } = contact;
+  return {
+    first,
+    last,
+    middle,
+    nickname,
+    prefix,
+    suffix,
+    company,
+    jobTitle,
+    emails,
+    phones,
+    addresses,
+    website,
+    birthday,
+    significantOther,
+    notes,
+  };
 }
 
-function readDraft(id: string): Contact | null {
+type Draft = ReturnType<typeof editableFields>;
+
+function draftKey(id: string | null): string {
+  return id === null ? "metro-people-draft/create" : `metro-people-draft/edit/${id}`;
+}
+
+function legacyDraftKey(id: string | null): string {
+  return `metro-people-draft-${id ?? "new"}`;
+}
+
+function legacyDraft(id: string | null): Partial<Contact> | undefined {
+  const raw = sessionStorage.getItem(legacyDraftKey(id));
+  if (!raw) return undefined;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- legacy drafts stored the full contact
+  const contact = JSON.parse(raw) as Partial<Contact> | null;
+  return contact?.id === (id ?? "") ? contact : undefined;
+}
+
+function readDraft(id: string | null, initial: Draft): Draft {
   try {
     const raw = sessionStorage.getItem(draftKey(id));
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the draft was written by this page
-    return raw ? { ...blankContact, ...(JSON.parse(raw) as Partial<Contact>) } : null;
+    const stored = raw ? (JSON.parse(raw) as Partial<Draft>) : legacyDraft(id);
+    return stored ? editableFields({ ...blankContact, ...initial, ...stored }) : initial;
   } catch {
-    return null;
+    return initial;
   }
 }
 
-function clearDraft(id: string): void {
+function clearDraft(id: string | null): void {
   try {
     sessionStorage.removeItem(draftKey(id));
+    if (legacyDraft(id)) sessionStorage.removeItem(legacyDraftKey(id));
   } catch {
     // Nothing to clear without storage.
   }
@@ -59,10 +112,11 @@ function options(kinds: readonly string[]): { value: string; label: string }[] {
   return kinds.map((kind) => ({ value: kind, label: kind }));
 }
 
-function hasContent(contact: Contact): boolean {
+function hasContent(contact: Draft): boolean {
   return Boolean(
     contact.first.trim() ||
     contact.last.trim() ||
+    contact.middle.trim() ||
     contact.company.trim() ||
     contact.nickname.trim() ||
     contact.emails.some((email) => email.value.trim()) ||
@@ -70,11 +124,25 @@ function hasContent(contact: Contact): boolean {
   );
 }
 
+function cleanValues(rows: readonly LabeledValue[]): LabeledValue[] {
+  return rows.flatMap(({ kind, value }) => {
+    const text = value.trim();
+    return text ? [{ kind, value: text }] : [];
+  });
+}
+
 function clean(contact: Contact): Contact {
   return {
     ...contact,
-    emails: contact.emails.filter((email) => email.value.trim()),
-    phones: contact.phones.filter((phone) => phone.value.trim()),
+    first: contact.first.trim(),
+    last: contact.last.trim(),
+    middle: contact.middle.trim(),
+    nickname: contact.nickname.trim(),
+    prefix: contact.prefix.trim(),
+    suffix: contact.suffix.trim(),
+    company: contact.company.trim(),
+    emails: cleanValues(contact.emails),
+    phones: cleanValues(contact.phones),
     addresses: contact.addresses.filter((address) =>
       [address.street, address.city, address.region, address.postal, address.country].some((value) => value.trim()),
     ),
@@ -93,9 +161,27 @@ function Group({ title, children }: { title: string; children: ReactNode }): Rea
   );
 }
 
-function AddButton({ label, onClick }: { label: string; onClick: () => void }): ReactElement {
+function focusPendingField<T extends string | number>(
+  pending: RefObject<T | null>,
+  key: T,
+  node: HTMLElement | null,
+): void {
+  if (!node || pending.current !== key) return;
+  pending.current = null;
+  node.focus();
+}
+
+function AddButton({
+  label,
+  onClick,
+  ref,
+}: {
+  label: string;
+  onClick: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}): ReactElement {
   return (
-    <button type="button" className="people-add-field" onClick={onClick}>
+    <button ref={ref} type="button" className="people-add-field" onClick={onClick}>
       <span aria-hidden="true">+</span> {label}
     </button>
   );
@@ -114,6 +200,7 @@ function ValueRows({
   values: readonly LabeledValue[];
   onChange: (values: LabeledValue[]) => void;
 }): ReactElement {
+  const focusRow = useRef<number | null>(null);
   const rows = values.length > 0 ? values : [{ kind: kinds[0] ?? "Other", value: "" }];
   const set = (index: number, change: Partial<LabeledValue>): void =>
     onChange(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
@@ -129,6 +216,7 @@ function ValueRows({
             onValueChange={(kind) => set(index, { kind: kind ?? row.kind })}
           />
           <TextField
+            ref={(node) => focusPendingField(focusRow, index, node)}
             aria-label={`${title} ${index + 1}`}
             type={type}
             autoComplete={type === "email" ? "email" : "tel"}
@@ -139,12 +227,21 @@ function ValueRows({
             <IconButton
               icon="close"
               label={`Remove ${title.toLowerCase()} ${index + 1}`}
-              onClick={() => onChange(rows.filter((_, at) => at !== index))}
+              onClick={() => {
+                focusRow.current = Math.min(index, rows.length - 2);
+                onChange(rows.filter((_, at) => at !== index));
+              }}
             />
           )}
         </div>
       ))}
-      <AddButton label={title} onClick={() => onChange([...rows, { kind: nextKind(kinds, rows), value: "" }])} />
+      <AddButton
+        label={title}
+        onClick={() => {
+          focusRow.current = rows.length;
+          onChange([...rows, { kind: nextKind(kinds, rows), value: "" }]);
+        }}
+      />
     </Group>
   );
 }
@@ -156,6 +253,7 @@ function AddressRows({
   values: readonly Address[];
   onChange: (values: Address[]) => void;
 }): ReactElement {
+  const focusRow = useRef<number | null>(null);
   const set = (index: number, change: Partial<Address>): void =>
     onChange(values.map((row, at) => (at === index ? { ...row, ...change } : row)));
   return (
@@ -174,10 +272,14 @@ function AddressRows({
             <IconButton
               icon="close"
               label={`Remove address ${index + 1}`}
-              onClick={() => onChange(values.filter((_, at) => at !== index))}
+              onClick={() => {
+                focusRow.current = Math.min(index, values.length - 2);
+                onChange(values.filter((_, at) => at !== index));
+              }}
             />
           </div>
           <TextField
+            ref={(node) => focusPendingField(focusRow, index, node)}
             label="Street"
             multiline
             rows={2}
@@ -205,10 +307,12 @@ function AddressRows({
         </fieldset>
       ))}
       <AddButton
+        ref={(node) => focusPendingField(focusRow, -1, node)}
         label="Address"
-        onClick={() =>
-          onChange([...values, { ...blankAddress, kind: nextKind(addressKinds, values), country: "United States" }])
-        }
+        onClick={() => {
+          focusRow.current = values.length;
+          onChange([...values, { ...blankAddress, kind: nextKind(addressKinds, values) }]);
+        }}
       />
     </Group>
   );
@@ -227,50 +331,67 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
   const navigation = useNavigation();
   const narrow = useNarrow();
   const existing = id === null ? undefined : findContact(people, id);
-  const storageId = id ?? "new";
-  const [draft, setDraft] = useState<Contact>(() => readDraft(storageId) ?? existing ?? blankContact);
+  const missing = id !== null && !existing;
+  const destination = id === null ? href.home : id === "me" ? href.me : href.contact(id);
+  const [initial] = useState(() => editableFields(existing ?? blankContact));
+  const [draft, setDraft] = useState(() => readDraft(id, initial));
   const [shownName, setShownName] = useState(() => nameFields.some((field) => draft[field.key]));
   const [shownOther, setShownOther] = useState<readonly OtherField[]>(() =>
     otherFields.filter((field) => draft[field.key]).map((field) => field.key),
   );
+  const focusField = useRef<NameField | OtherField | null>(null);
 
   useEffect(() => {
+    if (missing) return;
+    const serialized = JSON.stringify(draft);
+    if (serialized === JSON.stringify(initial)) {
+      clearDraft(id);
+      return;
+    }
     try {
-      sessionStorage.setItem(draftKey(storageId), JSON.stringify(draft));
+      sessionStorage.setItem(draftKey(id), serialized);
     } catch {
       // Drafts are a convenience; editing works without storage.
     }
-  }, [draft, storageId]);
+  }, [draft, id, initial, missing]);
 
-  const set = <K extends keyof Contact>(key: K, value: Contact[K]): void =>
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]): void =>
     setDraft((current) => ({ ...current, [key]: value }));
   const canSave = hasContent(draft);
   const title = id === null ? "New contact" : "Edit contact info";
   const editable = existing?.account !== undefined && existing.account !== "mailbox" ? existing.account : null;
 
   const cancel = (): void => {
-    clearDraft(storageId);
-    navigation.back();
+    clearDraft(id);
+    if (navigation.canGoBack) navigation.back();
+    else navigation.navigate(destination, { replace: true });
   };
   const save = (): void => {
     if (!canSave) return;
-    const cleaned = clean(draft);
-    const contact = id === null ? { ...cleaned, id: newContactId(peopleState(), cleaned) } : cleaned;
+    const current = peopleState();
+    const latest = id === null ? blankContact : findContact(current, id);
+    if (!latest) return;
+    const cleaned = clean({ ...latest, ...draft });
+    const contact = id === null ? { ...cleaned, id: newContactId(current, cleaned) } : cleaned;
     saveContact(contact);
-    clearDraft(storageId);
-    navigation.navigate(contact.id === "me" ? href.me : href.contact(contact.id), { replace: true });
+    clearDraft(id);
+    if (id === null) navigation.navigate(href.contact(contact.id), { replace: true });
+    else navigation.returnTo(destination);
   };
 
-  if (id !== null && !existing) {
+  if (missing) {
     return (
       <Page
         ref={pageRef}
         className="people-page"
         title="Contact not found"
         animate={false}
-        back={{ label: "Back", onBack: navigation.back }}
+        back={navigation.canGoBack ? { label: "Back", onBack: navigation.back } : undefined}
       >
-        <p className="people-empty">This contact may have been deleted.</p>
+        <div className="people-empty">
+          <p>This contact may have been deleted.</p>
+          <Link href={href.home}>Go to People</Link>
+        </div>
       </Page>
     );
   }
@@ -297,10 +418,7 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
         aria-label={title}
         onSubmit={(event) => {
           event.preventDefault();
-          if (event.currentTarget.reportValidity()) save();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && event.target instanceof HTMLInputElement) cancel();
+          save();
         }}
       >
         <div className="people-form-column">
@@ -308,18 +426,27 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
             {id === null ? (
               <Select
                 aria-label="Account"
-                options={[{ value: "mailbox", label: `${accountNames.mailbox} (${people.me.emails[0]?.value ?? ""})` }]}
-                value={draft.account}
-                onValueChange={() => set("account", "mailbox")}
+                options={[
+                  {
+                    value: "mailbox",
+                    label: [accountNames.mailbox, people.me.emails[0]?.value].filter(Boolean).join(" · "),
+                  },
+                ]}
+                value="mailbox"
               />
             ) : (
               <p className="people-form-static">
-                {accountNames[draft.account]}
+                {accountNames[existing?.account ?? "mailbox"]}
                 {editable && <span className="people-muted"> · Changes are saved in People only</span>}
               </p>
             )}
           </Group>
           <Group title="Name">
+            {!canSave && (
+              <p className="people-form-static people-muted">
+                Enter a name, company, email address or phone number to save.
+              </p>
+            )}
             <TextField
               label="First name"
               autoComplete="given-name"
@@ -336,13 +463,20 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
               nameFields.map((field) => (
                 <TextField
                   key={field.key}
+                  ref={(node) => focusPendingField(focusField, field.key, node)}
                   label={field.label}
                   value={draft[field.key]}
                   onValueChange={(value) => set(field.key, value)}
                 />
               ))
             ) : (
-              <AddButton label="Name details" onClick={() => setShownName(true)} />
+              <AddButton
+                label="Name details"
+                onClick={() => {
+                  focusField.current = nameFields[0]?.key ?? null;
+                  setShownName(true);
+                }}
+              />
             )}
           </Group>
           <Group title="Company">
@@ -378,6 +512,7 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
               .map((field) => (
                 <TextField
                   key={field.key}
+                  ref={(node) => focusPendingField(focusField, field.key, node)}
                   label={field.label}
                   multiline={field.key === "notes"}
                   rows={field.key === "notes" ? 4 : 1}
@@ -391,7 +526,13 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
                 {otherFields
                   .filter((field) => !shownOther.includes(field.key))
                   .map((field) => (
-                    <MenuItem key={field.key} onClick={() => setShownOther((current) => [...current, field.key])}>
+                    <MenuItem
+                      key={field.key}
+                      onClick={() => {
+                        focusField.current = field.key;
+                        setShownOther((current) => [...current, field.key]);
+                      }}
+                    >
                       {field.label}
                     </MenuItem>
                   ))}
@@ -400,11 +541,6 @@ export function EditPage({ id, pageRef }: { id: string | null; pageRef: RefObjec
           </Group>
         </div>
       </form>
-      <p className="people-visually-hidden" aria-live="polite">
-        {canSave
-          ? ""
-          : `Enter a name, email address or phone number to save ${existing ? displayName(existing) : "this contact"}.`}
-      </p>
     </Page>
   );
 }

@@ -60,15 +60,17 @@
     transform-origin: top;
   }
   .metro-context-menu[data-platform="phone"] .metro-menu-item {
-    padding: calc(10 * var(--metro-wp)) calc(25 * var(--metro-wp));
+    --metro-menu-item-padding-inline: calc(25 * var(--metro-wp));
+    padding: calc(10 * var(--metro-wp)) var(--metro-menu-item-padding-inline);
     font: 350 calc(32 * var(--metro-wp)) / calc(40 * var(--metro-wp)) var(--metro-font-semilight);
     white-space: normal;
     overflow-wrap: anywhere;
-    /* Touch feedback: the item presses in slightly, like every Metro target. */
-    scale: var(--metro-press-scale, 1);
   }
-  .metro-context-menu[data-platform="phone"] .metro-menu-item:active:not([aria-disabled="true"]) {
-    --metro-press-scale: 0.975;
+  @media (prefers-reduced-motion: no-preference) {
+    .metro-context-menu[data-platform="phone"]
+      .metro-menu-item:active:is(:hover, :focus-visible):not([aria-disabled="true"]) {
+      scale: 0.975;
+    }
   }
   .metro-context-menu[data-platform="phone"] .metro-menu-separator {
     margin-inline: calc(25 * var(--metro-wp));

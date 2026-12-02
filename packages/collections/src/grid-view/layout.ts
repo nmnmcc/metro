@@ -1,3 +1,4 @@
+import type { GridPositionRef } from "../shared/hooks.js";
 import type { Cell } from "../shared/navigation.js";
 import type { ItemGroup, ListViewCommonProps } from "../shared/types.js";
 
@@ -19,7 +20,7 @@ export interface GridViewProps<T> extends ListViewCommonProps<T> {
 }
 
 /** Props of the desktop and phone layouts, which always receive controlled selection. */
-export type GridLayoutProps<T> = Omit<GridViewProps<T>, "defaultSelectedKeys">;
+export type GridLayoutProps<T> = Omit<GridViewProps<T>, "defaultSelectedKeys"> & { gridPosition: GridPositionRef };
 
 export interface GridGroupLayout {
   /** Index of the group's first column across the whole grid. */

@@ -19,10 +19,12 @@ describe("ratingFromPoint", () => {
     expect(ratingFromPoint(150, 0, 100, 5, false, 0)).toBe(5);
   });
   it("clears before the first star only when clearing is enabled", () => {
+    expect(ratingFromPoint(0, 0, 100, 5, false, 0)).toBe(1);
     expect(ratingFromPoint(-5, 0, 100, 5, false, 0)).toBe(0);
     expect(ratingFromPoint(-5, 0, 100, 5, false, 1)).toBe(1);
   });
   it("mirrors in right-to-left layouts", () => {
+    expect(ratingFromPoint(100, 0, 100, 5, true, 0)).toBe(1);
     expect(ratingFromPoint(95, 0, 100, 5, true, 0)).toBe(1);
     expect(ratingFromPoint(5, 0, 100, 5, true, 0)).toBe(5);
     expect(ratingFromPoint(105, 0, 100, 5, true, 0)).toBe(0);

@@ -48,8 +48,9 @@ export function usePageSubject(subject: PageSubject | null): void {
   }, [key, setSubject]);
 }
 
-function selectionSize(selection: Selection | null): number {
-  return selection ? selection.trackIds.length + (selection.playlistIds?.length ?? 0) : 0;
+export function selectionSize(selection: Selection | null): number {
+  if (!selection) return 0;
+  return (selection.albumIds ?? selection.playlistIds ?? selection.playlist?.keys ?? selection.trackIds).length;
 }
 
 /** Publishes the page's selection; the app bar opens with selection commands while it has items. */

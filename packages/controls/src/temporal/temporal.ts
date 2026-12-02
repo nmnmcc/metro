@@ -20,7 +20,8 @@ export function plainTimeFromDate(date: Date): Temporal.PlainTime {
 
 /** A local `Date` at `date` and `time`; midnight when `time` is missing. */
 export function dateFromPlain(date: Temporal.PlainDate, time?: Temporal.PlainTime | null): Date {
-  return new Date(date.year, date.month - 1, date.day, time?.hour ?? 0, time?.minute ?? 0, time?.second ?? 0);
+  const local = date.toPlainDateTime(time ?? undefined).toZonedDateTime(Temporal.Now.timeZoneId());
+  return new Date(local.epochMilliseconds);
 }
 
 /** Today's date in the local time zone. */

@@ -19,15 +19,18 @@
   }
 
   /* Items: semibold 14.667 px labels, padding 10 / 20 / 12 px, at least a 48 px input area. */
-  .metro-menu-item {
+  .metro-menu-item:where(:not([hidden])) {
     display: flex;
+  }
+  .metro-menu-item {
+    --metro-menu-item-padding-inline: 20px;
     flex-shrink: 0;
     align-items: center;
     gap: 10px;
     inline-size: 100%;
     min-block-size: var(--metro-target);
     margin: 0;
-    padding: 10px 20px 12px;
+    padding: 10px var(--metro-menu-item-padding-inline) 12px;
     border: 0;
     border-radius: 0;
     color: inherit;
@@ -64,8 +67,9 @@
   .metro-menu-item--checkbox[aria-checked="true"] .metro-menu-item-check {
     visibility: visible;
   }
-  .metro-menu:has(.metro-menu-item--checkbox) .metro-menu-item:not(.metro-menu-item--checkbox) {
-    padding-inline-start: calc(20px + 16px + 10px);
+  :is(.metro-menu, .metro-context-menu):has(.metro-menu-item--checkbox)
+    .metro-menu-item:not(.metro-menu-item--checkbox) {
+    padding-inline-start: calc(var(--metro-menu-item-padding-inline) + 16px + 10px);
   }
 
   /* Separator: a 1 px rule with 9 / 20 / 10 px around it. */

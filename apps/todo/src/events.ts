@@ -6,6 +6,7 @@ import {
   daysBetween,
   isWeekday,
   localeFirstDay,
+  minutesIntoDay,
   minutesPerDay,
   parseLocalIso,
   startOfDay,
@@ -534,21 +535,34 @@ function firstIndexNear(origin: Date, recurrence: Recurrence, from: Date): numbe
   }
 }
 
+function allDayLength(duration: number): number {
+  return Math.max(1, Math.round(duration / minutesPerDay));
+}
+
+function occurrenceEnd(event: CalendarEvent, start: Date, minimumMinutes: number): Date {
+  return event.allDay
+    ? startOfDay(addDays(start, allDayLength(event.duration)))
+    : addMinutes(start, Math.max(event.duration, minimumMinutes));
+}
+
 /** Starts of an event that overlap `[from, to)`. */
 export function startsBetween(event: CalendarEvent, from: Date, to: Date): Date[] {
   const origin = parseLocalIso(event.start);
-  if (!origin) return [];
-  const length = event.duration;
+  if (!origin || from >= to) return [];
   if (event.recurrence === "none") {
-    return origin < to && addMinutes(origin, Math.max(length, 1)) > from ? [origin] : [];
+    return origin < to && occurrenceEnd(event, origin, 1) > from ? [origin] : [];
   }
   const starts: Date[] = [];
-  const firstIndex = firstIndexNear(origin, event.recurrence, addMinutes(from, -Math.max(length, 1)));
+  const lookback = event.allDay
+    ? addDays(from, -allDayLength(event.duration))
+    : addMinutes(from, -Math.max(event.duration, 1));
+  const firstIndex = firstIndexNear(origin, event.recurrence, lookback);
   for (let index = firstIndex; index < firstIndex + 1000; index += 1) {
-    const start = stepOccurrence(origin, event.recurrence, index);
+    const next = stepOccurrence(origin, event.recurrence, index);
+    const start = event.allDay ? startOfDay(next) : next;
     if (start >= to) break;
     if (event.recurrence === "weekdays" && (start.getDay() === 0 || start.getDay() === 6)) continue;
-    if (addMinutes(start, Math.max(length, 1)) > from) starts.push(start);
+    if (occurrenceEnd(event, start, 1) > from) starts.push(start);
   }
   return starts;
 }
@@ -566,7 +580,7 @@ export function occurrencesBetween(data: CalendarData, from: Date, to: Date): Oc
         event,
         calendar,
         start,
-        end: addMinutes(start, event.duration),
+        end: occurrenceEnd(event, start, 0),
       });
     }
   }
@@ -603,11 +617,12 @@ export interface PlacedOccurrence {
 /** Lays out timed occurrences of one day side by side where they overlap. Values are minutes into the day. */
 export function placeTimed(occurrences: readonly Occurrence[], day: Date): PlacedOccurrence[] {
   const from = startOfDay(day);
+  const to = addDays(from, 1);
   const items = occurrences
     .map((occurrence) => {
-      const top = Math.max(0, (occurrence.start.getTime() - from.getTime()) / 60_000);
-      const end = Math.min(minutesPerDay, (occurrence.end.getTime() - from.getTime()) / 60_000);
-      return { occurrence, top, bottom: Math.max(end, top + 30), column: 0, columns: 1 };
+      const top = occurrence.start < from ? 0 : minutesIntoDay(occurrence.start);
+      const end = occurrence.end >= to ? minutesPerDay : minutesIntoDay(occurrence.end);
+      return { occurrence, top, bottom: Math.min(minutesPerDay, Math.max(end, top + 30)), column: 0, columns: 1 };
     })
     .toSorted((first, second) => first.top - second.top || second.bottom - first.bottom);
   let cluster: typeof items = [];

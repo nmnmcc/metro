@@ -65,11 +65,12 @@ export function Menu({
   });
   const { setOpen } = popover;
   const close = useCallback(() => setOpen(false), [setOpen]);
-  const keyboard = useMenuKeyboard(close, source);
+  const keyboard = useMenuKeyboard(close, source, popover.element);
   const mergedRef = useMemo(() => mergeRefs(ref, popover.ref), [ref, popover.ref]);
   const context = useMemo(() => ({ close }), [close]);
 
   const openFromKeyboard = useEvent((event: KeyboardEvent<HTMLElement>): void => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const nextEdge = event.key === "ArrowUp" ? "last" : "first";
@@ -94,7 +95,7 @@ export function Menu({
       })}
       <PopupPortal>
         <div
-          aria-labelledby={triggerId}
+          aria-labelledby={props["aria-label"] ? undefined : triggerId}
           aria-orientation="vertical"
           tabIndex={-1}
           {...props}

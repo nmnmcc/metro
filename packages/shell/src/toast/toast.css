@@ -15,6 +15,7 @@
     display: none;
     flex-direction: column;
     gap: 0.625rem;
+    pointer-events: none;
   }
   .metro-toast-region:popover-open {
     display: flex;
@@ -37,6 +38,7 @@
     border: var(--metro-border-width) solid var(--metro-accent);
     touch-action: pan-y;
     user-select: none;
+    pointer-events: auto;
     opacity: 1;
   }
   .metro-toast[data-phase="leaving"] {
@@ -153,6 +155,9 @@
   @media (forced-colors: active) {
     .metro-toast {
       border-color: CanvasText;
+    }
+    .metro-toast-region[data-platform="phone"] .metro-toast {
+      border-block-end: var(--metro-border-width) solid CanvasText;
     }
   }
 }

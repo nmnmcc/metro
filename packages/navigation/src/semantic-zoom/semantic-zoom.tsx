@@ -1,7 +1,6 @@
 import { Button, Text } from "@nmnmcc/metro-controls";
 import {
   Icon,
-  activePan,
   byMarker,
   classes,
   focusFirst,
@@ -9,7 +8,6 @@ import {
   useControllableState,
   useEvent,
   useMetroPlatform,
-  visibleAnchor,
 } from "@nmnmcc/metro-core";
 import { durations, reducedMotion, startMotion, useFadePresence } from "@nmnmcc/metro-motion";
 import type { MotionPlayback } from "@nmnmcc/metro-motion";
@@ -105,6 +103,37 @@ function anchorsOf(element: HTMLElement): string[] {
   return [metroAnchor, metroGroupAnchor].filter((id): id is string => Boolean(id));
 }
 
+type Bounds = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+
+function clippingBounds(view: HTMLElement): (element: HTMLElement | null) => Bounds {
+  const viewport = view.ownerDocument.documentElement;
+  const screen = { left: 0, right: viewport.clientWidth, top: 0, bottom: viewport.clientHeight };
+  const cache = new Map<HTMLElement, Bounds>();
+  const boundsFor = (element: HTMLElement | null): Bounds => {
+    if (!element || element === viewport) return screen;
+    const saved = cache.get(element);
+    if (saved) return saved;
+    const parent = boundsFor(element.parentElement);
+    const { overflowX, overflowY } = getComputedStyle(element);
+    if (overflowX === "visible" && overflowY === "visible") {
+      cache.set(element, parent);
+      return parent;
+    }
+    const rect = element.getBoundingClientRect();
+    const left = rect.left + element.clientLeft;
+    const top = rect.top + element.clientTop;
+    const visible = {
+      left: overflowX === "visible" ? parent.left : Math.max(parent.left, left),
+      right: overflowX === "visible" ? parent.right : Math.min(parent.right, left + element.clientWidth),
+      top: overflowY === "visible" ? parent.top : Math.max(parent.top, top),
+      bottom: overflowY === "visible" ? parent.bottom : Math.min(parent.bottom, top + element.clientHeight),
+    };
+    cache.set(element, visible);
+    return visible;
+  };
+  return boundsFor;
+}
+
 /**
  * The anchor to keep across the switch. Items often carry their own `data-metro-anchor` for view restore, so walk
  * out from the focused or pointed element to the first anchor the other view also has (its group). Items in a flat
@@ -128,19 +157,36 @@ function currentAnchor(
     const id = match(anchor);
     if (id) return id;
   }
-  const pan = activePan(view);
-  const viewport = pan?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-  const axis = pan ? "horizontal" : "vertical";
-  if (!known) return visibleAnchor(pan ?? view, viewport, axis)?.dataset["metroAnchor"] ?? null;
-  const visible = Array.from((pan ?? view).querySelectorAll<HTMLElement>(ANCHORED)).find((element) => {
-    if (!match(element)) return false;
+  const clip = clippingBounds(view);
+  for (const element of view.querySelectorAll<HTMLElement>(ANCHORED)) {
+    const id = match(element);
+    if (!id) continue;
     const bounds = element.getBoundingClientRect();
-    if (bounds.width === 0 || bounds.height === 0) return false;
-    return axis === "horizontal"
-      ? bounds.right > viewport.left && bounds.left < viewport.right
-      : bounds.bottom > viewport.top && bounds.top < viewport.bottom;
-  });
-  return visible ? match(visible) : null;
+    const visible = clip(element.parentElement);
+    if (
+      Math.min(bounds.right, visible.right) > Math.max(bounds.left, visible.left) &&
+      Math.min(bounds.bottom, visible.bottom) > Math.max(bounds.top, visible.top)
+    )
+      return id;
+  }
+  return null;
+}
+
+function focusAnchor(anchor: HTMLElement): void {
+  focusFirst(anchor);
+  if (!anchor.contains(anchor.ownerDocument.activeElement) && !anchor.matches(":disabled")) {
+    const heading = anchor.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6");
+    const target = heading ?? anchor;
+    if (!target.hasAttribute("tabindex")) {
+      target.tabIndex = -1;
+      target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+    }
+    target.focus({ preventScroll: true });
+  }
+  const focused = anchor.ownerDocument.activeElement;
+  if (focused instanceof HTMLElement && anchor.contains(focused)) {
+    focused.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }
 }
 
 /**
@@ -249,9 +295,9 @@ export function SemanticZoom({
     // Keep the outgoing DOM active through the commit so a controlled change can read its anchor and focus.
     if (incoming) incoming.inert = false;
     if (outgoing) outgoing.inert = true;
-    if (target) target.scrollIntoView({ block: "nearest", inline: "start" });
+    target?.scrollIntoView({ block: "nearest", inline: "start", behavior: "instant" });
     if (restoreFocus) {
-      focusFirst(target);
+      if (target) focusAnchor(target);
       if (!incoming?.contains(incoming.ownerDocument.activeElement)) {
         (toggle.current ?? root.current)?.focus({ preventScroll: true });
       }
@@ -323,7 +369,7 @@ export function SemanticZoom({
     const element = root.current;
     if (!element || locked) return;
     const wheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey || event.deltaY === 0) return;
+      if (event.defaultPrevented || !event.ctrlKey || event.deltaY === 0) return;
       event.preventDefault();
       change(event.deltaY > 0, { x: event.clientX, y: event.clientY });
     };
@@ -412,7 +458,12 @@ export function SemanticZoom({
     <PanRegion label={label} orientation={axis === "responsive" ? "responsive" : "vertical"}>
       <div className="metro-semantic-zoom-groups">
         {groups.map((group) => (
-          <Button key={group.id} data-metro-anchor={group.id} className="metro-semantic-zoom-group">
+          <Button
+            key={group.id}
+            data-metro-anchor={group.id}
+            className="metro-semantic-zoom-group"
+            aria-disabled={locked || undefined}
+          >
             <Text textStyle="subtitle">{group.label}</Text>
             {group.summary}
           </Button>

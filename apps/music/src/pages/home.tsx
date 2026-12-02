@@ -43,7 +43,9 @@ function NowPlayingGroup(): ReactElement {
   const toggleTilt = useTilt<HTMLButtonElement>();
   const nextTilt = useTilt<HTMLButtonElement>();
   const owned = collectionAlbums(library);
-  const { current } = player;
+  const { current, pending, playing } = player;
+  const canPause = playing || pending;
+  const libraryIds = collectionTracks(library).map((track) => track.id);
   const upNext = player.queue.slice(player.position + 1, player.position + 4);
   return (
     <div className="music-now-group">
@@ -56,7 +58,7 @@ function NowPlayingGroup(): ReactElement {
         <span className="music-tile-band">
           <span className="music-tile-kicker">
             {current && <NowPlayingMark playing={player.playing} />}
-            {current ? (player.playing ? "now playing" : "paused") : "nothing playing"}
+            {current ? (pending ? "getting ready" : playing ? "now playing" : "paused") : "nothing playing"}
           </span>
           <span className="music-tile-title">{current?.title ?? "Pick something to play"}</span>
           <span className="music-tile-subtitle">{current ? artistOf(current).name : "Your music is ready"}</span>
@@ -75,13 +77,8 @@ function NowPlayingGroup(): ReactElement {
         ref={allTilt}
         type="button"
         className="music-tile music-action-tile music-action-tile--accent"
-        onClick={() =>
-          player.play(
-            collectionTracks(library).map((track) => track.id),
-            0,
-            { shuffle: true },
-          )
-        }
+        disabled={libraryIds.length === 0}
+        onClick={() => player.play(libraryIds, undefined, { shuffle: true })}
       >
         <Icon name="shuffle" />
         <span className="music-tile-title">play all music</span>
@@ -90,17 +87,18 @@ function NowPlayingGroup(): ReactElement {
         ref={toggleTilt}
         type="button"
         className="music-tile music-action-tile"
-        aria-label={player.playing ? "Pause" : "Play"}
+        aria-label={canPause ? "Pause" : "Play"}
+        disabled={!current}
         onClick={player.toggle}
       >
-        <Icon name={player.playing ? "pause" : "play"} />
+        <Icon name={canPause ? "pause" : "play"} />
       </button>
       <button
         ref={nextTilt}
         type="button"
         className="music-tile music-action-tile"
         aria-label="Next song"
-        disabled={player.position >= player.queue.length - 1 && player.repeat === "off"}
+        disabled={!current || (player.position >= player.queue.length - 1 && player.repeat === "off")}
         onClick={player.next}
       >
         <Icon name="skip-forward" />

@@ -43,7 +43,7 @@
     block-size: fit-content;
   }
   .metro-dialog[data-platform="desktop"] .metro-dialog-column {
-    inline-size: min(100% - 2 * var(--metro-grid), 42.5rem);
+    inline-size: min(100% - 2 * min(var(--metro-grid), 12.5%), 42.5rem);
     margin-inline: auto;
     padding-block: 1.25rem;
   }
@@ -62,7 +62,8 @@
     margin-block-start: var(--metro-grid);
   }
   .metro-dialog[data-platform="desktop"] .metro-dialog-action {
-    min-inline-size: 7.5rem;
+    min-inline-size: min(100%, 7.5rem);
+    max-inline-size: 100%;
   }
 
   /*
@@ -86,9 +87,13 @@
     font: 350 calc(22.667 * var(--metro-wp)) / calc(30 * var(--metro-wp)) var(--metro-font-semilight);
   }
   .metro-dialog[data-platform="phone"] .metro-dialog-actions {
+    --metro-dialog-action-gap: max(var(--metro-target-gap), 24 * var(--metro-wp));
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: calc(24 * var(--metro-wp));
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, max(var(--metro-target), (100% - var(--metro-dialog-action-gap)) / 2)), 1fr)
+    );
+    gap: var(--metro-dialog-action-gap);
     margin-block-start: calc(18 * var(--metro-wp));
     padding-inline: calc(24 * var(--metro-wp));
   }
@@ -100,5 +105,11 @@
   }
   .metro-dialog[data-platform="phone"] .metro-dialog-action:disabled {
     border-color: var(--metro-disabled);
+  }
+
+  @media (forced-colors: active) {
+    .metro-dialog {
+      border-block: var(--metro-border-width) solid CanvasText;
+    }
   }
 }

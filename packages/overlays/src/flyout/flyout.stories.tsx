@@ -172,6 +172,32 @@ export const Confirmation: Story = {
   },
 };
 
+/** Moving focus into the flyout skips unavailable controls. */
+export const FirstAvailableAction: Story = {
+  args: {
+    children: (
+      <>
+        <div hidden>
+          <Button>Hidden action</Button>
+        </div>
+        <fieldset disabled>
+          <Button>Disabled action</Button>
+        </fieldset>
+        <Button>Keep album</Button>
+      </>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Delete album" });
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    const action = await canvas.findByRole("button", { name: "Keep album" });
+    await waitFor(() => expect(action).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
 /** Clicks the page with real (trusted) input, which native light dismiss requires. Unavailable outside the test runner. */
 async function clickPage(element: Element): Promise<boolean> {
   const browser = await import("vitest/browser").catch(() => null);
@@ -413,5 +439,43 @@ export const Anchor: Story = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(flyout).not.toBeVisible());
     await waitFor(() => expect(day).toHaveFocus());
+  },
+};
+
+/** Removing one flyout preserves the anchor used by a second flyout. */
+export const SharedAnchor: Story = {
+  render: function SharedAnchorFlyouts(args) {
+    const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+    const [showFirst, setShowFirst] = useState(true);
+    const [showSecond, setShowSecond] = useState(true);
+    return (
+      <div className="sb-metro-stack">
+        <Button ref={setAnchor} style={{ anchorName: "--shared-anchor" }}>
+          Shared anchor
+        </Button>
+        <Button onClick={() => setShowFirst(false)}>Remove first flyout</Button>
+        <Button onClick={() => setShowSecond(false)}>Remove second flyout</Button>
+        {showFirst && <Flyout {...args} anchor={anchor} title="First flyout" trigger={<Button>Open first</Button>} />}
+        {showSecond && (
+          <Flyout {...args} anchor={anchor} title="Second flyout" trigger={<Button>Open second</Button>} />
+        )}
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const anchor = canvas.getByRole("button", { name: "Shared anchor" });
+    const names = (): string[] =>
+      getComputedStyle(anchor)
+        .getPropertyValue("anchor-name")
+        .split(/\s*,\s*/u);
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove first flyout" }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    await userEvent.click(canvas.getByRole("button", { name: "Open second" }));
+    const flyout = await canvas.findByRole("dialog", { name: "Second flyout" });
+    expect(names()).toContain(getComputedStyle(flyout).getPropertyValue("position-anchor"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Remove second flyout" }));
+    await waitFor(() => expect(names()).toEqual(["--shared-anchor"]));
   },
 };

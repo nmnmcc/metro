@@ -10,39 +10,49 @@ import { useNarrow } from "./layout.js";
 import { href, useNavigation } from "./router.js";
 import { displayName, findContact, usePeople } from "./store.js";
 
+function revealNotification(link: HTMLAnchorElement): void {
+  const list = link.closest("ul");
+  if (!list || list.clientHeight >= list.scrollHeight) return;
+  const { top, bottom } = link.getBoundingClientRect();
+  const viewport = list.getBoundingClientRect();
+  if (top < viewport.top) list.scrollTop += top - viewport.top;
+  else if (bottom > viewport.bottom) list.scrollTop += bottom - viewport.bottom;
+}
+
 function Notifications(): ReactElement {
   const people = usePeople();
-  const items = notifications.filter((item) => people.settings.connected.includes(item.network));
+  const items = notifications.flatMap((item) => {
+    if (!people.settings.connected.includes(item.network)) return [];
+    const actor = findContact(people, item.actor);
+    return actor ? [{ item, actor }] : [];
+  });
   return (
     <HubSection header="Notifications" value="notifications" className="people-notifications">
       {items.length > 0 ? (
         <ul className="people-notification-list">
-          {items.map((item) => {
-            const actor = findContact(people, item.actor);
-            if (!actor) return null;
-            return (
-              <li key={item.id}>
-                <a
-                  className="people-notification"
-                  href={href.contact(actor.id)}
-                  data-metro-focus={`notification-${item.id}`}
-                >
-                  <Portrait contact={actor} size={60} />
-                  <span className="people-notification-text">
-                    <span>
-                      <strong>{displayName(actor)}</strong> {item.text}
-                    </span>
-                    <span className="people-muted">
-                      <time dateTime={isoTime(item.at)} title={exactTime(item.at)}>
-                        {timeAgo(item.at)}
-                      </time>{" "}
-                      via <NetworkMark network={item.network} label />
-                    </span>
+          {items.map(({ item, actor }) => (
+            <li key={item.id}>
+              <a
+                className="people-notification"
+                href={href.contact(actor.id)}
+                data-metro-focus={`notification-${item.id}`}
+                onFocus={(event) => revealNotification(event.currentTarget)}
+              >
+                <Portrait contact={actor} size={60} />
+                <span className="people-notification-text">
+                  <span>
+                    <strong>{displayName(actor)}</strong> {item.text}
                   </span>
-                </a>
-              </li>
-            );
-          })}
+                  <span className="people-muted">
+                    <time dateTime={isoTime(item.at)} title={exactTime(item.at)}>
+                      {timeAgo(item.at)}
+                    </time>{" "}
+                    via <NetworkMark network={item.network} label />
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="people-muted">You&apos;re all caught up.</p>
@@ -58,6 +68,7 @@ export function MePage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }):
   const { me } = people;
   const name = displayName(me);
   const mine = myPosts.filter((item) => people.settings.connected.includes(item.network));
+  const status = me.status && people.settings.connected.includes(me.status.network) ? me.status : undefined;
 
   return (
     <>
@@ -76,11 +87,14 @@ export function MePage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }):
           <section className="people-profile people-profile--me" aria-label="Profile" data-metro-anchor="profile">
             <div className="people-profile-picture">
               <Portrait contact={me} size={340} className="people-profile-portrait" />
-              {me.status && (
+              {status && (
                 <p className="people-status">
-                  <span className="people-status-text">{me.status.text}</span>
+                  <span className="people-status-text">{status.text}</span>
                   <span className="people-muted">
-                    {timeAgo(me.status.at)} via {networkName(me.status.network)}
+                    <time dateTime={isoTime(status.at)} title={exactTime(status.at)}>
+                      {timeAgo(status.at)}
+                    </time>{" "}
+                    via {networkName(status.network)}
                   </span>
                 </p>
               )}
@@ -106,7 +120,7 @@ export function MePage({ pageRef }: { pageRef: RefObject<HTMLElement | null> }):
           <PhotosSection owner="me" />
         </Hub>
       </Page>
-      <AppBar label="Profile commands" triggerLabel="Show profile commands">
+      <AppBar label="Profile commands" triggerLabel="Show profile commands" triggerPlacement="corner">
         <AppBarButton icon="edit" label="Edit" onClick={() => navigation.navigate(href.edit("me"))} />
       </AppBar>
     </>

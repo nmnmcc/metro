@@ -37,6 +37,7 @@ export const Default: Story = {
     await step("Masked, and no reveal button while empty", async () => {
       await expect(input).toHaveAttribute("type", "password");
       await expect(input).toHaveAccessibleName("Password");
+      await expect(input).toHaveAttribute("aria-keyshortcuts", "Alt+F8");
       await userEvent.click(input);
       await expect(canvas.queryByRole("button", { name: "Show password" })).toBeNull();
     });
@@ -45,6 +46,7 @@ export const Default: Story = {
       await expect(args.onValueChange).toHaveBeenLastCalledWith("hunter2");
     });
     const reveal = canvas.getByRole("button", { name: "Show password" });
+    await expect(reveal).toHaveAccessibleDescription("Press and hold to show the password.");
     await step("Pointer hold reveals, release masks", async () => {
       await userEvent.pointer({ keys: "[MouseLeft>]", target: reveal });
       await expect(input).toHaveAttribute("type", "text");
@@ -173,6 +175,7 @@ export const NoReveal: Story = {
     const input = field(canvasElement);
     await userEvent.click(input);
     await expect(canvas.queryByRole("button", { name: "Show password" })).toBeNull();
+    await expect(input).not.toHaveAttribute("aria-keyshortcuts");
     await userEvent.keyboard("{Alt>}{F8>}");
     await expect(input).toHaveAttribute("type", "password");
     await userEvent.keyboard("{/F8}{/Alt}");

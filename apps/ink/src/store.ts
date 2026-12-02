@@ -16,7 +16,7 @@ export interface Painting {
   readonly paper: Paper;
   readonly origin: Origin;
   readonly thumbnail: Blob | null;
-  /** Whether the user has painted anything yet; untouched paintings are removed when the user leaves them. */
+  /** Whether the painting has work to show in the home gallery. */
   readonly touched: boolean;
 }
 
@@ -33,6 +33,11 @@ interface LayerRecord extends PaintingFiles {
 const DB_NAME = "paint";
 const PAINTINGS = "paintings";
 const LAYERS = "layers";
+
+function paintingId(): string {
+  return crypto.getRandomValues(new Uint32Array(4)).join("-");
+}
+export const COMPACT_WIDTH = 1240;
 
 let opening: Promise<IDBDatabase> | null = null;
 const changes = new EventTarget();
@@ -55,8 +60,20 @@ function database(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(PAINTINGS)) db.createObjectStore(PAINTINGS, { keyPath: "id" });
       if (!db.objectStoreNames.contains(LAYERS)) db.createObjectStore(LAYERS, { keyPath: "id" });
     });
-    request.addEventListener("success", () => resolve(request.result));
+    request.addEventListener("success", () => {
+      const db = request.result;
+      const reset = (): void => {
+        db.close();
+        opening = null;
+      };
+      db.addEventListener("versionchange", reset);
+      db.addEventListener("close", reset);
+      resolve(db);
+    });
     request.addEventListener("error", () => reject(request.error ?? new Error("Paint could not open its storage.")));
+  }).catch((error: unknown) => {
+    opening = null;
+    throw error;
   });
   return opening;
 }
@@ -81,11 +98,23 @@ function isPainting(value: unknown): value is Painting {
   const record = value as Partial<Painting>;
   return (
     typeof record.id === "string" &&
+    typeof record.created === "number" &&
+    Number.isFinite(record.created) &&
     typeof record.modified === "number" &&
+    Number.isFinite(new Date(record.modified).getTime()) &&
     typeof record.width === "number" &&
+    Number.isSafeInteger(record.width) &&
+    record.width > 0 &&
     typeof record.height === "number" &&
+    Number.isSafeInteger(record.height) &&
+    record.height > 0 &&
     isPaperTexture(record.paper?.texture) &&
-    isPaperTint(record.paper.tint)
+    isPaperTint(record.paper.tint) &&
+    (record.origin?.kind === "blank" ||
+      ((record.origin?.kind === "activity" || record.origin?.kind === "photo") &&
+        typeof record.origin.id === "string")) &&
+    (record.thumbnail === null || record.thumbnail instanceof Blob) &&
+    typeof record.touched === "boolean"
   );
 }
 
@@ -132,25 +161,35 @@ export async function deletePaintings(ids: readonly string[]): Promise<void> {
 
 export async function duplicatePaintings(ids: readonly string[]): Promise<void> {
   const copies = await Promise.all(ids.map((id) => getPainting(id)));
+  const db = await database();
+  const transaction = db.transaction([PAINTINGS, LAYERS], "readwrite");
+  const paintings = transaction.objectStore(PAINTINGS);
+  const layers = transaction.objectStore(LAYERS);
   const now = Date.now();
-  await Promise.all(
-    copies.map(async (copy, index) => {
-      if (!copy) return;
-      const id = crypto.randomUUID();
-      await putPainting({ ...copy.painting, id, created: now + index, modified: now + index }, copy.files);
-    }),
-  );
+  for (const [index, copy] of copies.entries()) {
+    if (!copy) continue;
+    const id = paintingId();
+    paintings.add({ ...copy.painting, id, created: now + index, modified: now + index } satisfies Painting);
+    if (copy.files) layers.add({ id, ...copy.files } satisfies LayerRecord);
+  }
+  await done(transaction);
+  changed();
 }
 
 /** Asks the browser to keep the paintings when it runs short of space. */
 export function persistStorage(): void {
-  if (!("storage" in navigator) || typeof navigator.storage.persist !== "function") return;
-  void navigator.storage.persisted().then((persisted) => (persisted ? true : navigator.storage.persist()));
+  if (!("storage" in navigator)) return;
+  const storage = navigator.storage;
+  if (typeof storage.persisted !== "function" || typeof storage.persist !== "function") return;
+  void storage
+    .persisted()
+    .then((persisted) => (persisted ? true : storage.persist()))
+    .catch(() => {});
 }
 
 /** New paintings take the shape of the space the canvas gets on this screen, 1600 px on the long side. */
 export function paintingSize(): { width: number; height: number } {
-  const compact = window.innerWidth < 900;
+  const compact = window.innerWidth < COMPACT_WIDTH;
   const areaWidth = Math.max(1, window.innerWidth);
   const areaHeight = Math.max(1, window.innerHeight - (compact ? 72 : 140));
   const aspect = Math.min(2.4, Math.max(1 / 2.4, areaWidth / areaHeight));
@@ -161,7 +200,7 @@ export function paintingSize(): { width: number; height: number } {
 }
 
 export async function createPainting(origin: Origin, paper: Paper): Promise<string> {
-  const id = crypto.randomUUID();
+  const id = paintingId();
   const now = Date.now();
   await putPainting({
     id,

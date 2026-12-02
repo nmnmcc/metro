@@ -1,5 +1,6 @@
 import { Button, Radio, RadioGroup, Switch } from "@nmnmcc/metro-controls";
-import { SettingsPane } from "@nmnmcc/metro-overlays";
+import { Flyout, SettingsPane } from "@nmnmcc/metro-overlays";
+import { useRef } from "react";
 import type { ReactElement } from "react";
 
 import { changeSettings, emptyRecentlyDeleted, keepDeletedDays } from "./store.js";
@@ -20,6 +21,7 @@ export const settingsPages: readonly { id: SettingsPage; label: string }[] = [
 ];
 
 function Options({ settings, deletedCount }: { settings: Settings; deletedCount: number }): ReactElement {
+  const deletedHeading = useRef<HTMLHeadingElement>(null);
   return (
     <div className="rl-settings">
       <Switch
@@ -29,9 +31,7 @@ function Options({ settings, deletedCount }: { settings: Settings; deletedCount:
         checked={settings.sync}
         onCheckedChange={(sync) => changeSettings({ sync })}
       />
-      <p className="rl-settings-note">
-        Keeps your items, categories and deletions the same on every device where you sign in to Reading List.
-      </p>
+      <p className="rl-settings-note">This demo saves your sync preference on this device.</p>
       <Switch
         label="Show thumbnails"
         onLabel="On"
@@ -53,13 +53,33 @@ function Options({ settings, deletedCount }: { settings: Settings; deletedCount:
           </Radio>
         ))}
       </RadioGroup>
-      <h3 className="rl-settings-heading">Recently deleted</h3>
+      <h3 ref={deletedHeading} className="rl-settings-heading" tabIndex={-1}>
+        Recently deleted
+      </h3>
       <p className="rl-settings-note">
         Deleted items stay in Recently deleted for {keepDeletedDays} days, and then they’re removed for good.
       </p>
-      <Button disabled={deletedCount === 0} onClick={emptyRecentlyDeleted}>
-        Empty Recently deleted
-      </Button>
+      <Flyout
+        aria-label="Empty Recently deleted"
+        trigger={<Button disabled={deletedCount === 0}>Empty Recently deleted</Button>}
+      >
+        {(close) => (
+          <div className="rl-flyout-body">
+            <p>All items in Recently deleted will be permanently deleted.</p>
+            <Button onClick={close}>Cancel</Button>
+            <Button
+              variant="accent"
+              onClick={() => {
+                close();
+                emptyRecentlyDeleted();
+                deletedHeading.current?.focus({ preventScroll: true });
+              }}
+            >
+              Delete all
+            </Button>
+          </div>
+        )}
+      </Flyout>
     </div>
   );
 }

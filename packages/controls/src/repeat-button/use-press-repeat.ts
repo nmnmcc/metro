@@ -112,6 +112,19 @@ export function usePressRepeat({
     const input = hold.current?.input;
     if (input?.source === "pointer" && input.id === event.pointerId) stop();
   };
+  const activateFormButton = (target: HTMLElement): void => {
+    const NativeButton = target.ownerDocument.defaultView?.HTMLButtonElement;
+    if (
+      hold.current &&
+      NativeButton &&
+      target instanceof NativeButton &&
+      target.form &&
+      target.type !== "button" &&
+      !unavailable(target)
+    ) {
+      target.click();
+    }
+  };
 
   return {
     pressed: pressed && !disabled,
@@ -142,13 +155,16 @@ export function usePressRepeat({
       onKeyDown: (event) => {
         const { key } = event;
         if (disabled || event.defaultPrevented || !isActivation(key) || unavailable(event.currentTarget)) return;
-        // Suppress the native click; repeats come from the timer, not from keyboard auto-repeat.
+        // The timer owns repeats. A form button still needs one native activation for validation and submission.
         event.preventDefault();
-        if (!event.repeat && !hold.current) start({ source: "keyboard", key }, event.currentTarget);
+        if (event.repeat || hold.current) return;
+        start({ source: "keyboard", key }, event.currentTarget);
+        if (key === "Enter") activateFormButton(event.currentTarget);
       },
       onKeyUp: (event) => {
         const input = hold.current?.input;
         if (input?.source !== "keyboard" || input.key !== event.key) return;
+        if (input.key === " " && !event.defaultPrevented) activateFormButton(event.currentTarget);
         event.preventDefault();
         stop();
       },

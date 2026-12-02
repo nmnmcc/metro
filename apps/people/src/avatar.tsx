@@ -1,4 +1,5 @@
 import { classes } from "@nmnmcc/metro";
+import type { MetroStyle } from "@nmnmcc/metro";
 import type { ReactElement } from "react";
 
 import type { AccountId, Contact } from "./data.js";
@@ -13,6 +14,7 @@ export function Portrait({
   size: number;
   className?: string;
 }): ReactElement {
+  const placeholderSize: MetroStyle = { "--people-portrait-size": `${size}px` };
   return contact.portrait ? (
     <img
       className={classes("people-portrait", className)}
@@ -26,7 +28,8 @@ export function Portrait({
   ) : (
     <span
       className={classes("people-portrait people-portrait--blank", className)}
-      style={{ inlineSize: size, blockSize: size }}
+      style={placeholderSize}
+      aria-hidden="true"
     >
       <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
         <circle cx="50" cy="38" r="17" />
@@ -44,7 +47,7 @@ export function NetworkMark({ network, label = false }: { network: AccountId; la
         {network === "friendly" && (
           <>
             <circle cx="6" cy="8" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
-            <circle cx="11" cy="8" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
+            <circle cx="10.5" cy="8" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
           </>
         )}
         {network === "chirp" && <path d="M2 3h12v8H8l-4 3v-3H2z" fill="currentColor" />}

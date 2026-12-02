@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 /** An element's content-box size in CSS px, before transforms. */
@@ -12,24 +12,21 @@ function px(value: string): number {
   return Number(value.replace(/px$/u, "")) || 0;
 }
 
-/** Measures the content box now, removing any transform scale from ancestors. */
+const empty: Size = { width: 0, height: 0 };
+
+/** Reads layout dimensions without using a transformed bounding rectangle. */
 function measure(element: Element): Size {
-  const bounds = element.getBoundingClientRect();
-  const scale = element instanceof HTMLElement && element.offsetWidth > 0 ? bounds.width / element.offsetWidth : 1;
-  const style = getComputedStyle(element);
+  const view = element.ownerDocument.defaultView;
+  if (!view) return empty;
+  if (element instanceof view.SVGGraphicsElement && element.ownerSVGElement) {
+    if (element.getClientRects().length === 0) return empty;
+    const { width, height } = element.getBBox();
+    return { width, height };
+  }
+  const style = view.getComputedStyle(element);
   return {
-    width:
-      bounds.width / scale -
-      px(style.paddingInlineStart) -
-      px(style.paddingInlineEnd) -
-      px(style.borderInlineStartWidth) -
-      px(style.borderInlineEndWidth),
-    height:
-      bounds.height / scale -
-      px(style.paddingBlockStart) -
-      px(style.paddingBlockEnd) -
-      px(style.borderBlockStartWidth) -
-      px(style.borderBlockEndWidth),
+    width: Math.max(0, element.clientWidth - px(style.paddingLeft) - px(style.paddingRight)),
+    height: Math.max(0, element.clientHeight - px(style.paddingTop) - px(style.paddingBottom)),
   };
 }
 
@@ -38,20 +35,34 @@ function measure(element: Element): Size {
  * first size is measured before paint, so layout that depends on it never flashes at size 0.
  */
 export function useSize(ref: RefObject<Element | null>): Size {
-  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const [size, setSize] = useState<Size>(empty);
+  const observation = useRef<{ element: Element; observer: ResizeObserver } | null>(null);
+  useLayoutEffect(
+    () => () => {
+      observation.current?.observer.disconnect();
+      observation.current = null;
+    },
+    [],
+  );
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (element === (observation.current?.element ?? null)) return;
+    observation.current?.observer.disconnect();
+    observation.current = null;
     const update = (width: number, height: number): void =>
       setSize((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
+    if (!element) {
+      update(0, 0);
+      return;
+    }
     const initial = measure(element);
     update(initial.width, initial.height);
     const observer = new ResizeObserver(([entry]) => {
-      const box = entry?.contentBoxSize[0];
-      if (box) update(box.inlineSize, box.blockSize);
+      if (entry && observation.current?.observer === observer)
+        update(entry.contentRect.width, entry.contentRect.height);
     });
+    observation.current = { element, observer };
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
+  });
   return size;
 }

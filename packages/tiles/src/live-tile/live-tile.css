@@ -16,6 +16,9 @@
     --metro-tile-inline: 9.375rem;
     --metro-tile-block: 9.375rem;
     --metro-tile-base: 150;
+    --metro-tile-image-scrim: rgb(
+      from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6
+    );
     container: metro-tile / size;
     position: relative;
     display: inline-block;
@@ -36,6 +39,9 @@
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  .metro-live-tile:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
   }
   .metro-live-tile[data-size="small"] {
     --metro-tile-inline: 4.375rem;
@@ -221,14 +227,20 @@
     align-items: end;
     max-inline-size: 45%;
   }
+  .metro-tile-block-group > :is(.metro-tile-block, .metro-tile-block-label) {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .metro-tile-face:is([data-layout="block-lines"], [data-layout="block-body"]) .metro-tile-block {
+    font-size: min(calc(56 * var(--metro-tile-u)), 22cqi);
+    line-height: calc(68 / 56);
+  }
   .metro-live-tile[data-form-factor="phone"] .metro-tile-face[data-layout="block-lines"] .metro-tile-line:nth-child(4) {
     display: none;
   }
 
   /* Image collections: one large and four small images (desktop), a mosaic of flipping blocks (phone). */
-  .metro-tile-face:is([data-layout="image-collection"], [data-layout="peek-collection"]) {
-    padding: 0;
-  }
   .metro-tile-collection {
     position: absolute;
     inset: 0;
@@ -453,9 +465,7 @@
     flex-direction: column;
     padding-block: calc(6 * var(--metro-tile-u)) var(--metro-tile-brand, calc(8 * var(--metro-tile-u)));
     padding-inline: calc(10 * var(--metro-tile-u));
-    background: rgb(
-      from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6
-    );
+    background: var(--metro-tile-image-scrim);
   }
   .metro-tile-scrim--top {
     inset-block-end: auto;
@@ -540,13 +550,8 @@
   .metro-phone-tile-back:has(+ .metro-phone-tile-title) {
     --metro-phone-tile-title-space: var(--metro-tile-caption-leading);
   }
-  .metro-tile-face:is([data-style="flip"], [data-style="cycle"])
-    > .metro-tile-image--fill
-    ~ :is(.metro-phone-tile-title, .metro-phone-tile-count),
-  .metro-tile-flip
-    .metro-tile-image--fill
-    ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
-    z-index: 1;
+  .metro-tile-flip > .metro-tile-face--back:has(> .metro-phone-tile-count) {
+    padding-block-start: calc(36 * var(--metro-tile-u));
   }
   .metro-tile-face[data-style="cycle"] {
     padding: 0;
@@ -564,14 +569,14 @@
   }
 
   /* Branding over a photo sits on a scrim, like text over images. */
-  .metro-live-tile[data-over-image]
-    :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
+  .metro-live-tile[data-over-image] > :is(.metro-live-tile-name, .metro-live-tile-badge),
+  .metro-tile-face
+    > :is(.metro-tile-image--fill, .metro-tile-cycle)
+    ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
     padding-inline: calc(4 * var(--metro-tile-u));
-    background: rgb(
-      from var(--metro-tile-foreground, var(--metro-on-accent)) calc(255 - r) calc(255 - g) calc(255 - b) / 0.6
-    );
+    background: var(--metro-tile-image-scrim);
   }
-  .metro-live-tile[data-over-image] .metro-phone-tile-title {
+  .metro-tile-face > :is(.metro-tile-image--fill, .metro-tile-cycle) ~ .metro-phone-tile-title {
     inset-inline-end: auto;
     max-inline-size: calc(100% - 16 * var(--metro-tile-u));
   }
@@ -622,6 +627,7 @@
 
   @media (forced-colors: active) {
     .metro-live-tile {
+      --metro-tile-image-scrim: Canvas;
       border: 1px solid CanvasText;
       forced-color-adjust: none;
       color: HighlightText;
@@ -633,9 +639,10 @@
       background: Highlight;
     }
     .metro-tile-scrim,
-    .metro-live-tile[data-over-image]
-      :is(.metro-live-tile-name, .metro-live-tile-badge, .metro-phone-tile-title, .metro-phone-tile-count) {
-      background: Canvas;
+    .metro-live-tile[data-over-image] > :is(.metro-live-tile-name, .metro-live-tile-badge),
+    .metro-tile-face
+      > :is(.metro-tile-image--fill, .metro-tile-cycle)
+      ~ :is(.metro-phone-tile-title, .metro-phone-tile-count, .metro-phone-tile-back) {
       color: CanvasText;
     }
   }

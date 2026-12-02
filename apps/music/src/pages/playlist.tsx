@@ -20,7 +20,12 @@ export function PlaylistPage(): ReactElement {
   usePageSubject(playlist ? { kind: "playlist", id: playlist.id } : null);
   const picked = playlist?.entries.filter((entry) => selected.includes(entry.key)) ?? [];
   useSelectionCommands(
-    playlist ? { trackIds: picked.map((entry) => entry.trackId), playlist: { id: playlist.id, keys: selected } } : null,
+    playlist
+      ? {
+          trackIds: picked.map((entry) => entry.trackId),
+          playlist: { id: playlist.id, keys: picked.map((entry) => entry.key) },
+        }
+      : null,
     () => setSelected([]),
   );
 
@@ -70,7 +75,7 @@ export function PlaylistPage(): ReactElement {
               <Icon name="play" />
               Play
             </Button>
-            <Button disabled={ids.length === 0} onClick={() => player.play(ids, 0, { shuffle: true })}>
+            <Button disabled={ids.length === 0} onClick={() => player.play(ids, undefined, { shuffle: true })}>
               <Icon name="shuffle" />
               Shuffle
             </Button>
@@ -96,12 +101,7 @@ export function PlaylistPage(): ReactElement {
               onPlay={(index) => player.play(ids, index, { shuffle: false })}
               columns={["artist", "album"]}
               reorderable
-              onReorder={(keys) =>
-                reorderPlaylist(
-                  playlist.id,
-                  keys.flatMap((key) => entries.filter((entry) => entry.key === key)),
-                )
-              }
+              onReorder={(keys) => reorderPlaylist(playlist.id, keys)}
               className="music-detail-list"
             />
           )}

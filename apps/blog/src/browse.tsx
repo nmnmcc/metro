@@ -70,7 +70,7 @@ export function Browse({
 }: BrowseProps): ReactElement {
   const platform = useMetroPlatform();
   const phone = platform === "phone";
-  const area = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLElement>(null);
   const { width: measured } = useSize(area);
   const width = measured || window.innerWidth;
   const showCategories = !phone && width >= 900;
@@ -134,6 +134,7 @@ export function Browse({
 
   return (
     <Page
+      ref={area}
       className="rl-page"
       title={phone ? viewTitle.toLocaleLowerCase("en") : "Reading List"}
       appTitle="Reading List"
@@ -151,7 +152,7 @@ export function Browse({
         </search>
       }
     >
-      <div ref={area} className="rl-browse" data-categories={showCategories || undefined}>
+      <div className="rl-browse" data-categories={showCategories || undefined}>
         {showCategories && (
           <CategoriesPane categories={categories} counts={counts} view={view} onSelect={onSelectView} />
         )}

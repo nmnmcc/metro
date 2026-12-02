@@ -213,9 +213,11 @@ export const Form: Story = {
   args: { id: "speaker-volume", name: "volume", form: "audio-preferences" },
   render: (args) => (
     <>
-      <Slider {...args} />
+      <Slider {...args} required aria-describedby="volume-description" />
+      <p id="volume-description">Sets the initial volume for new tracks.</p>
       <form id="audio-preferences" aria-label="Audio preferences">
-        <Slider label="Balance" name="balance" defaultValue={40} readOnly />
+        <p id="balance-label">Balance</p>
+        <Slider aria-labelledby="balance-label" name="balance" defaultValue={40} readOnly />
         <fieldset disabled>
           <legend>Unavailable</legend>
           <Slider label="Effects" name="effects" defaultValue={10} />
@@ -228,6 +230,8 @@ export const Form: Story = {
     const slider = canvas.getByRole("slider", { name: "Volume" });
     const balance = canvas.getByRole("slider", { name: "Balance" });
     const form = canvas.getByRole<HTMLFormElement>("form", { name: "Audio preferences" });
+    await expect(slider).toHaveAccessibleDescription("Sets the initial volume for new tracks.");
+    await expect(slider.closest(".metro-slider")).toHaveAttribute("data-required");
     await expect(canvas.getByRole("slider", { name: "Effects" })).toBeDisabled();
     await expect(balance).toHaveAttribute("aria-readonly", "true");
     balance.focus();

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEvent } from "@nmnmcc/metro";
+import { RiPictureInPicture2Line } from "@remixicon/react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { entryOf } from "./catalog.js";
@@ -50,41 +52,108 @@ export function Corners({
   onSwitch,
 }: CornersProps): ReactElement {
   const [peek, setPeek] = useState<"bottom" | "top" | null>(null);
+  const switcherId = useId();
   const switcher = useRef<HTMLElement>(null);
+  const entry = useRef<HTMLButtonElement>(null);
+  const pointerSwitcher = useRef(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const others = running.filter((id) => id !== current);
   const back = running[0];
+  const closeSwitcher = useEvent(() => onSwitcherOpenChange(false));
+  if (switcherOpen && peek !== null) setPeek(null);
+
+  useLayoutEffect(() => {
+    if (switcherOpen) {
+      if (pointerSwitcher.current || !switcher.current) return;
+      const active = document.activeElement;
+      returnFocus.current = active instanceof HTMLElement ? active : null;
+      (switcher.current.querySelector("button") ?? switcher.current).focus({ preventScroll: true });
+      return;
+    }
+    pointerSwitcher.current = false;
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (document.activeElement === document.body && target?.isConnected) target.focus({ preventScroll: true });
+  }, [switcherOpen]);
 
   useEffect(() => {
     if (!switcherOpen) return;
-    switcher.current?.querySelector<HTMLElement>("button")?.focus();
-    const close = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onSwitcherOpenChange(false);
+    const dismissOutside = (event: PointerEvent): void => {
+      if (
+        event.target instanceof Node &&
+        !switcher.current?.contains(event.target) &&
+        !entry.current?.contains(event.target)
+      ) {
+        returnFocus.current = null;
+        closeSwitcher();
+      }
     };
-    addEventListener("keydown", close);
-    return () => removeEventListener("keydown", close);
-  }, [switcherOpen, onSwitcherOpenChange]);
+    const dismissWithKey = (event: KeyboardEvent): void => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        closeSwitcher();
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("keydown", dismissWithKey);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("keydown", dismissWithKey);
+    };
+  }, [switcherOpen, closeSwitcher]);
 
   return (
     <>
-      <div className="start-corner start-corner--bottom" aria-hidden="true" onPointerEnter={() => setPeek("bottom")} />
+      <div
+        className="start-corner start-corner--bottom"
+        aria-hidden="true"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse" && !switcherOpen) setPeek("bottom");
+        }}
+      />
       <div
         className="start-corner start-corner--top"
         aria-hidden="true"
-        onPointerEnter={() => {
-          if (others.length > 0) setPeek("top");
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse" && !switcherOpen && others.length > 0) setPeek("top");
         }}
       />
-      {peek === "top" && (
+      {running.length > 0 && (
+        <button
+          ref={entry}
+          type="button"
+          className="start-switcher-entry metro-target metro-press"
+          aria-label="Recent apps"
+          aria-expanded={switcherOpen}
+          aria-controls={switcherOpen ? switcherId : undefined}
+          onClick={() => {
+            setPeek(null);
+            onSwitcherOpenChange(!switcherOpen);
+          }}
+        >
+          <RiPictureInPicture2Line aria-hidden="true" />
+        </button>
+      )}
+      {!switcherOpen && peek === "top" && (
         <div
           className="start-edge"
           aria-hidden="true"
-          onPointerEnter={() => {
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "mouse") return;
             setPeek(null);
+            pointerSwitcher.current = true;
             onSwitcherOpenChange(true);
           }}
         />
       )}
-      {peek === "bottom" && (current ?? back) && (
+      {!switcherOpen && peek === "bottom" && (current ?? back) && (
         <div className="start-peek start-peek--bottom" onPointerLeave={() => setPeek(null)}>
           <button
             type="button"
@@ -100,7 +169,7 @@ export function Corners({
           </button>
         </div>
       )}
-      {peek === "top" && others[0] && (
+      {!switcherOpen && peek === "top" && others[0] && (
         <div className="start-peek start-peek--top" onPointerLeave={() => setPeek(null)}>
           <button
             type="button"
@@ -118,10 +187,23 @@ export function Corners({
       {switcherOpen && (
         <nav
           ref={switcher}
+          id={switcherId}
           className="start-switcher"
           aria-label="Recent apps"
+          tabIndex={-1}
+          onBlur={(event) => {
+            if (event.currentTarget.contains(event.relatedTarget) || event.relatedTarget === entry.current) return;
+            returnFocus.current = null;
+            closeSwitcher();
+          }}
           onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") onSwitcherOpenChange(false);
+            if (
+              event.pointerType === "mouse" &&
+              pointerSwitcher.current &&
+              !event.currentTarget.contains(document.activeElement)
+            ) {
+              closeSwitcher();
+            }
           }}
         >
           <ul>
@@ -131,7 +213,8 @@ export function Corners({
                   type="button"
                   className="start-switcher-item"
                   onClick={() => {
-                    onSwitcherOpenChange(false);
+                    returnFocus.current = null;
+                    closeSwitcher();
                     onSwitch(id);
                   }}
                 >
@@ -146,7 +229,8 @@ export function Corners({
                   type="button"
                   className="start-switcher-item"
                   onClick={() => {
-                    onSwitcherOpenChange(false);
+                    returnFocus.current = null;
+                    closeSwitcher();
                     onStart();
                   }}
                 >

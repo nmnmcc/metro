@@ -18,6 +18,16 @@ describe("temporal helpers", () => {
     expect(dateFromPlain(date, null).getHours()).toBe(0);
   });
 
+  it("preserves early years and millisecond precision", () => {
+    const date = Temporal.PlainDate.from("0099-02-10");
+    const time = Temporal.PlainTime.from("13:05:06.321");
+    const local = dateFromPlain(date, time);
+    expect(plainDateFromDate(local).toString()).toBe("0099-02-10");
+    expect(local.getHours()).toBe(13);
+    expect(local.getSeconds()).toBe(6);
+    expect(local.getMilliseconds()).toBe(321);
+  });
+
   it("reads today as a plain date", () => {
     expect(plainToday()).toBeInstanceOf(Temporal.PlainDate);
   });

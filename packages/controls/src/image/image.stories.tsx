@@ -93,6 +93,28 @@ export const Decorative: Story = {
   },
 };
 
+export const Hidden: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { src: brokenImage, hidden: true },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector(".metro-image")).toHaveStyle({ display: "none" });
+  },
+};
+
+export const NarrowFrame: Story = {
+  args: { width: 180, height: 100, style: undefined },
+  render: (args) => (
+    <div style={{ inlineSize: 120 }}>
+      <Image {...args} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const image = canvas.getByRole("img");
+    await waitFor(() => expect(image.parentElement).toHaveAttribute("data-state", "loaded"));
+    expect(image.getBoundingClientRect().width).toBe(120);
+  },
+};
+
 /** The frame and image description stay available if a request fails and is retried. */
 export const RecoveringSource: Story = {
   args: { src: brokenImage, width: 180, height: 100, style: undefined },

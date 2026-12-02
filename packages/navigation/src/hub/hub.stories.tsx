@@ -170,6 +170,8 @@ export const InteractiveHeaders: Story = {
     await expect(canvas.getByRole("heading", { name: "Recent", level: 2 })).toBeVisible();
     await expect(albums.querySelector(".metro-hub-section-chevron")).not.toBeNull();
     albums.focus();
+    await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    await expect(albums).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
     await expect(places).toHaveFocus();
     await userEvent.keyboard("{ArrowLeft}");
@@ -413,6 +415,30 @@ export const ArrowKeysOff: Story = {
   },
 };
 
+export const ArrowKeysSkipUnavailableItems: Story = {
+  render: () => (
+    <Hub label="Browse photos">
+      <HubSection header="Recent">
+        <div style={{ display: "flex", gap: 10 }}>
+          <button type="button">First</button>
+          <button type="button" style={{ visibility: "hidden" }}>
+            Hidden
+          </button>
+          <button type="button" aria-disabled="true">
+            Unavailable
+          </button>
+          <button type="button">Next</button>
+        </div>
+      </HubSection>
+    </Hub>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "First" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByRole("button", { name: "Next" })).toHaveFocus();
+  },
+};
+
 /** A header link keeps its own text. */
 export const HeaderLinkText: Story = {
   render: () => (
@@ -448,5 +474,24 @@ export const TitleRowHeaders: Story = {
     const header = canvasElement.querySelector(".metro-hub-section-header")?.getBoundingClientRect();
     expect(Math.round((header?.bottom ?? 0) - (frame?.top ?? 0))).toBe(140);
     expect(Math.round((content?.top ?? 0) - (frame?.top ?? 0))).toBe(140);
+  },
+};
+
+export const TitleRowHeadersWrap: Story = {
+  render: () => (
+    <Window width={320}>
+      <div className="metro-page" style={{ padding: 0 }}>
+        <Hub label="Forecast" sectionHeaderAlign="title">
+          <HubSection header="Forecast and weather conditions for the surrounding countryside">
+            <p style={{ margin: 0 }}>Sunny all afternoon</p>
+          </HubSection>
+        </Hub>
+      </div>
+    </Window>
+  ),
+  play: async ({ canvas }) => {
+    await document.fonts.ready;
+    const heading = canvas.getByRole("heading", { level: 2 }).getBoundingClientRect();
+    expect(canvas.getByText("Sunny all afternoon").getBoundingClientRect().top).toBeGreaterThanOrEqual(heading.bottom);
   },
 };

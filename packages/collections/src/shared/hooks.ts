@@ -1,6 +1,7 @@
-import { useEvent } from "@nmnmcc/metro-core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+
+import { ITEM_KEY } from "./use-items-view.js";
 
 /** Resolved CSS lengths, in CSS px, keyed by property name. */
 export type CssLengths = ReadonlyMap<string, number>;
@@ -52,26 +53,73 @@ export interface LoadMoreOptions {
  */
 export function useLoadMore({ viewport, axis, enabled, count, threshold, onLoadMore }: LoadMoreOptions): void {
   const requested = useRef(-1);
-  const check = useEvent(() => {
+  useEffect(() => {
     const element = viewport.current;
     if (!element || !enabled || !onLoadMore || requested.current === count) return;
-    const size = axis === "vertical" ? element.clientHeight : element.clientWidth;
-    const position = axis === "vertical" ? element.scrollTop : Math.abs(element.scrollLeft);
-    const total = axis === "vertical" ? element.scrollHeight : element.scrollWidth;
-    if (position + size * (1 + Math.max(0, threshold)) >= total - 1) {
-      requested.current = count;
-      onLoadMore();
-    }
-  });
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
+    const check = (): void => {
+      if (requested.current === count) return;
+      const size = axis === "vertical" ? element.clientHeight : element.clientWidth;
+      if (size === 0) return;
+      const position = axis === "vertical" ? element.scrollTop : Math.abs(element.scrollLeft);
+      const total = axis === "vertical" ? element.scrollHeight : element.scrollWidth;
+      if (position + size * (1 + Math.max(0, threshold)) >= total - 1) {
+        requested.current = count;
+        onLoadMore();
+      }
+    };
     check();
     element.addEventListener("scroll", check, { passive: true });
-    return () => element.removeEventListener("scroll", check);
-  }, [viewport, check]);
-  // A new batch (count) or re-enabling may leave the end still in view: check again.
-  useEffect(() => {
-    if (enabled && count >= 0) check();
-  }, [count, enabled, check]);
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("scroll", check);
+    };
+  }, [viewport, count, enabled, axis, threshold, onLoadMore]);
+}
+
+interface GridPosition {
+  readonly axis: "horizontal" | "vertical";
+  readonly key: string;
+  readonly focused: boolean;
+}
+
+export type GridPositionRef = RefObject<GridPosition | null>;
+
+/** Keeps the item in view when GridView replaces its scrolling layout. */
+export function useGridPosition(
+  positionRef: GridPositionRef | undefined,
+  viewport: RefObject<HTMLElement | null>,
+  axis: GridPosition["axis"],
+  ready: boolean,
+  restore: (key: string, focus: boolean) => void,
+): void {
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!positionRef || !element) return;
+    return () => {
+      const selector = `[${ITEM_KEY}]`;
+      const active = element.ownerDocument.activeElement?.closest(selector) ?? null;
+      const focused = element.contains(active);
+      const bounds = element.getBoundingClientRect();
+      const anchor = focused
+        ? active
+        : Array.from(element.querySelectorAll(selector)).find((item) => {
+            const tile = item.getBoundingClientRect();
+            return axis === "horizontal"
+              ? tile.right > bounds.left && tile.left < bounds.right
+              : tile.bottom > bounds.top && tile.top < bounds.bottom;
+          });
+      const key = anchor?.getAttribute(ITEM_KEY) ?? null;
+      if (key !== null) positionRef.current = { axis, key, focused };
+    };
+  }, [axis, positionRef, viewport]);
+
+  useLayoutEffect(() => {
+    const saved = positionRef?.current;
+    if (!ready || !positionRef || !saved || saved.axis === axis) return;
+    positionRef.current = null;
+    const doc = viewport.current?.ownerDocument;
+    restore(saved.key, saved.focused && doc?.activeElement === doc?.body);
+  }, [axis, positionRef, ready, restore, viewport]);
 }

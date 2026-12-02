@@ -27,8 +27,7 @@
     gap: var(--metro-group-gap);
     padding-inline: 7.5rem;
     padding-block-end: 3.75rem;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: auto;
     overscroll-behavior-x: contain;
   }
   .metro-start-group {
@@ -40,9 +39,12 @@
   .metro-start-group-name {
     margin: 0;
     min-block-size: var(--metro-subtitle-leading);
+    overflow-wrap: anywhere;
+    contain: inline-size;
   }
   .metro-start-group-input {
     inline-size: 100%;
+    contain: inline-size;
     border: var(--metro-border-width) solid var(--metro-input-border);
     border-radius: 0;
     color: var(--metro-input-text);
@@ -161,6 +163,16 @@
   }
   .metro-start-cell[data-dragging] .metro-start-mark {
     display: none;
+  }
+  @media (forced-colors: active) {
+    .metro-start-mark {
+      border-color: Highlight;
+    }
+    .metro-start-mark-corner {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
   }
 
   /* While a tile is dragged, the space between groups becomes a gap that starts a new group. */

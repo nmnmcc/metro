@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 
 import { Pivot, PivotTab } from "./pivot.js";
+import type { PivotProps } from "./pivot.js";
 
 function list(names: readonly string[]) {
   return (
@@ -182,6 +183,52 @@ export const TwoTabSwipe: Story = {
   },
 };
 
+/** Pointer capture cannot pull a second page into view in a single drag. */
+export const LongMouseDrag: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const scroller = scrollerFor(canvasElement);
+    const panel = canvas.getByRole("tabpanel", { name: "all" });
+    const box = scroller.getBoundingClientRect();
+    const start = scroller.scrollLeft;
+    const x = box.left + box.width * 0.9;
+    const y = box.top + 100;
+    const pastNext = x - box.width * 1.5;
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: panel, coords: { clientX: x, clientY: y } },
+      { target: panel, coords: { clientX: pastNext, clientY: y } },
+    ]);
+    expect(scroller.scrollLeft).toBeLessThanOrEqual(start + scroller.clientWidth + 1);
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: panel, coords: { clientX: pastNext, clientY: y } });
+    await waitFor(() => expect(canvas.getByRole("tab", { name: "unread" })).toHaveAttribute("aria-selected", "true"));
+  },
+};
+
+/** A gesture uses the current header width after text scales independently of the viewport. */
+export const HeaderResize: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const scroller = scrollerFor(canvasElement);
+    const panel = canvas.getByRole("tabpanel", { name: "all" });
+    const tabList = canvas.getByRole("tablist");
+    const all = canvas.getByRole("tab", { name: "all" });
+    const initialWidth = all.offsetWidth;
+    tabList.style.setProperty("--metro-header-size", "2rem");
+    expect(all.offsetWidth).toBeLessThan(initialWidth);
+    const box = scroller.getBoundingClientRect();
+    const x = box.left + box.width * 0.9;
+    const y = box.top + 100;
+    const moveX = x - scroller.clientWidth / 4;
+
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: panel, coords: { clientX: x, clientY: y } },
+      { target: panel, coords: { clientX: moveX, clientY: y } },
+    ]);
+    await waitFor(() => expect(Number(tabList.style.translate.split("px", 1)[0])).toBeCloseTo(-all.offsetWidth / 4, 0));
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: panel, coords: { clientX: moveX, clientY: y } });
+    await waitFor(() => expect(scroller).not.toHaveAttribute("data-metro-settling"));
+  },
+};
+
 /** A controlled Pivot restores the selected panel and keeps focus when a navigation request is declined. */
 export const Controlled: Story = {
   args: { value: "all", onValueChange: fn() },
@@ -200,6 +247,44 @@ export const Controlled: Story = {
     await waitFor(() => expect(Math.abs(scroller.scrollLeft - start)).toBeLessThanOrEqual(1));
     await expect(canvas.getByRole("tabpanel", { name: "all" })).not.toHaveAttribute("inert");
     await expect(all).toHaveFocus();
+  },
+};
+
+/** A native snap leaves keyboard focus on the visible tab. */
+export const SwipeWithFocusedHeader: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    canvas.getByRole("tab", { name: "all" }).focus();
+    const scroller = scrollerFor(canvasElement);
+    scroller.scrollBy({ left: scroller.clientWidth, behavior: "instant" });
+
+    const unread = canvas.getByRole("tab", { name: "unread" });
+    await waitFor(() => expect(unread).toHaveAttribute("aria-selected", "true"));
+    await expect(unread).toHaveFocus();
+  },
+};
+
+function ExternallyControlledPivot(args: PivotProps): ReactElement {
+  const [selection, setSelection] = useState("all");
+  return (
+    <>
+      <Pivot {...args} value={selection} onValueChange={setSelection} style={{ blockSize: "24rem" }} />
+      <button type="button" onClick={() => setSelection("unread")}>
+        Select unread
+      </button>
+    </>
+  );
+}
+
+/** An external value change recovers focus when it makes the focused panel inert. */
+export const ExternalSelection: Story = {
+  render: (args) => <ExternallyControlledPivot {...args} />,
+  play: async ({ canvas }) => {
+    canvas.getByRole("link", { name: "Ana Trujillo" }).focus();
+    canvas.getByRole("button", { name: "Select unread" }).click();
+
+    const unread = canvas.getByRole("tab", { name: "unread" });
+    await waitFor(() => expect(unread).toHaveAttribute("aria-selected", "true"));
+    await expect(unread).toHaveFocus();
   },
 };
 

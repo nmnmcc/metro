@@ -94,9 +94,9 @@ test("creates a page, types in a new note container and keeps it after reload", 
   await page.keyboard.press("Enter");
   await page.keyboard.type("New brake pads");
   await page.keyboard.press("Control+1");
-  await expect(note.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "false");
+  await expect(note.getByRole("checkbox", { name: "To do" })).not.toBeChecked();
   await note.getByRole("checkbox", { name: "To do" }).click();
-  await expect(note.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "true");
+  await expect(note.getByRole("checkbox", { name: "To do" })).toBeChecked();
 
   const frame = page.locator(".note-frame");
   const before = await frame.boundingBox();
@@ -112,7 +112,7 @@ test("creates a page, types in a new note container and keeps it after reload", 
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Page title" })).toHaveValue("Bike repairs");
   await expect(page.getByRole("textbox", { name: "Note" })).toContainText("Pump the back tyre");
-  await expect(page.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("checkbox", { name: "To do" })).toBeChecked();
   await expectNoViolations(page);
 });
 
@@ -168,8 +168,7 @@ test("works the radial menu from the keyboard", async ({ page }) => {
   await expect(styles.getByRole("menuitemcheckbox", { name: "Italic" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(ring).toBeVisible();
-  await expect(ring.getByRole("menuitemcheckbox", { name: "Bold" })).toBeFocused();
-  await page.keyboard.press("ArrowRight");
+  await expect(ring.getByRole("menuitem", { name: "More bold options" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -247,7 +246,7 @@ test("opens notes saved as HTML by earlier versions", async ({ page }) => {
   await page.addInitScript((stored) => localStorage.setItem("metro.notes.v2", stored), JSON.stringify(data));
   await page.goto("/");
   const note = page.getByRole("textbox", { name: "Note" });
-  await expect(note.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "true");
+  await expect(note.getByRole("checkbox", { name: "To do" })).toBeChecked();
   await expect(note).toContainText("Old task");
   await expect(note.locator("td strong")).toHaveText("Cell");
   await expect(note.locator("td")).toHaveCount(2);
@@ -375,4 +374,43 @@ test("keeps the chosen theme after reload", async ({ page }) => {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(provider).toHaveAttribute("data-metro-theme", "dark");
+});
+
+test("keeps ink visible and editable on a narrow page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Show page commands" }).click();
+  const bar = page.getByRole("dialog", { name: "Page commands" });
+  await bar.getByRole("button", { name: "Draw" }).click();
+  await page.keyboard.press("Escape");
+
+  const surface = await page.locator(".page-surface").boundingBox();
+  if (!surface) throw new Error("No canvas");
+  const strokes = page.locator(".page-ink path");
+  const count = await strokes.count();
+  await page.mouse.move(surface.x + 60, surface.y + 160);
+  await page.mouse.down();
+  await page.mouse.move(surface.x + 150, surface.y + 180, { steps: 4 });
+  await page.mouse.up();
+  await expect(strokes).toHaveCount(count + 1);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(strokes).toHaveCount(count + 1);
+});
+
+test("inserts a link with a bare domain from the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await selectWord(page, "worktop");
+  await page.getByRole("button", { name: "Radial menu" }).click();
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Link" });
+  const address = dialog.getByRole("textbox", { name: "Address" });
+  await address.fill("not a domain");
+  await expect(dialog.getByText("Enter a valid link address.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Insert" })).toBeDisabled();
+  await address.fill("example.com");
+  await address.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("link", { name: "worktop" })).toHaveAttribute("href", "https://example.com/");
 });

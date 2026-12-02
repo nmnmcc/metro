@@ -29,9 +29,10 @@ const PAN_SLOP = 8;
 export function useEdgeSwipe(
   edges: readonly ShellEdge[],
   onSwipe: (edge: ShellEdge) => void,
-  { enabled = true, dir }: { enabled?: boolean; dir: "ltr" | "rtl" },
+  { enabled = true, dir, onStart }: { enabled?: boolean; dir: "ltr" | "rtl"; onStart?: () => void },
 ): void {
   const handler = useEvent(onSwipe);
+  const started = useEvent(() => onStart?.());
   const key = edges.join(" ");
   useEffect(() => {
     if (!enabled) return;
@@ -47,7 +48,9 @@ export function useEdgeSwipe(
       if (event.pointerType === "mouse" || !event.isPrimary) return;
       const point = { x: event.clientX, y: event.clientY };
       const edge = edgeAt(point, list, viewportBox(), dir);
-      if (edge) start = { point, last: point, edge, id: event.pointerId };
+      if (!edge) return;
+      start = { point, last: point, edge, id: event.pointerId };
+      started();
     };
     const move = (event: PointerEvent): void => {
       if (!start || event.pointerId !== start.id) return;
@@ -75,13 +78,14 @@ export function useEdgeSwipe(
       document.removeEventListener("pointerup", up, options);
       document.removeEventListener("pointercancel", cancel, options);
     };
-  }, [key, enabled, dir, handler]);
+  }, [key, enabled, dir, handler, started]);
 }
 
 /**
  * Closes a surface on light dismiss: a pointer press outside it (and outside `keep`, such as its trigger or
  * popups it owns), or Escape while focus is in it, on its trigger or on the page body. Presses inside other
- * dialogs, menus and popovers do not count: those surfaces sit above the canvas.
+ * dialogs, menus and popovers do not count: those surfaces sit above the canvas. `escapeKeep` may narrow `keep`
+ * for Escape. `escapeOutside` also accepts Escape with focus on the canvas.
  */
 export function useLightDismiss(
   surface: RefObject<HTMLElement | null>,
@@ -90,14 +94,22 @@ export function useLightDismiss(
     onDismiss,
     outside = true,
     keep = "",
-  }: { open: boolean; onDismiss: (reason: "outside" | "escape") => void; outside?: boolean; keep?: string },
+    escapeKeep = keep,
+    escapeOutside = false,
+  }: {
+    open: boolean;
+    onDismiss: (reason: "outside" | "escape") => void;
+    outside?: boolean;
+    keep?: string;
+    escapeKeep?: string;
+    escapeOutside?: boolean;
+  },
 ): void {
   const handler = useEvent(onDismiss);
   useEffect(() => {
     if (!open) return;
-    const ignore = [keep, "dialog", "[role='dialog']", "[role='alertdialog']", "[role='menu']", "[popover]"]
-      .filter(Boolean)
-      .join(",");
+    const overlays = "dialog, [role='dialog'], [role='alertdialog'], [role='menu'], [popover]";
+    const ignore = keep ? `${keep}, ${overlays}` : overlays;
     const down = (event: PointerEvent): void => {
       const target = event.target;
       if (!(target instanceof Element) || surface.current?.contains(target)) return;
@@ -107,9 +119,12 @@ export function useLightDismiss(
     const key = (event: KeyboardEvent): void => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const active = document.activeElement;
+      const overlay = active?.closest(overlays);
+      if (escapeOutside && overlay && overlay !== surface.current && !overlay.contains(surface.current)) return;
       const inside = active && surface.current?.contains(active);
-      const neutral = !active || active === document.body || (keep !== "" && active.closest(keep));
-      if (!inside && !neutral) return;
+      const neutral = !active || active === document.body || (escapeKeep !== "" && active.closest(escapeKeep));
+      const canvas = escapeOutside && active && !active.closest(ignore);
+      if (!inside && !neutral && !canvas) return;
       event.preventDefault();
       handler("escape");
     };
@@ -119,7 +134,7 @@ export function useLightDismiss(
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("keydown", key);
     };
-  }, [open, outside, keep, surface, handler]);
+  }, [open, outside, keep, escapeKeep, escapeOutside, surface, handler]);
 }
 
 // A single shell shortcut may notify several app bars in the same document.
@@ -135,6 +150,7 @@ export function useShellShortcut(
   useEffect(() => {
     if (!enabled) return;
     const down = (event: KeyboardEvent): void => {
+      if (event.repeat || event.isComposing) return;
       if ((event.defaultPrevented && !handledShortcuts.has(event)) || !isShellShortcut(event, key)) return;
       handledShortcuts.add(event);
       event.preventDefault();

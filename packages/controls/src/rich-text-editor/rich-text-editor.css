@@ -32,11 +32,11 @@
   }
   .metro-rich-text-editor-input,
   .metro-rich-text-editor-placeholder {
-    grid-area: 1 / 1;
     padding: var(--metro-rich-text-editor-block-padding) var(--metro-rich-text-editor-inline-padding);
     font: 400 var(--metro-body-size) / var(--metro-rich-text-editor-line) var(--metro-font);
   }
   .metro-rich-text-editor-input {
+    grid-area: 1 / 1;
     min-block-size: calc(
       var(--metro-rich-text-editor-rows, 3) * var(--metro-rich-text-editor-line) + 2 *
         var(--metro-rich-text-editor-block-padding)
@@ -59,11 +59,21 @@
   .metro-rich-text-editor-box[data-multiline="false"] .metro-rich-text-editor-input > * {
     white-space: pre;
   }
-  .metro-rich-text-editor-placeholder {
-    color: var(--metro-input-placeholder);
+  .metro-rich-text-editor-box > :has(> .metro-rich-text-editor-placeholder) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
     pointer-events: none;
     user-select: none;
+  }
+  .metro-rich-text-editor-placeholder {
+    color: var(--metro-input-placeholder);
+    overflow-wrap: anywhere;
+  }
+  .metro-rich-text-editor-box[data-multiline="false"] .metro-rich-text-editor-placeholder {
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .metro-rich-text-editor-input :where(p, h1, h2, h3, h4, h5, h6, blockquote) {
     margin: 0;
@@ -184,13 +194,24 @@
     vertical-align: -0.125em;
     user-select: none;
   }
-  .metro-rich-text-editor-marker[role="checkbox"] {
+  .metro-rich-text-editor-marker:is([role="checkbox"], :has(> input)) {
     position: relative;
     border: 1.5px solid var(--metro-accent-text);
     background: var(--metro-canvas);
-    cursor: default;
   }
-  .metro-rich-text-editor-marker[aria-checked="true"]::after {
+  .metro-rich-text-editor-marker > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+  .metro-rich-text-editor-marker:has(> input:focus-visible) {
+    outline: var(--metro-border-width) solid var(--metro-focus);
+    outline-offset: 2px;
+  }
+  .metro-rich-text-editor-marker:is([aria-checked="true"], :has(> input:checked))::after {
     content: "";
     position: absolute;
     inset-block-start: -0.25em;
@@ -199,9 +220,10 @@
     block-size: 0.75em;
     border-block-end: 2.5px solid var(--metro-success);
     border-inline-end: 2.5px solid var(--metro-success);
+    pointer-events: none;
     rotate: 40deg;
   }
-  .metro-rich-text-editor-marker[aria-checked="true"]:dir(rtl)::after {
+  .metro-rich-text-editor-marker:is([aria-checked="true"], :has(> input:checked)):dir(rtl)::after {
     rotate: -40deg;
   }
 
@@ -210,6 +232,10 @@
   }
   .metro-rich-text-editor-box:focus-within:not([data-disabled]) {
     background: var(--metro-input-focus);
+  }
+  .metro-rich-text-editor-box:has(> .metro-rich-text-editor-input:focus-visible):not([data-disabled]) {
+    outline: 2px dotted var(--metro-focus);
+    outline-offset: 2px;
   }
   .metro-rich-text-editor-box:focus-within:not([data-disabled], [data-invalid]) {
     border-color: var(--metro-input-hover-border);
@@ -279,10 +305,10 @@
       color: HighlightText;
       background-color: Highlight;
     }
-    .metro-rich-text-editor-marker[role="checkbox"] {
+    .metro-rich-text-editor-marker:is([role="checkbox"], :has(> input)) {
       border-color: CanvasText;
     }
-    .metro-rich-text-editor-marker[aria-checked="true"]::after {
+    .metro-rich-text-editor-marker:is([aria-checked="true"], :has(> input:checked))::after {
       border-color: CanvasText;
     }
   }

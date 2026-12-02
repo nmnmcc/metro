@@ -33,6 +33,7 @@ describe("classifySlide", () => {
 
   it("leaves the selection zone once the slide turns along the axis", () => {
     expect(classifySlide(30, 20, "horizontal", { crossing: true })).toBe("none");
+    expect(classifySlide(70, 50, "horizontal", { crossing: true, draggable: true })).toBe("none");
   });
 
   it("drags past 11 mm only when the tile can move", () => {

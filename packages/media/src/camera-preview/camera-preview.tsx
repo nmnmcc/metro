@@ -30,8 +30,8 @@ const defaultLabels: CameraPreviewLabels = {
   preview: "Camera preview",
   switchCamera: "Change camera",
   retry: "Try again",
-  requestingTitle: "Allow camera access",
-  requestingMessage: "Choose Allow when your browser asks to use the camera.",
+  requestingTitle: "Starting the camera",
+  requestingMessage: "If your browser asks to use the camera, choose Allow.",
   deniedTitle: "Camera access is off",
   deniedMessage: "To use the camera, allow camera access in your browser's settings for this site, then try again.",
   unavailableTitle: "No camera found",
@@ -222,6 +222,8 @@ export function CameraPreview({
     [deviceId, facingMode, stableConstraints, audio, attempt],
   );
   useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
     if (!active || externalStream === null) {
       publishStream(null);
       setStatus("idle");
@@ -232,11 +234,14 @@ export function CameraPreview({
     const { signal } = lifecycle;
     let trackListeners: AbortController | undefined;
     let opened: MediaStream | null = null;
+    let displayed: MediaStream | null = null;
     let permission: PermissionStatus | null = null;
     let permissionRevoked = false;
 
     const release = (): void => {
       trackListeners?.abort();
+      if (displayed && video.srcObject === displayed) video.srcObject = null;
+      displayed = null;
       for (const track of opened?.getTracks() ?? []) track.stop();
       opened = null;
     };
@@ -249,10 +254,10 @@ export function CameraPreview({
       publishStream(null);
       setStatus(next);
     };
-    const show = (next: MediaStream): void => {
+    const show = async (next: MediaStream): Promise<void> => {
       const tracks = next.getVideoTracks();
       const checkVideo = (): boolean => {
-        if (tracks.some((track) => track.readyState === "live")) return true;
+        if (next.getVideoTracks().some((track) => track.readyState === "live")) return true;
         stopPreview(permission?.state === "denied" ? "denied" : "unavailable");
         return false;
       };
@@ -262,12 +267,22 @@ export function CameraPreview({
         checkVideo();
       };
       for (const track of tracks) track.addEventListener("ended", onEnded, { signal: trackListeners.signal });
+      displayed = next;
+      video.srcObject = next;
       publishStream(next);
-      setStatus("active");
+      try {
+        await video.play();
+      } catch (error) {
+        if (signal.aborted || displayed !== next) return;
+        stopPreview("error");
+        reportError(error);
+        return;
+      }
+      if (!signal.aborted && displayed === next) setStatus("active");
     };
 
     if (externalStream) {
-      show(externalStream);
+      void show(externalStream);
       return dispose;
     }
 
@@ -294,7 +309,7 @@ export function CameraPreview({
         return;
       }
       opened = next;
-      show(next);
+      void show(next);
       void refreshDevices(media);
     };
 
@@ -319,20 +334,6 @@ export function CameraPreview({
     void watchPermission();
     return dispose;
   }, [externalStream, active, request, publishStream, refreshDevices, reportError, setStatus]);
-
-  // Attach the stream to the video element.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.srcObject !== stream) video.srcObject = stream;
-    if (!stream) return;
-    video.play().catch(() => {
-      // Attaching a new stream may interrupt playback of this one.
-    });
-    return () => {
-      if (video.srcObject === stream) video.srcObject = null;
-    };
-  }, [stream]);
 
   // Follow camera hot-plugging.
   useEffect(() => {

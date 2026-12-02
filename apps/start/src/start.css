@@ -15,6 +15,7 @@
   inset-block: 0;
   inset-inline-start: 0;
   inline-size: 400%;
+  pointer-events: none;
   will-change: transform;
 }
 .start-pattern > svg,
@@ -25,7 +26,12 @@
   block-size: 100%;
 }
 .start-canvas {
+  --start-guide: 7.5rem;
+  --start-header-end: 2.5rem;
+  --start-header-top: 2.75rem;
   position: relative;
+  display: flex;
+  flex-direction: column;
   block-size: 100%;
 }
 .start-screen .metro-start-title,
@@ -35,13 +41,28 @@
 .start-screen .metro-start-groups {
   scrollbar-color: color-mix(in srgb, currentColor 45%, transparent) transparent;
 }
-.start-view[data-more-tiles] .metro-start-groups {
-  zoom: 0.8;
-  /* Keep the 120 px start guide at the smaller scale. */
-  padding-inline: calc(7.5rem / 0.8);
+.start-shell[data-platform="desktop"] .start-screen {
+  flex: 1;
+  padding-block-end: calc(var(--metro-target) + 1.25rem);
 }
-.start-view[data-more-tiles] .metro-start-title {
-  padding-block-end: 2.5rem;
+.start-shell[data-platform="desktop"] .start-screen .metro-start-title {
+  padding-inline-start: var(--start-guide);
+}
+.start-shell[data-platform="desktop"] .start-screen .metro-start-groups {
+  flex: 1;
+  min-block-size: 0;
+  padding-inline: var(--start-guide);
+  padding-block-end: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
+}
+.start-shell[data-platform="desktop"] .start-view[data-more-tiles] .metro-start-groups {
+  zoom: 0.8;
+  padding-inline: calc(var(--start-guide) / 0.8);
+}
+.start-screen .metro-start-group-name {
+  line-height: var(--metro-subtitle-leading);
+  overflow-wrap: anywhere;
 }
 
 /* Rearranging uses the app bar's commands, so the per-tile buttons stay hidden. */
@@ -54,11 +75,11 @@
 .start-header {
   position: absolute;
   z-index: 1;
-  inset-block-start: 2.75rem;
-  inset-inline-end: 2.5rem;
+  inset-block-start: var(--start-header-top);
+  inset-inline-end: var(--start-header-end);
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--metro-target-gap);
 }
 .start-account,
 .start-header-button {
@@ -101,12 +122,18 @@
 }
 .start-account:hover,
 .start-header-button:hover,
-.start-apps-button:hover {
+.start-canvas .start-apps-button:hover {
+  background: rgb(0 0 0 / 0.2);
+}
+.start-apps-canvas .start-apps-button:hover {
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
 .start-account:active,
 .start-header-button:active,
-.start-apps-button:active {
+.start-canvas .start-apps-button:active {
+  background: rgb(0 0 0 / 0.35);
+}
+.start-apps-canvas .start-apps-button:active {
   background: color-mix(in srgb, currentColor 30%, transparent);
 }
 
@@ -132,6 +159,9 @@
   transition: opacity var(--metro-quick, 167ms) linear;
   cursor: pointer;
 }
+.start-canvas .start-apps-button {
+  inset-inline-start: calc(var(--start-guide) - 0.5rem);
+}
 .start-apps-button svg {
   inline-size: 2rem;
   block-size: 2rem;
@@ -141,12 +171,110 @@
 .start-apps-button:focus-visible {
   opacity: 1;
 }
+@media (hover: none) {
+  .start-apps-button {
+    opacity: 1;
+  }
+}
+
+@container metro (width < 48em) {
+  .start-canvas {
+    --start-guide: 1.25rem;
+    --start-header-end: 1.25rem;
+  }
+}
+@media (max-height: 34em) {
+  .start-canvas {
+    --start-header-top: 1rem;
+  }
+  .start-screen .metro-start-title {
+    padding-block-start: 1rem;
+  }
+}
+@container metro (width < 36em) {
+  .start-canvas {
+    --start-header-top: 1rem;
+  }
+  .start-screen .metro-start-title {
+    padding-block: 1rem;
+    font-size: var(--metro-subheader-size);
+    line-height: var(--metro-subheader-leading);
+  }
+  .start-account {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .start-account-name {
+    display: none;
+  }
+}
+@container metro (width < 20em) {
+  .start-header {
+    position: static;
+    align-self: end;
+    flex-wrap: wrap;
+    justify-content: end;
+    max-inline-size: calc(100% - 2 * min(var(--start-header-end), 5%));
+    margin-inline-end: min(var(--start-header-end), 5%);
+  }
+}
+@media (forced-colors: active) {
+  .start-view {
+    --metro-focus: Highlight;
+    color: CanvasText;
+    background: Canvas;
+  }
+  .start-pattern {
+    display: none;
+  }
+  .start-tile .metro-tile-face--default {
+    --start-glyph-size: calc(52 * var(--metro-tile-u));
+  }
+  .start-tile[data-size="small"] .metro-tile-face--default {
+    --start-glyph-size: calc(34 * var(--metro-tile-u));
+  }
+  .start-tile[data-size="large"] .metro-tile-face--default {
+    --start-glyph-size: calc(96 * var(--metro-tile-u));
+  }
+  .start-tile :is(.metro-tile-logo, .metro-live-tile-brand-logo) {
+    opacity: 0;
+  }
+  .start-tile .metro-tile-face--default::before,
+  .start-tile:has(> .metro-live-tile-brand-logo)::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+    mask: var(--start-tile-glyph) center / var(--start-glyph-size) no-repeat;
+    pointer-events: none;
+  }
+  .start-tile .metro-tile-face--default::before {
+    inset: 0;
+  }
+  .start-tile:has(> .metro-live-tile-brand-logo)::after {
+    --metro-tile-u: calc(100cqb / var(--metro-tile-base));
+    --start-glyph-size: calc(15 * var(--metro-tile-u));
+    inset-block-end: calc(8 * var(--metro-tile-u));
+    inset-inline-start: calc(8 * var(--metro-tile-u));
+    inline-size: calc(30 * var(--metro-tile-u));
+    block-size: calc(30 * var(--metro-tile-u));
+  }
+  .start-header :is(button, a):hover,
+  .start-apps-button:hover {
+    outline: var(--metro-border-width) solid Highlight;
+  }
+}
 
 /* Phone: the Windows Phone grid fills the width; All apps sits below the tiles. */
 .start-shell[data-platform="phone"] .start-canvas {
-  display: flex;
-  flex-direction: column;
+  --start-phone-gutter: calc(24 * var(--metro-wp));
   overflow-y: auto;
+}
+.start-shell[data-platform="phone"] .start-view[data-more-tiles] .start-canvas {
+  /* Keep the six small columns and their five gaps at the touch target minimum. */
+  --start-phone-gutter: min(
+    calc(24 * var(--metro-wp)),
+    (100% - 6 * var(--metro-target) - 5 * var(--metro-target-gap)) / 2
+  );
 }
 .start-shell[data-platform="phone"] .start-screen {
   flex: none;
@@ -154,19 +282,20 @@
 }
 .start-shell[data-platform="phone"] .start-screen .metro-start-groups {
   overflow: visible;
+  padding-inline: var(--start-phone-gutter);
   padding-block-end: 0;
 }
 .start-shell[data-platform="phone"] .start-apps-button:not(.start-apps-button--up) {
   position: static;
   align-self: end;
-  margin: 0 calc(24 * var(--metro-wp)) calc(24 * var(--metro-wp));
+  margin: var(--metro-target-gap) var(--start-phone-gutter) calc(24 * var(--metro-wp));
   padding-inline: 0.75rem;
   font: 400 var(--metro-body-size) / var(--metro-body-leading) var(--metro-font);
   opacity: 1;
 }
-.start-shell[data-platform="phone"] .start-apps-button svg {
+.start-shell[data-platform="phone"] .start-canvas .start-apps-button svg {
   rotate: -90deg;
 }
-.start-shell[data-platform="phone"] .start-apps-button:dir(rtl) svg {
+.start-shell[data-platform="phone"] .start-canvas .start-apps-button:dir(rtl) svg {
   rotate: 90deg;
 }

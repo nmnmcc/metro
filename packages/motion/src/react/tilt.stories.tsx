@@ -40,6 +40,9 @@ export const InterruptedPress: Story = {
     // Depth increases to the right and down, so the pressed top-left corner recedes.
     await expect(topLeft.m13).toBeGreaterThan(0);
     await expect(topLeft.m23).toBeGreaterThan(0);
+    const firstTilt = button.style.transform;
+    fireEvent.pointerMove(button, { ...press, pointerId: 1 });
+    await expect(button.style.transform).toBe(firstTilt);
 
     fireEvent.pointerMove(button, {
       ...press,
@@ -64,5 +67,30 @@ export const InterruptedPress: Story = {
     await expect(button.getAnimations().length).toBeGreaterThan(0);
     await waitFor(() => expect(button.getAnimations()).toHaveLength(0));
     await expect(button.style.transition).toBe("");
+  },
+};
+
+export const PreservesExistingTransform: Story = {
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole<HTMLButtonElement>("button", { name: "Open album" });
+    const view = button.ownerDocument.defaultView;
+    if (!view || view.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    button.style.setProperty("transform", "translateX(10px)", "important");
+    button.style.transitionProperty = "color";
+    const bounds = button.getBoundingClientRect();
+    fireEvent.pointerDown(button, {
+      isPrimary: true,
+      pointerId: 1,
+      button: 0,
+      clientX: bounds.left + bounds.width / 2,
+      clientY: bounds.top + bounds.height / 2,
+    });
+    const transform = new DOMMatrix(view.getComputedStyle(button).transform);
+    await expect(transform.m41 / transform.m44).toBeCloseTo(10);
+    await expect(transform.m43).toBeLessThan(0);
+    fireEvent.blur(view);
+    await expect(button.style.transform).toBe("translateX(10px)");
+    await expect(button.style.getPropertyPriority("transform")).toBe("important");
+    await expect(button.style.transitionProperty).toBe("color");
   },
 };

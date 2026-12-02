@@ -2,6 +2,7 @@ import { BackButton, Icon, PanoramaViewer, RouterLink } from "@nmnmcc/metro";
 import { useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
+import { PageBar } from "../bars.js";
 import { panoramas } from "../data/content.js";
 import { findDestination } from "../data/destinations.js";
 import { photoUrl } from "../data/photos.js";
@@ -17,12 +18,16 @@ export function PanoramaViewerPage(): ReactElement {
       <title>{`${shot.title} – Travel`}</title>
       <header className="travel-pano-header">
         <BackButton />
-        <div>
+        <div className="travel-pano-details">
           <h1 className="travel-pano-title" tabIndex={-1} data-metro-page-heading="">
             {shot.title}
           </h1>
           {destination && (
-            <RouterLink to="/destination/$id" params={{ id: destination.id }} className="travel-pano-place">
+            <RouterLink
+              to="/destination/$id"
+              params={{ id: destination.id }}
+              className="metro-target travel-pano-place"
+            >
               {`${destination.name}, ${destination.country}`}
               <Icon name="next" />
             </RouterLink>
@@ -30,6 +35,7 @@ export function PanoramaViewerPage(): ReactElement {
         </div>
       </header>
       <PanoramaViewer src={photoUrl(shot.picture.key)} label={shot.title} className="travel-pano" />
+      <PageBar />
     </main>
   );
 }

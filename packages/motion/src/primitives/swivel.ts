@@ -1,4 +1,4 @@
-import { startMotion } from "./run.js";
+import { inlineSign, startMotion } from "./run.js";
 import type { MotionOptions, MotionPlayback } from "./run.js";
 import { curves, durations } from "./timing.js";
 
@@ -17,7 +17,8 @@ export function startSwivelMotion(
   { axis = "x", ...options }: SwivelOptions = {},
 ): MotionPlayback {
   const rotate = axis === "x" ? "rotateX" : "rotateY";
-  const transform = (degrees: number): string => `perspective(1000px) ${rotate}(${degrees}deg)`;
+  const sign = axis === "x" ? 1 : inlineSign(element);
+  const transform = (degrees: number): string => `perspective(1000px) ${rotate}(${degrees * sign}deg)`;
   const front = { transform: transform(0), opacity: 1 };
   const edge = transform(open ? -90 : 90);
   const hidden = { transform: edge, opacity: 0 };

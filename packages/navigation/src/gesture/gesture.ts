@@ -213,17 +213,18 @@ export function settlePanorama({
   const [start, end] = restRange(geometry, from);
   const turn = geometry.wrap ? Math.round((origin - (start + end) / 2) / total) : 0;
   const base = turn * total;
-  const candidates: { index: number; min: number; max: number }[] = [];
+  const candidates: { index: number; min: number; max: number; offset: number }[] = [];
   for (const offset of [-1, 0, 1]) {
     const raw = from + offset;
     if (!geometry.wrap && (raw < 0 || raw >= count)) continue;
     const index = wrapIndex(raw, count);
     const shift = geometry.wrap ? Math.floor(raw / count) * total : 0;
     const [min, max] = restRange(geometry, index);
-    candidates.push({ index, min: base + shift + min, max: base + shift + max });
+    candidates.push({ index, min: base + shift + min, max: base + shift + max, offset });
   }
-  const current = candidates.find((candidate) => candidate.index === wrapIndex(from, count));
+  const current = candidates.find((candidate) => candidate.offset === 0);
   if (!current) return { position, index: from };
+  if (!geometry.wrap && total <= geometry.viewport) return { position: current.min, index: current.index };
 
   const projected = position + inertiaDistance(velocity);
   const flick = Math.abs(velocity) >= flickVelocity;
@@ -240,19 +241,19 @@ export function settlePanorama({
       if (direction > 0 && position < current.max - 1) return { position: current.max, index: current.index };
       if (direction < 0 && position > current.min + 1) return { position: current.min, index: current.index };
     }
-    const next = candidates.find((candidate) =>
-      direction > 0 ? candidate.min > current.max + 0.5 : candidate.max < current.min - 0.5,
-    );
+    const next = candidates.find((candidate) => candidate.offset === direction);
     if (next) return { position: direction > 0 ? next.min : next.max, index: next.index };
     return { position: direction > 0 ? current.max : current.min, index: current.index };
   }
 
   // Nearest snap: each candidate offers its start edge, and its end edge when wide.
-  let best = { position: current.min, index: current.index, distance: Number.POSITIVE_INFINITY };
+  let best = { position: current.min, index: current.index, distance: Math.abs(current.min - position) };
   for (const candidate of candidates) {
     for (const edge of candidate.max > candidate.min ? [candidate.min, candidate.max] : [candidate.min]) {
       const distance = Math.abs(edge - position);
-      if (distance < best.distance) best = { position: edge, index: candidate.index, distance };
+      if (distance < best.distance || (distance === best.distance && candidate === current)) {
+        best = { position: edge, index: candidate.index, distance };
+      }
     }
     if (candidate.max > candidate.min && position > candidate.min && position < candidate.max) {
       return { position, index: candidate.index };

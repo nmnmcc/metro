@@ -32,6 +32,20 @@ export const wheelMetrics: {
   fadeDuration: 330,
 };
 
+/** Builds an inclusive ascending range with a finite, nonzero step, such as `numberRange(0, 55, 5)`. */
+export function numberRange(from: number, to: number, step = 1): number[] {
+  if (![from, to, step].every(Number.isFinite) || step === 0) return [];
+  const size = Math.max(Math.abs(step), Number.EPSILON);
+  const values: number[] = [];
+  for (let value = from; value <= to;) {
+    values.push(value);
+    const next = value + size;
+    if (next === value) break;
+    value = next;
+  }
+  return values;
+}
+
 /** `index` wrapped into `[0, count)`. */
 export function wrap(index: number, count: number): number {
   if (count <= 0) return 0;

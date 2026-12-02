@@ -6,7 +6,10 @@ import {
   $createTextNode,
   $getRoot,
   $isElementNode,
+  $isLineBreakNode,
   $isTextNode,
+  $setDirectionFromDOM,
+  $setFormatFromDOM,
   IS_BOLD,
   IS_CODE,
   IS_ITALIC,
@@ -15,6 +18,7 @@ import {
   IS_SUPERSCRIPT,
   IS_UNDERLINE,
   createEditor,
+  setNodeIndentFromDOM,
 } from "lexical";
 import type {
   ElementNode,
@@ -215,6 +219,7 @@ const BLOCKS = new Set([
   "TR",
 ]);
 const SKIPPED = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "HEAD", "TITLE", "META", "LINK"]);
+const PRESERVED_WHITESPACE = new Set(["pre", "pre-wrap", "break-spaces"]);
 
 function formatOf(element: HTMLElement, inherited: number): number {
   let format = inherited;
@@ -269,9 +274,20 @@ const headingTags: ReadonlyMap<string, HeadingTagType> = new Map([
 
 function blockFor(element: HTMLElement): ElementNode {
   const heading = headingTags.get(element.tagName);
-  if (heading) return $createHeadingNode(heading);
-  if (element.tagName === "BLOCKQUOTE") return $createQuoteNode();
-  return $createParagraphNode();
+  const block = heading
+    ? $createHeadingNode(heading)
+    : element.tagName === "BLOCKQUOTE"
+      ? $createQuoteNode()
+      : $createParagraphNode();
+  $applyBlockStyle(element, block);
+  return block;
+}
+
+function $applyBlockStyle(element: HTMLElement, block: ElementNode, depth = 0): void {
+  setNodeIndentFromDOM(element, block);
+  if (block.getIndent() === 0 && depth > 0) block.setIndent(depth);
+  $setDirectionFromDOM(block, element);
+  $setFormatFromDOM(block, element);
 }
 
 /** Character styles kept from HTML: font, size, color and highlight. */
@@ -280,7 +296,8 @@ const STYLES = ["font-family", "font-size", "color", "background-color"] as cons
 function styleOf(element: HTMLElement, inherited: Readonly<Record<string, string>>): Record<string, string> {
   const style = { ...inherited };
   if (element.tagName === "MARK") style["background-color"] = "yellow";
-  if (element.tagName === "FONT" && element.getAttribute("color")) style["color"] = element.getAttribute("color") ?? "";
+  const color = element.tagName === "FONT" ? element.getAttribute("color") : null;
+  if (color && CSS.supports("color", color)) style["color"] = color;
   for (const property of STYLES) {
     const value = element.style.getPropertyValue(property);
     if (value !== "") style[property] = value;
@@ -296,6 +313,7 @@ function cssText(style: Readonly<Record<string, string>>): string {
 
 function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[]): LexicalNode[] {
   const blocks: LexicalNode[] = [];
+  const preformattedBlocks = new Set<LexicalNode>();
   let current: ElementNode | null = null;
   // Lists: the open list types from outermost to innermost, and the list items go into.
   const lists: ("bullet" | "number")[] = [];
@@ -321,11 +339,12 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
     $importBlocks: (element) => $importHtml(element, extensions),
   };
   const visitList = (element: HTMLElement, format: number): void => {
+    const parent = $isListItemNode(current) ? current : null;
     lists.push(element.tagName === "OL" ? "number" : "bullet");
     current = null;
     for (const child of element.childNodes) visit(child, format, false);
     lists.pop();
-    current = null;
+    current = parent;
     if (lists.length === 0) list = null;
   };
   const visitItem = (element: HTMLElement, format: number): void => {
@@ -334,7 +353,8 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
       list = $createListNode(type);
       blocks.push(list);
     }
-    const item = $createListItemNode().setIndent(lists.length - 1);
+    const item = $createListItemNode();
+    $applyBlockStyle(element, item, lists.length - 1);
     list.append(item);
     current = item;
     for (const child of element.childNodes) visit(child, format, false);
@@ -345,15 +365,19 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
       let text = node.data;
       if (!preformatted) {
         text = text.replaceAll(/[\t\n\r\f ]+/gu, " ");
-        if (text === " " && (!current || current.getTextContent().endsWith(" ") || current.getChildrenSize() === 0))
-          return;
-        if (!current || current.getChildrenSize() === 0) text = text.trimStart();
+        if (text.startsWith(" ")) {
+          const previous = inline?.isEmpty() ? inline.getPreviousSibling() : current?.getLastDescendant();
+          const previousText = previous?.getTextContent() ?? "";
+          if (!previous || $isLineBreakNode(previous) || previousText.endsWith(" ")) text = text.slice(1);
+        }
       }
       if (text === "") return;
+      const target = open();
+      if (preformatted && current) preformattedBlocks.add(current);
       const parts = preformatted ? text.split(/\r?\n/u) : [text];
       parts.forEach((part, index) => {
-        if (index > 0) open().append($createLineBreakNode());
-        if (part !== "") open().append($createTextNode(part).setFormat(format).setStyle(cssText(style)));
+        if (index > 0) target.append($createLineBreakNode());
+        if (part !== "") target.append($createTextNode(part).setFormat(format).setStyle(cssText(style)));
       });
       return;
     }
@@ -361,6 +385,10 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
     const element = node;
     if (SKIPPED.has(element.tagName)) return;
     if (extensions.some((extension) => extension.$importHtml?.(element, context) === true)) return;
+    const whiteSpace = element.style.whiteSpace;
+    const preserveWhitespace = whiteSpace
+      ? PRESERVED_WHITESPACE.has(whiteSpace)
+      : preformatted || element.tagName === "PRE";
     if (element.tagName === "BR") {
       open().append($createLineBreakNode());
       return;
@@ -380,12 +408,12 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
         const link = $createLinkNode(element.getAttribute("href") ?? "");
         open().append(link);
         inline = link;
-        for (const child of element.childNodes) visit(child, formatOf(element, format), preformatted);
+        for (const child of element.childNodes) visit(child, formatOf(element, format), preserveWhitespace);
         inline = null;
         if (link.getChildrenSize() === 0) link.remove();
         return;
       }
-      visitElement(element, format, preformatted);
+      visitElement(element, format, preserveWhitespace);
     } finally {
       style = inherited;
     }
@@ -406,14 +434,14 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
       const hasBlocks = [...element.children].some((child) => BLOCKS.has(child.tagName));
       if (container || hasBlocks) {
         current = null;
-        for (const child of element.childNodes) visit(child, format, preformatted || element.tagName === "PRE");
+        for (const child of element.childNodes) visit(child, format, preformatted);
         current = null;
         return;
       }
       current = blockFor(element);
       blocks.push(current);
       const ownFormat = formatOf(element, format);
-      for (const child of element.childNodes) visit(child, ownFormat, preformatted || element.tagName === "PRE");
+      for (const child of element.childNodes) visit(child, ownFormat, preformatted);
       current = null;
       return;
     }
@@ -423,7 +451,8 @@ function $importHtml(body: Element, extensions: readonly AnyRichTextExtension[])
   for (const child of body.childNodes) visit(child, 0, false);
   for (const block of blocks) {
     // Drop trailing collapsible spaces at the end of each block.
-    const last = $isElementNode(block) ? block.getLastChild() : null;
+    if (preformattedBlocks.has(block)) continue;
+    const last = $isElementNode(block) ? block.getLastDescendant() : null;
     if ($isTextNode(last)) {
       const text = last.getTextContent();
       const trimmed = text.replace(/ +$/u, "");

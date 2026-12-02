@@ -9,7 +9,13 @@ export const user = { first: "Robin", last: "Calloway" } as const;
 
 function accountTrigger(props: PopoverTriggerProps): ReactElement {
   return (
-    <button {...props} type="button" className="start-account metro-target">
+    <button
+      {...props}
+      type="button"
+      className="start-account metro-target"
+      aria-label={`${user.first} ${user.last}`}
+      title={`${user.first} ${user.last}`}
+    >
       <span className="start-account-name">
         <span className="start-account-first">{user.first}</span>{" "}
         <span className="start-account-last">{user.last}</span>
@@ -21,7 +27,7 @@ function accountTrigger(props: PopoverTriggerProps): ReactElement {
 
 function powerTrigger(props: PopoverTriggerProps): ReactElement {
   return (
-    <button {...props} type="button" className="start-header-button metro-target" aria-label="Power">
+    <button {...props} type="button" className="start-header-button metro-target" aria-label="Power" title="Power">
       <Glyph name="power" />
     </button>
   );
@@ -53,6 +59,7 @@ export function StartHeader(): ReactElement {
         type="button"
         className="start-header-button metro-target"
         aria-label="Search"
+        title="Search"
         onClick={(event) => charms.invoke("search", event.currentTarget)}
       >
         <Icon name="search" />

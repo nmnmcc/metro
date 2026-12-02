@@ -9,7 +9,7 @@
  * A small tile shows its small image or icon and count. Its face stays still.
  */
 import { isOneOf, isRecord } from "../shared/guards.js";
-import { tileContentError } from "./tile-content.js";
+import { assertTileImage, tileContentError } from "./tile-content.js";
 import type { TileImage } from "./tile-content.js";
 
 /** A phone tile that turns over to a back face with its own text and image. */
@@ -58,6 +58,25 @@ export type PhoneTileChange<T extends PhoneTile = PhoneTile> = T extends PhoneTi
   ? { readonly style: T["style"] } & { readonly [K in Exclude<keyof T, "style">]?: T[K] | null }
   : never;
 
+/** The back face shown at this size, with wide text and images overriding the medium ones. */
+export function phoneFlipBack(
+  tile: FlipTile,
+  size: "small" | "medium" | "wide",
+): Readonly<{ title: string | undefined; body: string | undefined; image: TileImage | undefined }> | undefined {
+  if (size === "small") return undefined;
+  const wide = size === "wide" ? tile.wideBack : undefined;
+  const title = tile.back?.title;
+  const body = wide?.body ?? tile.back?.body;
+  const image = wide?.image ?? tile.back?.image;
+  return title?.trim() || body?.trim() || image ? { title, body, image } : undefined;
+}
+
+/** The icon shown at this size, preferring the small icon beside lines. */
+export function phoneIconImage(tile: IconicTile, size: "small" | "medium" | "wide"): TileImage | undefined {
+  const small = size === "small" || (size === "wide" && tile.lines?.some(Boolean));
+  return small ? (tile.smallIcon ?? tile.icon) : (tile.icon ?? tile.smallIcon);
+}
+
 /** The count as shown: 0 hides it, above 99 shows 99. */
 export function phoneTileCount(count?: number): number {
   if (count === undefined || !Number.isFinite(count) || count <= 0) return 0;
@@ -86,21 +105,15 @@ const fields: Readonly<Record<PhoneTile["style"], ReadonlySet<string>>> = {
 
 const imageFields: ReadonlySet<string> = new Set(["smallImage", "image", "wideImage", "icon", "smallIcon"]);
 
-function checkImage(value: unknown, path: string): void {
-  if (!isRecord(value) || typeof value["src"] !== "string" || value["src"] === "") {
-    throw tileContentError("Expected an image { src, alt? }", path);
-  }
-}
-
 function checkField(key: string, value: unknown): void {
   if (key === "title" && typeof value !== "string") throw tileContentError("Expected text", key);
   if (key === "count" && (typeof value !== "number" || !Number.isInteger(value) || value < 0)) {
     throw tileContentError("A count is a whole number ≥ 0", key);
   }
-  if (imageFields.has(key)) checkImage(value, key);
+  if (imageFields.has(key)) assertTileImage(value, key);
   if (key === "back" || key === "wideBack") {
     if (!isRecord(value)) throw tileContentError("Expected a back face { title?, body?, image? }", key);
-    if (value["image"] !== undefined) checkImage(value["image"], `${key}.image`);
+    if (value["image"] !== undefined) assertTileImage(value["image"], `${key}.image`);
     for (const text of ["title", "body"]) {
       if (value[text] !== undefined && typeof value[text] !== "string") {
         throw tileContentError("Expected text", `${key}.${text}`);
@@ -110,7 +123,7 @@ function checkField(key: string, value: unknown): void {
   if (key === "images") {
     if (!Array.isArray(value) || value.length > 9) throw tileContentError("A cycle tile takes up to nine images", key);
     value.forEach((image, index) => {
-      checkImage(image, `images[${index}]`);
+      assertTileImage(image, `images[${index}]`);
     });
   }
   if (
@@ -133,9 +146,9 @@ function assertPhoneTileChange(value: unknown): asserts value is PhoneTileChange
   const { style } = value;
   if (!isOneOf(styles, style)) throw tileContentError('"style" must be flip, cycle or iconic', "style");
   for (const [key, field] of Object.entries(value)) {
-    if (key === "style" || field === null || field === undefined) continue;
+    if (key === "style") continue;
     if (!fields[style].has(key)) throw tileContentError(`Unknown field "${key}" for a ${style} tile`, key);
-    checkField(key, field);
+    if (field !== null && field !== undefined) checkField(key, field);
   }
 }
 
@@ -179,16 +192,17 @@ export function phoneTileSummary(
   const parts: (string | undefined)[] = [];
   if (size !== "small" && (tile.style !== "flip" || visible?.side !== "back")) parts.push(tile.title);
   if (tile.style === "flip") {
-    if (size !== "small" && visible?.side !== "front") {
-      parts.push(size === "wide" ? (tile.wideBack?.body ?? tile.back?.body) : tile.back?.body);
-      if (visible || tile.back?.title !== tile.title) parts.push(tile.back?.title);
+    const back = phoneFlipBack(tile, size);
+    if (back && visible?.side !== "front") {
+      parts.push(back.body);
+      if (visible || back.title !== tile.title) parts.push(back.title);
     }
     if (visible) {
       const image =
         size === "small"
           ? tile.smallImage
           : visible.side === "back"
-            ? ((size === "wide" ? tile.wideBack?.image : undefined) ?? tile.back?.image)
+            ? back?.image
             : ((size === "wide" ? tile.wideImage : undefined) ?? tile.image);
       parts.push(image?.alt);
     }
@@ -200,7 +214,10 @@ export function phoneTileSummary(
         : tile.images[visible.cycleIndex % tile.images.length];
     parts.push(image?.alt);
   }
-  if (tile.style === "iconic" && size === "wide") parts.push(...(tile.lines ?? []));
+  if (tile.style === "iconic") {
+    if (size === "wide") parts.push(...(tile.lines ?? []));
+    if (visible) parts.push(phoneIconImage(tile, size)?.alt);
+  }
   return parts
     .map((part) => part?.replaceAll(/\s+/gu, " ").trim())
     .filter(Boolean)

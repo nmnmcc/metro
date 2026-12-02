@@ -11,7 +11,7 @@ A re-creation of the Windows 8 natural-media painting app, built with `@nmnmcc/m
 - **Storage**: paintings, wet paint included, autosave to IndexedDB with thumbnails and a full-size picture.
 - **Settings charm**: Options (default paper and color, drying speed, theme, pen pressure), About and Privacy.
 - **Theme**: follows the system by default; Options can set Light or Dark. All chrome uses theme tokens. Paper, paint, paint wells, the mix and thumbnails are content and keep their own colors.
-- **Layouts**: wide hub at 80em and up; stacked hub below that. Under 900 px wide (snapped and phone) the palette becomes one row: brush, color, Undo and Dry, with brushes and colors in flyouts.
+- **Layouts**: wide hub at 80em and up, with a stacked hub below that. Under 1240 px wide, the palette becomes one row with brush, color, Undo and Dry. Brushes and colors open in flyouts.
 
 Keyboard: 1–6 choose a brush, [ and ] change the size, D dries, Ctrl+Z and Ctrl+Y undo and redo.
 

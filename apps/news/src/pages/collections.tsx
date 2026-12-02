@@ -1,10 +1,11 @@
+import { RouterLink } from "@nmnmcc/metro";
 import { useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { sectionList, sourceArticles } from "../content/articles.js";
 import { findSection, findSource } from "../content/catalog.js";
-import { NewsPage, PageBar, RefreshCommand } from "../ui/chrome.js";
-import { ArticleCollection, MissingPage } from "../ui/collection.js";
+import { MissingPage, NewsPage, PageBar, RefreshCommand } from "../ui/chrome.js";
+import { ArticleCollection } from "../ui/collection.js";
 import { usePin } from "../ui/pin.js";
 import { Ready } from "../ui/ready.js";
 import { Wordmark } from "../ui/wordmark.js";
@@ -16,7 +17,16 @@ export function SectionPage(): ReactElement {
   const pin = usePin({ id: `section-${sectionId}`, name: section?.name ?? "News", path: `/section/${sectionId}` });
   if (!section) return <MissingPage title="Section not found">This section isn’t in today’s edition.</MissingPage>;
   return (
-    <NewsPage title={section.name} axis="responsive" className="news-collection-page">
+    <NewsPage
+      title={section.name}
+      axis="responsive"
+      className="news-collection-page"
+      parent={
+        <RouterLink to="/" className="news-text-link metro-target">
+          Daily
+        </RouterLink>
+      }
+    >
       <Ready>
         <ArticleCollection label={`${section.name} articles`} articles={sectionList(section.id)} />
       </Ready>
@@ -42,6 +52,11 @@ export function SourcePage(): ReactElement {
       heading={<Wordmark source={source} className="news-wordmark--title" />}
       axis="responsive"
       className="news-collection-page"
+      parent={
+        <RouterLink to="/sources" className="news-text-link metro-target">
+          Sources
+        </RouterLink>
+      }
     >
       <Ready>
         <p className="news-page-intro">{source.tagline}</p>

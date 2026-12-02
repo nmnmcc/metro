@@ -163,7 +163,8 @@
    * behind the content when the photo is busy. Add `.metro-on-media--scrim` to lay the scrim down.
    */
   .metro-provider :where(.metro-on-media) {
-    --metro-media-scrim: rgb(0 0 0 / 0.4);
+    /* Keep even the darkest dark-theme accent text readable on a white image. */
+    --metro-media-scrim: rgb(0 0 0 / 0.76);
     color-scheme: dark;
   }
   .metro-provider :where(.metro-on-media--scrim) {
@@ -215,9 +216,12 @@
     font: inherit;
     color: inherit;
   }
-  .metro-provider[dir="rtl"],
-  .metro-provider [dir="rtl"] {
+  .metro-provider:dir(rtl),
+  .metro-provider [dir]:dir(rtl) {
     --metro-page-enter: -2.5rem;
+  }
+  .metro-provider [dir]:dir(ltr) {
+    --metro-page-enter: 2.5rem;
   }
   /* Metro draws a dotted focus rectangle; 2 px keeps it visible at every scale. */
   .metro-provider :where(:focus-visible) {
@@ -261,6 +265,7 @@
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
+    margin: -1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -287,7 +292,8 @@
   }
 
   @media (forced-colors: active) {
-    .metro-provider {
+    .metro-provider,
+    .metro-provider :where(.metro-theme--light, .metro-theme--dark, .metro-on-media) {
       /* Override the inline accent palette with system colors. */
       --metro-accent: Highlight !important;
       --metro-on-accent: HighlightText !important;
@@ -321,6 +327,9 @@
       --metro-warning-surface: Canvas;
       --metro-success: CanvasText;
       --metro-success-surface: Canvas;
+    }
+    .metro-provider :where(.metro-on-media) {
+      --metro-media-scrim: Canvas;
     }
   }
 }

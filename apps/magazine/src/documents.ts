@@ -382,17 +382,16 @@ export interface TextMatch {
 
 /** Every case-insensitive match of `query` in the document, in reading order. Matches never span two blocks. */
 export function findMatches(doc: PaperDocument, query: string): TextMatch[] {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = query.trim();
   if (!needle) return [];
+  const literal = new RegExp(needle.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "giu");
   const matches: TextMatch[] = [];
   doc.pages.forEach((page, index) => {
     let offset = 0;
     for (const { text } of blocksOf(page)) {
-      const haystack = text.toLocaleLowerCase();
-      let at = haystack.indexOf(needle);
-      while (at !== -1) {
-        matches.push({ page: index, start: offset + at, end: offset + at + needle.length });
-        at = haystack.indexOf(needle, at + needle.length);
+      for (const match of text.matchAll(literal)) {
+        const start = offset + match.index;
+        matches.push({ page: index, start, end: start + match[0].length });
       }
       offset += text.length;
     }
@@ -410,19 +409,35 @@ export function spanText(page: PageSpec | undefined, start: number, end: number)
 }
 
 const linesPerPage = 52;
-const charactersPerLine = 88;
+const lineWidth = letter.width - 128;
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function wrap(line: string): string[] {
-  if (line.length <= charactersPerLine) return [line];
+function wrap(line: string, measure: (text: string) => number): string[] {
   const parts: string[] = [];
-  let rest = line;
-  while (rest.length > charactersPerLine) {
-    const space = rest.lastIndexOf(" ", charactersPerLine);
-    const cut = space > charactersPerLine / 2 ? space + 1 : charactersPerLine;
-    parts.push(rest.slice(0, cut));
-    rest = rest.slice(cut);
+  const tab = Math.max(1, 8 * measure(" "));
+  const widthOf = (segment: string, width: number): number =>
+    segment === "\t" ? tab - (width % tab) : measure(segment);
+  let start = 0;
+  let width = 0;
+  let spaceEnd = 0;
+  let spaceWidth = 0;
+  for (const { segment, index } of segments.segment(line)) {
+    let nextWidth = widthOf(segment, width);
+    if (width + nextWidth > lineWidth && index > start) {
+      const atSpace = spaceEnd > start && spaceWidth >= lineWidth / 2;
+      const cut = atSpace ? spaceEnd : index;
+      parts.push(line.slice(start, cut));
+      start = cut;
+      width = atSpace ? width - spaceWidth : 0;
+      nextWidth = widthOf(segment, width);
+    }
+    width += nextWidth;
+    if (segment === " " || segment === "\t") {
+      spaceEnd = index + segment.length;
+      spaceWidth = width;
+    }
   }
-  parts.push(rest);
+  parts.push(line.slice(start));
   return parts;
 }
 
@@ -432,7 +447,17 @@ function fileBase(name: string): string {
 
 /** Lays a plain text file out on letter pages. */
 export function textDocument(file: File, text: string, id: string): PaperDocument {
-  const lines = text.replaceAll("\r\n", "\n").split("\n").flatMap(wrap);
+  const context = document.createElement("canvas").getContext("2d");
+  if (context) context.font = '12px ui-monospace, "SF Mono", Menlo, "Liberation Mono", monospace';
+  const widths = new Map<string, number>();
+  const measure = (segment: string): number => {
+    const cached = widths.get(segment);
+    if (cached !== undefined) return cached;
+    const width = context?.measureText(segment).width ?? 12;
+    widths.set(segment, width);
+    return width;
+  };
+  const lines = text.split(/\r\n?|\n/u).flatMap((line) => wrap(line, measure));
   const pages: PageSpec[] = [];
   for (let start = 0; start < Math.max(lines.length, 1); start += linesPerPage) {
     const chunk = lines.slice(start, start + linesPerPage);

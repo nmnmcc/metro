@@ -17,7 +17,9 @@ A Metro re-creation of the Windows 8 Music app experience: an orange-red accent 
 
 - 80em and wider: 120 px start guide, title baseline at 100 px, content from 140 px, hub sections 80 px apart.
 - 48em to 80em: the hub stacks and scrolls down; grids keep their sideways pan.
+- Below 64em, now playing puts playback controls before the up-next list.
 - Below 48em (snapped, 320 px): one column, lists instead of grids, now playing stacks art, info, controls and up next.
+- On short snapped canvases, now playing puts the cover beside the song details so playback stays within reach.
 - Phone (coarse pointer below 40em): the phone app bar and 480-unit canvas.
 
 ## Run

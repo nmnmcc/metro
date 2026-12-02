@@ -12,14 +12,19 @@ import {
   ShellProvider,
   enterPage,
   isTilePinned,
+  readView,
+  restoreView,
   useCharms,
   useMetroPlatform,
   usePinnedTiles,
 } from "@nmnmcc/metro";
+import type { ViewSnapshot } from "@nmnmcc/metro";
 import { RiEarthLine, RiHome4Line, RiMapPin2Line } from "@remixicon/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
+import { defaultForecastView } from "./home.js";
+import type { ForecastView } from "./home.js";
 import {
   addFavorite,
   cities,
@@ -83,19 +88,26 @@ function NavTile({
   icon,
   label,
   current,
+  to,
   onSelect,
 }: {
   icon: ReactNode;
   label: string;
   current: boolean;
-  onSelect: () => void;
+  to: Route;
+  onSelect: (route: Route) => void;
 }): ReactElement {
   return (
     <AppBarNavItem
       label={label}
       image={<span className="wx-nav-tile-icon">{icon}</span>}
+      href={routeHref(to)}
       current={current}
-      onClick={onSelect}
+      onClick={(event) => {
+        if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        onSelect(to);
+      }}
     />
   );
 }
@@ -103,10 +115,12 @@ function NavTile({
 function nearestCity(lat: number, lon: number): string {
   let best = cities[0]?.id ?? "seattle";
   let distance = Number.POSITIVE_INFINITY;
+  const rad = Math.PI / 180;
   for (const city of cities) {
-    const dx = (city.lon - lon) * Math.cos((lat * Math.PI) / 180);
+    const dx = city.lon - lon;
     const dy = city.lat - lat;
-    const next = dx * dx + dy * dy;
+    const next =
+      Math.sin((dy * rad) / 2) ** 2 + Math.cos(lat * rad) * Math.cos(city.lat * rad) * Math.sin((dx * rad) / 2) ** 2;
     if (next < distance) {
       distance = next;
       best = city.id;
@@ -116,21 +130,37 @@ function nearestCity(lat: number, lon: number): string {
 }
 
 function Weather(): ReactElement {
-  const route = useRoute();
+  const main = useRef<HTMLDivElement>(null);
+  const savedViews = useRef(new Map<string, ViewSnapshot>());
+  const rememberView = useCallback((key: string) => {
+    if (main.current) savedViews.current.set(key, readView(main.current));
+  }, []);
+  const { route, key } = useRoute(rememberView);
   const preferences = usePreferences();
   const phone = useMetroPlatform() === "phone";
   const [now, refresh, refreshing] = useClock();
   const [barsOpen, setBarsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [pinOpen, setPinOpen] = useState(false);
+  const [pinOpenFor, setPinOpenFor] = useState<string | null>(null);
   const [changeOpen, setChangeOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [surfaceKey, setSurfaceKey] = useState(key);
+  const [forecastViews, setForecastViews] = useState<ReadonlyMap<string, ForecastView>>(() => new Map());
   const pinButton = useRef<HTMLButtonElement>(null);
-  const main = useRef<HTMLDivElement>(null);
   // A right-click anywhere on the app (the canvas) opens or closes both bars; a place tile selects itself first.
   const canvas = useRef<HTMLDivElement>(null);
   usePinnedTiles();
+
+  if (surfaceKey !== key) {
+    setSurfaceKey(key);
+    setBarsOpen(false);
+    setSettingsPage(null);
+    setSelection([]);
+    setPinOpenFor(null);
+    setChangeOpen(false);
+    setAddOpen(false);
+  }
 
   const charms = useCharms({
     search: {
@@ -152,26 +182,37 @@ function Weather(): ReactElement {
     },
   });
 
-  // The page in view enters from the end edge whenever the route changes.
-  const href = routeHref(route);
-  const previous = useRef(href);
   useLayoutEffect(() => {
-    if (previous.current === href) return;
-    previous.current = href;
+    const original = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => {
+      history.scrollRestoration = original;
+    };
+  }, []);
+
+  // Restore the page the user left before animating a new page in.
+  const previous = useRef(key);
+  useLayoutEffect(() => {
+    if (previous.current === key) return;
+    previous.current = key;
     const root = main.current;
     if (!root) return;
+    const saved = savedViews.current.get(key);
+    restoreView(root, saved);
+    if (saved) return;
     const controller = new AbortController();
-    const parts = root.querySelectorAll(":scope > * > :is(.metro-page-header, .metro-page-content, .wx-home-stage)");
+    const parts = root.querySelectorAll(
+      ":scope > .wx-route > .metro-page > :is(.metro-page-header, .metro-page-content), .wx-home-stage",
+    );
     void enterPage(parts, { signal: controller.signal });
-    const { activeElement, body } = root.ownerDocument;
-    if (!activeElement || activeElement === body) {
-      root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
-    }
     return () => controller.abort();
-  }, [href]);
+  }, [key]);
 
-  // Leaving Places drops its selection.
-  if (route.name !== "places" && selection.length > 0) setSelection([]);
+  const visibleSelection =
+    route.name === "places"
+      ? selection.filter((id) => id === preferences.home || preferences.favorites.includes(id))
+      : [];
+  if (visibleSelection.length !== selection.length) setSelection(visibleSelection);
 
   // Automatic location: the nearest known city becomes Home.
   useEffect(() => {
@@ -179,7 +220,7 @@ function Weather(): ReactElement {
     let active = true;
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        if (active) setHome(nearestCity(position.coords.latitude, position.coords.longitude));
+        if (active) setHome(nearestCity(position.coords.latitude, position.coords.longitude), { automatic: true });
       },
       () => {
         if (active) updatePreferences((value) => ({ ...value, autoDetect: false }));
@@ -208,6 +249,7 @@ function Weather(): ReactElement {
         : undefined;
   const pinCity = pinTarget ? cityOrDefault(pinTarget) : undefined;
   const pinned = pinCity ? isTilePinned(`weather-${pinCity.id}`) : false;
+  const pinOpen = pinCity?.id === pinOpenFor;
   const isFavorite = preferences.favorites.includes(placeId);
   const unitLabel = preferences.unit === "F" ? "Change to Celsius" : "Change to Fahrenheit";
 
@@ -227,7 +269,7 @@ function Weather(): ReactElement {
       icon={pinned ? "unpin" : "pin"}
       label={pinned ? "Unpin from Start" : "Pin to Start"}
       keepOpen
-      onClick={() => setPinOpen(true)}
+      onClick={() => setPinOpenFor(pinCity.id)}
     />
   );
 
@@ -335,6 +377,7 @@ function Weather(): ReactElement {
   }
 
   let page: ReactElement;
+  const forecastKey = `${key}:${placeId}`;
   switch (route.name) {
     case "home":
     case "place":
@@ -346,6 +389,8 @@ function Weather(): ReactElement {
           showBack={route.name === "place"}
           route={route}
           now={now}
+          view={forecastViews.get(forecastKey) ?? defaultForecastView}
+          onViewChange={(view) => setForecastViews((current) => new Map(current).set(forecastKey, view))}
         />
       );
       break;
@@ -356,10 +401,10 @@ function Weather(): ReactElement {
       page = <WorldPage now={now} route={route} />;
       break;
     case "maps":
-      page = <MapsPage now={now} route={route} />;
+      page = <MapsPage key={route.id} now={now} route={route} />;
       break;
     case "history":
-      page = <HistoryPage route={route} />;
+      page = <HistoryPage key={route.id} now={now} route={route} />;
       break;
   }
 
@@ -399,21 +444,24 @@ function Weather(): ReactElement {
             icon={<RiHome4Line />}
             label="Home"
             current={route.name === "home"}
-            onSelect={() => go({ name: "home" })}
+            to={{ name: "home" }}
+            onSelect={go}
           />
           <NavTile
             key="places"
             icon={<RiMapPin2Line />}
             label="Places"
             current={route.name === "places"}
-            onSelect={() => go({ name: "places" })}
+            to={{ name: "places" }}
+            onSelect={go}
           />
           <NavTile
             key="world"
             icon={<RiEarthLine />}
             label="World Weather"
             current={route.name === "world"}
-            onSelect={() => go({ name: "world" })}
+            to={{ name: "world" }}
+            onSelect={go}
           />
         </AppBar>
       )}
@@ -427,7 +475,7 @@ function Weather(): ReactElement {
         }}
         trigger={!phone}
         triggerLabel="Show commands"
-        triggerClassName="wx-bar-trigger"
+        triggerPlacement="corner"
         sticky={sticky}
         focusOnOpen={selection.length === 0}
         start={start}
@@ -439,7 +487,10 @@ function Weather(): ReactElement {
       {pinCity && (
         <PinTileFlyout
           open={pinOpen}
-          onOpenChange={setPinOpen}
+          onOpenChange={(open) => {
+            if (open) setPinOpenFor(pinCity.id);
+            else setPinOpenFor((current) => (current === pinCity.id ? null : current));
+          }}
           anchor={pinButton}
           action={pinned ? "unpin" : "pin"}
           tile={{

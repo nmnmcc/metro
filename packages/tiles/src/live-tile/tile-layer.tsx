@@ -12,10 +12,6 @@ export interface TileLayerFaceProps {
   readonly role: "incoming" | "outgoing";
   readonly size: TileSize;
   readonly formFactor: FormFactor;
-  /** Steps a phone cycle tile has taken. */
-  readonly cycleIndex: number;
-  /** Image index per phone mosaic cell. */
-  readonly mosaic: readonly number[];
   /** Translated count text for phone tiles. */
   readonly formatCount: (count: number) => string;
   /** Badge drawn beside a phone icon layout. */
@@ -26,12 +22,10 @@ export interface TileLayerFaceProps {
 
 /** One face on a live tile's stage: a phone tile, a typed layout, or the default logo face. */
 export function TileLayerFace({
-  layer: { item, side },
+  layer: { item, side, cycleIndex, cells },
   role,
   size,
   formFactor,
-  cycleIndex,
-  mosaic,
   formatCount,
   iconBadge,
   logo,
@@ -56,7 +50,7 @@ export function TileLayerFace({
           layout={item.layout}
           size={size}
           formFactor={formFactor}
-          mosaic={mosaic}
+          mosaic={cells}
           {...(iconBadge === undefined ? {} : { iconBadge })}
         />
       ) : (

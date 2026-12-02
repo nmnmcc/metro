@@ -165,6 +165,17 @@ function partition(nodes: ReactNode): Partitioned {
 }
 
 const isSeparator = (node: ReactNode): boolean => isValidElement(node) && node.type === AppBarSeparator;
+const isHidden = (node: ReactNode): boolean => isValidElement<{ hidden?: boolean }>(node) && node.props.hidden === true;
+
+function menuGroup(nodes: readonly ReactNode[]): ReactNode[] {
+  const commands: ReactNode[] = [];
+  for (const node of nodes) {
+    if (isHidden(node)) continue;
+    if (isSeparator(node) && (commands.length === 0 || isSeparator(commands.at(-1)))) continue;
+    commands.push(node);
+  }
+  return isSeparator(commands.at(-1)) ? commands.slice(0, -1) : commands;
+}
 
 function keyOf(node: ReactNode, index: number): string {
   return isValidElement(node) && node.key !== null ? node.key : String(index);
@@ -256,14 +267,9 @@ function Measure({
 
 /** Moves focus between visible bar commands with the arrow keys, Home and End. */
 function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button, a[href]")).filter(
-    (item) =>
-      !item.matches(":disabled, [aria-disabled='true']") &&
-      !item.closest("[role='menu'], [inert]") &&
-      item.getClientRects().length > 0,
-  );
-  const index = items.findIndex((item) => item === document.activeElement);
+  if (event.defaultPrevented || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const items = toolbarItems(event.currentTarget);
+  const index = items.findIndex((item) => item === event.currentTarget.ownerDocument.activeElement);
   if (index < 0) return;
   const forward = (event.key === "ArrowRight") !== (getComputedStyle(event.currentTarget).direction === "rtl");
   const next =
@@ -321,6 +327,12 @@ function opensFromContextMenu(target: EventTarget | null, canvas: HTMLElement): 
 }
 
 const FOCUSABLE = ":is(button, a[href], [tabindex]):not(:disabled, [aria-disabled='true'], [tabindex='-1'])";
+
+function toolbarItems(surface: HTMLElement): HTMLElement[] {
+  return Array.from(surface.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (item) => !item.closest("[role='menu'], [inert], [hidden]") && item.checkVisibility({ visibilityProperty: true }),
+  );
+}
 
 /**
  * An app bar holds commands at a top or bottom edge. Desktop bars are manual popovers that slide in from their
@@ -388,15 +400,20 @@ export function AppBar({
   const corner = triggerPlacement === "corner";
   const narrow = useMediaQuery("(max-width: 39.99em)");
   const moreRef = useRef<HTMLButtonElement>(null);
-  const origin = useRef<HTMLElement | null>(null);
+  const origin = useRef<HTMLElement | null | undefined>(undefined);
+  const getOpener = useEvent(() => (grouped ? group.getOpener() : origin.current));
+  const rememberOpener = useEvent((target: HTMLElement | null) => {
+    if (grouped) group.rememberOpener(target);
+    else origin.current = target;
+  });
   const currentOpen = useEvent(() => isOpen);
   const desktopIntent = useRef<{ open: boolean; edge: "top" | "bottom" } | null>(null);
-  const returnFocus = useEvent(() => restoreFocusTo?.() ?? origin.current);
+  const returnFocus = useEvent(() => restoreFocusTo?.() ?? getOpener());
 
   const startGroup = partition(start);
   const endGroup = partition(children);
-  const menuItems = [startGroup.menu, endGroup.menu];
-  const menuItemCount = startGroup.menu.length + endGroup.menu.length;
+  const menuItems = [menuGroup(startGroup.menu), menuGroup(endGroup.menu)];
+  const menuItemCount = menuItems.reduce((count, items) => count + items.length, 0);
   const [startCommands, endCommands, pinned] = useCommandToggles(
     phone ? startGroup.commands.filter((node) => !isSeparator(node)) : startGroup.commands,
     phone ? endGroup.commands.filter((node) => !isSeparator(node)) : endGroup.commands,
@@ -408,27 +425,34 @@ export function AppBar({
   const layout = useOverflow(barElement, measure, {
     maxVisible: phone ? MAX_PHONE_BAR_BUTTONS : undefined,
     moreAlways: phone || menuItemCount > 0,
+    hasStatus: !phone && status !== undefined && status !== null && status !== false,
   });
   const shownStart = startCommands.slice(0, layout.start);
   const shownEnd = endCommands.slice(0, layout.end);
-  const overflowStart = startCommands.slice(layout.start);
-  const overflowEnd = endCommands.slice(layout.end);
+  const overflowStart = menuGroup(startCommands.slice(layout.start));
+  const overflowEnd = menuGroup(endCommands.slice(layout.end));
 
-  const toggleFromHost = (source: EventTarget | null): void => {
-    const next = !currentOpen();
-    if (next) origin.current = source instanceof HTMLElement ? source : null;
+  const toggleFromHost = (source: EventTarget | null, next = !currentOpen()): void => {
+    if (next) rememberOpener(source instanceof HTMLElement && source !== source.ownerDocument.body ? source : null);
     setOpen(next);
   };
   const desktop = !phone;
+  const swipeStartedOpen = useRef(false);
   useShellShortcut("z", (event) => toggleFromHost(event.target), desktop && shortcut);
-  useEdgeSwipe(["top", "bottom"], () => toggleFromHost(document.activeElement), {
+  useEdgeSwipe(["top", "bottom"], () => toggleFromHost(document.activeElement, !swipeStartedOpen.current), {
     enabled: desktop && edgeGestures,
     dir,
+    // An outside press can already dismiss the bar before a swipe crosses its threshold.
+    onStart: () => {
+      swipeStartedOpen.current = currentOpen();
+    },
   });
   useLightDismiss(bar, {
-    open: isOpen,
+    open: isOpen && (!phone || visible),
     outside: phone || !sticky,
-    keep: ".metro-app-bar, .metro-app-bar-trigger",
+    keep: ".metro-app-bar, .metro-app-bar-phone, .metro-app-bar-trigger",
+    escapeKeep: `.metro-app-bar-trigger[aria-controls="${id}"]`,
+    escapeOutside: desktop,
     onDismiss: (reason) => {
       if (phone && reason === "escape" && bar.current?.contains(document.activeElement)) moreRef.current?.focus();
       setOpen(false);
@@ -456,7 +480,8 @@ export function AppBar({
       // right-click elsewhere on the canvas toggles it.
       const close = !item && (opened || currentOpen());
       if (!close && !currentOpen()) {
-        origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const { activeElement, body } = canvas.ownerDocument;
+        rememberOpener(activeElement instanceof HTMLElement && activeElement !== body ? activeElement : null);
       }
       setOpen(!close);
     };
@@ -466,7 +491,7 @@ export function AppBar({
       view.removeEventListener("pointerdown", down, true);
       view.removeEventListener("contextmenu", context);
     };
-  }, [canvasRef, desktop, setOpen, currentOpen]);
+  }, [canvasRef, desktop, setOpen, currentOpen, rememberOpener]);
 
   // Desktop: the bar is a manual popover in the top layer; focus moves in on open and back on close.
   useLayoutEffect(() => {
@@ -486,6 +511,10 @@ export function AppBar({
     desktopIntent.current = intent;
     const shown = element.matches(":popover-open");
     if (isOpen) {
+      if ((!shown || previous?.open === false) && getOpener() === undefined) {
+        const { activeElement, body } = element.ownerDocument;
+        rememberOpener(activeElement instanceof HTMLElement && activeElement !== body ? activeElement : null);
+      }
       if (!shown) {
         // A dialog popover runs native autofocus steps even when opened non-modally.
         element.inert = !focusOnOpen || props.inert === true;
@@ -493,7 +522,7 @@ export function AppBar({
       }
       element.inert = props.inert ?? false;
       if (focusOnOpen && !element.inert && (!shown || previous?.open === false)) {
-        (element.querySelector<HTMLElement>(FOCUSABLE) ?? element).focus({ preventScroll: true });
+        (toolbarItems(element)[0] ?? element).focus({ preventScroll: true });
       }
       if (animateEnter) startPanelMotion(element, edge, true);
     } else if (shown) {
@@ -508,16 +537,16 @@ export function AppBar({
             : triggerRef.current;
         destination?.focus({ preventScroll: true });
       }
+      origin.current = undefined;
       element.inert = true;
       void (async () => {
         const closing = startPanelMotion(element, edge, false);
         if (!(await closing.finished) || desktopIntent.current !== intent) return;
         element.hidePopover();
         clearMotion(element);
-        origin.current = null;
       })();
     }
-  }, [animateEnter, barElement, edge, focusOnOpen, isOpen, phone, props.inert, returnFocus]);
+  }, [animateEnter, barElement, edge, focusOnOpen, getOpener, isOpen, phone, props.inert, rememberOpener, returnFocus]);
 
   const [retainMenu, setRetainMenu] = useState(isOpen);
   if (phone && visible && isOpen && !retainMenu) setRetainMenu(true);
@@ -537,7 +566,10 @@ export function AppBar({
       wasExpanded.current = isOpen;
       return;
     }
-    if (!isOpen && menu.contains(menu.ownerDocument.activeElement)) moreRef.current?.focus({ preventScroll: true });
+    const { activeElement } = menu.ownerDocument;
+    if (!isOpen && (menu.contains(activeElement) || (minimized && barElement.contains(activeElement)))) {
+      moreRef.current?.focus({ preventScroll: true });
+    }
     menu.inert = !isOpen;
     if (wasExpanded.current === isOpen) {
       if (!expandedView) {
@@ -556,7 +588,7 @@ export function AppBar({
       fill: isOpen ? "none" : "forwards",
     });
     phoneMotion.replace(motion, isOpen ? undefined : () => setRetainMenu(false));
-  }, [barElement, edge, expandedView, isOpen, phone, phoneMotion, visible]);
+  }, [barElement, edge, expandedView, isOpen, minimized, phone, phoneMotion, visible]);
   useReservedSpace(barElement, edge, phone ? visible && opacity >= 1 && !expandedView : reserveSpace && isOpen);
   // The minimal strip of a corner trigger in a narrow window keeps its height clear while the bar is closed.
   useReservedSpace(triggerElement, edge, !phone && trigger && corner && narrow && !(reserveSpace && isOpen));
@@ -670,7 +702,7 @@ export function AppBar({
   ];
   const toggleLabel = triggerLabel ?? label;
   const toggleFromTrigger = (event: ReactMouseEvent<HTMLButtonElement>): void => {
-    if (!isOpen) origin.current = event.currentTarget;
+    if (!isOpen) rememberOpener(event.currentTarget);
     setOpen(!isOpen);
   };
   function renderTrigger(triggerProps: TooltipTriggerProps): ReactElement {

@@ -7,10 +7,6 @@
    * Charms bar: 86 px wide at the end edge, full height. The bar and the clock are system surfaces, so they keep the
    * dark palette (a black strip with white glyphs) whatever the app's theme.
    */
-  .metro-charms,
-  .metro-charms-clock {
-    color-scheme: dark;
-  }
   .metro-charms {
     position: fixed;
     inset-block: 0;
@@ -45,7 +41,7 @@
     justify-content: center;
     gap: 0.5rem;
     min-block-size: 5.5rem;
-    padding: 0.5rem 0;
+    padding: 0.5rem 0.25rem;
     border: 0;
     color: inherit;
     background: transparent;
@@ -188,6 +184,7 @@
     display: flex;
     align-items: start;
     gap: 0.625rem;
+    overflow-wrap: anywhere;
   }
   /* A Settings page: Back and the title on the app's accent band, edge to edge across the pane's top. */
   .metro-charms-pane-header--page {
@@ -208,6 +205,25 @@
     color: inherit;
     background: transparent;
     cursor: pointer;
+  }
+  .metro-charms-pane-dismiss {
+    display: none;
+    flex: none;
+    place-items: center;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+  @media (width <= 25rem) {
+    .metro-charms-pane-dismiss {
+      display: grid;
+    }
+  }
+  .metro-charms-pane-dismiss:is(:hover, :focus-visible) {
+    background: var(--metro-hover);
   }
   .metro-charms-pane-back-glyph {
     display: grid;
@@ -371,6 +387,7 @@
   }
   .metro-charms-permission {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.625rem;
@@ -381,6 +398,14 @@
   @media (prefers-reduced-motion: reduce) {
     .metro-charms-clock {
       transition: none;
+    }
+  }
+
+  @media print {
+    .metro-charms:popover-open,
+    .metro-charms-clock:popover-open,
+    .metro-charms-pane[open] {
+      display: none;
     }
   }
 

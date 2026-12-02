@@ -98,6 +98,25 @@ describe("createHubTileAnimator", () => {
     expect(scheduler.pending()).toBe(0);
   });
 
+  it("keeps individual and group freezes when the other freeze ends", () => {
+    const scheduler = createManualScheduler();
+    const service = createHubTileAnimator({ scheduler });
+    const individual = tile("photos", { frozen: true });
+    const grouped = tile("photos");
+    service.freezeGroup("photos");
+    service.register(individual);
+    service.register(grouped);
+    expect(service.frozen(grouped)).toBe(true);
+    expect(scheduler.pending()).toBe(0);
+
+    service.unfreeze(grouped);
+    expect(service.frozen(grouped)).toBe(true);
+    service.unfreezeGroup("photos");
+    expect(service.frozen(individual)).toBe(true);
+    expect(service.frozen(grouped)).toBe(false);
+    expect(scheduler.pending()).toBe(1);
+  });
+
   it("chooses only active, animated tiles and leaves inactive tiles ready", () => {
     const scheduler = createManualScheduler();
     const service = createHubTileAnimator({ scheduler: { ...scheduler, random: () => 0 } });

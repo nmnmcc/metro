@@ -20,12 +20,21 @@ function namedRadio(element: HTMLElement): element is HTMLInputElement {
   return element instanceof HTMLInputElement && element.type === "radio" && element.name !== "";
 }
 
+function hasTabStop(element: HTMLElement): boolean {
+  if (element.tabIndex >= 0) return true;
+  if (element.hasAttribute("tabindex")) return false;
+  // Browsers include editing hosts in native Tab order even though their tabIndex is -1.
+  return (
+    element.matches("details > summary:first-of-type") ||
+    (element.isContentEditable && !element.parentElement?.isContentEditable)
+  );
+}
+
 function modalTabStops(dialog: HTMLDialogElement, backwards: boolean): HTMLElement[] {
   const stops = Array.from(dialog.querySelectorAll<HTMLElement>(tabStops))
     .filter(
       (element) =>
-        (element.tabIndex >= 0 ||
-          (element.matches("details > summary:first-of-type") && !element.hasAttribute("tabindex"))) &&
+        hasTabStop(element) &&
         !element.matches(":disabled, input[type='hidden']") &&
         !element.closest("[inert]") &&
         element.checkVisibility({ visibilityProperty: true }),
@@ -52,6 +61,7 @@ function handleModalTab(event: KeyboardEvent<HTMLDialogElement>): void {
   if (
     event.defaultPrevented ||
     event.key !== "Tab" ||
+    event.nativeEvent.isComposing ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||

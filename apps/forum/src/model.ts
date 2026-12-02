@@ -87,6 +87,7 @@ export interface Draft {
   readonly to: readonly Person[];
   readonly cc: readonly Person[];
   readonly bcc: readonly Person[];
+  readonly recipientQueries?: Readonly<Partial<Record<RecipientFieldName, string>>>;
   readonly priority: Priority;
   readonly subject: string;
   /** The editor document, serialized. */
@@ -96,6 +97,8 @@ export interface Draft {
   readonly look: Look;
   readonly saved: string;
 }
+
+export type RecipientFieldName = "to" | "cc" | "bcc";
 
 export type TextColor = "text" | "accent" | "muted" | "error" | "success" | "warning";
 
@@ -143,7 +146,7 @@ export interface MailSearch {
 }
 
 export interface ComposeSearch {
-  /** The draft being written; `new` starts one. */
+  /** The draft being written. An empty id starts a new draft. */
   id: string;
   account?: AccountId;
   /** The message being answered or forwarded. */

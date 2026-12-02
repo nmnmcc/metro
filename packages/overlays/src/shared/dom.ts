@@ -4,10 +4,14 @@ const focusable =
 
 /** Moves focus to the first focusable descendant, or to `container` itself. */
 export function focusInside(container: HTMLElement): void {
-  const first = Array.from(container.querySelectorAll<HTMLElement>(focusable)).find(
-    (element) => !element.closest("[inert]"),
-  );
-  (first ?? container).focus({ preventScroll: true });
+  const root = container.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : container.ownerDocument;
+  for (const element of container.querySelectorAll<HTMLElement>(focusable)) {
+    if (element.closest('[inert], [aria-hidden="true"]')) continue;
+    element.focus({ preventScroll: true });
+    if (scope.activeElement === element) return;
+  }
+  container.focus({ preventScroll: true });
 }
 
 /** A valid `<dashed-ident>` for CSS anchor positioning, derived from a React id. */

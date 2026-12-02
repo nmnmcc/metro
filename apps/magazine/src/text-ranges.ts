@@ -10,17 +10,18 @@ function textNodes(root: Node): Text[] {
 
 /** A live range over characters `start` to `end` of the page text inside `root`. */
 export function rangeFor(root: Node, start: number, end: number): Range | null {
+  if (start < 0 || end <= start) return null;
   const range = document.createRange();
   let offset = 0;
   let started = false;
   for (const node of textNodes(root)) {
     const length = node.data.length;
-    if (!started && start <= offset + length) {
-      range.setStart(node, Math.max(0, start - offset));
+    if (!started && start < offset + length) {
+      range.setStart(node, start - offset);
       started = true;
     }
     if (started && end <= offset + length) {
-      range.setEnd(node, Math.max(0, end - offset));
+      range.setEnd(node, end - offset);
       return range;
     }
     offset += length;
@@ -38,6 +39,7 @@ function offsetOf(root: Node, container: Node, offset: number): number | null {
 
 /** Character offsets of a range clipped to the page text inside `root`. */
 export function offsetsFor(root: Node, range: Range): { start: number; end: number } | null {
+  if (!range.intersectsNode(root)) return null;
   const clipped = range.cloneRange();
   if (!root.contains(range.startContainer)) clipped.setStart(root, 0);
   if (!root.contains(range.endContainer)) clipped.setEnd(root, root.childNodes.length);

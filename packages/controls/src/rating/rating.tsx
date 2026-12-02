@@ -88,6 +88,7 @@ export function Rating({
     onChange: onValueChange,
   });
   const [pending, setPending] = useState<RatingPreview | null>(null);
+  const currentPreview = useRef<RatingPreview | null>(null);
   const stars = useRef<HTMLDivElement | null>(null);
   const hidden = useRef<HTMLInputElement | null>(null);
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -105,20 +106,26 @@ export function Rating({
   });
   useEffect(() => stopDrag, [stopDrag]);
 
+  const updatePreview = (next: RatingPreview | null): void => {
+    // Pointer movement and dismissal can run before React renders the new preview.
+    currentPreview.current = next;
+    setPending(next);
+  };
   const preview = useEvent((rating: number, source: RatingPreview["source"]) => {
     if (!interactive) return;
-    setPending({ value: rating, source });
+    updatePreview({ value: rating, source });
     onPreview?.(rating);
   });
   const commit = useEvent((rating: number) => {
     stopDrag();
-    setPending(null);
+    updatePreview(null);
     if (interactive) setCommitted(rating);
   });
   const cancel = useEvent(() => {
     stopDrag();
-    setPending(null);
-    if (pending) onCancel?.();
+    if (!currentPreview.current) return;
+    updatePreview(null);
+    onCancel?.();
   });
   useEffect(() => {
     if (!interactive) cancel();
@@ -143,7 +150,9 @@ export function Rating({
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     onKeyDown?.(event);
     if (event.defaultPrevented || !interactive) return;
-    const current = pending?.source === "keyboard" ? shown : committed;
+    const active = currentPreview.current;
+    const keyboardValue = active?.source === "keyboard" ? clampRating(active.value, min, max) : null;
+    const current = keyboardValue ?? committed;
     const rtl = isRTL(event.currentTarget);
     const forward = rtl ? "ArrowLeft" : "ArrowRight";
     const backward = rtl ? "ArrowRight" : "ArrowLeft";
@@ -154,19 +163,19 @@ export function Rating({
     else if (event.key === "End") next = max;
     else if (/^[0-9]$/u.test(event.key)) next = Math.max(min, Math.min(max, Number(event.key)));
     else if (event.key === "Enter") {
-      if (pending?.source === "keyboard" && tentative !== null) {
+      if (keyboardValue !== null) {
         event.preventDefault();
-        commit(tentative);
+        commit(keyboardValue);
       }
       return;
     } else if (event.key === "Escape") {
-      if (tentative !== null) {
+      if (active) {
         event.preventDefault();
         cancel();
       }
       return;
     } else if (event.key === "Tab") {
-      if (pending?.source === "keyboard" && tentative !== null) commit(tentative);
+      if (keyboardValue !== null) commit(keyboardValue);
       return;
     }
     if (next === null) return;
@@ -216,12 +225,19 @@ export function Rating({
       }}
       onPointerMove={(event) => {
         onPointerMove?.(event);
-        if (event.defaultPrevented || !interactive || dragCleanup.current || pending?.source === "keyboard") return;
+        if (
+          event.defaultPrevented ||
+          !interactive ||
+          dragCleanup.current ||
+          currentPreview.current?.source === "keyboard"
+        )
+          return;
         if (event.pointerType === "mouse" && event.buttons === 0) preview(fromPoint(event.clientX), "pointer");
       }}
       onPointerLeave={(event) => {
         onPointerLeave?.(event);
-        if (!dragCleanup.current && pending?.source === "pointer" && event.pointerType === "mouse") cancel();
+        if (!dragCleanup.current && currentPreview.current?.source === "pointer" && event.pointerType === "mouse")
+          cancel();
       }}
     >
       <div ref={stars} className="metro-rating-stars">
@@ -246,7 +262,7 @@ export function Rating({
           );
         })}
       </div>
-      {name && <input ref={hidden} type="hidden" name={name} form={form} value={committed} disabled={disabled} />}
+      <input ref={hidden} type="hidden" name={name} form={form} value={committed} disabled={disabled} />
       {tentative === 0 && (
         <span className="metro-rating-tooltip metro-rating-tooltip--clear" aria-hidden="true">
           {label(0)}

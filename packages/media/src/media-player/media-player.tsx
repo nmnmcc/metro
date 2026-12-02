@@ -16,6 +16,8 @@ import { useDelayedFlag, useStableValue } from "../internal/hooks.js";
 import { MediaProgress } from "../internal/media-progress.js";
 import { MediaSlider } from "../internal/media-slider.js";
 import { setPopover, useDismiss } from "../internal/use-dismiss.js";
+import { useMediaSession } from "./media-session.js";
+// oxlint-disable-next-line import/max-dependencies -- browser ownership is kept separate from the pure playback state machine
 import { downloadProgress, keepsControlsVisible, liftedCueLine, nextMediaState } from "./state.js";
 import type { MediaPlayerState, MediaSignal } from "./state.js";
 
@@ -338,8 +340,11 @@ export function MediaPlayer({
   const [waitEpisode, setWaitEpisode] = useState(0);
   const [audioCues, setAudioCues] = useState<string[]>([]);
   const [screenMode, setScreenMode] = useState<"screen" | "window">("window");
+  const screenEntered = useRef(false);
+  const screenAction = useRef<"enter" | "exit" | null>(null);
   const [inPictureInPicture, setInPictureInPicture] = useState(false);
   const [pictureInPictureSupported, setPictureInPictureSupported] = useState(false);
+  const [overlaysControls, setOverlaysControls] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const volumeButton = useRef<HTMLButtonElement>(null);
   const volumePanel = useRef<HTMLFieldSetElement>(null);
@@ -409,14 +414,17 @@ export function MediaPlayer({
   });
 
   const isAudio = mediaType === "audio";
+  const fullscreenActive = fullscreen && !isAudio;
+  const wantsScreen = fullscreenActive && fullscreenMode === "screen";
+  const failed = state === "error";
   const hasSource = Boolean(src) || Boolean(srcObject) || Boolean(sources?.length);
   const live = Boolean(srcObject) || duration === Number.POSITIVE_INFINITY;
-  const seekable = !live && Number.isFinite(duration) && duration > 0;
+  const seekable = !failed && !live && Number.isFinite(duration) && duration > 0;
 
   useLayoutEffect(() => {
-    setLocale(localeOf(rootRef.current));
+    setLocale(localeOf(rootRef.current, props.lang));
     setPictureInPictureSupported("pictureInPictureEnabled" in document && document.pictureInPictureEnabled);
-  }, []);
+  }, [props.lang]);
 
   const signal = useEvent((name: MediaSignal) => {
     const media = mediaElementRef.current;
@@ -449,8 +457,9 @@ export function MediaPlayer({
   const pause = useCallback((): void => mediaElementRef.current?.pause(), []);
   const seek = useCallback((seconds: number): void => {
     const media = mediaElementRef.current;
-    if (!media || !Number.isFinite(media.duration)) return;
-    media.currentTime = clamp(seconds, 0, media.duration);
+    if (!media || !Number.isFinite(seconds) || !Number.isFinite(media.duration)) return;
+    const next = clamp(seconds, 0, media.duration);
+    if (media.currentTime !== next) media.currentTime = next;
     setPosition(media.currentTime);
   }, []);
   const stop = useCallback((): void => {
@@ -486,6 +495,10 @@ export function MediaPlayer({
   );
 
   // Controlled media properties
+  const attachMedia = useEvent((media: (HTMLVideoElement & HTMLAudioElement) | null): void => {
+    mediaElementRef.current = media;
+    if (media && srcObject) media.srcObject = srcObject;
+  });
   useEffect(() => {
     const media = mediaElementRef.current;
     if (media) media.muted = muted;
@@ -523,7 +536,24 @@ export function MediaPlayer({
   }, [currentTimeProp]);
 
   // Auto-hide
-  const overlaysControls = !isAudio && (platform !== "phone" || fullscreen);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const bar = controlsRef.current;
+    if (!root || !bar) {
+      setOverlaysControls(false);
+      return;
+    }
+    const update = (): void => {
+      const overlay = getComputedStyle(bar).position === "absolute";
+      setOverlaysControls(overlay);
+      if (!overlay) setIdle(false);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    return () => observer.disconnect();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- these states can change the bar's CSS positioning without resizing the player
+  }, [controls, failed, fullscreenActive, inPictureInPicture, isAudio, platform]);
   const autoHide = overlaysControls && state === "playing";
   const scheduleHide = useCallback((): void => {
     clearTimeout(hideTimer.current);
@@ -603,51 +633,49 @@ export function MediaPlayer({
     setCaptions((current) => (current === null ? (tracks[0]?.srcLang ?? null) : null));
   });
 
-  // Full screen (Fullscreen API, falling back to filling the window)
-  const applyFullscreen = useEvent(async (next: boolean): Promise<void> => {
+  const wantsNativeFullscreen = useEvent((root: HTMLElement): boolean => rootRef.current === root && wantsScreen);
+  const syncScreenMode = useEvent((root: HTMLElement): void => {
+    const entered = root.ownerDocument.fullscreenElement === root;
+    const leftScreen = screenEntered.current && !entered;
+    screenEntered.current = entered;
+    if (rootRef.current !== root) return;
+    setScreenMode(entered ? "screen" : "window");
+    if (leftScreen && wantsScreen && screenAction.current !== "exit") setFullscreen(false);
+  });
+  const applyFullscreen = useEvent(async function reconcileFullscreen(
+    root: HTMLElement,
+    desired: boolean,
+  ): Promise<void> {
+    if (screenAction.current !== null) return;
+    const document = root.ownerDocument;
+    if (desired === (document.fullscreenElement === root)) return;
+    if (desired && (!document.fullscreenEnabled || typeof root.requestFullscreen !== "function")) return;
+    screenAction.current = desired ? "enter" : "exit";
+    try {
+      if (desired) await root.requestFullscreen({ navigationUI: "hide" });
+      else await document.exitFullscreen();
+    } catch {
+      // A denied request leaves the CSS window layout available.
+      return;
+    } finally {
+      syncScreenMode(root);
+      screenAction.current = null;
+    }
+    const next = wantsNativeFullscreen(root);
+    if (next !== desired) await reconcileFullscreen(root, next);
+  });
+  useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    if (next) {
-      if (fullscreenMode === "screen" && document.fullscreenEnabled && typeof root.requestFullscreen === "function") {
-        try {
-          if (document.fullscreenElement !== root) await root.requestFullscreen({ navigationUI: "hide" });
-          setScreenMode("screen");
-          return;
-        } catch {
-          // The request needs a user gesture and permission; fill the window instead.
-        }
-      }
-      setScreenMode("window");
-    } else if (document.fullscreenElement === root) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        // Already left (Esc or the browser's own control).
-      }
-    }
-  });
-  const fullscreenApplied = useRef(false);
-  useEffect(() => {
-    if (fullscreen === fullscreenApplied.current) return;
-    fullscreenApplied.current = fullscreen;
-    void applyFullscreen(fullscreen);
-  }, [fullscreen, applyFullscreen]);
-  useEffect(() => {
-    const onChange = (): void => {
-      if (document.fullscreenElement !== rootRef.current && fullscreenApplied.current && screenMode === "screen") {
-        fullscreenApplied.current = false;
-        setFullscreen(false);
-      }
-    };
+    const document = root.ownerDocument;
+    const onChange = (): void => syncScreenMode(root);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
-  }, [screenMode, setFullscreen]);
-  useEffect(
-    () => () => {
-      if (document.fullscreenElement && document.fullscreenElement === rootRef.current) void document.exitFullscreen();
-    },
-    [],
-  );
+  }, [syncScreenMode]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (root) void applyFullscreen(root, wantsScreen);
+  }, [wantsScreen, applyFullscreen]);
   const toggleFullscreen = useEvent((): void => setFullscreen((current) => !current));
 
   // Picture-in-Picture
@@ -678,58 +706,27 @@ export function MediaPlayer({
   }, [isAudio]);
 
   // System media controls (Media Session API)
-  const sessionActive = state === "playing" || state === "buffering" || state === "paused";
+  const playing = state === "playing" || state === "buffering";
   const sessionInfo = useStableValue({
-    title: metadata?.title ?? label ?? "",
+    title: metadata?.title ?? label ?? labels.player,
     artist: metadata?.artist ?? "",
     album: metadata?.album ?? "",
     artwork: [...(metadata?.artwork ?? (poster ? [{ src: poster }] : []))],
   });
-  useEffect(() => {
-    if (!sessionActive || typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
-    const session = navigator.mediaSession;
-    session.metadata = new MediaMetadata(sessionInfo);
-    const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
-      ["play", () => void play()],
-      ["pause", pause],
-      ["stop", stop],
-      ["seekbackward", (details) => seek((mediaElementRef.current?.currentTime ?? 0) - (details.seekOffset ?? SKIP))],
-      ["seekforward", (details) => seek((mediaElementRef.current?.currentTime ?? 0) + (details.seekOffset ?? SKIP))],
-      ["seekto", (details) => seek(details.seekTime ?? 0)],
-    ];
-    for (const [action, handler] of actions) {
-      try {
-        session.setActionHandler(action, handler);
-      } catch {
-        // The browser does not support this action.
-      }
-    }
-    return () => {
-      for (const [action] of actions) {
-        try {
-          session.setActionHandler(action, null);
-        } catch {
-          // Unsupported action.
-        }
-      }
-      session.metadata = null;
-    };
-  }, [sessionActive, sessionInfo, play, pause, stop, seek]);
-  useEffect(() => {
-    if (!sessionActive || typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
-    navigator.mediaSession.playbackState = state === "paused" ? "paused" : "playing";
-    if (seekable) {
-      try {
-        navigator.mediaSession.setPositionState({
-          duration,
-          position: clamp(position, 0, duration),
-          playbackRate: rate,
-        });
-      } catch {
-        // Invalid while the duration is changing.
-      }
-    }
-  }, [sessionActive, state, seekable, duration, position, rate]);
+  useMediaSession(
+    playing || state === "paused",
+    playing,
+    sessionInfo,
+    {
+      play: () => void play(),
+      pause,
+      stop,
+      seekbackward: (details) => seek((mediaElementRef.current?.currentTime ?? 0) - (details.seekOffset ?? SKIP)),
+      seekforward: (details) => seek((mediaElementRef.current?.currentTime ?? 0) + (details.seekOffset ?? SKIP)),
+      seekto: (details) => seek(details.seekTime ?? 0),
+    },
+    seekable ? { duration, position: clamp(position, 0, duration), playbackRate: rate } : undefined,
+  );
 
   // Delayed wait indicator
   const waiting = state === "loading" || state === "buffering";
@@ -874,9 +871,9 @@ export function MediaPlayer({
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     let handled = true;
     if ((key === " " && !onButton) || key === "k") togglePlay();
-    else if (key === "ArrowRight" || key === "ArrowLeft") {
+    else if (seekable && (key === "ArrowRight" || key === "ArrowLeft")) {
       const forward = (key === "ArrowRight") !== rtl;
-      if (seekable) seek(position + (forward ? KEY_SEEK : -KEY_SEEK));
+      seek(position + (forward ? KEY_SEEK : -KEY_SEEK));
     } else if (key === "ArrowUp") changeVolume(volume + VOLUME_STEP);
     else if (key === "ArrowDown") changeVolume(volume - VOLUME_STEP);
     else if (key === "Home" && seekable) seek(0);
@@ -890,7 +887,6 @@ export function MediaPlayer({
   };
 
   // Render
-  const playing = state === "playing" || state === "buffering";
   const elapsedText = formatClock(position, locale, duration);
   const remainingText = seekable ? formatRemaining(duration - position, locale, duration) : "";
   const spoken = seekable
@@ -899,7 +895,6 @@ export function MediaPlayer({
   const showPoster =
     Boolean(poster) && (isAudio || !hasVideo || state === "empty" || state === "loading" || state === "error");
   const audible = !muted && volume > 0;
-  const fullscreenActive = fullscreen && !isAudio;
   const singleTrack = tracks.length === 1;
   const currentTrackLabel = tracks.find((track) => track.srcLang === captions)?.label;
   const showPictureInPicture = pictureInPicture && pictureInPictureSupported && !isAudio && hasVideo;
@@ -907,10 +902,11 @@ export function MediaPlayer({
   const MediaTag = isAudio ? "audio" : "video";
   const media = (
     <MediaTag
-      ref={mediaElementRef}
+      ref={attachMedia}
       className="metro-media-player-media"
       src={src === "" ? undefined : src}
       autoPlay={autoPlay}
+      muted={muted}
       loop={loop}
       preload={preload}
       crossOrigin={crossOrigin}
@@ -918,6 +914,7 @@ export function MediaPlayer({
       style={{ objectFit: fit }}
       onEmptied={() => resetMedia("emptied")}
       onLoadStart={() => resetMedia("loadstart")}
+      onSuspend={preload === "none" && !autoPlay ? onSignal("suspend") : undefined}
       onLoadedMetadata={handleLoadedMetadata}
       onDurationChange={(event) => setDuration(event.currentTarget.duration)}
       onPlay={onSignal("play")}
@@ -967,7 +964,7 @@ export function MediaPlayer({
         className,
       )}
       data-state={state}
-      data-fullscreen={fullscreenActive ? screenMode : undefined}
+      data-fullscreen={fullscreenActive ? (wantsScreen ? screenMode : "window") : undefined}
       data-controls={controls ? (controlsVisible ? "visible" : "hidden") : undefined}
       onKeyDown={(event) => {
         onKeyDown?.(event);
@@ -989,7 +986,7 @@ export function MediaPlayer({
       }}
       onFocus={(event) => {
         onFocus?.(event);
-        setFocusWithin(event.target !== event.currentTarget);
+        setFocusWithin(true);
         poke();
       }}
       onBlur={(event) => {
@@ -1045,13 +1042,9 @@ export function MediaPlayer({
               largeStep={Math.max(KEY_SEEK, (seekable ? duration : 0) / 10)}
               valueText={spoken}
               buffered={seekable ? buffered : undefined}
-              disabled={!seekable || state === "error"}
+              disabled={!seekable}
               onScrubChange={setScrubbing}
-              onValueChange={(value) => {
-                setPosition(value);
-                const element = mediaElementRef.current;
-                if (element && Number.isFinite(element.duration)) element.currentTime = value;
-              }}
+              onValueChange={seek}
               onValueCommit={(value) => {
                 seek(value);
                 onCurrentTimeChange?.(value);

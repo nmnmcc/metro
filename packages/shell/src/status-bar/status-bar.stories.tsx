@@ -260,3 +260,52 @@ export const Progress: Story = {
 };
 
 export const RightToLeftProgress: Story = { ...Progress, globals: { locale: "ar" } };
+
+/** Indicators wrap within their available space when system text is enlarged. */
+export const LargeTextProgress: Story = {
+  args: {
+    dataConnection: "Mobile data connection",
+    progress: { text: "Synchronizing photographs", value: 0.5 },
+  },
+  globals: { locale: "ar" },
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole("region", { name: "Status bar" });
+    const provider = bar.closest<HTMLElement>(".metro-provider");
+    if (!provider) throw new Error("Expected the phone frame around the status bar.");
+    provider.style.inlineSize = "320px";
+    bar.style.setProperty("--metro-caption-size", "2rem");
+    bar.style.setProperty("--metro-caption-leading", "2.75rem");
+    const status = canvas.getByText("Synchronizing photographs");
+    const clock = canvas.getByText("14:05");
+    const data = canvas.getByText("Mobile data connection");
+    const toggle = canvas.getByRole("button", { name: "Show status indicators" });
+    await userEvent.click(toggle);
+    await waitFor(() => {
+      const barBox = bar.getBoundingClientRect();
+      const dataBox = data.getBoundingClientRect();
+      expect(dataBox.left).toBeGreaterThanOrEqual(clock.getBoundingClientRect().right);
+      expect(dataBox.top).toBeGreaterThanOrEqual(barBox.top);
+      expect(dataBox.bottom).toBeLessThanOrEqual(barBox.bottom);
+      expect(status.getBoundingClientRect().top).toBeGreaterThan(barBox.bottom);
+    });
+  },
+};
+
+/** A progress-only bar has no disclosure button and uses the fallback progress name. */
+export const ProgressOnly: Story = {
+  args: {
+    battery: false,
+    bluetooth: false,
+    dataConnection: false,
+    signal: false,
+    time: Number.NaN,
+    wifi: false,
+    progress: { text: " ", label: "Photo upload", value: 0.5 },
+  },
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole("region", { name: "Status bar" });
+    expect(canvas.getByRole("progressbar", { name: "Photo upload" })).toHaveAttribute("value", "0.5");
+    expect(canvas.queryByRole("button", { name: "Show status indicators" })).not.toBeInTheDocument();
+    expect(bar.querySelector("time")).toBeNull();
+  },
+};

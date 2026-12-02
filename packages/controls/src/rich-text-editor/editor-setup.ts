@@ -3,6 +3,7 @@ import { HistoryExtension } from "@lexical/history";
 import { RichTextExtension } from "@lexical/rich-text";
 import { mergeRegister } from "@lexical/utils";
 import {
+  $createParagraphNode,
   $createTextNode,
   $getSelection,
   $isElementNode,
@@ -16,7 +17,7 @@ import {
   configExtension,
   defineExtension,
 } from "lexical";
-import type { AnyLexicalExtension, LexicalEditor } from "lexical";
+import type { AnyLexicalExtension, LexicalEditor, LexicalNode } from "lexical";
 
 import { extensionNodes, extensionTheme } from "./extension.js";
 import type { AnyRichTextExtension } from "./extension.js";
@@ -77,6 +78,36 @@ export function registerPlainPaste(editor: LexicalEditor): () => void {
   );
 }
 
+function $inlineContents(node: LexicalNode): LexicalNode[] {
+  if (node.isInline()) return [node];
+  if (!$isElementNode(node)) {
+    const text = node.getTextContent().replaceAll(/[\r\n]+/gu, " ");
+    return text ? [$createTextNode(text)] : [];
+  }
+  const contents: LexicalNode[] = [];
+  for (const child of node.getChildren()) {
+    if (contents.length > 0 && !child.isInline()) contents.push($createTextNode(" "));
+    contents.push(...$inlineContents(child));
+  }
+  return contents;
+}
+
+function $joinSingleLine(root: RootNode): void {
+  const [head, ...rest] = root.getChildren();
+  if (!head) return;
+  const first =
+    $isElementNode(head) && head.getChildren().every((child) => child.isInline()) ? head : $createParagraphNode();
+  if (first !== head) {
+    const contents = $inlineContents(head);
+    head.replace(first);
+    first.append(...contents);
+  }
+  for (const node of rest) {
+    first.append($createTextNode(" "), ...$inlineContents(node));
+    node.remove();
+  }
+}
+
 /**
  * Single-line editing: Enter has no effect, and paragraphs and line breaks that arrive by paste or by a value join
  * into one line with spaces. Returns the unregister function.
@@ -96,13 +127,6 @@ export function registerSingleLine(editor: LexicalEditor): () => void {
     editor.registerNodeTransform(LineBreakNode, (node) => {
       node.replace($createTextNode(" "));
     }),
-    editor.registerNodeTransform(RootNode, (root) => {
-      const [first, ...rest] = root.getChildren();
-      if (!$isElementNode(first) || rest.length === 0) return;
-      for (const node of rest) {
-        if ($isElementNode(node)) first.append($createTextNode(" "), ...node.getChildren());
-        node.remove();
-      }
-    }),
+    editor.registerNodeTransform(RootNode, $joinSingleLine),
   );
 }

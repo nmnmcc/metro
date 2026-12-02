@@ -1,6 +1,8 @@
 import { useControllableState, useMetroPlatform } from "@nmnmcc/metro-core";
+import { useRef } from "react";
 import type { ReactElement } from "react";
 
+import type { GridPositionRef } from "../shared/hooks.js";
 import { DesktopGridView } from "./desktop-grid-view.js";
 import type { GridViewProps } from "./layout.js";
 import { PhoneGridView } from "./phone-grid-view.js";
@@ -21,11 +23,14 @@ export function GridView<T>({
   ...props
 }: GridViewProps<T>): ReactElement {
   const platform = useMetroPlatform();
+  const gridPosition: GridPositionRef = useRef(null);
   const [selectedKeys, setSelectedKeys] = useControllableState<readonly string[]>({
     value: selection,
     defaultValue: defaultSelectedKeys ?? [],
     onChange: onSelectionChange,
   });
   const View = platform === "phone" ? PhoneGridView : DesktopGridView;
-  return <View {...props} selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} />;
+  return (
+    <View {...props} selectedKeys={selectedKeys} onSelectionChange={setSelectedKeys} gridPosition={gridPosition} />
+  );
 }

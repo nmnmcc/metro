@@ -361,6 +361,8 @@ export interface Observation {
   readonly night: boolean;
   readonly temperature: number;
   readonly feelsLike: number;
+  /** Current chance of precipitation, 0–100. */
+  readonly precipitation: number;
   readonly wind: number;
   readonly windDirection: number;
   /** km */
@@ -413,6 +415,7 @@ export function observe(city: City, now: number): Observation {
     night: current.night,
     temperature,
     feelsLike: apparent(temperature, current.wind, current.humidity),
+    precipitation: current.precipitation,
     wind: current.wind,
     windDirection: current.windDirection,
     visibility: visibilityFor(current.condition),

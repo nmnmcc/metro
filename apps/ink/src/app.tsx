@@ -1,10 +1,11 @@
-import { CharmsBar, MetroProvider, ShellProvider, ToastRegion, useCharms } from "@nmnmcc/metro";
-import { Suspense, startTransition, useCallback, useEffect, useState } from "react";
+import { CharmsBar, MetroProvider, Page, ShellProvider, ToastRegion, useCharms } from "@nmnmcc/metro";
+import { Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { BRAND } from "./brand.js";
 import { field } from "./field.js";
 import { Home, loadPaintings } from "./home.js";
+import type { HomeViewState } from "./home.js";
 import { PaintingView } from "./painting-view.js";
 import { usePreferences } from "./preferences.js";
 import { SettingsPanes } from "./settings.js";
@@ -18,10 +19,23 @@ function readRoute(): Route {
   return match?.[1] ? { view: "painting", id: match[1] } : { view: "home" };
 }
 
+function homeDistance(route: Route): number {
+  if (route.view === "home") return 0;
+  const state: unknown = history.state;
+  const distance = field(state, "paintHomeDistance");
+  return field(state, "painting") === route.id &&
+    typeof distance === "number" &&
+    Number.isSafeInteger(distance) &&
+    distance > 0
+    ? distance
+    : 0;
+}
+
 function Paint(): ReactElement {
   const [route, setRoute] = useState(readRoute);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [listing, setListing] = useState(loadPaintings);
+  const homeView = useRef<HomeViewState | null>(null);
 
   useEffect(
     () =>
@@ -44,18 +58,26 @@ function Paint(): ReactElement {
   useEffect(() => {
     const sync = (): void => setRoute(readRoute());
     window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
     persistStorage();
-    return () => window.removeEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
   }, []);
 
   const open = useCallback((id: string) => {
-    history.pushState({ painting: id }, "", `#/painting/${id}`);
+    const previous = readRoute();
+    const distance = homeDistance(previous);
+    const paintHomeDistance = previous.view === "home" || distance > 0 ? distance + 1 : 0;
+    history.pushState({ painting: id, paintHomeDistance }, "", `#/painting/${id}`);
     setRoute({ view: "painting", id });
   }, []);
 
   const home = useCallback(() => {
-    if (typeof field(history.state, "painting") === "string") {
-      history.back();
+    const distance = homeDistance(readRoute());
+    if (distance > 0) {
+      history.go(-distance);
       return;
     }
     history.replaceState(null, "", `${location.pathname}${location.search}`);
@@ -65,8 +87,14 @@ function Paint(): ReactElement {
   return (
     <>
       {route.view === "home" ? (
-        <Suspense fallback={null}>
-          <Home listing={listing} onOpen={open} />
+        <Suspense
+          fallback={
+            <Page title="Paint" animate={false}>
+              <output>Opening paintings…</output>
+            </Page>
+          }
+        >
+          <Home listing={listing} onOpen={open} viewStateRef={homeView} />
         </Suspense>
       ) : (
         <PaintingView key={route.id} id={route.id} onHome={home} onOpen={open} />

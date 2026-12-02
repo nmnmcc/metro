@@ -1,6 +1,7 @@
 import { Button } from "@nmnmcc/metro-controls";
 import { MetroProvider } from "@nmnmcc/metro-core";
 import type { Accent } from "@nmnmcc/metro-core";
+import { SettingsPane } from "@nmnmcc/metro-overlays";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fireEvent, userEvent, waitFor } from "storybook/test";
@@ -113,12 +114,73 @@ export const Default: Story = {
     await waitFor(() => expect(bar).toHaveAttribute("data-mode", "hint"));
     expect(bar).toHaveAttribute("inert");
     expect(canvas.queryByRole("toolbar", { name: "Charms" })).not.toBeInTheDocument();
+    fireEvent.pointerLeave(ownerDocument.documentElement, { pointerType: "mouse" });
+    await waitFor(() => expect(bar).toHaveAttribute("data-mode", "hidden"));
+    fireEvent.pointerMove(ownerDocument, { pointerType: "mouse", clientX: end, clientY: 1 });
+    await waitFor(() => expect(bar).toHaveAttribute("data-mode", "hint"));
     fireEvent.pointerMove(ownerDocument, { pointerType: "mouse", clientX: end, clientY: 60 });
     await waitFor(() => expect(bar).toHaveAttribute("data-mode", "open"));
     expect(bar).not.toHaveAttribute("inert");
     fireEvent.pointerMove(ownerDocument, { pointerType: "mouse", clientX: width / 2, clientY: 60 });
     await waitFor(() => expect(bar).toHaveAttribute("data-mode", "hidden"));
     expect(trigger).toHaveFocus();
+  },
+};
+
+/** Tabbing from the toolbar continues on the page and dismisses the charms. */
+export const LeavingToolbar: Story = {
+  args: { hotCorners: false, locale: "en_US" },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Open charms" }));
+    const search = await canvas.findByRole("button", { name: "Search" });
+    expect(search).toHaveFocus();
+    await waitFor(() => expect(canvas.getByRole("region", { name: "Date and time" })).toBeVisible());
+    await userEvent.tab({ shift: true });
+    expect(canvas.getByRole("button", { name: "Open shell settings" })).toHaveFocus();
+    await waitFor(() => expect(canvas.queryByRole("toolbar", { name: "Charms" })).not.toBeInTheDocument());
+  },
+};
+
+function AppSettingsExample() {
+  const [open, setOpen] = useState(false);
+  const charms = useCharms({
+    settings: { entries: [{ id: "options", label: "Options", onSelect: () => setOpen(true) }] },
+  });
+  return (
+    <>
+      <Button onClick={(event) => charms.invoke("settings", event.currentTarget)}>Open shell settings</Button>
+      <SettingsPane open={open} onOpenChange={setOpen} title="Options">
+        Manage photo library options.
+      </SettingsPane>
+    </>
+  );
+}
+
+/** An app's settings pane returns focus to the page control that opened the shell settings. */
+export const AppSettingsHandoff: Story = {
+  args: { hotCorners: false },
+  render: (args) => (
+    <ShellProvider appName="Photo library">
+      <AppSettingsExample />
+      <CharmsBar {...args} />
+    </ShellProvider>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const trigger = canvas.getByRole("button", { name: "Open shell settings" });
+    await userEvent.click(trigger);
+    const shell = await canvas.findByRole("dialog", { name: "Settings" });
+    await userEvent.click(canvas.getByRole("button", { name: "Options" }));
+    const app = await waitFor(() => {
+      const dialog = canvasElement.ownerDocument.querySelector(".metro-settings-pane");
+      expect(dialog).toHaveAttribute("open");
+      return dialog;
+    });
+    expect(shell).not.toHaveAttribute("open");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(app).not.toHaveAttribute("open");
+      expect(trigger).toHaveFocus();
+    });
   },
 };
 

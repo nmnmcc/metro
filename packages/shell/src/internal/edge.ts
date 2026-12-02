@@ -51,6 +51,14 @@ export function edgeAt(
   dir: "ltr" | "rtl",
   zone: number = EDGE_ZONE,
 ): ShellEdge | undefined {
+  if (
+    point.x < viewport.left ||
+    point.x > viewport.left + viewport.width ||
+    point.y < viewport.top ||
+    point.y > viewport.top + viewport.height
+  ) {
+    return undefined;
+  }
   return edges.find((edge) => {
     const distance = distanceToEdge(point, edge, viewport, dir);
     return distance >= 0 && distance <= zone;

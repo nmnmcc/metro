@@ -50,6 +50,29 @@ test("opens an item beside the list and closes it again", async ({ page }) => {
   await expect(page).not.toHaveURL(/item=/u);
 });
 
+test("focuses the article and starts the next reading view split after browser Back", async ({ page }) => {
+  await page.goto("./");
+  const title = "A quieter way through the city";
+  await item(page, title).press("Enter");
+  await expect(page.getByRole("heading", { name: title })).toBeFocused();
+  await expect(page).toHaveTitle(`${title} – Reading List`);
+  await page.getByRole("button", { name: "Full width" }).click();
+  await page.goBack();
+  await expect(item(page, title)).toBeFocused();
+  await item(page, title).press("Enter");
+  await expect(page.getByRole("separator", { name: "Resize Reading List" })).toBeVisible();
+});
+
+test("keeps the splitter value aligned with a medium-width pane", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("./");
+  await item(page, "A quieter way through the city").click();
+  const splitter = page.getByRole("separator", { name: "Resize Reading List" });
+  await splitter.press("Home");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "32");
+  expect((await page.locator("#rl-browse").boundingBox())?.width).toBeCloseTo(1024 * 0.32, 1);
+});
+
 test("switches categories and adds a new one", async ({ page }) => {
   await page.goto("./");
   const categories = page.getByRole("navigation", { name: "Categories" });
@@ -143,6 +166,34 @@ test("adds a page through the share target", async ({ page }) => {
   await expect(item(page, "A test page about kettles")).toBeVisible();
 });
 
+test("keeps the share form open until it has a title and an HTTP address", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Show commands" }).click();
+  await page.getByRole("dialog", { name: "Reading List commands" }).getByRole("button", { name: "Add" }).click();
+  const share = page.getByRole("dialog", { name: "Share" });
+  const title = share.getByRole("textbox", { name: "Title" });
+  const address = share.getByRole("textbox", { name: "Web address" });
+  const add = share.getByRole("button", { name: "Add" });
+  await title.fill("   ");
+  await add.click();
+  await expect(title).toBeFocused();
+  await expect(share.getByText("Enter a title.")).toBeVisible();
+  await title.fill("A page to read later");
+  await expect(share.getByText("Enter a title.")).toBeHidden();
+  await address.fill("mailto:reader@example.org");
+  await add.click();
+  await expect(address).toBeFocused();
+  await expect(share.getByText("Enter a web address beginning with https:// or http://.")).toBeVisible();
+  await address.fill("https://example.org/article");
+  await add.click();
+  await expect(share).toBeHidden();
+  await item(page, "A page to read later").click();
+  await expect(page.getByRole("link", { name: /Open original page on example.org/u })).toHaveAttribute(
+    "href",
+    "https://example.org/article",
+  );
+});
+
 test("opens Options from the Settings charm", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Show commands" }).click();
@@ -172,6 +223,41 @@ test.describe("snapped", () => {
     await expectAccessible(page);
     await page.getByRole("menuitem", { name: /Kitchen/u }).click();
     await expect(page.getByRole("option")).toHaveCount(2);
+  });
+
+  test("preserves the focused item beyond the first screen after reading", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("option").first().press("End");
+    const last = item(page, "Soup for a wet week");
+    await expect(last).toBeFocused();
+    await last.press("Enter");
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(last).toBeFocused();
+  });
+
+  test("renames and deletes the active category from the compact category menu", async ({ page }) => {
+    await page.goto("./?view=kitchen");
+    await page.getByRole("button", { name: "Category: Kitchen" }).click();
+    await page.getByRole("menuitem", { name: "Rename current category" }).click();
+    await page.getByRole("textbox", { name: "Category name" }).fill("Recipes");
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    const trigger = page.getByRole("button", { name: "Category: Recipes" });
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await page.getByRole("menuitem", { name: "Delete current category" }).click();
+    await expect(page.getByRole("button", { name: "Category: All items" })).toBeVisible();
+    await expect(item(page, "Ten quiet minutes with a pot of beans")).toBeVisible();
+  });
+});
+
+test.describe("touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("can reach the list from a direct reading URL", async ({ page }) => {
+    await page.goto("./?item=quieter-way");
+    await expect(page.locator(".rl-root")).toHaveAttribute("data-metro-platform", "phone");
+    await page.getByRole("button", { name: "Back to Reading List" }).tap();
+    await expect(item(page, "A quieter way through the city")).toBeVisible();
   });
 });
 

@@ -80,7 +80,12 @@ export function exit(elements: Iterable<Element>, options: MotionOptions = {}): 
 
 /** Fade a supporting part when it appears or hides. */
 export function fadeIn(element: Element, options: MotionOptions = {}): Promise<void> {
-  return run(element, [{ opacity: 0 }, { opacity: 1 }], { duration: durations.fadeIn, easing: curves.linear }, options);
+  return run(
+    element,
+    [{ opacity: 0 }, { opacity: 1 }],
+    { duration: durations.fadeIn, easing: curves.linear, fill: "backwards" },
+    options,
+  );
 }
 
 /** Fade a supporting part out quickly. It keeps zero opacity after the fade. */
@@ -97,7 +102,7 @@ export function fadeOut(element: Element, options: MotionOptions = {}): Promise<
 export function crossFade(incoming: Element, outgoing: Element, options: MotionOptions = {}): Promise<void> {
   const timing = { duration: durations.quick, easing: curves.linear };
   return Promise.all([
-    run(incoming, [{ opacity: 0 }, { opacity: 1 }], timing, options),
+    run(incoming, [{ opacity: 0 }, { opacity: 1 }], { ...timing, fill: "backwards" }, options),
     run(outgoing, [{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: "forwards" }, options),
   ]).then(ignoreResult);
 }
@@ -128,7 +133,7 @@ export function startPanelMotion(
   return startMotion(
     element,
     open ? [outside, rest] : [rest, outside],
-    { duration, easing: curves.decelerate, ...(open ? {} : { fill: "forwards" as const }) },
+    { duration, easing: curves.decelerate, fill: open ? "backwards" : "forwards" },
     options,
   );
 }
@@ -155,13 +160,13 @@ export async function showPopup(
     startMotion(
       element,
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: durations.popupFade, easing: curves.linear },
+      { duration: durations.popupFade, easing: curves.linear, fill: "backwards" },
       options,
     ),
     startMotion(
       element,
       [{ translate: edgeOffset(element, from, "0.75rem") }, { translate: "0 0" }],
-      { duration: durations.popupMove, easing: curves.decelerate },
+      { duration: durations.popupMove, easing: curves.decelerate, fill: "backwards" },
       options,
     ),
   ]).finished;

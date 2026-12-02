@@ -103,8 +103,7 @@
     grid-template-columns: minmax(0, auto) auto;
     justify-content: space-between;
     align-items: first baseline;
-    block-size: var(--metro-content-top, 8.75rem);
-    min-block-size: 0;
+    min-block-size: var(--metro-content-top, 8.75rem);
     margin: 0;
   }
   .metro-hub--title-headers .metro-hub-section-header::before {

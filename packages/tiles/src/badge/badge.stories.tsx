@@ -2,7 +2,7 @@ import { Button } from "@nmnmcc/metro-controls";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 
 import { createManualScheduler } from "../scheduler/scheduler.js";
 import { badgeGlyphLabels, badgeGlyphs, countBadge, glyphBadge } from "./badge-content.js";
@@ -37,7 +37,7 @@ export const Counts: Story = {
         Updates <Badge badge={countBadge(250)} labels={{ count: (count) => `${count} available updates` }} />
       </div>
       <div lang="ar-EG" dir="rtl">
-        الوارد <Badge badge={countBadge(12)} lang="ar-EG" />
+        الوارد <Badge badge={countBadge(120)} lang="ar-EG" />
       </div>
       <div>
         Drafts <Badge badge={countBadge(5)} lang="" />
@@ -58,7 +58,9 @@ export const Counts: Story = {
     await expect(count).toHaveTextContent("12");
     await expect(count.getAnimations()).toHaveLength(0);
     await expect(canvas.getByRole("img", { name: "250 available updates" })).toHaveTextContent("99+");
-    await expect(canvas.getByRole("img", { name: "١٢" })).toHaveTextContent("١٢");
+    const arabic = canvas.getByRole("img", { name: "٩٩+" });
+    await expect(arabic).toHaveTextContent("٩٩+");
+    await expect(arabic.querySelector("bdi")).toHaveAttribute("dir", "ltr");
     await expect(canvas.getByRole("img", { name: new Intl.NumberFormat().format(5) })).toHaveAttribute("lang", "");
     await expect(canvas.getByRole("img", { name: "2 recoverable messages" })).toHaveTextContent("2");
     await expect(canvas.getByRole("button", { name: "Archive, 4 items" })).toHaveTextContent("4");
@@ -145,7 +147,7 @@ export const Updates: Story = {
         .some((animation) => originalMotion.includes(animation)),
     ).toBe(false);
     await userEvent.click(time);
-    await expect(canvas.getByRole("img", { name: "Alert" })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("img", { name: "Alert" })).toBeVisible());
 
     await userEvent.click(add);
     time.focus();

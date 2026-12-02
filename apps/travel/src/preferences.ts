@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { convert } from "./data/currencies.js";
+import { convert, displayCurrencies } from "./data/currencies.js";
 
 export interface Preferences {
   readonly theme: "system" | "light" | "dark";
@@ -22,7 +22,7 @@ function read(): Preferences {
       theme: record.theme === "light" || record.theme === "dark" ? record.theme : "system",
       temperature: record.temperature === "celsius" ? "celsius" : "fahrenheit",
       distance: record.distance === "kilometers" ? "kilometers" : "miles",
-      currency: typeof record.currency === "string" ? record.currency : "USD",
+      currency: displayCurrencies.find(({ code }) => code === record.currency)?.code ?? defaults.currency,
     };
   } catch {
     return defaults;

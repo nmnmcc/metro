@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type { RefObject } from "react";
 
 import type { PhoneTile } from "../content/phone-tile.js";
-import type { FormFactor, TileContent, TileLayout } from "../content/tile-content.js";
+import type { FormFactor, TileContent, TileLayout, TileSize } from "../content/tile-content.js";
 import type { TileScheduler } from "../scheduler/scheduler.js";
 
 /** Tile motion timings (ms). */
@@ -127,22 +127,27 @@ export type TileSide = "front" | "back";
 export interface TileLayer {
   readonly item: TileItem;
   readonly side: TileSide;
+  readonly cycleIndex: number;
+  readonly cells: readonly number[];
 }
 
 /** What `useTileFaces` animates. */
 export interface TileFacesOptions {
   readonly current: TileItem;
   readonly side: TileSide;
+  readonly size: TileSize;
   readonly formFactor: FormFactor;
   readonly publicSurface: boolean;
   /** The target is a link; a change between link and button drops outgoing faces. */
   readonly asLink: boolean;
   readonly motionAllowed: boolean;
+  /** Explicit pause applies to incoming data as well as automatic steps. */
+  readonly transitionsPaused: boolean;
   /** Steps a phone cycle tile has taken, and how many photos it has. */
   readonly cycleIndex: number;
   readonly cycleCount: number;
   /** The phone mosaic cell that last changed; each step gets a new revision. */
-  readonly mosaic: { readonly changed: number; readonly revision: number };
+  readonly mosaic: { readonly cells: readonly number[]; readonly changed: number; readonly revision: number };
 }
 
 /** The faces a live tile draws, and the stage element that holds them. */
@@ -162,49 +167,68 @@ export interface TileFaces {
 export function useTileFaces({
   current,
   side,
+  size,
   formFactor,
   publicSurface,
   asLink,
   motionAllowed,
+  transitionsPaused,
   cycleIndex,
   cycleCount,
   mosaic,
 }: TileFacesOptions): TileFaces {
   const stage = useRef<HTMLSpanElement>(null);
+  const canTransition = !transitionsPaused && (current.content !== undefined || current.phoneTile !== undefined);
+  const geometry = `${formFactor}:${size}`;
   const [layers, setLayers] = useState<{
     current: TileLayer;
     leaving: readonly TileLayer[];
     publicSurface: boolean;
     asLink: boolean;
-  }>({ current: { item: current, side }, leaving: [], publicSurface, asLink });
+    geometry: string;
+  }>({
+    current: { item: current, side, cycleIndex, cells: mosaic.cells },
+    leaving: [],
+    publicSurface,
+    asLink,
+    geometry,
+  });
   if (
     layers.current.item !== current ||
     layers.current.side !== side ||
+    layers.current.cycleIndex !== cycleIndex ||
+    layers.current.cells !== mosaic.cells ||
     layers.publicSurface !== publicSurface ||
-    layers.asLink !== asLink
+    layers.asLink !== asLink ||
+    layers.geometry !== geometry ||
+    (!canTransition && layers.leaving.length > 0)
   ) {
-    const sameTarget = layers.asLink === asLink;
-    const kept = sameTarget
+    const retain = canTransition && layers.asLink === asLink && layers.geometry === geometry;
+    const kept = retain
       ? layers.leaving.filter(({ item }) => item.key !== current.key && !(publicSurface && item.private))
       : [];
     const previous = layers.current.item;
     const leaving =
-      sameTarget && previous.key !== current.key && !(publicSurface && previous.private)
-        ? [...kept, layers.current]
-        : kept;
-    setLayers({ current: { item: current, side }, leaving, publicSurface, asLink });
+      retain && previous.key !== current.key && !(publicSurface && previous.private) ? [...kept, layers.current] : kept;
+    setLayers({
+      current: { item: current, side, cycleIndex, cells: mosaic.cells },
+      leaving,
+      publicSurface,
+      asLink,
+      geometry,
+    });
   }
 
   const exits = useRef(new Map<string, ReturnType<typeof startMotion>>());
   const enter = useRef<ReturnType<typeof startMotion> | null>(null);
-  const played = useRef<{ host: HTMLSpanElement; key: string } | null>(null);
+  const played = useRef<{ host: HTMLSpanElement; key: string; geometry: string } | null>(null);
   useLayoutEffect(() => {
     const host = stage.current;
     const next = current.key;
     if (!host) return;
     const previous = played.current;
-    played.current = { host, key: next };
-    if (previous?.host !== host) {
+    played.current = { host, key: next, geometry };
+    if (!canTransition || previous?.host !== host || previous.geometry !== geometry) {
       enter.current?.cancel();
       enter.current = null;
       for (const motion of exits.current.values()) motion.cancel();
@@ -256,7 +280,7 @@ export function useTileFaces({
     beforeEnter?.cancel();
     previousExit?.cancel();
     exits.current.delete(next);
-  }, [current.key, formFactor, layers.leaving]);
+  }, [canTransition, current.key, formFactor, geometry, layers.leaving]);
   useLayoutEffect(
     () => () => {
       enter.current?.cancel();
@@ -277,11 +301,18 @@ export function useTileFaces({
     mosaicRef.current =
       incoming?.querySelector<HTMLElement>(`.metro-tile-mosaic-cell[data-cell="${mosaic.changed}"]`) ?? null;
   });
-  const face = useMemo(() => ({ key: current.key, side }), [current.key, side]);
+  const layout = current.phoneTile?.style ?? current.layout?.layout;
+  const face = useMemo(() => ({ key: current.key, side, geometry, layout }), [current.key, side, geometry, layout]);
   useMotionChange(peekRef, face, (element, next, previous) => {
-    if (previous.key !== next.key || previous.side === next.side) return;
+    if (
+      previous.key !== next.key ||
+      previous.geometry !== next.geometry ||
+      previous.layout !== next.layout ||
+      previous.side === next.side
+    )
+      return;
     const back = next.side === "back";
-    return formFactor === "phone"
+    return formFactor === "phone" || current.phoneTile?.style === "flip"
       ? startMotion(
           element,
           [{ transform: `rotateX(${back ? 0 : 180}deg)` }, { transform: `rotateX(${back ? 180 : 360}deg)` }],
@@ -292,9 +323,20 @@ export function useTileFaces({
           easing: curves.decelerate,
         });
   });
-  useMotionChange(cycleRef, cycleIndex, (element, next, previous) => {
-    if (cycleCount < 2 || previous === next) return;
-    const from = previous % cycleCount;
+  const cycle = useMemo(
+    () => ({ key: current.key, geometry, index: cycleIndex, count: cycleCount }),
+    [current.key, geometry, cycleIndex, cycleCount],
+  );
+  useMotionChange(cycleRef, cycle, (element, next, previous) => {
+    if (
+      next.key !== previous.key ||
+      next.geometry !== previous.geometry ||
+      next.count !== previous.count ||
+      next.count < 2 ||
+      next.index === previous.index
+    )
+      return;
+    const from = previous.index % next.count;
     return startMotion(element, [{ translate: `0 ${-from * 100}%` }, { translate: `0 ${-(from + 1) * 100}%` }], {
       duration: tileMotion.cycle,
       easing: curves.exponentialOut,

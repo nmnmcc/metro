@@ -1,9 +1,11 @@
+import { $createTableSelectionFrom, $findTableNode, $isTableCellNode } from "@lexical/table";
 import { Icon } from "@nmnmcc/metro-core";
 import type { IconName } from "@nmnmcc/metro-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { $getNearestNodeFromDOMNode, $setSelection, getNearestEditorFromDOMNode } from "lexical";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { expect, fn, userEvent, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
 
 import { Button } from "../button/button.js";
 import {
@@ -190,6 +192,19 @@ export const Tables: Story = {
     await userEvent.keyboard("{Backspace}{Backspace}");
     await expect(editor.querySelectorAll("td")).toHaveLength(4);
     await expect(editor.querySelector("p")).toHaveTextContent("Shopping");
+
+    await expect(state).toHaveTextContent("Row 2 of 2, column 2 of 2");
+    const lexical = getNearestEditorFromDOMNode(editor);
+    if (!lexical) throw new Error("Expected the Lexical editor.");
+    lexical.update(() => {
+      const first = $getNearestNodeFromDOMNode(cell(editor, 0));
+      const last = $getNearestNodeFromDOMNode(cell(editor, 3));
+      if (!$isTableCellNode(first) || !$isTableCellNode(last)) throw new Error("Expected table cells.");
+      const table = $findTableNode(first);
+      if (!table) throw new Error("Expected a table.");
+      $setSelection($createTableSelectionFrom(table, first, last));
+    });
+    await waitFor(() => expect(state).toHaveTextContent("Row 1 of 2, column 1 of 2"));
   },
 };
 
@@ -203,14 +218,19 @@ export const Markers: Story = {
     await userEvent.keyboard("Call the plumber");
     await userEvent.click(todo);
     const box = await waitFor(() => canvas.getByRole("checkbox", { name: "To do" }));
-    await expect(box).toHaveAttribute("aria-checked", "false");
+    await expect(box).not.toBeChecked();
     await expect(todo).toHaveAttribute("aria-pressed", "true");
-    await expect(editor.querySelector("p")?.firstElementChild).toBe(box);
+    await expect(editor.querySelector("p")?.firstElementChild).toContainElement(box);
 
     await userEvent.click(box);
-    await waitFor(() =>
-      expect(canvas.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "true"),
-    );
+    await expect(box).toBeChecked();
+    await userEvent.click(editor);
+    await userEvent.tab();
+    await expect(box).toHaveFocus();
+    await userEvent.keyboard(" ");
+    await expect(box).not.toBeChecked();
+    await expect(box).toHaveFocus();
+    await expect(editor).toHaveTextContent("Call the plumber");
 
     await userEvent.click(canvas.getByRole("button", { name: "Important" }));
     await waitFor(() => expect(canvas.queryByRole("checkbox", { name: "To do" })).toBeNull());
@@ -236,6 +256,12 @@ export const Pictures: Story = {
     await userEvent.keyboard("{Backspace}");
     await waitFor(() => expect(canvas.queryByRole("img", { name: "Blue rectangle" })).toBeNull());
     await expect(editor).toHaveTextContent("Before");
+
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", `<p><img src="${picture}" alt="Pasted image" width="90"></p>`);
+    fireEvent(editor, new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+    const pasted = await waitFor(() => canvas.getByRole("img", { name: "Pasted image" }));
+    await expect(pasted.style.inlineSize).toBe("90px");
   },
 };
 
@@ -248,7 +274,7 @@ export const HtmlRoundTrip: Story = {
     );
     return (
       <div>
-        <RichTextEditor label="Imported" defaultValue={value} extensions={extensions} />
+        <RichTextEditor label="Imported" defaultValue={value} extensions={extensions} readOnly />
         <output data-testid="html">{richTextToHtml(value, { extensions })}</output>
         <output data-testid="text">{richTextToPlainText(value, { extensions })}</output>
       </div>
@@ -256,7 +282,8 @@ export const HtmlRoundTrip: Story = {
   },
   play: async ({ canvas }) => {
     const editor = canvas.getByRole("textbox", { name: "Imported" });
-    await expect(canvas.getByRole("checkbox", { name: "To do" })).toHaveAttribute("aria-checked", "true");
+    await expect(canvas.getByRole("checkbox", { name: "To do" })).toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "To do" })).toBeDisabled();
     await expect(editor.querySelectorAll("tr")).toHaveLength(2);
     await expect(editor.querySelectorAll("th")).toHaveLength(2);
     await expect(editor.querySelectorAll("td")[1]).toHaveTextContent("Coast");

@@ -60,7 +60,7 @@ A picture tile with a label band for the top navigation bar: one per hub, sectio
 
 ## CharmsBar and ShellProvider
 
-Render one `CharmsBar` inside a `ShellProvider`. Pages register Search, Share, Devices and Settings handlers with `useCharms()`. The bar opens from the end edge: from a hot corner, an inward swipe, the shell shortcut, or `charms.show()`. Search, Share, Devices and Settings open their panes from the same edge. Escape, a tap outside, or Back closes a pane.
+Render one `CharmsBar` inside a `ShellProvider`. Pages register Search, Share, Devices and Settings handlers with `useCharms()`. The bar opens from the end edge: from a hot corner, an inward swipe, the shell shortcut, or `charms.show()`. Search, Share, Devices and Settings open their panes from the same edge. Escape, a tap outside, or Back closes a pane. In a narrow viewport, the pane also offers Close.
 
 ## Keyboard shortcuts
 

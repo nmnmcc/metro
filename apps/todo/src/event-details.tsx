@@ -15,8 +15,8 @@ import { useMetroPlatform } from "@nmnmcc/metro-core";
 import { enterPage } from "@nmnmcc/metro-motion";
 import { Dialog, Flyout } from "@nmnmcc/metro-overlays";
 import type { PopoverTriggerProps } from "@nmnmcc/metro-overlays";
-import { useActionState, useLayoutEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactElement, SubmitEvent } from "react";
 
 import {
   asAvailability,
@@ -30,7 +30,7 @@ import {
   renderCalendarOption,
   statusOptions,
 } from "./choices.js";
-import { addMinutes, minutesPerDay, parseLocalIso, toLocalIso } from "./dates.js";
+import { addDays, addMinutes, daysBetween, minutesPerDay, parseLocalIso, toLocalIso } from "./dates.js";
 import { calendarPalette } from "./events.js";
 import type { CalendarEvent, CalendarInfo } from "./events.js";
 import type { EventDraft } from "./route.js";
@@ -56,10 +56,12 @@ function deleteTrigger(props: PopoverTriggerProps): ReactElement {
 
 export function EventDetails({ event, draft, calendars, onSave, onDelete, onClose }: EventDetailsProps): ReactElement {
   const page = useRef<HTMLFormElement>(null);
+  const submitted = useRef(false);
   const fresh = event === null;
-  const form = page;
   const initialStart = parseLocalIso(draft.start) ?? new Date(2000, 0, 1, 9);
-  const initialEnd = addMinutes(initialStart, draft.duration);
+  const initialEnd = draft.allDay
+    ? addDays(initialStart, Math.max(0, Math.round(draft.duration / minutesPerDay) - 1))
+    : addMinutes(initialStart, draft.duration);
   const [date, setDate] = useState<Temporal.PlainDate | null>(() => plainDateFromDate(initialStart));
   const [time, setTime] = useState<Temporal.PlainTime | null>(() => plainTimeFromDate(initialStart));
   const [length, setLength] = useState(() => lengthChoice(draft.allDay, draft.duration));
@@ -67,10 +69,11 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
   const [endTime, setEndTime] = useState<Temporal.PlainTime | null>(() => plainTimeFromDate(initialEnd));
   const [calendarId, setCalendarId] = useState(draft.calendarId);
   const [more, setMore] = useState(draft.recurrence !== "none" || draft.invitees !== "" || draft.private);
-  const [dirty, setDirty] = useState(event === null);
+  const [dirty, setDirty] = useState(fresh);
+  const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const phone = useMetroPlatform() === "phone";
-  const save = { label: "Save", onAction: () => form.current?.requestSubmit() };
+  const save = { label: "Save", onAction: () => page.current?.requestSubmit() };
   const discard = { label: "Don't save", onAction: onClose };
   const color = calendars.find((calendar) => calendar.id === calendarId)?.color ?? calendarPalette[0].value;
   const customAllDay = length === "custom" && draft.allDay;
@@ -79,11 +82,11 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
     const controller = new AbortController();
     const parts = page.current?.querySelectorAll(".cal-details-side, .cal-details-main");
     if (parts) void enterPage(parts, { signal: controller.signal });
-    if (fresh) page.current?.querySelector<HTMLElement>(".cal-details-title")?.focus();
+    page.current?.querySelector<HTMLElement>(".cal-details-title")?.focus();
     return () => controller.abort();
-  }, [fresh]);
+  }, []);
 
-  const [error, submit, pending] = useActionState((_: string | null, data: FormData): string | null => {
+  function saveEvent(data: FormData): string | null {
     if (!date) return "Choose a date.";
     const allDay = length === "all-day" || customAllDay;
     const start = dateFromPlain(date, allDay ? null : time);
@@ -92,10 +95,13 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
     if (length === "custom") {
       if (!endDate) return "Choose when the event ends.";
       const end = dateFromPlain(endDate, customAllDay ? null : endTime);
-      duration = Math.round((end.getTime() - start.getTime()) / 60_000) + (customAllDay ? minutesPerDay : 0);
+      duration = customAllDay
+        ? (daysBetween(start, end) + 1) * minutesPerDay
+        : Math.round((end.getTime() - start.getTime()) / 60_000);
       if (duration < 0 || (customAllDay && duration <= 0)) return "The end has to be after the start.";
     }
     const reminder = text(data, "reminder");
+    submitted.current = true;
     onSave({
       calendarId,
       title: text(data, "title"),
@@ -111,10 +117,22 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
       private: more ? data.get("private") === "on" : draft.private,
     });
     return null;
-  }, null);
+  }
+
+  function submit(submission: SubmitEvent<HTMLFormElement>): void {
+    submission.preventDefault();
+    if (submitted.current) return;
+    const issue = saveEvent(new FormData(submission.currentTarget));
+    if (issue !== null) setError(issue);
+  }
 
   function changed(): void {
     if (!dirty) setDirty(true);
+  }
+
+  function changedSchedule(): void {
+    setError(null);
+    changed();
   }
 
   function requestClose(): void {
@@ -130,13 +148,13 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
         ref={page}
         className="cal-details"
         style={colorStyle(color)}
-        action={submit}
+        onSubmit={submit}
         aria-label={event ? "Event details" : "New event"}
         onInput={changed}
         onKeyDown={(keyEvent) => {
           if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key.toLowerCase() === "s") {
             keyEvent.preventDefault();
-            form.current?.requestSubmit();
+            page.current?.requestSubmit();
           }
         }}
       >
@@ -148,7 +166,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
             value={date}
             onValueChange={(value) => {
               setDate(value);
-              changed();
+              changedSchedule();
             }}
           />
           {length !== "all-day" && !customAllDay && (
@@ -159,7 +177,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
               value={time}
               onValueChange={(value) => {
                 setTime(value);
-                changed();
+                changedSchedule();
               }}
             />
           )}
@@ -169,7 +187,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
             value={length}
             onValueChange={(value) => {
               setLength(value ?? "60");
-              changed();
+              changedSchedule();
             }}
           />
           {length === "custom" && (
@@ -180,7 +198,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
                 value={endDate}
                 onValueChange={(value) => {
                   setEndDate(value);
-                  changed();
+                  changedSchedule();
                 }}
               />
               {!customAllDay && (
@@ -191,7 +209,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
                   value={endTime}
                   onValueChange={(value) => {
                     setEndTime(value);
-                    changed();
+                    changedSchedule();
                   }}
                 />
               )}
@@ -249,7 +267,7 @@ export function EventDetails({ event, draft, calendars, onSave, onDelete, onClos
         </div>
         <div className="cal-details-main">
           <div className="cal-details-commands">
-            <IconButton icon="save" label="Save" type="submit" disabled={pending} />
+            <IconButton icon="save" label="Save" type="submit" />
             {event && (
               <Flyout title="Delete this event?" placement="bottom" trigger={deleteTrigger}>
                 {(close) => (

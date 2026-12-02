@@ -22,8 +22,8 @@ export default defineConfig({
   // Declarations come from oxc's isolated-declarations transform (`isolatedDeclarations` is on in every tsconfig).
   dts: true,
   tsconfig: "tsconfig.json",
-  // Stylesheets ship as authored (each package's styles.css @imports its component sheets inside a cascade layer).
-  copy: [{ from: "src/**/*.css", to: "dist" }],
+  // Preserve the source layout so relative imports in the published stylesheets resolve.
+  copy: [{ from: "src/**/*.css", flatten: false }],
   exports: {
     // In the repository, exports point at sources (no build needed for apps, tests or type checks);
     // `publishConfig.exports` gets the dist paths and replaces them on publish.

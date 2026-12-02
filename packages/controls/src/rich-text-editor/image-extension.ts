@@ -21,7 +21,7 @@ import {
   KEY_DELETE_COMMAND,
   createState,
 } from "lexical";
-import type { DOMExportOutput, LexicalEditor, LexicalNode, SerializedLexicalNode } from "lexical";
+import type { DOMConversionMap, DOMExportOutput, LexicalEditor, LexicalNode, SerializedLexicalNode } from "lexical";
 
 import { defineRichTextExtension } from "./extension.js";
 import type { RichTextExtension } from "./extension.js";
@@ -61,9 +61,10 @@ const srcState = createState("src", {
 const altState = createState("alt", {
   parse: (value: unknown): string => (typeof value === "string" ? value : ""),
 });
+const parseWidth = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 const widthState = createState("width", {
-  parse: (value: unknown): number | null =>
-    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null,
+  parse: parseWidth,
 });
 
 const imageClass = "metro-rich-text-editor-image";
@@ -90,6 +91,12 @@ export class ImageNode extends DecoratorNode<null> {
     return new ImageNode().updateFromJSON(json);
   }
 
+  static override importDOM(): DOMConversionMap<HTMLImageElement> {
+    return {
+      img: () => ({ conversion: (element) => ({ node: $imageFromElement(element) }), priority: 0 }),
+    };
+  }
+
   getSrc(): string {
     return $getState(this, srcState);
   }
@@ -103,7 +110,11 @@ export class ImageNode extends DecoratorNode<null> {
   }
 
   setImage({ src, alt, width }: RichTextImage): this {
-    return $setState($setState($setState(this, srcState, safeImageUrl(src)), altState, alt), widthState, width ?? null);
+    return $setState(
+      $setState($setState(this, srcState, safeImageUrl(src)), altState, alt),
+      widthState,
+      parseWidth(width),
+    );
   }
 
   override createDOM(): HTMLElement {
@@ -153,6 +164,13 @@ export function $createImageNode(image: RichTextImage): ImageNode {
 
 export function $isImageNode(node: LexicalNode | null | undefined): node is ImageNode {
   return node instanceof ImageNode;
+}
+
+function $imageFromElement(element: HTMLImageElement): ImageNode | null {
+  const src = safeImageUrl(element.getAttribute("src") ?? "");
+  if (src === "") return null;
+  const width = parseWidth(Number(element.getAttribute("width")));
+  return $createImageNode({ src, alt: element.alt, ...(width === null ? {} : { width }) });
 }
 
 /** Marks the selected pictures with `data-selected`, so they show their selection. */
@@ -214,16 +232,16 @@ export const richTextImages: RichTextExtension<RichTextImageCommands, never> = d
   },
   $importHtml: (element, context) => {
     if (!(element instanceof HTMLImageElement)) return false;
-    const src = safeImageUrl(element.getAttribute("src") ?? "");
-    if (src === "") return true;
-    const width = Number(element.getAttribute("width"));
-    context.$appendInline($createImageNode({ src, alt: element.alt, ...(width > 0 ? { width } : {}) }));
+    const node = $imageFromElement(element);
+    if (node) context.$appendInline(node);
     return true;
   },
   commands: ({ update }) => ({
-    insertImage: (image) =>
+    insertImage: (image) => {
+      if (safeImageUrl(image.src) === "") return;
       update(() => {
         $insertNodes([$createImageNode(image)]);
-      }),
+      });
+    },
   }),
 });

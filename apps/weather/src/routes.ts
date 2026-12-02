@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { cityById, regionById } from "./cities.js";
 import type { RegionId } from "./cities.js";
@@ -26,7 +26,13 @@ function isLayer(value: string | undefined): value is MapLayer {
 }
 
 export function parseRoute(hash: string): Route {
-  const [name, first, second] = hash.replace(/^#\/?/u, "").split("/").map(decodeURIComponent);
+  let parts: string[];
+  try {
+    parts = hash.replace(/^#\/?/u, "").split("/").map(decodeURIComponent);
+  } catch {
+    return { name: "home" };
+  }
+  const [name, first, second] = parts;
   switch (name ?? "") {
     case "place":
       return first && cityById(first) ? { name: "place", id: first } : { name: "home" };
@@ -89,6 +95,15 @@ export function parentOf(route: Route): Route | null {
 
 interface HistoryState {
   readonly weatherDepth?: number;
+  readonly weatherEntry?: string;
+}
+
+let entrySequence = 0;
+
+function entry(): string | undefined {
+  const state: unknown = history.state;
+  if (typeof state !== "object" || state === null || !("weatherEntry" in state)) return undefined;
+  return typeof state.weatherEntry === "string" ? state.weatherEntry : undefined;
 }
 
 function depth(): number {
@@ -97,16 +112,26 @@ function depth(): number {
   return typeof state.weatherDepth === "number" ? state.weatherDepth : 0;
 }
 
-// `null` until the first read, so an empty hash is parsed once and then cached like any other.
-let cachedHash: string | null = null;
-let cachedRoute: Route = { name: "home" };
+interface RouteLocation {
+  readonly route: Route;
+  readonly key: string;
+}
 
-function snapshot(): Route {
-  if (location.hash !== cachedHash) {
-    cachedHash = location.hash;
-    cachedRoute = parseRoute(location.hash);
-  }
-  return cachedRoute;
+const serverLocation: RouteLocation = { route: { name: "home" }, key: "" };
+let cachedHash: string | null = null;
+let cachedEntry: string | undefined;
+let cachedLocation = serverLocation;
+
+function snapshot(): RouteLocation {
+  const hash = location.hash;
+  const currentEntry = entry();
+  if (hash === cachedHash && currentEntry === cachedEntry) return cachedLocation;
+  const route = parseRoute(hash);
+  const view = route.name === "maps" ? `#/maps/${route.id}` : routeHref(route);
+  cachedHash = hash;
+  cachedEntry = currentEntry;
+  cachedLocation = { route, key: `${currentEntry ?? "initial"}:${view}` };
+  return cachedLocation;
 }
 
 const listeners = new Set<() => void>();
@@ -122,17 +147,29 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-const serverRoute: Route = { name: "home" };
-
-export function useRoute(): Route {
-  return useSyncExternalStore(subscribe, snapshot, () => serverRoute);
+export function useRoute(onLeave: (key: string) => void): RouteLocation {
+  const listen = useCallback(
+    (notify: () => void) => {
+      let previous = snapshot();
+      return subscribe(() => {
+        const next = snapshot();
+        if (next === previous) return;
+        if (next.key !== previous.key) onLeave(previous.key);
+        previous = next;
+        notify();
+      });
+    },
+    [onLeave],
+  );
+  return useSyncExternalStore(listen, snapshot, () => serverLocation);
 }
 
 export function navigate(route: Route, { replace = false }: { replace?: boolean } = {}): void {
   const href = routeHref(route);
   if (href === (location.hash || "#/")) return;
-  if (replace) history.replaceState({ weatherDepth: depth() } satisfies HistoryState, "", href);
-  else history.pushState({ weatherDepth: depth() + 1 } satisfies HistoryState, "", href);
+  const weatherEntry = replace ? (entry() ?? "initial") : `${performance.timeOrigin}-${++entrySequence}`;
+  if (replace) history.replaceState({ weatherDepth: depth(), weatherEntry } satisfies HistoryState, "", href);
+  else history.pushState({ weatherDepth: depth() + 1, weatherEntry } satisfies HistoryState, "", href);
   for (const listener of listeners) listener();
 }
 

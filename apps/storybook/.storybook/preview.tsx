@@ -41,10 +41,9 @@ const withMetro: Decorator = (Story, { globals, parameters }) => {
   const platform = pick<Platform>(parameters["platform"] ?? globals["platform"], ["desktop", "phone"], "desktop");
   const layout: unknown = parameters["layout"];
   const { dir } = languages[locale] ?? { dir: "ltr" };
-  document.documentElement.lang = locale;
-  document.documentElement.dir = dir;
   return (
     <MetroProvider
+      lang={locale}
       dir={dir}
       theme={theme}
       accent={accent}
@@ -75,6 +74,21 @@ const settleAnimations = (): void => {
 
 const preview: Preview = {
   decorators: [withMetro],
+  beforeEach: ({ globals, parameters, viewMode }) => {
+    if (viewMode !== "story" || parameters["demoApp"] === true) return;
+    const root = document.documentElement;
+    const previousLanguage = root.lang;
+    const previousDirection = root.getAttribute("dir");
+    const locale = pick(globals["locale"], Object.keys(languages), "en");
+    const { dir } = languages[locale] ?? { dir: "ltr" };
+    root.lang = locale;
+    root.dir = dir;
+    return () => {
+      root.lang = previousLanguage;
+      if (previousDirection === null) root.removeAttribute("dir");
+      else root.dir = previousDirection;
+    };
+  },
   afterEach: settleAnimations,
   globalTypes: {
     locale: {

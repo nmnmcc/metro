@@ -115,6 +115,17 @@ export const Informational: Story = {
   },
 };
 
+export const WithoutTitle: Story = {
+  args: { title: undefined, children: "Everything is up to date." },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    await userEvent.click(trigger);
+    await canvas.findByRole("dialog", { name: "Everything is up to date." });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
 /** A confirmation that interrupts the user is an alert dialog. */
 export const Alert: Story = {
   render: (args) => (
@@ -442,6 +453,54 @@ export const ModalTabOrder: Story = {
     await keys("{Shift>}{Tab}{/Shift}");
     await expect(close).toHaveFocus();
     await keys("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+const onConfirm = fn();
+
+export const EditableContent: Story = {
+  args: {
+    actions: [{ label: "Confirm", onAction: onConfirm }, { label: "Close" }],
+    children: (
+      <>
+        <details>
+          <summary>More information</summary>
+          <p>These changes apply to this album.</p>
+        </details>
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native input would not exercise the edit host's Tab behavior */}
+        <div role="textbox" aria-label="Album note" contentEditable />
+      </>
+    ),
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("button", { name: "Sync photos" });
+    await userEvent.click(trigger);
+    const dialog = await canvas.findByRole("dialog", { name: "No internet connection" });
+    const summary = canvas.getByText("More information");
+    const editor = canvas.getByRole("textbox", { name: "Album note" });
+    const close = canvas.getByRole("button", { name: "Close" });
+    await expect(close).toHaveFocus();
+    await userEvent.tab();
+    await expect(summary).toHaveFocus();
+    await userEvent.tab();
+    await expect(editor).toHaveFocus();
+    fireEvent.keyDown(editor, { key: "Escape", isComposing: true });
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(editor, { key: "Tab", isComposing: true });
+    await expect(editor).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await expect(summary).toHaveFocus();
+    if (import.meta.env.MODE === "test") {
+      const { userEvent: browserKeys } = await import("vitest/browser");
+      await browserKeys.keyboard("{Enter}");
+      await expect(summary.closest("details")).toHaveAttribute("open");
+    } else {
+      await userEvent.keyboard("{Enter}");
+    }
+    await expect(onConfirm).not.toHaveBeenCalled();
+    await expect(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
   },
 };

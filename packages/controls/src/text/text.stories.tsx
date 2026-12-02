@@ -76,6 +76,14 @@ export const Truncate: Story = {
   },
 };
 
+export const Hidden: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { truncate: true, hidden: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Pacific coast")).toHaveStyle({ display: "none" });
+  },
+};
+
 const details = "Read the restoration history for this photograph from the summer album.";
 
 /** Keyboard focus on a trailing action reveals the full passage and the action. */

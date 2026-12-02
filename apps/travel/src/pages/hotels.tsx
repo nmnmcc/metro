@@ -1,29 +1,38 @@
-import { Button, Combobox, DateRangePicker, ProgressBar, RatingDisplay, RouterLink, Select } from "@nmnmcc/metro";
+import { Button, Combobox, DateRangePicker, RatingDisplay, RouterLink, Select } from "@nmnmcc/metro";
+import type { DateRangeValue } from "@nmnmcc/metro";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactElement, SubmitEvent } from "react";
 
 import { PageBar } from "../bars.js";
 import { Photo } from "../components/tiles.js";
-import { destinations } from "../data/destinations.js";
+import { destinations, findDestination } from "../data/destinations.js";
 import type { Destination } from "../data/destinations.js";
 import { placesFor } from "../data/places.js";
+import { searchCount, searchDate, searchDates } from "../data/search.js";
 import { formatDistance, formatMoney, usePreferences } from "../preferences.js";
 import { EmptyState, TravelPage, field } from "./common.js";
 
 type HotelSort = "recommended" | "price" | "rating" | "distance";
 
 export interface HotelSearch {
-  where?: string;
-  checkin?: string;
-  checkout?: string;
-  guests?: number;
-  rooms?: number;
+  where?: string | undefined;
+  checkin?: string | undefined;
+  checkout?: string | undefined;
+  guests?: number | undefined;
+  rooms?: number | undefined;
   stars?: number | undefined;
   sort?: HotelSort | undefined;
 }
 
-const isoDate = /^\d{4}-\d{2}-\d{2}$/u;
+const maxGuests = 8;
+const maxRooms = 4;
+const hotelRatings = [
+  { value: "0", label: "Any rating" },
+  { value: "3", label: "3 stars and up" },
+  { value: "4", label: "4 stars and up" },
+  { value: "5", label: "5 stars" },
+] as const;
 const hotelSorts: readonly { value: HotelSort; label: string }[] = [
   { value: "recommended", label: "Recommended" },
   { value: "price", label: "Price (low to high)" },
@@ -32,53 +41,42 @@ const hotelSorts: readonly { value: HotelSort; label: string }[] = [
 ];
 
 export function validateHotelSearch(search: Record<string, unknown>): HotelSearch {
-  const result: HotelSearch = {};
   const where = search["where"];
-  if (typeof where === "string" && destinations.some((item) => item.id === where)) result.where = where;
-  for (const key of ["checkin", "checkout"] as const) {
-    const value = search[key];
-    if (typeof value === "string" && isoDate.test(value)) result[key] = value;
-  }
-  for (const key of ["guests", "rooms", "stars"] as const) {
-    const value = Number(search[key]);
-    if (Number.isInteger(value) && value >= 1 && value <= 9) result[key] = value;
-  }
-  const sort = hotelSorts.find((item) => item.value === search["sort"]);
-  if (sort) result.sort = sort.value;
-  return result;
+  const checkin = searchDate(search["checkin"])?.toString();
+  const checkout = searchDate(search["checkout"])?.toString();
+  const stars = searchCount(search["stars"], 5);
+  // The router merges validation into the URL input, so invalid fields need an explicit replacement.
+  return {
+    where: typeof where === "string" ? findDestination(where)?.id : undefined,
+    checkin,
+    checkout: checkin && checkout && checkout > checkin ? checkout : undefined,
+    guests: searchCount(search["guests"], maxGuests),
+    rooms: searchCount(search["rooms"], maxRooms),
+    stars: hotelRatings.some(({ value }) => value === String(stars)) ? stars : undefined,
+    sort: hotelSorts.find((item) => item.value === search["sort"])?.value,
+  };
+}
+
+function destinationLabel(destination: Destination): string {
+  return `${destination.name}, ${destination.country}`;
 }
 
 function findPlace(text: string): Destination | undefined {
   const query = text.trim().toLowerCase();
   return destinations.find(
-    (item) => item.name.toLowerCase() === query || `${item.name}, ${item.country}`.toLowerCase() === query,
+    (item) => item.name.toLowerCase() === query || destinationLabel(item).toLowerCase() === query,
   );
 }
 
-function nights(checkin: string | undefined, checkout: string | undefined): number {
-  if (!checkin || !checkout) return 1;
-  const days = Math.round((Date.parse(checkout) - Date.parse(checkin)) / 86400000);
-  return Math.max(1, days);
+function hotelCriteria(search: HotelSearch): string {
+  return JSON.stringify([search.where, search.checkin, search.checkout, search.guests, search.rooms]);
 }
 
 function Results({ search, destination }: { search: HotelSearch; destination: Destination }): ReactElement {
   const navigate = useNavigate({ from: "/hotels" });
   const preferences = usePreferences();
-  const key = JSON.stringify([search.where, search.checkin, search.checkout, search.guests, search.rooms]);
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLoadedKey(key), 600);
-    return () => window.clearTimeout(timer);
-  }, [key]);
-  if (loadedKey !== key) {
-    return (
-      <div className="travel-results-status">
-        <output>{`Finding hotels in ${destination.name}…`}</output>
-        <ProgressBar indeterminate aria-label="Finding hotels" />
-      </div>
-    );
-  }
-  const stay = nights(search.checkin, search.checkout);
+  const { start, end } = searchDates(search.checkin, search.checkout, 1);
+  const stay = start && end ? start.until(end).days : 1;
   const rooms = search.rooms ?? 1;
   const minimum = search.stars ?? 0;
   const sort = search.sort ?? "recommended";
@@ -105,12 +103,7 @@ function Results({ search, destination }: { search: HotelSearch; destination: De
           label="Guest rating"
           value={String(minimum)}
           onValueChange={(value) => update({ stars: Number(value) || undefined })}
-          options={[
-            { value: "0", label: "Any rating" },
-            { value: "3", label: "3 stars and up" },
-            { value: "4", label: "4 stars and up" },
-            { value: "5", label: "5 stars" },
-          ]}
+          options={hotelRatings}
         />
         <Select
           label="Sort by"
@@ -163,56 +156,82 @@ function Results({ search, destination }: { search: HotelSearch; destination: De
   );
 }
 
+interface HotelDraft {
+  key: string;
+  where: string;
+  guests: string;
+  rooms: string;
+  dates: DateRangeValue;
+}
+
+function hotelDraft(search: HotelSearch, destination: Destination | undefined, key: string): HotelDraft {
+  return {
+    key,
+    where: destination ? destinationLabel(destination) : "",
+    guests: String(search.guests ?? 2),
+    rooms: String(search.rooms ?? 1),
+    dates: searchDates(search.checkin, search.checkout, 1),
+  };
+}
+
 export function HotelsPage(): ReactElement {
   const search = useSearch({ from: "/hotels" });
   const navigate = useNavigate({ from: "/hotels" });
-  const current = destinations.find((item) => item.id === search.where);
-  const [where, setWhere] = useState(current ? `${current.name}, ${current.country}` : "");
+  const current = search.where ? findDestination(search.where) : undefined;
+  const key = hotelCriteria(search);
+  const [draft, setDraft] = useState(() => hotelDraft(search, current, key));
   const [error, setError] = useState<string | undefined>();
-  const query = where.trim().toLowerCase();
-  const suggestions = query
-    ? destinations.filter(
-        (item) => item.name.toLowerCase().includes(query) || item.country.toLowerCase().startsWith(query),
-      )
-    : [];
+  if (draft.key !== key) {
+    setDraft(hotelDraft(search, current, key));
+    setError(undefined);
+  }
+  const query = draft.where.trim().toLowerCase();
+  const suggestions = query ? destinations.filter((item) => destinationLabel(item).toLowerCase().includes(query)) : [];
 
   function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const destination = findPlace(where) ?? suggestions[0];
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const destination = findPlace(field(data, "where"));
     if (!destination) {
       setError("Pick a destination from the list.");
+      const invalid = form.elements.namedItem("where");
+      if (invalid instanceof HTMLInputElement) invalid.focus();
       return;
     }
     setError(undefined);
-    setWhere(`${destination.name}, ${destination.country}`);
-    const data = new FormData(event.currentTarget);
-    const checkin = field(data, "checkin");
-    const checkout = field(data, "checkout");
+    const checkin = searchDate(field(data, "checkin"))?.toString();
+    const checkout = searchDate(field(data, "checkout"))?.toString();
+    if (!checkin || !checkout || checkout <= checkin) return;
     void navigate({
       search: {
         where: destination.id,
-        guests: Number(data.get("guests") ?? 2) || 2,
-        rooms: Number(data.get("rooms") ?? 1) || 1,
-        ...(isoDate.test(checkin) ? { checkin } : {}),
-        ...(isoDate.test(checkout) ? { checkout } : {}),
+        guests: searchCount(data.get("guests"), maxGuests) ?? 2,
+        rooms: searchCount(data.get("rooms"), maxRooms) ?? 1,
+        checkin,
+        checkout,
       },
     });
   }
 
   return (
     <TravelPage title="Hotels" documentTitle="Hotels" className="travel-search-page">
-      <form className="travel-search-form" onSubmit={submit} noValidate aria-label="Search hotels">
+      <form className="travel-search-form" onSubmit={submit} aria-label="Search hotels">
         <div className="travel-search-fields">
           <Combobox<Destination>
             label="Destination"
             name="where"
-            value={where}
-            onValueChange={setWhere}
+            value={draft.where}
+            onValueChange={(where) => {
+              setDraft({ ...draft, where });
+              setError(undefined);
+            }}
             suggestions={suggestions.slice(0, 8)}
-            getSuggestionText={(item) => `${item.name}, ${item.country}`}
+            getSuggestionText={destinationLabel}
             getSuggestionKey={(item) => item.id}
             suggestionsLabel="Destinations"
             autoComplete="off"
+            required
             error={error}
           />
           <DateRangePicker
@@ -222,19 +241,30 @@ export function HotelsPage(): ReactElement {
             startName="checkin"
             endName="checkout"
             minLength={1}
+            value={draft.dates}
+            onValueChange={(dates) => setDraft({ ...draft, dates })}
+            required
             className="travel-search-dates"
           />
           <Select
             label="Guests"
             name="guests"
-            defaultValue={String(search.guests ?? 2)}
-            options={Array.from({ length: 8 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
+            value={draft.guests}
+            onValueChange={(value) => setDraft({ ...draft, guests: value ?? "2" })}
+            options={Array.from({ length: maxGuests }, (_, index) => ({
+              value: String(index + 1),
+              label: String(index + 1),
+            }))}
           />
           <Select
             label="Rooms"
             name="rooms"
-            defaultValue={String(search.rooms ?? 1)}
-            options={Array.from({ length: 4 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
+            value={draft.rooms}
+            onValueChange={(value) => setDraft({ ...draft, rooms: value ?? "1" })}
+            options={Array.from({ length: maxRooms }, (_, index) => ({
+              value: String(index + 1),
+              label: String(index + 1),
+            }))}
           />
         </div>
         <Button type="submit" variant="accent" className="travel-search-submit">

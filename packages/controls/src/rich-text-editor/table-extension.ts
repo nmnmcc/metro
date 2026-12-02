@@ -147,13 +147,20 @@ export const richTextTables: RichTextExtension<RichTextTableCommands, RichTextTa
         if (table) change(table);
       });
     return {
-      insertTable: (rows = 2, columns = 2) =>
-        update(() => {
-          const table = $createTableNodeWithDimensions(Math.max(1, rows), Math.max(1, columns), false);
+      insertTable: (rows = 2, columns = 2) => {
+        if (!Number.isFinite(rows) || !Number.isFinite(columns)) return;
+        update((selection) => {
+          if ($tableAt(selection)) return;
+          const table = $createTableNodeWithDimensions(
+            Math.max(1, Math.trunc(rows)),
+            Math.max(1, Math.trunc(columns)),
+            false,
+          );
           $insertNodeToNearestRoot(table);
           $keepParagraphAfter(table);
           table.getFirstDescendant()?.selectStart();
-        }),
+        });
+      },
       insertRow: (placement = "after") =>
         inTable(() => {
           $insertTableRowAtSelection(placement === "after");
@@ -172,5 +179,5 @@ export const richTextTables: RichTextExtension<RichTextTableCommands, RichTextTa
         }),
     };
   },
-  $readState: (selection) => $readTable(selection),
+  $readSelectionState: $readTable,
 });

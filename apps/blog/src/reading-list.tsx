@@ -1,3 +1,4 @@
+import { Button } from "@nmnmcc/metro-controls";
 import { MetroProvider, useMetroPlatform, useSize } from "@nmnmcc/metro-core";
 import { Page, Splitter } from "@nmnmcc/metro-navigation";
 import { AppBar, AppBarButton, AppBarMenuItem, useCharms } from "@nmnmcc/metro-shell";
@@ -12,6 +13,7 @@ import {
   closeItem,
   deleteItems,
   groupByDate,
+  hasReadingBack,
   openItem,
   purgeExpired,
   recentlyDeleted,
@@ -30,6 +32,7 @@ const splitKey = "reading-list:split";
 /** Reading List's share of the width beside the reading view, in percent. */
 const minSplit = 25;
 const maxSplit = 60;
+const minBrowseWidth = 320;
 const undoTime = 10_000;
 
 function useNow(): number {
@@ -68,7 +71,9 @@ export function ReadingList(): ReactElement {
   const { width: measured } = useSize(root);
   const width = measured || window.innerWidth;
   const single = phone || width < 640;
-  const [split, setSplit] = useState(readSplit);
+  const [savedSplit, setSplit] = useState(readSplit);
+  const splitMin = Math.min(maxSplit, Math.max(minSplit, Math.ceil((minBrowseWidth / width) * 100)));
+  const split = Math.max(splitMin, savedSplit);
   const [fullWidth, setFullWidth] = useState(false);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<{ view: string; keys: readonly string[] }>({ view: "", keys: [] });
@@ -79,7 +84,7 @@ export function ReadingList(): ReactElement {
   const [announcement, setAnnouncement] = useState("");
   const [zoomedOut, setZoomedOut] = useState(false);
   const canvasRef = useRef<HTMLElement | null>(null);
-  const lastOpened = useRef<string | null>(null);
+  const lastOpened = useRef<{ id: string; view: string } | null>(null);
 
   const category = categories.find((entry) => entry.id === location.view) ?? null;
   const view = category || location.view === recentlyDeleted ? location.view : allItems;
@@ -98,6 +103,7 @@ export function ReadingList(): ReactElement {
   const selected = selection.view === view ? selection.keys.filter((key) => visibleIds.has(key)) : [];
   const selecting = selected.length > 0;
   const opened = location.item === null ? null : (items.find((item) => item.id === location.item) ?? null);
+  const openTitle = opened?.title;
   const reading = opened !== null && !single;
 
   const charms = useCharms({
@@ -115,30 +121,48 @@ export function ReadingList(): ReactElement {
     return () => window.clearTimeout(timer);
   }, [undo]);
 
-  // Back from a full-screen article returns focus to the item it opened from.
+  useEffect(() => {
+    document.title = openTitle ? `${openTitle} – Reading List` : "Reading List";
+  }, [openTitle]);
+
+  useEffect(() => {
+    if (location.item !== null && opened === null) closeItem();
+  }, [location.item, opened]);
+
+  // Closing an article returns focus to the item it opened from.
   useEffect(() => {
     if (opened) {
-      lastOpened.current = opened.id;
+      lastOpened.current = { id: opened.id, view };
       return;
     }
-    const id = lastOpened.current;
+    const previous = lastOpened.current;
     lastOpened.current = null;
-    if (!id) return;
+    if (!previous) return;
+    setFullWidth(false);
+    if (previous.view !== view) return;
     // The list re-measures its rows once the reading pane is gone, so focus after that layout settles.
     let frame = 0;
     let tries = 0;
     const restore = (): void => {
-      const target = root.current?.querySelector<HTMLElement>(`[role="option"][data-metro-anchor="${CSS.escape(id)}"]`);
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: "nearest" });
+      const target = root.current?.querySelector<HTMLElement>(
+        `[role="option"][data-metro-anchor="${CSS.escape(previous.id)}"]`,
+      );
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest" });
+        return;
+      }
       tries += 1;
-      if (tries < 4 && document.activeElement !== target) frame = requestAnimationFrame(restore);
+      if (tries < 4) frame = requestAnimationFrame(restore);
+      else if (document.activeElement === document.body) {
+        root.current?.querySelector<HTMLElement>(".metro-page-title")?.focus({ preventScroll: true });
+      }
     };
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(restore);
     });
     return () => cancelAnimationFrame(frame);
-  }, [opened]);
+  }, [opened, view]);
 
   const select = (keys: readonly string[]): void => {
     setSelection({ view, keys });
@@ -148,6 +172,7 @@ export function ReadingList(): ReactElement {
   const changeView = (next: string): void => {
     setQuery("");
     setZoomedOut(false);
+    select([]);
     showView(next);
   };
   const remove = (ids: readonly string[]): void => {
@@ -216,10 +241,7 @@ export function ReadingList(): ReactElement {
       query={query}
       onQueryChange={setQuery}
       selected={selected}
-      onSelectionChange={(keys) => {
-        select(keys);
-        if (keys.length > 0) setBarOpen(true);
-      }}
+      onSelectionChange={select}
       openId={opened?.id ?? null}
       onOpen={(item) => openItem(item.id)}
       onSelectView={changeView}
@@ -237,69 +259,66 @@ export function ReadingList(): ReactElement {
     />
   );
 
-  const layout = single ? "single" : reading ? (fullWidth ? "reader" : "split") : "browse";
+  const singleArticle = single && opened !== null;
+  const layout = singleArticle ? "article" : reading ? (fullWidth ? "reader" : "split") : "browse";
+  const backLabel = hasReadingBack() ? "Back" : "Back to Reading List";
   return (
     <div ref={root} className="rl-app" data-layout={layout}>
-      <title>{opened ? `${opened.title} – Reading List` : "Reading List"}</title>
-      {single && opened ? (
+      <MetroProvider
+        id="rl-browse"
+        platform={platform}
+        className="rl-pane rl-pane--browse"
+        style={reading ? { flexBasis: `${split}%` } : undefined}
+        inert={singleArticle || (reading && fullWidth)}
+      >
+        {browse}
+      </MetroProvider>
+      {singleArticle ? (
         <Page
           className="rl-page rl-article-page"
           title={opened.source}
           appTitle="Reading List"
-          back={{ label: "Back", onBack: closeItem }}
+          back={{ label: backLabel, onBack: closeItem }}
+          utilities={phone ? <Button onClick={closeItem}>{backLabel}</Button> : undefined}
           pageKey={opened.id}
         >
           <Article item={opened} now={now} showThumbnails={settings.showThumbnails} headingLevel={2} />
         </Page>
       ) : (
-        <>
-          <MetroProvider
-            id="rl-browse"
-            platform={platform}
-            className="rl-pane rl-pane--browse"
-            style={reading ? { flexBasis: `${split}%` } : undefined}
-            inert={reading && fullWidth}
-          >
-            {browse}
+        reading && (
+          <MetroProvider platform={platform} className="rl-pane rl-pane--reader">
+            <ReadingPane
+              item={opened}
+              now={now}
+              showThumbnails={settings.showThumbnails}
+              fullWidth={fullWidth}
+              splitter={
+                fullWidth ? null : (
+                  <Splitter
+                    label="Resize Reading List"
+                    value={split}
+                    min={splitMin}
+                    max={maxSplit}
+                    controls="rl-browse"
+                    getValueText={(value) => `Reading List uses ${Math.round(value)}% of the width`}
+                    onValueChange={(value) => {
+                      setSplit(value);
+                      try {
+                        localStorage.setItem(splitKey, String(value));
+                      } catch {
+                        // The split stays for this visit.
+                      }
+                    }}
+                  />
+                )
+              }
+              onFullWidthChange={setFullWidth}
+              onClose={closeItem}
+            />
           </MetroProvider>
-          {reading && (
-            <MetroProvider platform={platform} className="rl-pane rl-pane--reader">
-              <ReadingPane
-                item={opened}
-                now={now}
-                showThumbnails={settings.showThumbnails}
-                fullWidth={fullWidth}
-                splitter={
-                  fullWidth ? null : (
-                    <Splitter
-                      label="Resize Reading List"
-                      value={split}
-                      min={minSplit}
-                      max={maxSplit}
-                      controls="rl-browse"
-                      getValueText={(value) => `Reading List uses ${Math.round(value)}% of the width`}
-                      onValueChange={(value) => {
-                        setSplit(value);
-                        try {
-                          localStorage.setItem(splitKey, String(value));
-                        } catch {
-                          // The split stays for this visit.
-                        }
-                      }}
-                    />
-                  )
-                }
-                onFullWidthChange={setFullWidth}
-                onClose={() => {
-                  setFullWidth(false);
-                  closeItem();
-                }}
-              />
-            </MetroProvider>
-          )}
-        </>
+        )
       )}
-      {!(single && opened) && (
+      {!singleArticle && (
         <AppBar
           label="Reading List commands"
           triggerLabel="Show commands"

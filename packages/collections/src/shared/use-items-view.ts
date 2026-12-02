@@ -53,7 +53,9 @@ export interface ItemsViewOptions<T> {
   defaultSelectedKeys?: readonly string[] | undefined;
   onSelectionChange?: ((keys: readonly string[]) => void) | undefined;
   itemClickEnabled: boolean;
+  toggleOnClick?: boolean | undefined;
   onItemClick?: ((item: T, key: string) => void) | undefined;
+  getItemHref?: ((item: T, key: string) => string | undefined) | undefined;
   reorderable: boolean;
   onReorder?: ((from: number, to: number) => void) | undefined;
   messages: CollectionMessages;
@@ -78,7 +80,7 @@ export interface ItemsView<T> {
   readonly announcement: string;
   readonly multiselectable: boolean;
   /** What a plain click or Enter on an item does: select it, follow its link, or run `onItemClick`. */
-  readonly itemClick: "select" | "link" | "callback";
+  itemClick: (entry: Entry<T>) => "select" | "link" | "callback";
   onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Applies a selection gesture to an item. */
   select: (gesture: SelectionGesture) => void;
@@ -114,6 +116,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     rtl,
     selectionMode,
     itemClickEnabled,
+    toggleOnClick = false,
     reorderable,
     messages,
     pageLines,
@@ -144,6 +147,12 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
   const reordering = useRef(false);
   const [announcement, announce] = useAnnouncer();
   const search = useRef({ text: "", time: 0 });
+
+  const itemClick = useEvent((entry: Entry<T>): "select" | "link" | "callback" => {
+    if (!itemClickEnabled) return "select";
+    if (options.onItemClick) return "callback";
+    return options.getItemHref?.(entry.item, entry.key) === undefined ? "select" : "link";
+  });
 
   const select = useEvent((gesture: SelectionGesture) => {
     const next = applySelection(selectionMode, { selected: selectedKeys, anchor: anchor.current }, order, gesture);
@@ -194,12 +203,12 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       select({ key: entry.key, toggle, range });
       return;
     }
-    if (itemClickEnabled) {
+    if (itemClick(entry) !== "select") {
       anchor.current = entry.key;
       options.onItemClick?.(entry.item, entry.key);
       return;
     }
-    select({ key: entry.key });
+    select({ key: entry.key, toggle: toggleOnClick });
   });
 
   const toggle = useEvent((entry: Entry<T>) => {
@@ -224,6 +233,8 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     state: DragState;
     origin: { x: number; y: number };
     scroll: { x: number; y: number };
+    order: readonly string[];
+    label: string;
   } | null>(null);
   const stopDrag = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
@@ -234,8 +245,27 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     };
   }, [root]);
 
+  useLayoutEffect(() => {
+    const active = dragRef.current;
+    if (!active) return;
+    if (
+      reorderable &&
+      (active.order === order ||
+        (active.order.length === order.length && active.order.every((key, index) => key === order[index])))
+    )
+      return;
+    stopDrag.current?.();
+    announce(messages.canceled(active.label));
+  }, [announce, messages, order, reorderable]);
+
+  const dropIndexAt = useEvent((x: number, y: number, from: number) =>
+    options.dropIndexAt ? options.dropIndexAt(x, y, from) : from,
+  );
+
   const beginDrag = useEvent((entry: Entry<T>, event: PointerStart, origin: { x: number; y: number }) => {
     if (!reorderable || dragRef.current) return;
+    const sourceIndex = indexOf.get(entry.key);
+    if (sourceIndex === undefined) return;
     const source = element(entry.key);
     const dragOrigin = { ...origin };
     if (source) {
@@ -255,12 +285,9 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       const current = dragRef.current;
       if (!current) return;
       const scroll = { x: pane?.scrollLeft ?? 0, y: pane?.scrollTop ?? 0 };
-      const to = options.dropIndexAt
-        ? options.dropIndexAt(pointer.x, pointer.y, current.state.from)
-        : current.state.from;
       const next: DragState = {
         ...current.state,
-        to,
+        to: dropIndexAt(pointer.x, pointer.y, current.state.from),
         x: pointer.x - current.origin.x + (scroll.x - current.scroll.x),
         y: pointer.y - current.origin.y + (scroll.y - current.scroll.y),
       };
@@ -270,7 +297,8 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
 
     const tick = (): void => {
       cancelFrame = undefined;
-      if (!pane || !dragRef.current) return;
+      const current = dragRef.current;
+      if (!pane || !current || current.state.to === null) return;
       const rect = pane.getBoundingClientRect();
       const along = axis === "vertical" ? pointer.y : pointer.x;
       const start = axis === "vertical" ? rect.top : rect.left;
@@ -278,12 +306,13 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       let step = 0;
       if (along < start + autoScrollEdge) step = -autoScrollSpeed;
       else if (along > end - autoScrollEdge) step = autoScrollSpeed;
-      if (step !== 0) {
-        if (axis === "vertical") pane.scrollTop += step;
-        else pane.scrollLeft += step;
-        update();
-        cancelFrame = scheduleMotionFrame(tick);
-      }
+      if (step === 0) return;
+      const scroll = axis === "vertical" ? "scrollTop" : "scrollLeft";
+      const before = pane[scroll];
+      pane[scroll] += step;
+      if (pane[scroll] === before) return;
+      update();
+      cancelFrame = scheduleMotionFrame(tick);
     };
 
     const move = (next: PointerEvent): void => {
@@ -298,7 +327,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       cleanup();
       if (!current) return;
       const { from, to, key } = current.state;
-      const label = entries[from]?.label ?? key;
+      const { label } = current;
       if (commit && to !== null && to !== from) {
         // animateCollectionChange slides the item from where it was dropped into its new slot.
         reorder(from, to);
@@ -346,8 +375,8 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       setDrag(null);
     };
 
-    const state: DragState = { key: entry.key, from: entry.index, to: entry.index, x: 0, y: 0 };
-    dragRef.current = { state, origin: dragOrigin, scroll: scrollStart };
+    const state: DragState = { key: entry.key, from: sourceIndex, to: sourceIndex, x: 0, y: 0 };
+    dragRef.current = { state, origin: dragOrigin, scroll: scrollStart, order, label: entry.label };
     stopDrag.current = cleanup;
     setDrag(state);
     announce(messages.grabbed(entry.label));
@@ -357,36 +386,48 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     window.addEventListener("keydown", key, true);
     window.addEventListener("touchmove", hold, { passive: false });
     update();
+    cancelFrame = scheduleMotionFrame(tick);
   });
 
   const onKeyDown = useEvent((event: ReactKeyboardEvent<HTMLElement>) => {
     const target = event.target;
-    if (!(target instanceof HTMLElement) || !target.hasAttribute(ITEM_KEY)) return;
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      !(target instanceof HTMLElement) ||
+      !target.hasAttribute(ITEM_KEY) ||
+      target.closest('[role="listbox"]') !== event.currentTarget
+    )
+      return;
     const key = target.getAttribute(ITEM_KEY) ?? "";
     const index = indexOf.get(key);
     if (index === undefined) return;
     const entry = entries[index];
-    if (!entry) return;
+    if (!entry || dragRef.current) return;
     const ctrl = event.ctrlKey || event.metaKey;
     const multi = selectionMode === "multiple" || selectionMode === "extended";
 
     const move = keyToMove(event.key, axis, rtl);
     if (move) {
+      if (event.altKey && (!reorderable || move === "first" || move === "last")) return;
       const next = moveFocus(cells, index, move, pageLines());
       event.preventDefault();
       const nextEntry = entries[next];
       if (!nextEntry || next === index) return;
-      if (event.altKey && reorderable && move !== "first" && move !== "last") {
+      if (event.altKey) {
         reorder(index, next);
         focusItem(key);
         return;
       }
-      if (event.altKey) return;
       focusItem(nextEntry.key);
       if (event.shiftKey && multi) {
         if (anchor.current === null || !indexOf.has(anchor.current)) anchor.current = key;
         select({ key: nextEntry.key, range: true, toggle: selectionMode === "extended" && ctrl });
-      } else if (!ctrl && !itemClickEnabled && (selectionMode === "single" || selectionMode === "extended")) {
+      } else if (
+        !ctrl &&
+        itemClick(nextEntry) === "select" &&
+        (selectionMode === "single" || selectionMode === "extended")
+      ) {
         // Selection follows focus in single and extended modes; Ctrl+arrow moves focus only.
         select({ key: nextEntry.key });
       }
@@ -402,10 +443,11 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     }
     if (event.key === "Enter") {
       // A link item without a click handler follows its link natively.
-      if (itemClickEnabled && !options.onItemClick) return;
+      const action = itemClick(entry);
+      if (action === "link") return;
       event.preventDefault();
-      if (itemClickEnabled) options.onItemClick?.(entry.item, key);
-      else if (selectionMode !== "none") select({ key, toggle: selectionMode === "multiple" });
+      if (action === "callback") activate(entry, { toggle: false, range: false });
+      else if (selectionMode !== "none") select({ key, toggle: toggleOnClick || selectionMode === "multiple" });
       return;
     }
     if (ctrl && (event.key === "a" || event.key === "A")) {
@@ -427,7 +469,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
       if (!foundEntry) return;
       event.preventDefault();
       focusItem(foundEntry.key);
-      if (!itemClickEnabled && (selectionMode === "single" || selectionMode === "extended"))
+      if (itemClick(foundEntry) === "select" && (selectionMode === "single" || selectionMode === "extended"))
         select({ key: foundEntry.key });
     }
   });
@@ -442,7 +484,7 @@ export function useItemsView<T>(options: ItemsViewOptions<T>): ItemsView<T> {
     reordering,
     announcement,
     multiselectable: selectionMode === "multiple" || selectionMode === "extended",
-    itemClick: itemClickEnabled ? (options.onItemClick ? "callback" : "link") : "select",
+    itemClick,
     onKeyDown,
     select,
     setSelectedKeys: setRawSelected,

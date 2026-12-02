@@ -159,7 +159,7 @@ export function CalendarApp({ store }: { store: CalendarStore }): ReactElement {
                   href={viewHref(name, route.date)}
                   current={name === view}
                   onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
                     event.preventDefault();
                     show(name);
                   }}
@@ -213,7 +213,7 @@ export function CalendarApp({ store }: { store: CalendarStore }): ReactElement {
         now={now}
         firstDay={firstDay}
         narrow={narrow}
-        onOpen={(occurrence) => navigator.open(occurrence.event.id, null)}
+        onOpen={(occurrence) => navigator.open(occurrence.event.id, occurrence.start)}
         onAdd={addAt}
         onShowDay={(date) => {
           setDirection(1);

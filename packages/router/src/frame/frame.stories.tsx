@@ -37,7 +37,15 @@ function Header({ title }: { title: string }) {
   );
 }
 
-function People({ spacious = false, filterable = false }: { spacious?: boolean; filterable?: boolean }) {
+function People({
+  spacious = false,
+  filterable = false,
+  missingPage = false,
+}: {
+  spacious?: boolean;
+  filterable?: boolean;
+  missingPage?: boolean;
+}) {
   const recent = useRouterState({
     select: (state) => {
       const search: unknown = state.location.search;
@@ -71,6 +79,11 @@ function People({ spacious = false, filterable = false }: { spacious?: boolean; 
             </RouterLink>
           </li>
         )}
+        {missingPage && (
+          <li>
+            <RouterLink to="/missing">Open a missing page</RouterLink>
+          </li>
+        )}
         {spacious && (
           <li>
             <RouterLink
@@ -100,7 +113,7 @@ function Person({ spacious }: { spacious: boolean }) {
         People
       </RouterLink>
       {spacious && (
-        <h2 id="shared-photos" tabIndex={-1} style={{ marginBlock: "100vh" }}>
+        <h2 id="shared-photos" style={{ marginBlock: "100vh" }}>
           Shared photos
         </h2>
       )}
@@ -112,6 +125,7 @@ interface DemoOptions {
   frameProps?: FrameProps;
   spacious?: boolean;
   filterable?: boolean;
+  missingPage?: boolean;
   initialEntries?: string[];
   loadPeople?: () => Promise<void>;
 }
@@ -120,16 +134,24 @@ function createDemoRouter({
   frameProps,
   spacious = false,
   filterable = false,
+  missingPage = false,
   initialEntries = ["/"],
   loadPeople,
 }: DemoOptions = {}) {
-  const rootRoute = createRootRoute({ component: () => <Frame {...frameProps} /> });
+  const rootRoute = createRootRoute({
+    component: () => <Frame {...frameProps} />,
+    notFoundComponent: () => (
+      <main className="sb-metro-stack sb-metro-gutter">
+        <Header title="Page unavailable" />
+      </main>
+    ),
+  });
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/",
     validateSearch: (search: Record<string, unknown>) => (search["recent"] === true ? { recent: true } : {}),
     ...(loadPeople && { loader: loadPeople }),
-    component: () => <People spacious={spacious} filterable={filterable} />,
+    component: () => <People spacious={spacious} filterable={filterable} missingPage={missingPage} />,
   });
   const personRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -189,6 +211,21 @@ export const Desktop: Story = {
 };
 
 export const Phone: Story = { ...Desktop, parameters: { platform: "phone" } };
+
+export const MissingPage: Story = {
+  args: { missingPage: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const beginTransition = spyOn(canvasElement.ownerDocument, "startViewTransition");
+    try {
+      await userEvent.click(await canvas.findByRole("link", { name: "Open a missing page" }));
+      await waitFor(() => expect(canvas.getByRole("heading", { name: "Page unavailable" })).toHaveFocus());
+      const transition = beginTransition.mock.results.at(-1);
+      await expect(transition?.type === "return" && transition.value.types.has("metro-frame-updated")).toBe(true);
+    } finally {
+      beginTransition.mockRestore();
+    }
+  },
+};
 
 export const BackWhileLoading: Story = {
   args: { initialEntries: ["/", "/people/3"], loadPeople: fn<() => Promise<void>>() },
@@ -334,6 +371,7 @@ export const HashNavigation: Story = {
     expect(target.getBoundingClientRect().top).toBeCloseTo(0, 0);
 
     canvas.getByRole("button", { name: "Back" }).focus({ preventScroll: true });
+    await expect(target).not.toHaveAttribute("tabindex");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(canvas.getByRole("link", { name: "See Dana Levi’s shared photos" })).toHaveFocus());
     expect(win.scrollY).toBeCloseTo(previousScroll, 0);

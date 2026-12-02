@@ -1,15 +1,17 @@
 import { Frame, metroRouterDefaults } from "@nmnmcc/metro-router";
 import { CharmsBar, ShellProvider, ToastRegion } from "@nmnmcc/metro-shell";
-import { createHashHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import type { AnyRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { Compose } from "./compose.js";
+import { hasDraft } from "./draft.js";
 import { MailView } from "./mail-view.js";
 import { validateComposeSearch, validateMailSearch } from "./search.js";
 import { MailSettings } from "./settings.js";
 import type { SettingsPage } from "./settings.js";
+import { newId } from "./store.js";
 
 function Root(): ReactElement {
   const [settings, setSettings] = useState<SettingsPage | null>(null);
@@ -69,6 +71,11 @@ const composeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/compose",
   validateSearch: validateComposeSearch,
+  beforeLoad: ({ search }) => {
+    if (search.id === "" || (search.id === "new" && !hasDraft(search.id))) {
+      redirect({ to: "/compose", search: { ...search, id: newId("draft") }, replace: true, throw: true });
+    }
+  },
   component: function ComposePage() {
     const search = composeRoute.useSearch();
     return <Compose key={search.id} search={search} />;

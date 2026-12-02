@@ -208,10 +208,9 @@ export function deleteTableColumn(): void {
   commands()?.extension(richTextTables).deleteColumn();
 }
 
-export function insertLink(address: string, text: string): void {
+export function insertLink(url: string, text: string, address: string): void {
   const note = commands();
   if (!note) return;
-  const url = /^[a-z][a-z0-9+.-]*:/iu.test(address) ? address : `https://${address}`;
   note.insertLink(url, text.trim() || selectedText() || address);
   note.focus();
 }

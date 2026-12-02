@@ -23,6 +23,7 @@ export interface PeopleState {
 }
 
 const storageKey = "metro-people-state-v1";
+const seedById = new Map(seedContacts.map((contact) => [contact.id, contact]));
 
 const initial: PeopleState = {
   contacts: seedContacts,
@@ -38,6 +39,17 @@ const initial: PeopleState = {
   comments: {},
 };
 
+function refreshSeedFields(contact: Contact): Contact {
+  const seed = contact.id === "me" ? seedMe : seedById.get(contact.id);
+  if (!seed || seed.account !== contact.account) return contact;
+  // These fields come from the bundled profiles and can change on a new load or build.
+  return {
+    ...contact,
+    portrait: contact.portrait ? seed.portrait : "",
+    status: contact.status ? seed.status : null,
+  };
+}
+
 function load(): PeopleState {
   try {
     const raw = localStorage.getItem(storageKey);
@@ -48,6 +60,8 @@ function load(): PeopleState {
     return {
       ...initial,
       ...saved,
+      contacts: Array.isArray(saved.contacts) ? saved.contacts.map(refreshSeedFields) : initial.contacts,
+      me: saved.me ? refreshSeedFields(saved.me) : initial.me,
       settings: { ...initial.settings, ...saved.settings },
     };
   } catch {
@@ -89,22 +103,29 @@ export function peopleState(): PeopleState {
 
 export function displayName(contact: Contact): string {
   const name = [contact.prefix, contact.first, contact.middle, contact.last, contact.suffix]
+    .map((part) => part.trim())
     .filter(Boolean)
-    .join(" ")
-    .trim();
+    .join(" ");
   return (
-    [name, contact.nickname, contact.company, contact.emails[0]?.value, contact.phones[0]?.value].find(Boolean) ??
-    "Unnamed"
+    [name, contact.nickname, contact.company, contact.emails[0]?.value, contact.phones[0]?.value]
+      .map((part) => part?.trim())
+      .find(Boolean) ?? "Unnamed"
   );
 }
 
 export function sortName(contact: Contact, order: SortOrder): string {
   const parts = order === "last" ? [contact.last, contact.first] : [contact.first, contact.last];
-  return parts.filter(Boolean).join(" ") || displayName(contact);
+  return (
+    parts
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(" ") || displayName(contact)
+  );
 }
 
 export function groupKey(contact: Contact, order: SortOrder): string {
-  const letter = sortName(contact, order).normalize("NFD").charAt(0).toUpperCase();
+  const first = sortName(contact, order).normalize("NFD").charAt(0);
+  const letter = first.toLowerCase().toUpperCase().charAt(0);
   return /[A-Z]/u.test(letter) ? letter : "#";
 }
 
@@ -142,13 +163,20 @@ export function findPost(id: string): Post | undefined {
 }
 
 export function saveContact(contact: Contact): void {
-  update((current) =>
-    contact.id === "me"
-      ? { ...current, me: contact }
-      : current.contacts.some((item) => item.id === contact.id)
-        ? { ...current, contacts: current.contacts.map((item) => (item.id === contact.id ? contact : item)) }
-        : { ...current, contacts: [...current.contacts, contact] },
-  );
+  update((current) => {
+    const previous = findContact(current, contact.id);
+    if (!previous) return { ...current, contacts: [...current.contacts, contact] };
+    const saved = {
+      ...contact,
+      portrait: previous.portrait,
+      status: previous.status,
+      favorite: previous.favorite,
+      linked: previous.linked,
+    };
+    return contact.id === "me"
+      ? { ...current, me: saved }
+      : { ...current, contacts: current.contacts.map((item) => (item.id === contact.id ? saved : item)) };
+  });
 }
 
 export function deleteContact(id: string): void {
@@ -195,11 +223,12 @@ export function toggleLike(postId: string): void {
 }
 
 export function addComment(postId: string, text: string): void {
-  const comment: Comment = { id: `${postId}-${Date.now()}`, author: "me", text, at: Date.now() };
-  update((current) => ({
-    ...current,
-    comments: { ...current.comments, [postId]: [...(current.comments[postId] ?? []), comment] },
-  }));
+  update((current) => {
+    const comments = current.comments[postId] ?? [];
+    const at = Date.now();
+    const comment: Comment = { id: `${postId}-${at}-${comments.length}`, author: "me", text, at };
+    return { ...current, comments: { ...current.comments, [postId]: [...comments, comment] } };
+  });
 }
 
 export function newContactId(people: PeopleState, contact: Contact): string {
@@ -209,6 +238,7 @@ export function newContactId(people: PeopleState, contact: Contact): string {
       .toLowerCase()
       .replaceAll(/[^a-z0-9]/gu, "") || "contact";
   let id = base;
-  for (let index = 2; findContact(people, id); index += 1) id = `${base}${index}`;
+  // Deleted demo contacts still have posts, comments, and albums that use their IDs.
+  for (let index = 2; findContact(people, id) || seedById.has(id); index += 1) id = `${base}${index}`;
   return id;
 }

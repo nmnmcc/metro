@@ -30,16 +30,17 @@ export function ProgressIndicator({
 }: ProgressIndicatorProps): ReactElement | null {
   if (!visible) return null;
   const determinate = !indeterminate && typeof value === "number" && Number.isFinite(value);
+  const status = text?.trim() ?? "";
   return (
     <div {...props} className={classes("metro-progress-indicator", className)}>
       <ProgressBar
         className="metro-progress-indicator-track"
-        aria-label={text ?? label}
+        aria-label={status.length > 0 ? status : label}
         max={1}
         value={determinate ? value : 0}
         indeterminate={!determinate}
       />
-      {text !== undefined && (
+      {status && (
         <span className="metro-progress-indicator-text" aria-hidden="true" dir="auto">
           {text}
         </span>

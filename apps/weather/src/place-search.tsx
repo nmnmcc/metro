@@ -41,6 +41,7 @@ export function PlaceSearch({ label, placeholder, onPick, className }: PlaceSear
       error={notFound ? `We couldn't find "${query.trim()}". Check the spelling or try a nearby city.` : undefined}
       onResultSelect={(result) => {
         setQuery("");
+        setNotFound(false);
         onPick(result.id);
       }}
       onQuerySubmit={(text) => {
@@ -50,6 +51,7 @@ export function PlaceSearch({ label, placeholder, onPick, className }: PlaceSear
           return;
         }
         setQuery("");
+        setNotFound(false);
         onPick(first.id);
       }}
     />

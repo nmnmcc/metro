@@ -8,12 +8,13 @@ import {
 } from "@nmnmcc/metro-core";
 import type { MetroStyle } from "@nmnmcc/metro-core";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
 
 import { fitLanes } from "../grid-view/layout.js";
 import { CollectionItem } from "../shared/collection-item.js";
-import { useCssLengths, useLoadMore } from "../shared/hooks.js";
+import { useCssLengths, useGridPosition, useLoadMore } from "../shared/hooks.js";
+import type { GridPositionRef } from "../shared/hooks.js";
 import { listCells, wrapCells } from "../shared/navigation.js";
 import type { Cell } from "../shared/navigation.js";
 import { Announcer, SelectionCheck, SelectionCorner } from "../shared/parts.js";
@@ -43,6 +44,8 @@ export interface ListCollectionProps<T> extends ListViewCommonProps<T> {
   hideEmptyGroups?: boolean | undefined;
   /** Runs with the keys of items currently rendered (they enter and leave as the list is virtualized). */
   onRenderedItemsChange?: ((keys: readonly string[]) => void) | undefined;
+  /** Scrolls to and focuses this item when the list first mounts, for example when restoring a page. */
+  initialItemKey?: string | undefined;
 }
 
 /** Internal extensions used by GroupedList. */
@@ -53,6 +56,7 @@ export interface ListCollectionInternals<T> {
   cellSize?: { readonly width?: number | undefined; readonly height?: number | undefined } | undefined;
   /** `logical`: cell size in platform px (scaled on phone); `css`: CSS px. */
   cellUnit?: "logical" | "css" | undefined;
+  gridPosition?: GridPositionRef | undefined;
 
   renderHeader?: ((group: ItemGroup<T>, index: number, sticky: boolean) => ReactNode) | undefined;
   controller?: Ref<ListController> | undefined;
@@ -97,10 +101,12 @@ export function ListCollection<T>({
   onSelectingChange,
   hideEmptyGroups = false,
   onRenderedItemsChange,
+  initialItemKey,
   rootClassName,
   layout,
   cellSize,
   cellUnit = "logical",
+  gridPosition,
   renderHeader,
   controller,
   ref,
@@ -117,7 +123,6 @@ export function ListCollection<T>({
   const attachRoot = useMemo(() => mergeRefs(rootRef, ref), [ref]);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const grouped = groups !== undefined;
-  const pinHeader = stickyHeaders && renderHeader !== undefined;
   const grid = layout === "grid";
   const canReorder = reorderable && !grouped;
   const multi = selectionMode === "multiple" || selectionMode === "extended";
@@ -186,7 +191,7 @@ export function ListCollection<T>({
       if (!row) return index;
       return row.kind === "header"
         ? `group:${flat.groups[row.group]?.group.key ?? index}`
-        : (row.entries[0]?.key ?? index);
+        : `item:${row.entries[0]?.key ?? index}`;
     },
     gap: grid ? gridGap : gap,
     overscan: 6,
@@ -199,13 +204,28 @@ export function ListCollection<T>({
       const { focus, drag } = pinned.current;
       if (focus >= 0 && rowOfItem[focus] !== undefined) indexes.add(rowOfItem[focus]);
       if (drag >= 0 && rowOfItem[drag] !== undefined) indexes.add(rowOfItem[drag]);
-      if (pinHeader) {
+      if (stickyHeaders) {
         const header = headerRows.findLast((index) => index <= range.startIndex);
         if (header !== undefined) indexes.add(header);
       }
       return Array.from(indexes).toSorted((a, b) => a - b);
     },
   });
+
+  const scrollToItem = (index: number, align: "auto" | "start" = "auto"): void => {
+    const rowIndex = rowOfItem[index] ?? index;
+    const row = rows[rowIndex];
+    if (stickyHeaders && row?.kind === "items") {
+      const item = virtualizer.measurementsCache[rowIndex];
+      const header = virtualizer.measurementsCache[headerRows[row.group] ?? -1];
+      const offset = viewportRef.current?.scrollTop ?? 0;
+      if (item && header && (align === "start" || item.start < offset + header.size)) {
+        virtualizer.scrollToOffset(Math.max(header.start, item.start - header.size));
+        return;
+      }
+    }
+    virtualizer.scrollToIndex(rowIndex, { align });
+  };
 
   const view = useItemsView<T>({
     root: rootRef,
@@ -222,6 +242,8 @@ export function ListCollection<T>({
       if (edge) setSelecting(keys.length > 0);
     },
     itemClickEnabled: (onItemClick !== undefined || getItemHref !== undefined) && !(edge && selecting),
+    getItemHref,
+    toggleOnClick: edge && selecting,
     onItemClick,
     reorderable: canReorder,
     onReorder: (from, to) => {
@@ -241,7 +263,7 @@ export function ListCollection<T>({
         .filter((item) => rows[item.index]?.kind === "items" && item.start >= top && item.end <= bottom);
       return Math.max(1, visible.length - 1);
     },
-    scrollToIndex: (index) => virtualizer.scrollToIndex(rowOfItem[index] ?? index, { align: "auto" }),
+    scrollToIndex: scrollToItem,
     dropIndexAt: (x, y) => {
       const viewport = viewportRef.current;
       if (!viewport) return null;
@@ -267,20 +289,34 @@ export function ListCollection<T>({
   // Edge entry: leaving selection mode clears the selection; a selection made from outside (for example, Select all)
   // enters selection mode.
   const { selectedKeys: currentKeys, setSelectedKeys } = view;
-  const previous = useRef({ selecting, count: currentKeys.length });
-  useEffect(() => {
+  const previous = useRef({ edge: false, selecting, count: 0 });
+  useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = { selecting, count: currentKeys.length };
+    previous.current = { edge, selecting, count: currentKeys.length };
     if (!edge) return;
-    if (before.selecting && !selecting && currentKeys.length > 0) setSelectedKeys([]);
-    else if (!selecting && before.count === 0 && currentKeys.length > 0) setSelecting(true);
+    if (before.edge && before.selecting && !selecting && currentKeys.length > 0) setSelectedKeys([]);
+    else if (!selecting && (!before.edge || before.count === 0) && currentKeys.length > 0) setSelecting(true);
+    else if (selecting && before.count > 0 && currentKeys.length === 0) setSelecting(false);
   }, [edge, selecting, currentKeys, setSelectedKeys, setSelecting]);
+
+  useGridPosition(
+    gridPosition,
+    viewportRef,
+    "vertical",
+    viewportWidth > 0 && cellWidth > 0 && cellHeight > 0,
+    (key, focus) => {
+      const entry = flat.entries.find((item) => item.key === key);
+      if (!entry) return;
+      scrollToItem(entry.index, "start");
+      if (focus) view.focusItem(key, false);
+    },
+  );
 
   useLoadMore({
     viewport: viewportRef,
     axis: "vertical",
     enabled: hasMoreItems,
-    count: rows.length,
+    count: flat.entries.length,
     threshold: loadMoreThreshold,
     onLoadMore: onLoadMoreItems,
   });
@@ -300,23 +336,37 @@ export function ListCollection<T>({
     [headerRows, virtualizer, flat, view],
   );
 
-  const virtualRows = virtualizer.getVirtualItems();
-  const renderedKeys = virtualRows
-    .flatMap((virtualRow) => {
-      const row = rows[virtualRow.index];
-      return row?.kind === "items" ? row.entries.map((entry) => entry.key) : [];
-    })
-    .join("\n");
+  const initialFocus = useRef(initialItemKey);
+  const { focusItem } = view;
   useEffect(() => {
-    onRenderedItemsChange?.(renderedKeys ? renderedKeys.split("\n") : []);
-  }, [renderedKeys, onRenderedItemsChange]);
+    const key = initialFocus.current;
+    if (key === undefined) return;
+    initialFocus.current = undefined;
+    focusItem(key);
+  }, [focusItem]);
+
+  const virtualRows = virtualizer.getVirtualItems();
+  const renderedKeys = virtualRows.flatMap((virtualRow) => {
+    const row = rows[virtualRow.index];
+    return row?.kind === "items" ? row.entries.map((entry) => entry.key) : [];
+  });
+  const previousRenderedKeys = useRef<readonly string[] | null>(null);
+  useEffect(() => {
+    if (!onRenderedItemsChange) return;
+    const previousKeys = previousRenderedKeys.current;
+    if (previousKeys?.length === renderedKeys.length && previousKeys.every((key, index) => key === renderedKeys[index]))
+      return;
+    previousRenderedKeys.current = renderedKeys;
+    onRenderedItemsChange(renderedKeys);
+  });
 
   // Sticky header: the header of the group that covers the top edge of the viewport.
-  const scrollTop = virtualizer.scrollOffset ?? 0;
+  const measurements = virtualizer.measurementsCache;
+  const totalSize = virtualizer.getTotalSize();
   const stickyRow =
     grouped && stickyHeaders
       ? headerRows.findLast(
-          (index) => (virtualizer.measurementsCache[index]?.start ?? Number.POSITIVE_INFINITY) <= scrollTop,
+          (index) => (measurements[index]?.start ?? Number.POSITIVE_INFINITY) <= (virtualizer.scrollOffset ?? 0),
         )
       : undefined;
 
@@ -397,20 +447,26 @@ export function ListCollection<T>({
     if (row.kind === "header") {
       const group = flat.groups[row.group];
       if (!group) return null;
-      const sticky = pinHeader && virtualRow.index === stickyRow;
+      const sticky = virtualRow.index === stickyRow;
+      const nextHeader = measurements[headerRows[row.group + 1] ?? -1];
       return (
         <div
           key={virtualRow.key}
-          ref={virtualizer.measureElement}
-          data-index={virtualRow.index}
-          className={`${rootClassName}-header`}
-          aria-hidden={renderHeader ? undefined : true}
-          data-first={row.group === 0 || undefined}
-          data-sticky={sticky || undefined}
-          data-metro-anchor={group.group.key}
-          style={{ insetBlockStart: sticky ? undefined : virtualRow.start }}
+          className={classes("metro-list-header-slot", sticky && `${rootClassName}-sticky`)}
+          data-pin={stickyHeaders || undefined}
+          style={{ insetBlockStart: virtualRow.start, blockSize: (nextHeader?.start ?? totalSize) - virtualRow.start }}
         >
-          {header(group, sticky)}
+          <div
+            ref={virtualizer.measureElement}
+            data-index={virtualRow.index}
+            className={`${rootClassName}-header`}
+            aria-hidden={renderHeader ? undefined : true}
+            data-first={row.group === 0 || undefined}
+            data-sticky={sticky || undefined}
+            data-metro-anchor={group.group.key}
+          >
+            {header(group, sticky)}
+          </div>
         </div>
       );
     }
@@ -433,8 +489,6 @@ export function ListCollection<T>({
     );
   };
 
-  const sticky = stickyRow === undefined ? undefined : rows[stickyRow];
-  const stickyData = !pinHeader && sticky?.kind === "header" ? flat.groups[sticky.group] : undefined;
   return (
     <div
       ref={attachRoot}
@@ -448,14 +502,7 @@ export function ListCollection<T>({
       data-dragging={dragged ? true : undefined}
     >
       <div ref={viewportRef} className={`${rootClassName}-viewport`}>
-        {stickyData && (
-          <div className={`${rootClassName}-sticky`} aria-hidden="true">
-            <div className={`${rootClassName}-header`} data-sticky="">
-              {header(stickyData, true)}
-            </div>
-          </div>
-        )}
-        <div className={`${rootClassName}-canvas`} style={{ blockSize: virtualizer.getTotalSize() }}>
+        <div className={`${rootClassName}-canvas`} style={{ blockSize: totalSize }}>
           {/* Headers sit beside the listbox (they may be buttons, which a listbox cannot contain). */}
           {virtualRows.filter((virtualRow) => rows[virtualRow.index]?.kind === "header").map(renderRow)}
           <div

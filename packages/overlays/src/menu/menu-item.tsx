@@ -9,7 +9,13 @@ export type MenuItemProps = Omit<ComponentPropsWithRef<"button">, "role" | "type
  * A command in a `Menu` or `ContextMenu`. `onClick` runs the command; the menu then closes unless the handler
  * calls `event.preventDefault()`. A disabled item stays visible and is skipped by the keyboard.
  */
-export function MenuItem({ disabled, onClick, className, ...props }: MenuItemProps): ReactElement {
+export function MenuItem({
+  disabled,
+  "aria-disabled": ariaDisabled,
+  onClick,
+  className,
+  ...props
+}: MenuItemProps): ReactElement {
   const menu = useMenuContext();
   return (
     <button
@@ -17,10 +23,10 @@ export function MenuItem({ disabled, onClick, className, ...props }: MenuItemPro
       {...props}
       type="button"
       role="menuitem"
-      aria-disabled={disabled ? true : undefined}
+      aria-disabled={disabled ? true : ariaDisabled}
       className={classes("metro-menu-item", className)}
       onClick={(event: MouseEvent<HTMLButtonElement>) => {
-        if (disabled) return;
+        if (event.currentTarget.getAttribute("aria-disabled") === "true") return;
         onClick?.(event);
         if (!event.defaultPrevented) menu.close();
       }}
@@ -46,6 +52,7 @@ export function MenuCheckboxItem({
   defaultChecked = false,
   onCheckedChange,
   disabled,
+  "aria-disabled": ariaDisabled,
   onClick,
   className,
   children,
@@ -64,10 +71,10 @@ export function MenuCheckboxItem({
       type="button"
       role="menuitemcheckbox"
       aria-checked={checked}
-      aria-disabled={disabled ? true : undefined}
+      aria-disabled={disabled ? true : ariaDisabled}
       className={classes("metro-menu-item", "metro-menu-item--checkbox", className)}
       onClick={(event: MouseEvent<HTMLButtonElement>) => {
-        if (disabled) return;
+        if (event.currentTarget.getAttribute("aria-disabled") === "true") return;
         onClick?.(event);
         if (event.defaultPrevented) return;
         setChecked(!checked);

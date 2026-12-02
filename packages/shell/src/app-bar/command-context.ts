@@ -32,5 +32,11 @@ export interface AppBarGroupState {
   readonly setOpen: (open: boolean) => void;
 }
 
+export interface AppBarGroupContextValue extends AppBarGroupState {
+  readonly getOpener: () => HTMLElement | null | undefined;
+  readonly rememberOpener: (opener: HTMLElement | null) => void;
+}
+
 /** The enclosing `AppBarGroup`, or `null`. */
-export const AppBarGroupContext: Context<AppBarGroupState | null> = createContext<AppBarGroupState | null>(null);
+export const AppBarGroupContext: Context<AppBarGroupContextValue | null> =
+  createContext<AppBarGroupContextValue | null>(null);

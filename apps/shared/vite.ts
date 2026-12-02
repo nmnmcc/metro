@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import { defaultClientConditions, defineConfig } from "vite";
 
 export function classicDemoConfig(port: number) {
+  const endpoint = { port, strictPort: true };
   return defineConfig({
     base: "./",
-    server: { port },
+    server: endpoint,
+    preview: endpoint,
     resolve: {
       conditions: ["@nmnmcc/source", ...defaultClientConditions],
       alias: { "@metro-demo/photos": fileURLToPath(new URL("./photos.ts", import.meta.url)) },

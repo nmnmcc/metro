@@ -1,9 +1,9 @@
-import { classes } from "@nmnmcc/metro-core";
+import { classes, useMetroPlatform } from "@nmnmcc/metro-core";
 import { useContext } from "react";
 import type { ComponentPropsWithRef, MouseEvent, ReactElement, ReactNode } from "react";
 
 import { CommandContext } from "./command-context.js";
-import { linkAttributes, renderCommand } from "./commands.js";
+import { commandUnavailable, linkAttributes, renderCommand } from "./commands.js";
 
 /** Props of `AppBarNavItem`. */
 export interface AppBarNavItemProps extends Omit<ComponentPropsWithRef<"button">, "children" | "onClick"> {
@@ -37,8 +37,9 @@ export function AppBarNavItem({
   ...rest
 }: AppBarNavItemProps): ReactElement {
   const host = useContext(CommandContext);
+  const phone = useMetroPlatform() === "phone";
   const aria = { ...rest, "aria-current": current ? ("page" as const) : rest["aria-current"] };
-  if (host.mode !== "bar" && host.mode !== "measure") {
+  if (host.mode !== "bar" && (host.mode !== "measure" || phone)) {
     return renderCommand({
       host,
       label,
@@ -62,25 +63,25 @@ export function AppBarNavItem({
     </>
   );
   const shared = { className: classes("metro-target", "metro-app-bar-nav-item", className) };
-  if (host.mode === "measure") return <span {...shared}>{content}</span>;
+  if (host.mode === "measure") {
+    return (
+      <span {...shared} hidden={rest.hidden} style={{ ...rest.style, anchorName: "none" }}>
+        {content}
+      </span>
+    );
+  }
   const run = (event: MouseEvent<HTMLElement>): void => {
-    if (disabled) {
+    if (commandUnavailable(aria, disabled)) {
       event.preventDefault();
       return;
     }
     onClick?.(event);
+    if (href === undefined && rest.popoverTarget) return;
     if (href !== undefined || !event.defaultPrevented) host.invoked(false);
   };
   if (href !== undefined) {
     return (
-      <a
-        {...linkAttributes(aria)}
-        {...shared}
-        href={href}
-        aria-disabled={disabled ? true : undefined}
-        tabIndex={disabled ? -1 : rest.tabIndex}
-        onClick={run}
-      >
+      <a {...linkAttributes(aria, href, disabled)} {...shared} onClick={run}>
         {content}
       </a>
     );

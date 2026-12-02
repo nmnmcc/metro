@@ -4,11 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 
+import { useDelayedFlag } from "../internal/hooks.js";
+import { MediaProgress } from "../internal/media-progress.js";
 import { cameraDestination } from "./camera-motion.js";
-import { useMapContext } from "./context.js";
+import { defaultMapLabels, useMapContext } from "./context.js";
 import { areaFeature, circleRing, insideBox } from "./geo.js";
 import type { GeoPoint } from "./geo.js";
-import { layerSource, useGeoJsonLayers, useLayerId } from "./map-layers.js";
+import { layerSource, projectOverlayPoint, useGeoJsonLayers, useLayerId } from "./map-layers.js";
 
 /**
  * `idle`: waiting for the user to ask (permission not yet given). `locating`: waiting for a position.
@@ -65,10 +67,14 @@ export function MapUserLocation({
   const context = useMapContext("MapUserLocation");
   const { map, flyTo, status: mapStatus, controls, labels } = context;
   const markerRef = useRef<HTMLDivElement>(null);
-  const [status, setStatusState] = useState<UserLocationStatus>("idle");
+  const [{ status, attempt }, setStatusState] = useState<{ status: UserLocationStatus; attempt: number }>({
+    status: "idle",
+    attempt: 0,
+  });
   const statusRef = useRef<UserLocationStatus>("idle");
   const [lastPosition, setPosition] = useState<UserPosition | null>(null);
   const [request, setRequest] = useState(0);
+  const locating = useDelayedFlag(active && status === "locating", attempt);
   const centerNext = useRef(false);
   const layerId = useLayerId();
   const position = active && status === "active" ? lastPosition : null;
@@ -76,15 +82,22 @@ export function MapUserLocation({
   const setStatus = useEvent((next: UserLocationStatus) => {
     if (statusRef.current === next) return;
     statusRef.current = next;
-    setStatusState(next);
+    setStatusState((current) => ({ status: next, attempt: current.attempt + (next === "locating" ? 1 : 0) }));
     onStatusChange?.(next);
   });
+  const stopTracking = useEvent(() => {
+    centerNext.current = false;
+    setRequest(0);
+    setPosition(null);
+    setStatus("idle");
+  });
   const reportLocation = useEvent((next: UserPosition) => onLocationChange?.(next));
-  const reportError = useEvent((error: GeolocationPositionError) => onError?.(error));
+  const reportError = useEvent((error: GeolocationPositionError | Error) => onError?.(error));
   const centerOn = useEvent((target: UserPosition) => {
     if (map) flyTo({ center: target.location, zoom: Math.max(cameraDestination(map).zoom, 15) });
   });
   const receivePosition = useEvent((result: GeolocationPosition) => {
+    if (!active) return;
     const next: UserPosition = {
       location: { latitude: result.coords.latitude, longitude: result.coords.longitude },
       accuracy: result.coords.accuracy,
@@ -99,53 +112,59 @@ export function MapUserLocation({
     }
   });
 
-  // Decide whether to watch: right away when permission was given before, otherwise after the button.
+  // Keep the permission check and the watch in one attempt. A click supersedes an outstanding permission check.
   useEffect(() => {
     if (!active) {
-      centerNext.current = false;
-      setStatus("idle");
+      stopTracking();
       return;
     }
-    // Browsers leave out the Geolocation API on pages that are not secure contexts.
+    if (!window.isSecureContext) {
+      setStatus("insecure");
+      return;
+    }
     if (!("geolocation" in navigator)) {
-      setStatus(window.isSecureContext ? "unavailable" : "insecure");
+      setStatus("unavailable");
       return;
     }
-    let disposed = false;
-    const checkPermission = async (): Promise<void> => {
-      const state = await geolocationPermission();
-      if (disposed) return;
-      if (state === "granted") setRequest((current) => current || 1);
-      else if (state === "denied") setStatus("denied");
-    };
-    void checkPermission();
-    return () => {
-      disposed = true;
-    };
-  }, [active, setStatus]);
-
-  // Watch the position.
-  useEffect(() => {
-    if (!active || !request || !("geolocation" in navigator)) return;
     const { geolocation } = navigator;
+
     let disposed = false;
-    setStatus("locating");
-    const watch = geolocation.watchPosition(
-      (result) => {
-        if (!disposed) receivePosition(result);
-      },
-      (error) => {
+    if (!request) {
+      const checkPermission = async (): Promise<void> => {
+        const state = await geolocationPermission();
         if (disposed) return;
-        setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable");
-        reportError(error);
-      },
-      { enableHighAccuracy: highAccuracy, maximumAge: 10_000, timeout: 30_000 },
-    );
+        if (state === "granted") setRequest((current) => current || 1);
+        else if (state === "denied") setStatus("denied");
+      };
+      void checkPermission();
+      return () => {
+        disposed = true;
+      };
+    }
+
+    setStatus("locating");
+    let watch: number | undefined;
+    try {
+      watch = geolocation.watchPosition(
+        (result) => {
+          if (!disposed) receivePosition(result);
+        },
+        (error) => {
+          if (disposed) return;
+          setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable");
+          reportError(error);
+        },
+        { enableHighAccuracy: highAccuracy, maximumAge: 10_000, timeout: 30_000 },
+      );
+    } catch (error) {
+      setStatus("unavailable");
+      reportError(error instanceof Error ? error : new Error(String(error)));
+    }
     return () => {
       disposed = true;
-      geolocation.clearWatch(watch);
+      if (watch !== undefined) geolocation.clearWatch(watch);
     };
-  }, [active, request, highAccuracy, setStatus, receivePosition, reportError]);
+  }, [active, request, highAccuracy, setStatus, stopTracking, receivePosition, reportError]);
 
   useEffect(() => {
     if (active && follow && position) centerOn(position);
@@ -181,7 +200,7 @@ export function MapUserLocation({
     const place = (): void => {
       const marker = markerRef.current;
       if (!marker) return;
-      const point = map.project([longitude, latitude]);
+      const point = projectOverlayPoint(map, longitude, latitude);
       const canvas = map.getCanvas();
       marker.style.translate = `${point.x}px ${point.y}px`;
       marker.toggleAttribute(
@@ -199,8 +218,10 @@ export function MapUserLocation({
   }, [map, latitude, longitude]);
 
   if (mapStatus !== "ready") return null;
-  const message =
-    status === "denied"
+  const locatingLabel = labels.locationLocating ?? defaultMapLabels.locationLocating;
+  const message = locating
+    ? locatingLabel
+    : status === "denied"
       ? labels.locationDenied
       : status === "unavailable"
         ? labels.locationUnavailable
@@ -218,6 +239,7 @@ export function MapUserLocation({
       <output className="metro-map-location-status" dir="auto">
         {message}
       </output>
+      {locating && <MediaProgress label={locatingLabel} />}
       {button &&
         controls &&
         createPortal(
@@ -225,8 +247,7 @@ export function MapUserLocation({
             className="metro-map-locate"
             icon="location"
             label={labels.myLocation}
-            aria-pressed={status === "active" && follow ? true : undefined}
-            disabled={!active || status === "insecure"}
+            disabled={!active || status === "insecure" || !("geolocation" in navigator)}
             onClick={() => {
               if (position) centerOn(position);
               else {

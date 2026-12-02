@@ -64,12 +64,12 @@ export function fitCommands({
     span(start, s) + span(end, e) + span(pinned, pinned.length) + (withMore ? more + gap : 0) <=
       available + gap + 0.5 && count(start, s) + count(end, e) + count(pinned, pinned.length) <= maxVisible;
 
-  let s = start.length;
-  let e = end.length;
-  if (!moreAlways && fits(s, e, false)) return { start: trim(start, s), end: trim(end, e), more: false };
-  while (e > 0 && !fits(s, e, true)) e -= 1;
+  let s = trim(start, start.length);
+  let e = trim(end, end.length);
+  if (!moreAlways && fits(s, e, false)) return { start: s, end: e, more: false };
+  while (e > 0 && !fits(s, e, true)) e = trim(end, e - 1);
   if (e === 0) {
-    while (s > 0 && !fits(s, 0, true)) s -= 1;
+    while (s > 0 && !fits(s, 0, true)) s = trim(start, s - 1);
   }
-  return { start: trim(start, s), end: trim(end, e), more: true };
+  return { start: s, end: e, more: true };
 }

@@ -4,6 +4,8 @@ import { layoutTiles, moveItem, moveTile, nearestInDirection, updateTile } from 
 
 const cells = (layout: ReturnType<typeof layoutTiles>) =>
   layout.placements.map(({ column, row, columnSpan, rowSpan }) => [column, row, columnSpan, rowSpan]);
+const ids = (groups: readonly { tiles: readonly { id: string }[] }[]) =>
+  groups.map((group) => group.tiles.map((tile) => tile.id));
 
 describe("layoutTiles", () => {
   it("fills a desktop band row by row and starts a new band when full", () => {
@@ -55,6 +57,13 @@ describe("layoutTiles", () => {
   it("lets wide and large tiles take a one-column band", () => {
     expect(cells(layoutTiles(["large"], { bandColumns: 1 }))).toEqual([[0, 0, 2, 4]]);
   });
+
+  it("uses a one-column band for an invalid column count", () => {
+    expect(cells(layoutTiles(["wide", "medium"], { bandColumns: Number.NaN, rows: 1 }))).toEqual([
+      [0, 0, 2, 2],
+      [2, 0, 2, 2],
+    ]);
+  });
 });
 
 describe("nearestInDirection", () => {
@@ -92,8 +101,6 @@ describe("moveTile", () => {
     { id: "a", tiles: [{ id: "1" }, { id: "2" }, { id: "3" }] },
     { id: "b", tiles: [{ id: "4" }] },
   ];
-  const ids = (result: typeof groups | readonly { tiles: readonly { id: string }[] }[]) =>
-    result.map((group) => group.tiles.map((tile) => tile.id));
 
   it("moves within a group", () => {
     expect(ids(moveTile(groups, "1", "3"))).toEqual([["2", "3", "1"], ["4"]]);
@@ -105,6 +112,13 @@ describe("moveTile", () => {
       ["1", "3"],
       ["2", "4"],
     ]);
+  });
+
+  it("removes the group the move empties and retains other empty groups", () => {
+    const empty = { id: "empty", tiles: [] };
+    const result = moveTile([...groups, empty], "4", "2");
+    expect(ids(result)).toEqual([["1", "4", "2", "3"], []]);
+    expect(result[1]).toBe(empty);
   });
 
   it("ignores unknown tiles", () => {

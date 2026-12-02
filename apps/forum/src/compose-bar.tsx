@@ -36,10 +36,10 @@ const emoji = {
 } as const;
 
 /** Send and Delete draft at the top end of the message. */
-export function ComposeCommands({ pending, onDelete }: { pending: boolean; onDelete: () => void }): ReactElement {
+export function ComposeCommands({ onDelete }: { onDelete: () => void }): ReactElement {
   return (
     <div className="mail-compose-commands">
-      <RoundButton icon="send" label="Send" type="submit" disabled={pending} />
+      <RoundButton icon="send" label="Send" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" />
       <RoundButton icon="close" label="Delete draft" onClick={onDelete} />
     </div>
   );
@@ -215,7 +215,7 @@ export function ComposeBar({
               />
               <Button
                 variant="accent"
-                disabled={!/^https?:\/\/\S+$/u.test(link.address.trim())}
+                disabled={!/^https?:\/\/\S+$/u.test(link.address.trim()) || !URL.canParse(link.address.trim())}
                 onClick={() => {
                   const address = link.address.trim();
                   const text = link.text.trim();
@@ -230,8 +230,20 @@ export function ComposeBar({
           )}
         </Flyout>
         <AppBarButton label="Attachments" icon="attach" onClick={() => files.current?.click()} />
-        <AppBarButton label="Undo" icon="undo" keepOpen onClick={() => command((commands) => commands.undo())} />
-        <AppBarButton label="Redo" icon="redo" keepOpen onClick={() => command((commands) => commands.redo())} />
+        <AppBarButton
+          label="Undo"
+          icon="undo"
+          keepOpen
+          disabled={!formats?.canUndo}
+          onClick={() => command((commands) => commands.undo())}
+        />
+        <AppBarButton
+          label="Redo"
+          icon="redo"
+          keepOpen
+          disabled={!formats?.canRedo}
+          onClick={() => command((commands) => commands.redo())}
+        />
         <AppBarMenuItem label="Save draft" onClick={onSave} />
         <AppBarMenuItem
           label={priority === "high" ? "Normal priority" : "High priority"}

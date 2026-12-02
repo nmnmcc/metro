@@ -157,8 +157,7 @@ export function App({ onThemeChange }: AppProps): ReactElement {
     if (!found) return;
     setRadial({ open: false, at: null });
     store.change((current) => visit(current, id));
-    if (nav.right === "pages")
-      setNav((current) => ({ ...current, notebookId: found.notebook.id, sectionId: found.section.id }));
+    setNav((current) => ({ ...current, notebookId: found.notebook.id, sectionId: found.section.id }));
     if (narrow) go("page");
   }
 
@@ -254,7 +253,13 @@ export function App({ onThemeChange }: AppProps): ReactElement {
     <button
       type="button"
       className="page-nav-toggle metro-target"
-      aria-label={`${location?.section.name ?? ""} pages`}
+      aria-label={
+        nav.right === "search"
+          ? "Search"
+          : nav.right === "recent"
+            ? "Recent notes"
+            : `${location?.section.name ?? ""} pages`
+      }
       onClick={() => back("right")}
     >
       <span className="page-nav-toggle-ring">
@@ -291,7 +296,9 @@ export function App({ onThemeChange }: AppProps): ReactElement {
   return (
     <div className="notes" data-narrow={narrow ? true : undefined}>
       <title>{page ? `${pageLabel(page)} - Notes` : "Notes"}</title>
-      <h1 className="visually-hidden">Notes</h1>
+      <header className="visually-hidden">
+        <h1>Notes</h1>
+      </header>
       {showNav && (
         <div className="notes-nav">
           <NavPane

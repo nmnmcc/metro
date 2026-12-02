@@ -12,6 +12,7 @@ import type {
   ComponentPropsWithRef,
   FocusEvent,
   KeyboardEvent,
+  MouseEvent,
   ReactElement,
   ReactNode,
   PointerEvent as ReactPointerEvent,
@@ -33,6 +34,8 @@ import {
   visibleSlots,
   wheelMetrics,
 } from "./wheel-math.js";
+
+export { numberRange } from "./wheel-math.js";
 
 export interface WheelItemState {
   /** The item sits on the selection line and the wheel is at rest. */
@@ -63,14 +66,6 @@ export interface WheelPickerProps<T> extends Omit<
   defaultExpanded?: boolean | undefined;
   onExpandedChange?: ((expanded: boolean) => void) | undefined;
   disabled?: boolean | undefined;
-}
-
-/** Inclusive numeric range, for example, `numberRange(1, 12)` for months or `numberRange(0, 55, 5)` for minutes. */
-export function numberRange(from: number, to: number, step = 1): number[] {
-  const size = Math.max(Math.abs(step), Number.EPSILON);
-  const values: number[] = [];
-  for (let value = from; value <= to; value += size) values.push(value);
-  return values;
 }
 
 interface Gesture {
@@ -106,7 +101,7 @@ export function WheelPicker<T>({
   onValueChange,
   getLabel = String,
   getKey,
-  loop = true,
+  loop: loopProp = true,
   renderItem,
   expanded: expandedProp,
   defaultExpanded = false,
@@ -116,6 +111,7 @@ export function WheelPicker<T>({
   ref,
   className,
   style,
+  onClick,
   onKeyDown,
   onFocus,
   onPointerDown,
@@ -128,6 +124,7 @@ export function WheelPicker<T>({
   const fallbackId = useId();
   const baseId = id ?? `metro-wheel-${fallbackId.replaceAll(/[^a-zA-Z0-9_-]/gu, "")}`;
   const count = items.length;
+  const loop = loopProp && count > 1;
   const keyOf = (item: T): string | number => (getKey ? getKey(item) : getLabel(item));
   const [current, setCurrent] = useControllableState<T | undefined>({
     value,
@@ -165,7 +162,7 @@ export function WheelPicker<T>({
   const gestureRef = useRef<Gesture | null>(null);
   const searchRef = useRef<TypeaheadState | null>(null);
   const wheelTimer = useRef<number | undefined>(undefined);
-  const geometryRef = useRef({ count, loop });
+  const previousRef = useRef({ count, loop, expanded, selectedIndex });
 
   const place = (next: number): void => {
     positionRef.current = next;
@@ -202,6 +199,13 @@ export function WheelPicker<T>({
     animateTo(target, duration, exponentialEaseInOut);
   };
 
+  const toggleExpanded = (): void => {
+    cancelWheel();
+    releasePointer();
+    setExpanded(!expanded);
+    settleSelection(expanded ? 0 : wheelMetrics.snapDuration);
+  };
+
   /** Selects `index` and glides the wheel onto it. */
   const select = useEvent((index: number) => {
     if (count === 0) return;
@@ -213,11 +217,10 @@ export function WheelPicker<T>({
     animateTo(target, wheelMetrics.snapDuration, exponentialEaseInOut);
   });
 
-  // The rendered value is authoritative once direct input releases the wheel, including controlled requests
-  // the parent rejected or constrained and changes triggered by another wheel in the date/time picker.
   useLayoutEffect(() => {
-    if (geometryRef.current.count !== count || geometryRef.current.loop !== loop || disabled) {
-      geometryRef.current = { count, loop };
+    const previous = previousRef.current;
+    previousRef.current = { count, loop, expanded, selectedIndex };
+    if (previous.count !== count || previous.loop !== loop || disabled) {
       releasePointer();
       cancelWheel();
       if (targetRef.current !== selectedIndex || positionRef.current !== selectedIndex || settling) {
@@ -225,7 +228,14 @@ export function WheelPicker<T>({
       }
       return;
     }
-    if (gestureRef.current || wheelTimer.current !== undefined) return;
+    const interacting = gestureRef.current !== null || wheelTimer.current !== undefined;
+    if ((previous.expanded && !expanded) || (interacting && previous.selectedIndex !== selectedIndex)) {
+      releasePointer();
+      cancelWheel();
+      settleSelection();
+      return;
+    }
+    if (interacting) return;
     if (indexAt(targetRef.current, count, loop) !== selectedIndex || (!expanded && settling)) settleSelection();
   });
 
@@ -354,19 +364,23 @@ export function WheelPicker<T>({
       }
       return;
     }
-    // A tap: the first tap expands; then a tap on a neighbor selects it and a tap on the selection collapses.
-    if (!expanded) {
-      setExpanded(true);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (
+      event.clientX < bounds.left ||
+      event.clientX >= bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY >= bounds.bottom
+    ) {
       settleSelection();
       return;
     }
-    const root = rootRef.current;
-    if (!root) return;
-    const bounds = root.getBoundingClientRect();
+    if (!expanded) {
+      toggleExpanded();
+      return;
+    }
     const offset = (event.clientY - (bounds.top + bounds.height / 2)) / gesture.cellPx;
     if (Math.abs(offset) < 0.5) {
-      setExpanded(false);
-      settleSelection(0);
+      toggleExpanded();
       return;
     }
     const slot = Math.round(positionRef.current + offset);
@@ -375,6 +389,21 @@ export function WheelPicker<T>({
       return;
     }
     select(indexAt(slot, count, loop));
+  });
+
+  const handleClick = useEvent((event: MouseEvent<HTMLDivElement>) => {
+    // Assistive technology can click an option without first sending pointer events.
+    if (disabled || count === 0 || event.detail !== 0 || !(event.target instanceof Element)) return;
+    const option = event.target.closest('[role="option"]');
+    if (option?.parentElement === event.currentTarget) {
+      const index = Number(option.getAttribute("aria-posinset")) - 1;
+      if (index >= 0 && index < count && index !== selectedIndex) {
+        if (!expanded) setExpanded(true);
+        select(index);
+        return;
+      }
+    }
+    toggleExpanded();
   });
 
   const handleKeyDown = useEvent((event: KeyboardEvent<HTMLDivElement>) => {
@@ -403,10 +432,7 @@ export function WheelPicker<T>({
       case "Enter":
       case " ":
         event.preventDefault();
-        cancelWheel();
-        releasePointer();
-        setExpanded(!expanded);
-        settleSelection(expanded ? 0 : wheelMetrics.snapDuration);
+        toggleExpanded();
         return;
       default:
         if (isPrintableKey(event)) {
@@ -462,6 +488,7 @@ export function WheelPicker<T>({
       data-disabled={disabled ? "" : undefined}
       className={classes("metro-wheel-picker", className)}
       style={style}
+      onClick={composeHandlers(onClick, handleClick)}
       onKeyDown={composeHandlers(onKeyDown, handleKeyDown)}
       onFocus={composeHandlers(onFocus, handleFocus)}
       onPointerDown={composeHandlers(onPointerDown, handlePointerDown)}

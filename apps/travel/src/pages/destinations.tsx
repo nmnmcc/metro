@@ -19,7 +19,7 @@ const groups = regions
 const overviewGroups = groups.map((group) => ({
   id: group.key,
   label: group.label,
-  summary: `${group.items.length} destinations`,
+  summary: `${group.items.length} ${group.items.length === 1 ? "destination" : "destinations"}`,
 }));
 
 function WideGrid(): ReactElement {
@@ -29,7 +29,7 @@ function WideGrid(): ReactElement {
       aria-label="Destinations by region"
       className="travel-destination-grid"
       groups={groups}
-      getKey={(destination) => destination.id}
+      getKey={(destination) => `destination-${destination.id}`}
       getLabel={(destination) => `${destination.name}, ${destination.country}`}
       selectionMode="none"
       cellWidth={250}
@@ -67,9 +67,9 @@ function StackedList(): ReactElement {
 }
 
 export function DestinationsPage(): ReactElement {
-  const narrow = useMediaQuery("(width < 48em)");
+  const compact = useMediaQuery("(width < 48em), (height < 30rem)");
   const phone = useMetroPlatform() === "phone";
-  const stacked = narrow || phone;
+  const stacked = compact || phone;
   return (
     <TravelPage
       title="Destinations"
@@ -80,6 +80,7 @@ export function DestinationsPage(): ReactElement {
       <SemanticZoom
         label="Regions"
         groups={overviewGroups}
+        {...(stacked ? { showOverviewLabel: "Show regions", showItemsLabel: "Show destinations" } : {})}
         zoomOutLabel="Show regions"
         axis={stacked ? "vertical" : "responsive"}
         className="travel-destinations-zoom"

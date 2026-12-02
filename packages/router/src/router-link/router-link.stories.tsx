@@ -6,10 +6,12 @@ import {
   createRoute,
   createRouter,
   useBlocker,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
+import type { AnyRoute, Router } from "@tanstack/react-router";
 import { useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, spyOn, waitFor } from "storybook/test";
 
 import { Frame } from "../frame/frame.js";
 import { metroRouterDefaults } from "../transitions/transitions.js";
@@ -28,6 +30,7 @@ function AlbumTile({ count, children, ...props }: RouterAnchorProps & { count: n
 const AlbumTileLink = createRouterLink(AlbumTile);
 
 const onDownload = fn();
+const onDisabled = fn();
 const onBlockedNavigation = fn();
 const albumExport = new URL("./album-export.csv?no-inline", import.meta.url).pathname;
 
@@ -36,6 +39,7 @@ interface DemoProps {
 }
 
 function Links({ blockAlbums = false }: DemoProps) {
+  const router = useRouter<Router<AnyRoute>>();
   useBlocker({
     disabled: !blockAlbums,
     enableBeforeUnload: false,
@@ -90,16 +94,39 @@ function Links({ blockAlbums = false }: DemoProps) {
             Albums
           </RouterLink>
         </li>
+        <li>
+          <RouterLink to="https://example.com/" disabled tabIndex={0} onClick={onDisabled}>
+            Album site unavailable
+          </RouterLink>
+        </li>
+        <li>
+          <AlbumTileLink to="/albums" count={0} aria-disabled="true" tabIndex={0} onClick={onDisabled}>
+            Unavailable album
+          </AlbumTileLink>
+        </li>
       </ul>
+      {blockAlbums && (
+        <button type="button" onClick={() => router.history.back()}>
+          Go to previous page
+        </button>
+      )}
     </main>
   );
 }
 
 function Albums() {
   return (
-    <h1 tabIndex={-1} data-metro-page-heading="" style={{ margin: 0 }}>
-      Albums
-    </h1>
+    <>
+      <h2 hidden tabIndex={-1} data-metro-page-heading="">
+        Archived albums
+      </h2>
+      <h1 tabIndex={-1} data-metro-page-heading="" style={{ margin: 0 }}>
+        Albums
+      </h1>
+      <h2 tabIndex={-1} data-metro-page-heading="">
+        Featured albums
+      </h2>
+    </>
   );
 }
 
@@ -112,9 +139,14 @@ function createDemoRouter({ blockAlbums = false }: DemoProps) {
     validateSearch: (search: Record<string, unknown>) => ({ filtered: search["filtered"] === true }),
   });
   const albumsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/albums", component: Albums });
+  const previousRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/previous",
+    component: () => <h1>Previous photos</h1>,
+  });
   return createRouter({
-    routeTree: rootRoute.addChildren([indexRoute, albumsRoute]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+    routeTree: rootRoute.addChildren([indexRoute, albumsRoute, previousRoute]),
+    history: createMemoryHistory({ initialEntries: blockAlbums ? ["/previous", "/"] : ["/"] }),
     ...metroRouterDefaults,
   });
 }
@@ -129,13 +161,33 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const KeyboardNavigation: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const link = await canvas.findByRole("link", { name: /^Albums$/u });
     await expect(link).toHaveAttribute("href", "/albums");
-    link.focus();
-    await userEvent.keyboard("{Enter}");
-    const heading = await canvas.findByRole("heading", { name: "Albums" });
-    await waitFor(() => expect(heading).toHaveFocus());
+    const doc = canvasElement.ownerDocument;
+    const begin = typeof doc.startViewTransition === "function" ? spyOn(doc, "startViewTransition") : undefined;
+    const continuumChanged = fn();
+    const observer = new MutationObserver(continuumChanged);
+    observer.observe(doc.documentElement, { attributeFilter: ["data-metro-continuum"] });
+    try {
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+      const heading = await canvas.findByRole("heading", { name: /^Albums$/u });
+      await waitFor(() => expect(heading).toHaveFocus());
+      const result = begin?.mock.results.at(-1);
+      // Duplicate shared names make the browser reject the transition before it can play.
+      if (result?.type === "return") await expect(result.value.ready).resolves.toBeUndefined();
+      if (
+        begin &&
+        CSS.supports("selector(:active-view-transition-type(a))") &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        await expect(continuumChanged).toHaveBeenCalled();
+      }
+    } finally {
+      observer.disconnect();
+      begin?.mockRestore();
+    }
   },
 };
 
@@ -158,7 +210,38 @@ export const BlockedNavigation: Story = {
     const link = await canvas.findByRole("link", { name: /^Albums$/u });
     await userEvent.click(link);
     await waitFor(() => expect(onBlockedNavigation).toHaveBeenCalled());
-    await expect(canvasElement.ownerDocument.documentElement).not.toHaveAttribute("data-metro-continuum");
+    const root = canvasElement.ownerDocument.documentElement;
+    await expect(root).not.toHaveAttribute("data-metro-continuum");
+    await expect(canvas.getByRole("heading", { name: "Photos" })).toBeInTheDocument();
+
+    const continuumChanged = fn();
+    const observer = new MutationObserver(continuumChanged);
+    observer.observe(root, { attributeFilter: ["data-metro-continuum"] });
+    try {
+      await userEvent.click(canvas.getByRole("button", { name: "Go to previous page" }));
+      await canvas.findByRole("heading", { name: "Previous photos" });
+      await expect(continuumChanged).not.toHaveBeenCalled();
+    } finally {
+      observer.disconnect();
+    }
+  },
+};
+
+export const DisabledLinks: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const external = await canvas.findByText("Album site unavailable");
+    const tile = canvas.getByRole("link", { name: "Unavailable album 0 photos" });
+    const testDisabled = async (link: HTMLElement) => {
+      await expect(link).toHaveAttribute("aria-disabled", "true");
+      await expect(link).not.toHaveAttribute("href");
+      await expect(link).not.toHaveAttribute("disabled");
+      await userEvent.click(link);
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+    };
+    await testDisabled(external);
+    await testDisabled(tile);
+    await expect(onDisabled).not.toHaveBeenCalled();
     await expect(canvas.getByRole("heading", { name: "Photos" })).toBeInTheDocument();
   },
 };

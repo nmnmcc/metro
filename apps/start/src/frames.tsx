@@ -11,13 +11,24 @@ export interface FramesProps {
   readonly leaving: string | null;
   /** The app whose splash is turning in: its frame stays hidden until the splash covers the screen. */
   readonly hidden: string | null;
+  /** The app stays inert while the splash covers its input area. */
+  readonly splash: string | null;
   readonly layerRef: (id: string, element: HTMLElement | null) => void;
   readonly frameRef: (id: string, element: HTMLIFrameElement | null) => void;
   readonly onLoad: (id: string, frame: HTMLIFrameElement) => void;
 }
 
 /** One full-screen frame per started app. Hidden frames stay loaded and keep their state. */
-export function Frames({ running, current, leaving, hidden, layerRef, frameRef, onLoad }: FramesProps): ReactElement {
+export function Frames({
+  running,
+  current,
+  leaving,
+  hidden,
+  splash,
+  layerRef,
+  frameRef,
+  onLoad,
+}: FramesProps): ReactElement {
   const ordered = running.toSorted();
   return (
     <div className="start-frames">
@@ -31,7 +42,7 @@ export function Frames({ running, current, leaving, hidden, layerRef, frameRef, 
             className="start-frame"
             data-shown={shown ? "" : undefined}
             data-front={id === current ? "" : undefined}
-            inert={id !== current}
+            inert={id !== current || id === splash}
             style={{ background: entry.color }}
           >
             {/* oxlint-disable-next-line react/iframe-missing-sandbox -- our own demo apps: they need scripts and their storage */}
@@ -59,17 +70,14 @@ export interface SplashProps {
 export function Splash({ id, ref, frontRef }: SplashProps): ReactElement {
   const entry = id ? entryOf(id) : undefined;
   return (
-    <div className="start-launch" data-active={entry ? "" : undefined}>
-      <div ref={frontRef} className="start-launch-front" aria-hidden="true" />
-      <div
-        ref={ref}
-        className="start-splash"
-        aria-hidden="true"
-        style={entry ? { background: entry.color } : undefined}
-      >
-        {entry && <Glyph name={entry.glyph} className="start-splash-logo" />}
+    <>
+      <div className="start-launch" data-active={entry ? "" : undefined} aria-hidden="true">
+        <div ref={frontRef} className="start-launch-front" />
+        <div ref={ref} className="start-splash" style={entry ? { background: entry.color } : undefined}>
+          {entry && <Glyph name={entry.glyph} className="start-splash-logo" />}
+        </div>
       </div>
       <output className="metro-visually-hidden">{entry ? `Starting ${entry.name}` : ""}</output>
-    </div>
+    </>
   );
 }

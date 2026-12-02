@@ -11,9 +11,12 @@ const flipIn = 450;
  * scaled evenly, so the tile's content and the splash logo never stretch, and only transform changes.
  */
 export function flipToSplash(front: HTMLElement, splash: HTMLElement, from: DOMRect): MotionPlayback {
+  // Search and the switcher can launch without an on-screen tile to turn.
+  if (front === splash || from.width <= 0 || from.height <= 0) return zoomIn(splash);
   const view = splash.ownerDocument.documentElement;
   const width = view.clientWidth;
   const height = view.clientHeight;
+  if (width <= 0 || height <= 0) return zoomIn(splash);
   const sign = inlineSign(splash);
   const center = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
   const middle = { x: center.x + (width / 2 - center.x) * 0.35, y: center.y + (height / 2 - center.y) * 0.35 };

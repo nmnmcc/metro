@@ -81,10 +81,15 @@ export function ReaderCommands({ onNew, onRespond, onDelete }: ReaderCommandsPro
 }
 
 /** Subject, sender with picture, recipients and the date. */
-export function ReaderHeader({ message }: { message: Message }): ReactElement {
+export function ReaderHeader({ message, pageHeading }: { message: Message; pageHeading: boolean }): ReactElement {
   return (
     <header className="mail-reader-header">
-      <h2 id={`subject-${message.id}`} className="mail-reader-subject">
+      <h2
+        id={`subject-${message.id}`}
+        className="mail-reader-subject"
+        data-metro-page-heading={pageHeading ? "" : undefined}
+        tabIndex={pageHeading ? -1 : undefined}
+      >
         {message.subject || "(No subject)"}
       </h2>
       <div className="mail-reader-from">

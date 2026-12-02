@@ -1,5 +1,6 @@
-import { classes, useControllableState } from "@nmnmcc/metro-core";
-import { useRef, useState } from "react";
+import { classes, useControllableState, useEvent } from "@nmnmcc/metro-core";
+import { isRTL } from "@ui-sdk/core";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentPropsWithRef, KeyboardEvent, PointerEvent, ReactElement } from "react";
 
 import { clampSplit, keySplit } from "./split.js";
@@ -40,11 +41,25 @@ export interface SplitterProps extends Omit<
 }
 
 interface Drag {
+  readonly handle: HTMLHRElement;
   readonly pointerId: number;
   readonly origin: number;
   readonly start: number;
   readonly size: number;
   readonly sign: 1 | -1;
+}
+
+function paneSpace(container: HTMLElement, vertical: boolean): number {
+  const box = container.getBoundingClientRect();
+  const screenSize = vertical ? box.width : box.height;
+  const borderSize = vertical ? container.offsetWidth : container.offsetHeight;
+  if (borderSize === 0) return 0;
+  const clientSize = vertical ? container.clientWidth : container.clientHeight;
+  const style = getComputedStyle(container);
+  const padding = vertical
+    ? Number(style.paddingLeft.slice(0, -2)) + Number(style.paddingRight.slice(0, -2))
+    : Number(style.paddingTop.slice(0, -2)) + Number(style.paddingBottom.slice(0, -2));
+  return ((clientSize - padding) / borderSize) * screenSize;
 }
 
 /**
@@ -69,30 +84,50 @@ export function Splitter({
   getValueText,
   disabled = false,
   className,
+  tabIndex = 0,
   onKeyDown,
   onPointerDown,
   onPointerMove,
   onPointerUp,
   onPointerCancel,
+  onLostPointerCapture,
   ref,
   ...props
 }: SplitterProps): ReactElement {
-  const [value, setValue] = useControllableState({
+  const limits = { min, max: Math.max(min, max) };
+  const [stored, setValue] = useControllableState({
     value: valueProp,
-    defaultValue: defaultValue ?? (min + max) / 2,
+    defaultValue: clampSplit(defaultValue ?? (limits.min + limits.max) / 2, limits),
     onChange: onValueChange,
   });
   const drag = useRef<Drag | null>(null);
   const restore = useRef<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const vertical = orientation === "vertical";
-  const limits = { min, max };
+  const value = clampSplit(stored, limits);
   const collapsed = clampSplit(collapsedValue ?? min, limits);
 
   const change = (next: number): void => {
-    const clamped = clampSplit(next, limits);
-    if (clamped !== value) setValue(clamped);
+    setValue(clampSplit(next, limits));
   };
+
+  const endDrag = useEvent((pointerId: number): Drag | null => {
+    const current = drag.current;
+    if (current?.pointerId !== pointerId) return null;
+    drag.current = null;
+    setDragging(false);
+    if (current.handle.hasPointerCapture(pointerId)) current.handle.releasePointerCapture(pointerId);
+    return current;
+  });
+
+  const cancelDrag = (pointerId: number): void => {
+    const current = endDrag(pointerId);
+    if (current && !disabled) change(current.start);
+  };
+
+  useEffect(() => {
+    if (disabled && drag.current) endDrag(drag.current.pointerId);
+  }, [disabled, endDrag]);
 
   /** +1 when moving the bar right or down grows the primary pane, -1 when it shrinks it. */
   const growSign = (element: HTMLElement): 1 | -1 => {
@@ -105,14 +140,20 @@ export function Splitter({
         : paneBox.top + paneBox.height / 2 < barBox.top + barBox.height / 2;
       return before ? 1 : -1;
     }
-    return vertical && getComputedStyle(element).direction === "rtl" ? -1 : 1;
+    return vertical && isRTL(element) ? -1 : 1;
   };
 
   const keyDown = (event: KeyboardEvent<HTMLHRElement>): void => {
     onKeyDown?.(event);
     if (disabled || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape" && drag.current) {
+      event.preventDefault();
+      cancelDrag(drag.current.pointerId);
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
+      if (event.repeat) return;
       if (value === collapsed && restore.current !== null) {
         change(restore.current);
         restore.current = null;
@@ -130,17 +171,17 @@ export function Splitter({
     });
     if (next === null) return;
     event.preventDefault();
-    restore.current = null;
+    if (next !== value) restore.current = null;
     change(next);
   };
 
   const pointerDown = (event: PointerEvent<HTMLHRElement>): void => {
     onPointerDown?.(event);
-    if (disabled || event.defaultPrevented || event.button !== 0 || !event.isPrimary) return;
+    if (disabled || event.defaultPrevented || drag.current || event.button !== 0 || !event.isPrimary) return;
     const element = event.currentTarget;
     const pane = element.ownerDocument.getElementById(controls);
-    const container = (pane ?? element).parentElement?.getBoundingClientRect();
-    const size = container ? (vertical ? container.width : container.height) : 0;
+    const container = (pane ?? element).parentElement;
+    const size = container ? paneSpace(container, vertical) : 0;
     if (size <= 0) return;
     event.preventDefault();
     try {
@@ -150,6 +191,7 @@ export function Splitter({
     }
     element.focus({ preventScroll: true });
     drag.current = {
+      handle: element,
       pointerId: event.pointerId,
       origin: vertical ? event.clientX : event.clientY,
       start: value,
@@ -162,32 +204,26 @@ export function Splitter({
 
   const follow = (event: PointerEvent<HTMLHRElement>): void => {
     const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
+    if (disabled || event.defaultPrevented || current?.pointerId !== event.pointerId) return;
     const moved = (vertical ? event.clientX : event.clientY) - current.origin;
     change(Math.round((current.start + (current.sign * moved * 100) / current.size) * 10) / 10);
-  };
-
-  const end = (event: PointerEvent<HTMLHRElement>): void => {
-    if (drag.current?.pointerId !== event.pointerId) return;
-    drag.current = null;
-    setDragging(false);
   };
 
   return (
     <hr
       {...props}
       ref={ref}
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={disabled ? -1 : tabIndex}
       aria-label={label}
       aria-controls={controls}
       aria-orientation={orientation}
       aria-valuemin={min}
-      aria-valuemax={max}
+      aria-valuemax={limits.max}
       aria-valuenow={value}
       aria-valuetext={getValueText?.(value)}
       aria-disabled={disabled || undefined}
       className={classes("metro-splitter", `metro-splitter--${orientation}`, className)}
-      data-dragging={dragging || undefined}
+      data-dragging={(!disabled && dragging) || undefined}
       data-disabled={disabled || undefined}
       onKeyDown={keyDown}
       onPointerDown={pointerDown}
@@ -198,11 +234,15 @@ export function Splitter({
       onPointerUp={(event) => {
         onPointerUp?.(event);
         follow(event);
-        end(event);
+        endDrag(event.pointerId);
       }}
       onPointerCancel={(event) => {
         onPointerCancel?.(event);
-        end(event);
+        cancelDrag(event.pointerId);
+      }}
+      onLostPointerCapture={(event) => {
+        onLostPointerCapture?.(event);
+        cancelDrag(event.pointerId);
       }}
     />
   );

@@ -10,7 +10,7 @@
     box-sizing: border-box;
     margin: 0;
     border: 0;
-    color: var(--metro-on-pressed);
+    color: light-dark(var(--metro-on-pressed), var(--metro-text));
     background: var(--metro-chrome-dark);
     touch-action: none;
   }
@@ -56,29 +56,37 @@
   }
   .metro-splitter:focus-visible {
     outline: var(--metro-border-width) solid var(--metro-focus);
-    outline-offset: 0;
+    outline-offset: 2px;
   }
   .metro-splitter[data-dragging] {
-    color: var(--metro-accent);
+    color: var(--metro-accent-text-dark);
   }
   .metro-splitter[data-disabled] {
-    cursor: default;
+    pointer-events: none;
   }
   .metro-splitter[data-disabled]::before {
     content: none;
   }
   @media (hover: hover) {
     .metro-splitter:not([data-disabled]):hover {
-      color: var(--metro-accent);
+      color: var(--metro-accent-text-dark);
     }
   }
   @media (forced-colors: active) {
     .metro-splitter {
+      forced-color-adjust: none;
       color: Canvas;
       background: CanvasText;
     }
     .metro-splitter[data-dragging] {
-      color: Highlight;
+      color: HighlightText;
+      background: Highlight;
+    }
+    @media (hover: hover) {
+      .metro-splitter:not([data-disabled]):hover {
+        color: HighlightText;
+        background: Highlight;
+      }
     }
   }
 }

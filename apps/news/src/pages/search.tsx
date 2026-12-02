@@ -35,7 +35,7 @@ export function SearchPage(): ReactElement {
         )}
       </search>
       <Ready>
-        {results.length > 0 && <ArticleCollection label="Search results" articles={results} />}
+        {results.length > 0 && <ArticleCollection label="Search results" articles={results} vertical />}
         {query && results.length === 0 && (
           <div className="news-empty">
             <p>No articles match “{query}”. Check the spelling, or try one of these sections:</p>

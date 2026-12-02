@@ -90,9 +90,34 @@ export const OpenTogether: Story = {
       expect(top.matches(":popover-open")).toBe(false);
       expect(bottom.matches(":popover-open")).toBe(false);
     });
-    await userEvent.click(canvas.getByRole("button", { name: "Show bars" }));
+    const opener = canvas.getByRole("button", { name: "Show bars" });
+    opener.focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(top.matches(":popover-open")).toBe(true));
     expect(within(top).getByRole("button", { name: "Destinations" })).toHaveAttribute("aria-current", "page");
+    await userEvent.keyboard("{Escape}");
+    await expect(opener).toHaveFocus();
+  },
+};
+
+export const IndependentBars: Story = {
+  render: () => (
+    <>
+      <AppBar edge="top" label="Navigation" defaultOpen sticky trigger={false}>
+        <AppBarNavItem label="Destinations" href="#destinations" />
+      </AppBar>
+      <AppBar label="Page commands" defaultOpen sticky trigger={false}>
+        <AppBarButton icon="refresh" label="Refresh" />
+      </AppBar>
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const top = await canvas.findByRole("dialog", { name: "Navigation" });
+    const bottom = await canvas.findByRole("dialog", { name: "Page commands" });
+    within(bottom).getByRole("button", { name: "Refresh" }).focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(bottom.matches(":popover-open")).toBe(false));
+    await expect(top.matches(":popover-open")).toBe(true);
   },
 };
 

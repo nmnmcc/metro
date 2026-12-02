@@ -44,7 +44,11 @@ function segments(text: string, offset: number, markers: ReadonlyMap<number, Rea
   for (const at of cuts) {
     const local = at - offset;
     if (local > from) parts.push(text.slice(from, local));
-    parts.push(<span key={at}>{markers.get(at)}</span>);
+    parts.push(
+      <span key={at} className="reader-note-markers">
+        {markers.get(at)}
+      </span>,
+    );
     from = local;
   }
   parts.push(text.slice(from));

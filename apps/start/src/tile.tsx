@@ -1,10 +1,10 @@
 import { LiveTile } from "@nmnmcc/metro";
-import type { StartTile } from "@nmnmcc/metro";
+import type { MetroStyle, StartTile } from "@nmnmcc/metro";
 import type { MouseEvent, ReactElement } from "react";
 
 import { appUrl, entryOf } from "./catalog.js";
-import { tileLogos } from "./glyphs.js";
-import { badges, liveQueue } from "./live.js";
+import { glyphLogo, tileLogos } from "./glyphs.js";
+import { liveBadge, liveQueue, liveUpdatesCleared } from "./live.js";
 
 export interface TileEvents {
   readonly live: boolean;
@@ -13,11 +13,20 @@ export interface TileEvents {
   readonly onLaunch: (id: string, from: HTMLElement) => void;
 }
 
-const logos = new Map<string, ReturnType<typeof tileLogos>>();
-const logosFor = (id: string): ReturnType<typeof tileLogos> => {
+interface TileLogos {
+  readonly sizes: ReturnType<typeof tileLogos>;
+  readonly style: MetroStyle;
+}
+
+const logos = new Map<string, TileLogos>();
+const logosFor = (id: string): TileLogos => {
   const cached = logos.get(id);
   if (cached) return cached;
-  const made = tileLogos(entryOf(id).glyph);
+  const glyph = entryOf(id).glyph;
+  const made: TileLogos = {
+    sizes: tileLogos(glyph),
+    style: { "--start-tile-glyph": `url("${glyphLogo(glyph, 48, 48, 48)}")` },
+  };
   logos.set(id, made);
   return made;
 };
@@ -33,17 +42,19 @@ export function renderStartTile(tile: StartTile, events: TileEvents): ReactEleme
   const url = appUrl(entry);
   const logo = logosFor(entry.id);
   const queue = liveQueue(entry.id, events.live, events.clearedAt);
-  const badge = events.live ? badges[entry.id] : undefined;
+  const badge = liveBadge(entry.id, events.live, events.clearedAt);
   return (
     <LiveTile
       name={entry.name}
       size={tile.size}
       background={entry.color}
-      logo={logo}
-      brandLogo={logo.small}
+      logo={logo.sizes}
+      brandLogo={logo.sizes.small}
+      style={logo.style}
       {...(queue ? { queue } : {})}
       {...(badge ? { badge } : {})}
       {...(url ? { href: url } : {})}
+      publicSurface={liveUpdatesCleared(events.clearedAt)}
       paused={events.paused}
       className="start-tile"
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {

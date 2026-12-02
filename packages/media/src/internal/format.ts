@@ -38,7 +38,6 @@ export function formatClock(seconds: number, locale?: string, reference = 0): st
   const parts = splitTime(seconds);
   const showHours = parts.hours > 0 || reference >= 3600;
   if (hasDurationFormat()) {
-    // Metro clock: "0:30" and "12:05" under an hour, "1:02:05" past it (no zero-padded leading field).
     const clock = new Intl.DurationFormat(locale, {
       style: "digital",
       hoursDisplay: showHours ? "always" : "auto",
@@ -84,11 +83,20 @@ export function formatPercent(fraction: number, locale?: string): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(fraction);
 }
 
-/** The language of the nearest `lang` attribute, then the browser's language. */
-export function localeOf(element: Element | null): string | undefined {
-  const tagged = element?.closest("[lang]")?.getAttribute("lang");
-  if (tagged) return tagged;
-  return typeof navigator === "undefined" ? undefined : navigator.language;
+/** The given language or closest `lang` attribute, falling back to the browser's language. */
+export function localeOf(element: Element | null, language?: string): string | undefined {
+  const tagged = language ?? element?.closest("[lang]")?.getAttribute("lang");
+  if (tagged) {
+    try {
+      return Intl.getCanonicalLocales(tagged)[0];
+    } catch {
+      // HTML permits language tags that Intl rejects.
+    }
+  }
+  return (
+    element?.ownerDocument.defaultView?.navigator.language ??
+    (typeof navigator === "undefined" ? undefined : navigator.language)
+  );
 }
 
 /** Clamps `value` into `[min, max]`. */

@@ -1,11 +1,11 @@
 import { Button } from "@nmnmcc/metro-controls";
 import { Icon } from "@nmnmcc/metro-core";
 import { Menu, MenuItem, MenuSeparator } from "@nmnmcc/metro-overlays";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { CategoryForm } from "./categories.js";
-import { allItems, createCategory, keepDeletedDays, recentlyDeleted } from "./model.js";
+import { allItems, createCategory, deleteCategory, keepDeletedDays, recentlyDeleted, renameCategory } from "./model.js";
 import type { Category, CategoryCounts, DateGroup, SavedItem } from "./model.js";
 
 export function countLabel(count: number): string {
@@ -40,7 +40,9 @@ export function CategoryMenu({
   viewTitle: string;
   onSelect: (view: string) => void;
 }): ReactElement {
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<"new" | "rename" | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const currentCategory = categories.find((category) => category.id === view);
   const entries = [
     { id: allItems, label: "All items", count: counts.all },
     ...categories.map((category) => ({
@@ -55,7 +57,12 @@ export function CategoryMenu({
       <Menu
         placement="bottom"
         trigger={
-          <button type="button" className="rl-header-menu metro-target" aria-label={`Category: ${viewTitle}`}>
+          <button
+            ref={trigger}
+            type="button"
+            className="rl-header-menu metro-target"
+            aria-label={`Category: ${viewTitle}`}
+          >
             <span>{viewTitle}</span>
             <Icon name="down" />
           </button>
@@ -67,15 +74,32 @@ export function CategoryMenu({
           </MenuItem>
         ))}
         <MenuSeparator />
-        <MenuItem onClick={() => setAdding(true)}>New category</MenuItem>
+        <MenuItem onClick={() => setEditing("new")}>New category</MenuItem>
+        {currentCategory && (
+          <>
+            <MenuItem onClick={() => setEditing("rename")}>Rename current category</MenuItem>
+            <MenuItem
+              onClick={() => {
+                deleteCategory(currentCategory.id);
+                onSelect(allItems);
+              }}
+            >
+              Delete current category
+            </MenuItem>
+          </>
+        )}
       </Menu>
-      {adding && (
+      {editing && (
         <CategoryForm
-          label="New category"
-          submitLabel="Add"
+          key={editing}
+          label={editing === "rename" ? "Category name" : "New category"}
+          initial={editing === "rename" ? (currentCategory?.name ?? "") : ""}
+          submitLabel={editing === "rename" ? "Rename" : "Add"}
           onDone={(name) => {
-            if (name) onSelect(createCategory(name).id);
-            setAdding(false);
+            if (name && editing === "new") onSelect(createCategory(name).id);
+            if (name && editing === "rename" && currentCategory) renameCategory(currentCategory.id, name);
+            setEditing(null);
+            trigger.current?.focus();
           }}
         />
       )}

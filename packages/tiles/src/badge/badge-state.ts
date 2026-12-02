@@ -45,11 +45,17 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
     cancel: undefined as (() => void) | undefined,
     suspended: false,
   };
+  const mirror = async (badge: BadgeContent | null): Promise<void> => {
+    try {
+      await options.adapter?.set(badge);
+    } catch {
+      // Mirroring to the app icon is best effort; the tile's badge is the source of truth.
+    }
+  };
   const commit = (badge: BadgeContent | null): void => {
     if (same(badge, runtime.badge)) return;
     runtime.badge = badge;
-    // Mirroring to the app icon is best effort; the tile's own badge is the source of truth.
-    options.adapter?.set(badge).catch(() => {});
+    void mirror(badge);
     for (const listener of listeners) listener();
   };
   const cancelExpiry = (): void => {
@@ -73,11 +79,15 @@ export function createBadgeStore(options: BadgeStoreOptions = {}): BadgeStore {
     get: () => runtime.badge,
     set: (badge, setOptions = {}) => {
       const normalized = normalizeBadge(badge);
-      if (setOptions.expires !== undefined && setOptions.expires <= scheduler.now()) {
-        clear();
-        return;
+      const { expires } = setOptions;
+      if (expires !== undefined) {
+        if (!Number.isFinite(expires)) throw new TypeError("expires is a time in ms since the epoch");
+        if (expires <= scheduler.now()) {
+          clear();
+          return;
+        }
       }
-      runtime.expires = normalized ? setOptions.expires : undefined;
+      runtime.expires = normalized ? expires : undefined;
       commit(normalized);
       armExpiry();
     },

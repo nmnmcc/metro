@@ -1,9 +1,9 @@
 import { useControllableState, useEvent } from "@nmnmcc/metro-core";
-import { use, useMemo, useRef } from "react";
+import { use, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { AppBarGroupContext } from "./command-context.js";
-import type { AppBarGroupState } from "./command-context.js";
+import type { AppBarGroupContextValue, AppBarGroupState } from "./command-context.js";
 
 export type { AppBarGroupState } from "./command-context.js";
 
@@ -26,6 +26,10 @@ export interface AppBarGroupProps {
  */
 export function AppBarGroup({ open, defaultOpen = false, onOpenChange, children }: AppBarGroupProps): ReactElement {
   const [isOpen, setOpen] = useControllableState({ value: open, defaultValue: defaultOpen, onChange: onOpenChange });
+  const opener = useRef<HTMLElement | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!isOpen) opener.current = undefined;
+  }, [isOpen]);
   // Every bar in the group hears the same shortcut, swipe or outside press; report each change once per event.
   const pending = useRef<boolean | null>(null);
   const setGroupOpen = useEvent((next: boolean) => {
@@ -36,7 +40,17 @@ export function AppBarGroup({ open, defaultOpen = false, onOpenChange, children 
     });
     setOpen(next);
   });
-  const value = useMemo<AppBarGroupState>(() => ({ open: isOpen, setOpen: setGroupOpen }), [isOpen, setGroupOpen]);
+  const value = useMemo<AppBarGroupContextValue>(
+    () => ({
+      open: isOpen,
+      setOpen: setGroupOpen,
+      getOpener: () => opener.current,
+      rememberOpener(target) {
+        opener.current = target;
+      },
+    }),
+    [isOpen, setGroupOpen],
+  );
   return <AppBarGroupContext value={value}>{children}</AppBarGroupContext>;
 }
 

@@ -68,6 +68,8 @@ function lift(owner: HTMLElement): HTMLElement {
 }
 
 export interface PageZoom {
+  /** The owner's original viewport rectangle, before its app layer scales. */
+  readonly ownerBox: DOMRect | undefined;
   /** Shows the owner again in place (call before focus returns to it). */
   reveal(): void;
   /** Retakes the page from its current scale if the menu reopens during exit. */
@@ -194,6 +196,7 @@ export function zoomOutPage(
     lifted?.remove();
   };
   return {
+    ownerBox: box,
     reveal,
     dispose,
     resume() {
